@@ -68,6 +68,12 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 |---|---|
 | Files is called Diggy, Inky is called Inks, Spreadsheets is called Cells | The developer's choice. Earlier entries use the old names |
 | The icons of Squid, Inks, Cells and Diggy have playful details | Character, without losing what each app is |
+| Pointing out Inks on the home screen shows up to four recent documents and "New" in small icons around it | Straight to what you were writing, without opening Diggy. Other apps can get the same |
+| A blue number on the Squid icon counts unread messages, read from the chat page's title. It is a setting, off by default | The chats must keep running to know of new messages, which costs memory and keeps a connection open |
+| "+" in Squid adds chats: Telegram, Discord, Slack, Google Messages and Element besides WhatsApp and Messenger. All off until added | Common services that have a web page. Signal has none |
+| Inks saves by itself and has no save button. A new name applies when it has been typed | Nothing to remember and nothing to lose |
+| In Diggy, files and folders are marked with a circle and then renamed, moved or deleted, or dragged with the mouse | Works the same with keyboard, mouse and touch |
+| Delete moves to the hidden folder `.trash` in the document area. Nothing empties it yet, and Diggy cannot show it | A mistake must not destroy anything |
 | Squid uses WhatsApp's own web page, not an API | Meta offers no API for private accounts, and unofficial clients risk getting the account banned |
 
 ## Proposals, not decided

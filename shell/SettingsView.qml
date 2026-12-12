@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 import "chats.js" as Chats
 
 // Settings: topics to the left, the choices for the chosen topic to the right.
@@ -17,6 +18,7 @@ FocusScope {
     function step(direction) {
         const index = topics.indexOf(topic) + direction
         topic = topics[Math.max(0, Math.min(topics.length - 1, index))]
+        page.contentY = 0
     }
 
     // Moves the keyboard to the first choice on the page, if there is one.
@@ -127,8 +129,15 @@ FocusScope {
                     border.color: "#9cc8ff"
                     border.width: current && topicList.activeFocus ? 3 : 0
 
+                    Image {
+                        x: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        source: row.modelData === "Squid" ? "images/apps/squid.svg"
+                                : "images/settings/" + row.modelData.toLowerCase() + ".svg"
+                        sourceSize: Qt.size(32, 32)
+                    }
                     Text {
-                        x: 14
+                        x: 52
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData
                         color: "white"
@@ -138,6 +147,7 @@ FocusScope {
                         anchors.fill: parent
                         onClicked: {
                             settings.topic = row.modelData
+                            page.contentY = 0
                             topicList.forceActiveFocus()
                         }
                     }
@@ -146,7 +156,24 @@ FocusScope {
         }
     }
 
+    // Keeps the choice that has the keyboard in view.
+    readonly property Item focusItem: Window.activeFocusItem
+    onFocusItemChanged: {
+        let parentItem = focusItem
+        while (parentItem && parentItem !== pages)
+            parentItem = parentItem.parent
+        if (!parentItem)
+            return
+        const top = focusItem.mapToItem(pages, 0, 0).y
+        if (top < page.contentY)
+            page.contentY = top
+        else if (top + focusItem.height > page.contentY + page.height)
+            page.contentY = top + focusItem.height - page.height
+    }
+
     Flickable {
+        id: page
+
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
         anchors.left: sidebar.right
@@ -226,11 +253,22 @@ FocusScope {
                         onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
                     }
                 }
+                Toggle {
+                    objectName: "toggle-notices"
+                    width: parent.width
+                    text: "Show new messages on the home screen"
+                    checked: Prefs.notices
+                    onToggled: Prefs.notices = !Prefs.notices
+                }
                 Text {
                     width: parent.width
                     wrapMode: Text.Wrap
-                    text: "WhatsApp and Messenger belong to Meta, which collects data when you use them. "
-                          + "Nothing is contacted until a chat is turned on and opened in Squid."
+                    text: "Each chat belongs to a company that can collect data when you use it. "
+                          + "WhatsApp and Messenger belong to Meta. "
+                          + (Prefs.notices
+                             ? "The chats that are on connect as soon as Albatross starts, and stay "
+                               + "connected to count new messages. This uses more memory."
+                             : "Nothing is contacted until a chat is turned on and opened in Squid.")
                     color: "#c8d3ea"
                     font.pixelSize: 15
                 }

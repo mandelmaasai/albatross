@@ -1,7 +1,9 @@
 #include "document.h"
+#include "foldermodel.h"
 
 #include <QBuffer>
 #include <QClipboard>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -14,6 +16,8 @@
 #include <QTextDocument>
 #include <QTextFrame>
 #include <QTextList>
+
+#include <algorithm>
 #include <QUrl>
 
 namespace {
@@ -117,6 +121,11 @@ QString Document::name() const
     return QFileInfo(m_path).completeBaseName();
 }
 
+bool Document::blank() const
+{
+    return !m_onDisk && (!document() || document()->isEmpty());
+}
+
 bool Document::modified() const
 {
     return document() && document()->isModified();
@@ -147,6 +156,29 @@ bool Document::isDocument(const QString &path) const
         return false;
     QFile file(path);
     return file.open(QIODevice::ReadOnly) && file.read(1024).contains(marker);
+}
+
+QVariantList Document::recent(int max) const
+{
+    QFileInfoList found;
+    QDirIterator files(FolderModel::documentArea(), {QLatin1Char('*') + suffix},
+                       QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+    while (files.hasNext())
+        found << files.nextFileInfo();
+    std::sort(found.begin(), found.end(), [](const QFileInfo &a, const QFileInfo &b) {
+        return a.lastModified() > b.lastModified();
+    });
+
+    QVariantList result;
+    for (const QFileInfo &file : std::as_const(found)) {
+        if (result.size() >= max)
+            break;
+        if (isDocument(file.filePath())) {
+            result << QVariantMap{{QStringLiteral("path"), file.filePath()},
+                                  {QStringLiteral("name"), file.completeBaseName()}};
+        }
+    }
+    return result;
 }
 
 void Document::begin(const QString &folder)

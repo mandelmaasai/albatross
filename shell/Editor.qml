@@ -12,35 +12,67 @@ FocusScope {
     // The document to open, or empty for a new one in newIn.
     property string filePath: ""
     property string newIn: ""
-    // A document that was just created has never been saved by the user.
+    // A document that was just created has never been written in.
     property bool isNew: false
 
-    readonly property bool dirty: doc.modified || nameField.text !== doc.name
+    // There is no save button: the text is written a moment after it changes,
+    // and once more on the way out.
+    readonly property bool unwritten: doc.modified && !doc.blank
     property string problem: ""
+    // A file that could not be read must never be written over.
+    property bool unreadable: false
     property var lastSaved: null
     // What to do once the document has been closed.
     property var afterClose: null
 
     signal closed()
 
-    function save() {
-        problem = doc.save(nameField.text)
-        if (problem !== "")
+    // Writes the text under the name the document has now.
+    function writeText() {
+        if (unreadable || !unwritten)
+            return true
+        const error = doc.save(doc.name)
+        if (error !== "") {
+            problem = error
+            return false
+        }
+        lastSaved = new Date()
+        return true
+    }
+
+    // Gives the document the name in the field.
+    function rename() {
+        if (unreadable || nameField.text === doc.name)
+            return true
+        const error = doc.save(nameField.text)
+        problem = error
+        if (error !== "")
             return false
         nameField.text = doc.name
         lastSaved = new Date()
         return true
     }
 
-    // Closes the document, but asks first if there are unsaved changes.
+    // Writes everything. False only if the text could not be written: a name
+    // that cannot be used leaves the text under the old one.
+    function save() {
+        autosave.stop()
+        const named = rename()
+        const written = writeText()
+        if (named && written && !unreadable)
+            problem = ""
+        return written
+    }
+
+    // Closes the document. It only stays open if it cannot be written.
     function requestClose(then) {
         afterClose = then ?? null
-        if (!dirty) {
+        if (save()) {
             finish()
             return
         }
-        unsaved.visible = true
-        saveFirst.forceActiveFocus()
+        failed.visible = true
+        keep.forceActiveFocus()
     }
 
     function finish() {
@@ -100,10 +132,12 @@ FocusScope {
     }
 
     Component.onCompleted: {
-        if (filePath === "")
+        if (filePath === "") {
             doc.begin(newIn)
-        else
+        } else {
             problem = doc.load(filePath)
+            unreadable = problem !== ""
+        }
         nameField.text = doc.name
         if (filePath !== "" && problem === "" && !isNew)
             lastSaved = folderModel.modifiedAt(filePath)
@@ -124,6 +158,21 @@ FocusScope {
 
         objectName: "document"
         textDocument: editor.textDocument
+        // Not restarted by every key, so that steady typing is saved too.
+        onContentChanged: {
+            if (!autosave.running)
+                autosave.start()
+        }
+    }
+
+    Timer {
+        id: autosave
+
+        interval: 1500
+        onTriggered: {
+            if (writer.writeText() && nameField.text === doc.name)
+                writer.problem = ""
+        }
     }
 
     Shortcut {
@@ -200,7 +249,7 @@ FocusScope {
             anchors.left: appName.right
             anchors.leftMargin: 24
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(460, saveButton.x - x - 16)
+            width: Math.min(460, header.width - x - 16)
             height: 48
             radius: 8
             color: "white"
@@ -222,28 +271,15 @@ FocusScope {
                 selectByMouse: true
                 font.pixelSize: 17
                 activeFocusOnTab: true
-                KeyNavigation.tab: saveButton
+                KeyNavigation.tab: fontChoice
                 KeyNavigation.backtab: homeButton
+                // A new name applies when it is done being typed.
+                onEditingFinished: writer.rename()
                 onAccepted: {
-                    if (writer.save())
+                    if (writer.rename())
                         editor.forceActiveFocus()
                 }
             }
-        }
-
-        ToolButton {
-            id: saveButton
-
-            objectName: "saveButton"
-            anchors.right: parent.right
-            anchors.rightMargin: 16
-            anchors.verticalCenter: parent.verticalCenter
-            primary: true
-            icon: "images/editor/save.svg"
-            text: "Save"
-            KeyNavigation.tab: fontChoice
-            KeyNavigation.backtab: nameField
-            onClicked: writer.save()
         }
     }
 
@@ -285,7 +321,7 @@ FocusScope {
             options: ["Arial", "Times New Roman", "Courier New"]
             value: writer.current("family")
             KeyNavigation.tab: sizeChoice
-            KeyNavigation.backtab: saveButton
+            KeyNavigation.backtab: nameField
             onChosen: family => {
                 writer.setFormat("family", family)
                 editor.forceActiveFocus()
@@ -519,21 +555,29 @@ FocusScope {
             anchors.rightMargin: 24
             anchors.verticalCenter: parent.verticalCenter
             text: writer.problem !== "" ? writer.problem
-                  : (writer.dirty ? "Unsaved changes · " : "") + "Last saved: "
-                    + (writer.lastSaved ? writer.lastSaved.toLocaleString(Qt.locale("en_GB"), "d MMM HH:mm")
-                                        : "never")
+                  : writer.unwritten ? "Saving…"
+                  : writer.lastSaved ? "Saved " + writer.lastSaved.toLocaleString(Qt.locale("en_GB"), "d MMM HH:mm")
+                                     : "Saved automatically"
             color: writer.problem !== "" ? "#b3261e" : "#4a5578"
             font.pixelSize: 15
         }
     }
 
+    // Only shown if writing the file fails, so that nothing is lost unnoticed.
     Sheet {
-        id: unsaved
+        id: failed
 
-        title: "Save changes?"
-        panelHeight: 180
-        onDismissed: writer.closeSheet(unsaved)
+        title: "The document could not be saved"
+        panelHeight: 210
+        onDismissed: writer.closeSheet(failed)
 
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: writer.problem
+            color: "#c8d3ea"
+            font.pixelSize: 16
+        }
         Row {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
@@ -543,33 +587,19 @@ FocusScope {
                 id: discard
 
                 objectName: "discardButton"
-                text: "Don't save"
+                text: "Close without saving"
                 KeyNavigation.tab: keep
-                KeyNavigation.backtab: saveFirst
+                KeyNavigation.backtab: keep
                 onClicked: writer.finish()
             }
             BarButton {
                 id: keep
 
                 objectName: "keepButton"
-                text: "Cancel"
-                KeyNavigation.tab: saveFirst
-                KeyNavigation.backtab: discard
-                onClicked: writer.closeSheet(unsaved)
-            }
-            BarButton {
-                id: saveFirst
-
-                objectName: "saveFirstButton"
-                text: "Save"
+                text: "Keep editing"
                 KeyNavigation.tab: discard
-                KeyNavigation.backtab: keep
-                onClicked: {
-                    if (writer.save())
-                        writer.finish()
-                    else
-                        writer.closeSheet(unsaved)
-                }
+                KeyNavigation.backtab: discard
+                onClicked: writer.closeSheet(failed)
             }
         }
     }

@@ -5,6 +5,7 @@ FocusScope {
     id: sheet
 
     property alias title: heading.text
+    property real panelWidth: 520
     property real panelHeight: 220
     default property alias content: body.data
 
@@ -32,7 +33,7 @@ FocusScope {
 
     Rectangle {
         anchors.centerIn: parent
-        width: Math.min(520, parent.width - 32)
+        width: Math.min(sheet.panelWidth, parent.width - 32)
         height: Math.min(sheet.panelHeight, parent.height - 32)
         radius: 16
         color: "#2a3a5e"

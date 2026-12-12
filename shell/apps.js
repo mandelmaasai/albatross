@@ -11,7 +11,7 @@ const list = [
     { name: "Video", icon: "video.svg" },
     { name: "Diggy", icon: "diggy.svg", view: "files" },
     { name: "Terminal", icon: "terminal.svg" },
-    { name: "Inks", icon: "inks.svg", view: "inks" },
+    { name: "Inks", icon: "inks.svg", view: "inks", recent: true },
     { name: "Cells", icon: "cells.svg" },
     { name: "Apps", icon: "software.svg" },
     { name: "Settings", icon: "settings.svg", view: "settings" }

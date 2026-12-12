@@ -20,7 +20,19 @@ Firefox's start page is DuckDuckGo, so the browser connects there when opened.
 
 Turning off telemetry in Firefox does not stop all background connections. Which ones remain must be measured.
 
-The chats in Squid are off until turned on in Settings. An opened chat connects to Meta (web.whatsapp.com or facebook.com), which collects data about its users. Albatross does not control that.
+The chats in Squid are off until turned on. An opened chat connects to the company behind it, which can collect data about its users. Albatross does not control that.
+
+| Chat | Connects to |
+|---|---|
+| WhatsApp | web.whatsapp.com (Meta) |
+| Messenger | facebook.com (Meta) |
+| Telegram | web.telegram.org |
+| Discord | discord.com |
+| Slack | slack.com |
+| Google Messages | messages.google.com |
+| Element | app.element.io, and the Matrix server of the account |
+
+The pages themselves load further things from their companies and their suppliers. With "Show new messages on the home screen" turned on (off by default), the chats that are on connect when Albatross starts and stay connected.
 
 ## Verification
 

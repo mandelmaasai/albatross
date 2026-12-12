@@ -7,6 +7,8 @@ Item {
     id: ring
 
     property var apps: []
+    // Unread chat messages, shown on the Squid icon.
+    property int unread: 0
     property int currentIndex: 0
     // Shown in the Tick Tock icon, and as a date when it is highlighted.
     property date now: new Date()
@@ -17,13 +19,98 @@ Item {
     readonly property real radiusX: 330
     readonly property real radiusY: 250
 
+    // An app with recent documents first shows them in small icons around
+    // itself. The other apps move aside along the ring to make room.
+    property bool fanOpen: false
+    property int fanIndex: -1
+    property var fanItems: []
+    // The highlighted small icon, or -1 when the highlight is on the ring.
+    property int fanCurrent: -1
+    // From 0, closed, to 1, open.
+    property real spread: fanOpen ? 1 : 0
+    Behavior on spread { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    readonly property real fanRadius: 115
+    // The free angle on each side of the app whose documents are shown.
+    readonly property real fanGap: 42 * Math.PI / 180
+
     signal activated(var app)
+    signal recentRequested(int index)
+
+    // Where the mouse pointer was last seen. Qt also reports a movement when an
+    // icon moves under a pointer at rest, which must not move the highlight.
+    property point pointer: Qt.point(-1, -1)
+
+    function pointerMoved(item, x, y) {
+        const there = item.mapToItem(ring, x, y)
+        const moved = Math.abs(there.x - pointer.x) > 1 || Math.abs(there.y - pointer.y) > 1
+        pointer = there
+        return moved
+    }
 
     // The position of icon number i, clockwise from the top.
     function position(i) {
-        const angle = 2 * Math.PI * i / apps.length
+        let angle = 2 * Math.PI * i / apps.length
+        if (fanIndex >= 0 && i !== fanIndex) {
+            const hub = 2 * Math.PI * fanIndex / apps.length
+            const steps = wrap(i - fanIndex)
+            const usual = 2 * Math.PI * steps / apps.length
+            const aside = fanGap + (steps - 1) * (2 * Math.PI - 2 * fanGap) / (apps.length - 2)
+            angle = hub + usual + spread * (aside - usual)
+        }
         return Qt.point(centerX + radiusX * Math.sin(angle),
                         centerY - radiusY * Math.cos(angle))
+    }
+
+    // The position of small icon number i. The first one is up to the right.
+    function fanPosition(i) {
+        const hub = position(fanIndex)
+        const angle = (45 + i * 72) * Math.PI / 180
+        return Qt.point(hub.x + spread * fanRadius * Math.sin(angle),
+                        hub.y - spread * fanRadius * Math.cos(angle))
+    }
+
+    function openFan(index, documents) {
+        fanItems = [{ name: "New", path: "" }].concat(documents)
+        fanIndex = index
+        fanCurrent = 0
+        fanOpen = true
+    }
+
+    function closeFan() {
+        fanOpen = false
+        fanCurrent = -1
+    }
+
+    function stepFan(direction) {
+        fanCurrent = fanCurrent < 0 ? 0
+                : (fanCurrent + direction + fanItems.length) % fanItems.length
+    }
+
+    // Arrow key among the small icons: go to the nearest one in that direction.
+    function moveFan(dx, dy) {
+        if (fanCurrent < 0) {
+            fanCurrent = 0
+            return
+        }
+        const here = fanPosition(fanCurrent)
+        let best = fanCurrent
+        let bestDistance = Infinity
+        for (let i = 0; i < fanItems.length; ++i) {
+            const there = fanPosition(i)
+            const along = (there.x - here.x) * dx + (there.y - here.y) * dy
+            const across = Math.abs((there.x - here.x) * dy) + Math.abs((there.y - here.y) * dx)
+            if (i !== fanCurrent && along > 1 && along + 2 * across < bestDistance) {
+                best = i
+                bestDistance = along + 2 * across
+            }
+        }
+        fanCurrent = best
+    }
+
+    function choose(i) {
+        const app = Object.assign({}, apps[fanIndex], { document: fanItems[i].path })
+        closeFan()
+        activated(app)
     }
 
     function wrap(i) {
@@ -53,7 +140,25 @@ Item {
     }
 
     function activate() {
-        activated(apps[currentIndex])
+        if (fanOpen && fanCurrent >= 0) {
+            choose(fanCurrent)
+            return
+        }
+        const wasHub = fanOpen && currentIndex === fanIndex
+        closeFan()
+        if (wasHub)
+            return
+        if (apps[currentIndex].recent)
+            recentRequested(currentIndex)
+        else
+            activated(apps[currentIndex])
+    }
+
+    // A click beside the icons closes the small ones.
+    MouseArea {
+        anchors.fill: parent
+        enabled: ring.fanOpen
+        onClicked: ring.closeFan()
     }
 
     Rectangle {
@@ -76,7 +181,12 @@ Item {
     Text {
         x: ring.centerX - width / 2
         y: ring.centerY + 100
-        text: ring.apps.length ? ring.apps[ring.currentIndex].name : ""
+        width: Math.min(implicitWidth, 300)
+        elide: Text.ElideMiddle
+        text: ring.fanCurrent >= 0
+              ? (ring.fanItems[ring.fanCurrent].path === "" ? "New document"
+                                                          : ring.fanItems[ring.fanCurrent].name)
+              : ring.apps.length ? ring.apps[ring.currentIndex].name : ""
         color: "white"
         font.pixelSize: 26
         style: Text.Raised
@@ -111,7 +221,7 @@ Item {
             required property int index
             required property var modelData
 
-            readonly property bool selected: index === ring.currentIndex
+            readonly property bool selected: index === ring.currentIndex && ring.fanCurrent < 0
 
             objectName: "app-" + modelData.name
             readonly property point place: ring.position(index)
@@ -169,16 +279,120 @@ Item {
                 }
             }
 
+            Rectangle {
+                readonly property bool isChat: bubble.modelData.view === "chat"
+
+                objectName: isChat ? "unreadBadge" : ""
+                visible: isChat && ring.unread > 0
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.rightMargin: -4
+                anchors.topMargin: -4
+                width: Math.max(30, count.implicitWidth + 14)
+                height: 30
+                radius: 15
+                color: "#1877f2"
+                border.color: "white"
+                border.width: 2
+
+                Text {
+                    id: count
+
+                    objectName: parent.isChat ? "unreadCount" : ""
+                    anchors.centerIn: parent
+                    text: ring.unread > 99 ? "99+" : ring.unread
+                    color: "white"
+                    font.pixelSize: 17
+                    font.bold: true
+                }
+            }
+
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
                 // Only when the mouse moves, so that a mouse at rest does not
                 // take the highlight away from the keyboard.
-                onPositionChanged: ring.currentIndex = bubble.index
-                onClicked: {
+                onPositionChanged: mouse => {
+                    if (!ring.pointerMoved(this, mouse.x, mouse.y))
+                        return
                     ring.currentIndex = bubble.index
+                    ring.fanCurrent = -1
+                }
+                onClicked: mouse => {
+                    ring.pointerMoved(this, mouse.x, mouse.y)
+                    ring.currentIndex = bubble.index
+                    ring.fanCurrent = -1
                     ring.activate()
                 }
+            }
+        }
+    }
+
+    // The small icons: a new document and the latest ones.
+    Repeater {
+        model: ring.fanItems
+
+        delegate: Rectangle {
+            id: small
+
+            required property int index
+            required property var modelData
+
+            readonly property bool selected: index === ring.fanCurrent
+            readonly property bool isNew: modelData.path === ""
+            readonly property point place: ring.fanIndex >= 0 ? ring.fanPosition(index)
+                                                             : Qt.point(0, 0)
+
+            objectName: isNew ? "fan-new" : "fan-" + (index - 1)
+            x: place.x - width / 2
+            y: place.y - height / 2
+            width: 60
+            height: width
+            radius: width / 2
+            visible: ring.spread > 0
+            enabled: ring.fanOpen
+            opacity: ring.spread
+            color: selected ? "#e65c74ad" : "#e6445a8c"
+            border.color: selected ? "#8fc4ff" : "#80ffffff"
+            border.width: selected ? 4 : 1
+            scale: selected ? 1.18 : 1
+
+            Behavior on scale { NumberAnimation { duration: 90 } }
+
+            Text {
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: -2
+                visible: small.isNew
+                text: "+"
+                color: "white"
+                font.pixelSize: 36
+            }
+            Image {
+                anchors.centerIn: parent
+                visible: !small.isNew
+                source: "images/apps/documents.svg"
+                sourceSize: Qt.size(36, 36)
+            }
+            Text {
+                anchors.top: parent.bottom
+                anchors.topMargin: 5
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(implicitWidth, 104)
+                elide: Text.ElideMiddle
+                text: small.modelData.name
+                color: "white"
+                font.pixelSize: 14
+                style: Text.Outline
+                styleColor: "#90101828"
+            }
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                onPositionChanged: mouse => {
+                    if (ring.pointerMoved(this, mouse.x, mouse.y))
+                        ring.fanCurrent = small.index
+                }
+                onClicked: ring.choose(small.index)
             }
         }
     }

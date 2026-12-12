@@ -6,8 +6,8 @@
 #include <QtQml/qqmlregistration.h>
 
 // The user's document area, ~/Albatross, and the folders in it. Nothing else on
-// the disk can be reached from Files or Inky.
-// QML cannot create folders by itself, so that is done here too.
+// the disk can be reached from Diggy or Inks.
+// QML cannot create, move or delete files by itself, so that is done here too.
 class FolderModel : public QFileSystemModel
 {
     Q_OBJECT
@@ -17,6 +17,9 @@ class FolderModel : public QFileSystemModel
 
 public:
     explicit FolderModel(QObject *parent = nullptr);
+
+    // The document area, which is created if it is missing.
+    static QString documentArea();
 
     QString documentsPath() const { return m_documents; }
     QModelIndex documentsIndex() const { return index(m_documents); }
@@ -36,10 +39,25 @@ public:
     // Returns an empty string on success, otherwise a message to show the user.
     Q_INVOKABLE QString createFolder(const QString &parentPath, const QString &name);
 
+    // Rename, move and trash also return an empty string or a message. They
+    // never write over anything.
+    Q_INVOKABLE QString rename(const QString &path, const QString &name);
+    Q_INVOKABLE QString move(const QString &path, const QString &folderPath);
+    // Moves into the hidden folder .trash in the document area.
+    Q_INVOKABLE QString trash(const QString &path);
+    // All folders, as {path, name, depth}, the document area first.
+    Q_INVOKABLE QVariantList allFolders() const;
+
     // Creates an empty, uniquely named document. Returns its path, or an empty
     // string if it could not be created.
     Q_INVOKABLE QString createDocument(const QString &parentPath);
 
 private:
+    // Why a name cannot be used, or an empty string.
+    QString nameProblem(const QString &name) const;
+    // Something the user can see in the document area, so not the area itself,
+    // nothing hidden and no link.
+    bool isUsers(const QString &path) const;
+
     QString m_documents;
 };

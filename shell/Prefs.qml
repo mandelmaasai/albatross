@@ -13,4 +13,12 @@ Settings {
     // Chat services are off until the user turns them on.
     property bool whatsapp: false
     property bool messenger: false
+    property bool telegram: false
+    property bool discord: false
+    property bool slack: false
+    property bool googlemessages: false
+    property bool element: false
+    // Keeps the chats running to show new messages on the home screen. Off by
+    // default, as that costs memory.
+    property bool notices: false
 }

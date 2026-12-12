@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import "apps.js" as Apps
+import "chats.js" as Chats
 
 Window {
     id: window
@@ -18,6 +19,8 @@ Window {
     property string openedView: ""
     property string openedUrl: ""
     property string openedTopic: ""
+    // The document chosen on the home screen, or empty for a new one.
+    property string openedDocument: ""
     property alias currentIndex: ring.currentIndex
     property alias browser: browserLoader.item
 
@@ -31,10 +34,24 @@ Window {
         openedApp = app.name
         openedUrl = app.url ?? ""
         openedTopic = app.topic ?? ""
+        openedDocument = app.document ?? ""
+        ring.closeFan()
         // Set last: this creates the view, which needs the URL.
         openedView = app.view ?? ""
         if (openedUrl !== "" && !embeddedBrowser)
             Qt.openUrlExternally(openedUrl)
+    }
+
+    function showRecent(index) {
+        // qmllint disable missing-property
+        ring.openFan(index, recentLoader.item ? recentLoader.item.recent(4) : [])
+        // qmllint enable missing-property
+    }
+
+    Loader {
+        id: recentLoader
+
+        source: "RecentDocuments.qml"
     }
 
     // Goes home, or first closes an open document.
@@ -47,10 +64,10 @@ Window {
         // qmllint enable missing-property
     }
 
-    // Quitting must not lose an unsaved document.
+    // Quitting saves an open document, and waits if that fails.
     onClosing: close => {
         // qmllint disable missing-property
-        if (filesLoader.item && filesLoader.item.unsaved) {
+        if (filesLoader.item && !filesLoader.item.flush()) {
             close.accepted = false
             filesLoader.item.requestLeave(() => Qt.quit())
         }
@@ -61,6 +78,8 @@ Window {
         openedApp = ""
         openedView = ""
         openedUrl = ""
+        // A chat page that is now hidden must not keep the keyboard.
+        window.requestActivate()
         stage.forceActiveFocus()
     }
 
@@ -88,6 +107,30 @@ Window {
                 else if (!event.isAutoRepeat && (event.key === Qt.Key_Return
                          || event.key === Qt.Key_Enter || event.key === Qt.Key_Space))
                     window.goHome()
+                event.accepted = true
+                return
+            }
+            if (ring.fanOpen) {
+                switch (event.key) {
+                case Qt.Key_Left: ring.moveFan(-1, 0); break
+                case Qt.Key_Right: ring.moveFan(1, 0); break
+                case Qt.Key_Up: ring.moveFan(0, -1); break
+                case Qt.Key_Down: ring.moveFan(0, 1); break
+                case Qt.Key_Tab: ring.stepFan(1); break
+                case Qt.Key_Backtab: ring.stepFan(-1); break
+                case Qt.Key_Escape:
+                case Qt.Key_Backspace:
+                    if (!event.isAutoRepeat)
+                        ring.closeFan()
+                    break
+                case Qt.Key_Return:
+                case Qt.Key_Enter:
+                case Qt.Key_Space:
+                    if (!event.isAutoRepeat)
+                        ring.activate()
+                    break
+                default: return
+                }
                 event.accepted = true
                 return
             }
@@ -136,7 +179,11 @@ Window {
 
             anchors.fill: parent
             apps: Apps.list
+            // qmllint disable missing-property
+            unread: squidLoader.item ? squidLoader.item.unread : 0
+            // qmllint enable missing-property
             onActivated: app => window.open(app)
+            onRecentRequested: index => window.showRecent(index)
         }
 
         Rectangle {
@@ -238,7 +285,7 @@ Window {
         onLoaded: {
             item.homeClicked.connect(window.goHome)
             if (window.openedView === "inks")
-                item.startInks()
+                item.startInks(window.openedDocument)
         }
         // qmllint enable missing-property
     }
@@ -257,8 +304,16 @@ Window {
     }
 
     Loader {
+        id: squidLoader
+
+        // With new messages on the home screen, the chats also run unseen.
+        readonly property bool shown: window.openedView === "chat"
+        readonly property bool listening: Prefs.notices
+                && Chats.list.some(chat => Prefs[chat.key])
+
         anchors.fill: parent
-        active: window.openedView === "chat"
+        active: shown || listening
+        visible: shown
         source: "Squid.qml"
         // qmllint disable missing-property
         onLoaded: {
@@ -268,6 +323,12 @@ Window {
                 window.goHome()
                 window.open({ name: "Settings", view: "settings", topic: "Squid" })
             })
+            if (visible)
+                item.open()
+        }
+        onVisibleChanged: {
+            if (visible && item)
+                item.open()
         }
         // qmllint enable missing-property
     }

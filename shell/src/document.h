@@ -16,6 +16,8 @@ class Document : public QObject
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
     Q_PROPERTY(QString name READ name NOTIFY pathChanged)
     Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged)
+    // A new document with nothing in it, which is not yet a file.
+    Q_PROPERTY(bool blank READ blank NOTIFY contentChanged)
     Q_PROPERTY(int words READ words NOTIFY contentChanged)
     Q_PROPERTY(int characters READ characters NOTIFY contentChanged)
     // Changes with every edit, for bindings that ask about the content.
@@ -36,11 +38,16 @@ public:
     QString path() const { return m_path; }
     QString name() const;
     bool modified() const;
+    bool blank() const;
     int words() const;
     int characters() const;
     int revision() const { return m_revision; }
 
     Q_INVOKABLE bool isDocument(const QString &path) const;
+
+    // The documents changed last, newest first, as {path, name}. Looks through
+    // the whole document area, but does not follow links.
+    Q_INVOKABLE QVariantList recent(int max) const;
 
     // Starts an empty document in a folder. Nothing is written until it is saved.
     Q_INVOKABLE void begin(const QString &folder);

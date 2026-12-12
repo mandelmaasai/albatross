@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "chats.js" as Chats
 
-// Squid: the chats turned on in Settings, one tab each.
+// Squid: the chats that are turned on, one tab each. "+" adds more.
 FocusScope {
     id: squid
 
@@ -16,6 +16,10 @@ FocusScope {
     // Chats that have been looked at are kept loaded while Squid is open.
     property var seen: ({})
 
+    // Unread messages per chat, and in all chats that are turned on.
+    property var counts: ({})
+    readonly property int unread: chats.reduce((sum, chat) => sum + (counts[chat.key] ?? 0), 0)
+
     signal homeClicked()
     signal settingsClicked()
 
@@ -24,13 +28,42 @@ FocusScope {
         seen = Object.assign({ [key]: true }, seen)
     }
 
-    Component.onCompleted: {
-        if (current !== "") {
-            select(current)
-            tabs.itemAt(0).forceActiveFocus()
-        } else {
+    // Called when Squid comes into view. It may have been running unseen.
+    function open() {
+        adder.visible = false
+        focusCurrent()
+    }
+
+    // Shows the chosen chat, or the first one, and puts the keyboard on its tab.
+    function focusCurrent() {
+        if (chats.length === 0) {
             settingsButton.forceActiveFocus()
+            return
         }
+        const index = Math.max(0, chats.findIndex(chat => chat.key === current))
+        select(chats[index].key)
+        tabs.itemAt(index).forceActiveFocus()
+    }
+
+    function report(key, count) {
+        counts = Object.assign({}, counts, { [key]: count })
+    }
+
+    function openAdder() {
+        adder.visible = true
+        choices.itemAt(0).forceActiveFocus()
+    }
+
+    function closeAdder() {
+        adder.visible = false
+        focusCurrent()
+    }
+
+    // Turns a chat on or off. A new one is shown once the list is closed.
+    function toggle(key) {
+        Prefs[key] = !Prefs[key]
+        if (Prefs[key])
+            current = key
     }
 
     Keys.onEscapePressed: event => {
@@ -49,6 +82,8 @@ FocusScope {
     }
 
     Row {
+        id: heading
+
         x: 8
         y: 6
         spacing: 10
@@ -72,19 +107,57 @@ FocusScope {
             font.pixelSize: 22
             font.bold: true
         }
-        Repeater {
-            id: tabs
+    }
 
-            model: squid.chats
+    // The tabs and "+". They scroll sideways when the window is too narrow.
+    Flickable {
+        id: bar
 
-            delegate: BarButton {
-                required property var modelData
+        anchors.left: heading.right
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        y: 4
+        height: 56
+        clip: true
+        contentWidth: tabRow.width + 8
+        boundsBehavior: Flickable.StopAtBounds
 
-                objectName: "tab-" + modelData.key
-                anchors.verticalCenter: parent.verticalCenter
-                text: modelData.name
-                checked: squid.current === modelData.key
-                onClicked: squid.select(modelData.key)
+        function reveal(item) {
+            if (item.x < contentX)
+                contentX = Math.max(0, item.x - 4)
+            else if (item.x + item.width + 8 > contentX + width)
+                contentX = item.x + item.width + 8 - width
+        }
+
+        Row {
+            id: tabRow
+
+            x: 4
+            height: parent.height
+            spacing: 10
+
+            Repeater {
+                id: tabs
+
+                model: squid.chats
+
+                delegate: BarButton {
+                    required property var modelData
+
+                    objectName: "tab-" + modelData.key
+                    y: 4
+                    text: modelData.name
+                    checked: squid.current === modelData.key
+                    onActiveFocusChanged: if (activeFocus) bar.reveal(this)
+                    onClicked: squid.select(modelData.key)
+                }
+            }
+            BarButton {
+                objectName: "addChat"
+                y: 4
+                text: "+"
+                onActiveFocusChanged: if (activeFocus) bar.reveal(this)
+                onClicked: squid.openAdder()
             }
         }
     }
@@ -94,27 +167,42 @@ FocusScope {
 
         anchors.fill: parent
         anchors.topMargin: 64
+        // A web page is drawn on top of everything, so it steps aside for the list.
+        visible: !adder.visible
 
+        // All services, so that turning one on does not reload the others.
         Repeater {
-            model: squid.chats
+            model: Chats.list
 
             delegate: Item {
                 id: chat
 
                 required property var modelData
+                readonly property bool turnedOn: Prefs[modelData.key] === true
+                // qmllint disable missing-property
+                readonly property int unread: Chats.unreadIn(view.item?.title ?? "")
+                // qmllint enable missing-property
 
                 anchors.fill: parent
-                visible: squid.current === modelData.key
+                visible: turnedOn && squid.current === modelData.key
+                onUnreadChanged: squid.report(modelData.key, unread)
 
                 Loader {
                     id: view
 
                     anchors.fill: parent
-                    active: squid.embedded && squid.seen[chat.modelData.key] === true
+                    // All of them, when they are to tell about new messages.
+                    active: squid.embedded && chat.turnedOn
+                            && (Prefs.notices || squid.seen[chat.modelData.key] === true)
                     source: "ChatView.qml"
                     // The type is unknown here, so that Squid does not depend on QtWebView.
                     // qmllint disable missing-property
-                    onLoaded: item.start = chat.modelData.url
+                    onLoaded: {
+                        // Before the address, which starts the loading.
+                        if (chat.modelData.agent)
+                            item.httpUserAgent = chat.modelData.agent
+                        item.start = chat.modelData.url
+                    }
                     // qmllint enable missing-property
                 }
 
@@ -145,7 +233,7 @@ FocusScope {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "No chats yet. Turn them on in Settings."
+                text: "No chats yet. Add one with + or in Settings."
                 color: "#c8d3ea"
                 font.pixelSize: 20
             }
@@ -157,6 +245,74 @@ FocusScope {
                 text: "Open Settings"
                 onClicked: squid.settingsClicked()
             }
+        }
+    }
+
+    Sheet {
+        id: adder
+
+        objectName: "adder"
+        title: "Add or remove chats"
+        panelWidth: 600
+        panelHeight: 420
+        onDismissed: squid.closeAdder()
+
+        Column {
+            anchors.fill: parent
+            spacing: 16
+
+            Grid {
+                id: grid
+
+                width: parent.width
+                columns: 2
+                spacing: 10
+
+                Repeater {
+                    id: choices
+
+                    model: Chats.list
+
+                    delegate: Toggle {
+                        required property int index
+                        required property var modelData
+
+                        objectName: "add-" + modelData.key
+                        width: (grid.width - grid.spacing) / 2
+                        text: modelData.name
+                        checked: Prefs[modelData.key]
+                        onToggled: squid.toggle(modelData.key)
+
+                        // Arrows as in the grid, Tab through everything.
+                        Keys.onLeftPressed: adder.focusChoice(index - 1)
+                        Keys.onRightPressed: adder.focusChoice(index + 1)
+                        Keys.onUpPressed: adder.focusChoice(index - grid.columns)
+                        Keys.onDownPressed: adder.focusChoice(index + grid.columns)
+                        Keys.onTabPressed: adder.focusChoice(index + 1)
+                        Keys.onBacktabPressed: adder.focusChoice(index - 1)
+                    }
+                }
+            }
+            BarButton {
+                id: done
+
+                objectName: "addDone"
+                anchors.right: parent.right
+                text: "Done"
+                onClicked: squid.closeAdder()
+                Keys.onUpPressed: adder.focusChoice(choices.count - 1)
+                Keys.onLeftPressed: adder.focusChoice(choices.count - 1)
+                Keys.onTabPressed: adder.focusChoice(0)
+                Keys.onBacktabPressed: adder.focusChoice(choices.count - 1)
+            }
+        }
+
+        // Past either end of the list is the Done button.
+        function focusChoice(i) {
+            if (i < 0 || i >= choices.count)
+                done.forceActiveFocus()
+            else
+                choices.itemAt(i).forceActiveFocus()
         }
     }
 }

@@ -250,21 +250,25 @@ private slots:
         QVERIFY(isBold("world"));
     }
 
-    void savesAndRenames()
+    // There is no save button: text is written by itself, and a new name applies
+    // when the name has been typed.
+    void savesByItselfAndRenames()
     {
+        QVERIFY(!find("saveButton"));
+        QTRY_VERIFY_WITH_TIMEOUT(readFile("Untitled document.html").contains("world"), 3000);
+        QTRY_VERIFY(!doc()->property("modified").toBool());
+
         setName("Letter");
-        press(Qt::Key_S, Qt::ControlModifier);
+        QVERIFY(QMetaObject::invokeMethod(find("writer"), "rename"));
         QVERIFY(QFile::exists(m_root + "/Letter.html"));
         QVERIFY(!QFile::exists(m_root + "/Untitled document.html"));
-        QVERIFY(!doc()->property("modified").toBool());
 
         writeFile("Taken.html", "other");
         setName("Taken");
-        press(Qt::Key_S, Qt::ControlModifier);
+        QVERIFY(QMetaObject::invokeMethod(find("writer"), "rename"));
         QVERIFY(text("saveStatus").contains("already"));
         QCOMPARE(readFile("Taken.html"), "other");
         setName("Letter");
-        press(Qt::Key_S, Qt::ControlModifier);
     }
 
     void listsLinksAndPictures()
@@ -296,35 +300,20 @@ private slots:
                                           Q_ARG(int, cursorPosition()),
                                           Q_ARG(QString, m_root + "/Pictures/green.png")));
         QCOMPARE(error, "");
-        press(Qt::Key_S, Qt::ControlModifier);
+        press(Qt::Key_S, Qt::ControlModifier); // Still saves at once.
         QVERIFY(textDocument()->toPlainText().startsWith("hello world"));
         QVERIFY(readFile("Letter.html").contains("data:image/"));
         QTest::qWait(300);
         screenshot("writer");
     }
 
-    void escapeAsksBeforeUnsavedChangesAreLost()
+    void leavingSavesWithoutAsking()
     {
         moveToEnd();
-        type(" unsaved");
-        closeWithEscape();
-        QTRY_COMPARE(focused(), "saveFirstButton");
-        // Esc may still be held when the question appears: its repeats are ignored.
-        QKeyEvent repeat(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier, QString(), true);
-        QCoreApplication::sendEvent(m_window, &repeat);
-        QTest::qWait(100);
-        QCOMPARE(focused(), "saveFirstButton");
-        screenshot("unsaved");
-        press(Qt::Key_Escape); // Cancel: the dialog closes at once.
-        QTRY_COMPARE(focused(), "editorText");
-
-        QVERIFY(!m_window->close()); // Quitting asks too.
-        QTRY_COMPARE(focused(), "saveFirstButton");
-        press(Qt::Key_Tab);
-        QCOMPARE(focused(), "discardButton");
-        press(Qt::Key_Return);
+        type(" lastwords");
+        closeWithEscape(); // Sooner than the automatic save.
         QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
-        QVERIFY(!readFile("Letter.html").contains("unsaved"));
+        QVERIFY(readFile("Letter.html").contains("lastwords"));
     }
 
     void inksStartsWithAnEmptyPage()
@@ -332,7 +321,9 @@ private slots:
         closeWithEscape(); // Leave Files.
         QCOMPARE(opened(), "");
         const QStringList before = QDir(m_root).entryList(QDir::Files);
-        clickApp("app-Inks");
+        openFan();
+        QCOMPARE(opened(), ""); // Only the small icons so far.
+        clickApp("fan-new");
         QTRY_COMPARE(focused(), "editorText");
         QCOMPARE(opened(), "Inks");
         QCOMPARE(doc()->property("words").toInt(), 0);
@@ -340,13 +331,54 @@ private slots:
         QCOMPARE(opened(), "");
         QCOMPARE(QDir(m_root).entryList(QDir::Files), before);
 
-        clickApp("app-Inks");
+        goTo("app-Inks");
+        press(Qt::Key_Return);
+        press(Qt::Key_Return); // "New" is highlighted first.
         QTRY_COMPARE(focused(), "editorText");
         type("first words");
-        press(Qt::Key_S, Qt::ControlModifier);
-        QVERIFY(readFile("Untitled document.html").contains("first words"));
+        QTRY_VERIFY_WITH_TIMEOUT(readFile("Untitled document.html").contains("first words"), 3000);
         screenshot("inks");
         closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    void inksShowsTheLatestDocuments()
+    {
+        for (int i = 1; i <= 5; ++i) {
+            QTest::qWait(30);
+            writeFile(QString("Note %1.html").arg(i),
+                      "<html><head><meta name=\"generator\" content=\"Albatross\" /></head>"
+                      "<body><p>note</p></body></html>");
+        }
+        QTest::qWait(30);
+        writeFile("foreign.html", "<html><body>not ours</body></html>");
+        // A document of ours outside the area, reachable only through the link.
+        QFile::copy(m_root + "/Note 1.html", m_outside + "/Hidden.html");
+
+        const QPoint before = centreOf("app-Cells");
+        openFan();
+        screenshot("fan");
+        QVERIFY(centreOf("app-Cells") != before); // The others have made room.
+        QCOMPARE(find("fan-0")->property("modelData").toMap().value("name").toString(), "Note 5");
+        QCOMPARE(find("fan-3")->property("modelData").toMap().value("name").toString(), "Note 2");
+        QVERIFY(!find("fan-4"));
+
+        press(Qt::Key_Escape); // A short press is enough for this.
+        QTest::qWait(400);
+        QCOMPARE(centreOf("app-Cells"), before);
+        QVERIFY(!visible("fan-new"));
+
+        openFan();
+        clickApp("app-Inks"); // Clicking Inks again closes them.
+        QTest::qWait(400);
+        QVERIFY(!visible("fan-new"));
+
+        openFan();
+        press(Qt::Key_Tab);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "editorText");
+        QCOMPARE(find("documentName")->property("text").toString(), "Note 5");
+        closeWithEscape(); // Unchanged, so it goes straight home.
         QCOMPARE(opened(), "");
     }
 
@@ -381,14 +413,133 @@ private slots:
         QVERIFY(!mine); // Other people's HTML files are never opened and rewritten.
     }
 
+    // --- Moving, renaming and deleting ---
+
+    void marksRenamesAndDeletes()
+    {
+        closeWithEscape(); // Leave the document.
+        QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
+        // A folder of its own, so that every row is on screen.
+        QVERIFY(QDir(m_root).mkpath("Desk/Inner"));
+        writeFile("Desk/Taken.html", "other");
+        writeFile("Desk/Old name.html", "<html><head><meta name=\"generator\" content=\"Albatross\" /></head>"
+                                   "<body><p>kept</p></body></html>");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root + "/Desk")));
+        QVERIFY(!visible("moveButton"));
+
+        QTRY_VERIFY(find("mark-Old name.html"));
+        QTest::qWait(300);
+        clickItem("mark-Old name.html");
+        QTRY_VERIFY(visible("renameButton"));
+        QVERIFY(visible("moveButton"));
+        QVERIFY(visible("deleteButton"));
+        screenshot("marked");
+        clickItem("renameButton");
+        QTRY_COMPARE(focused(), "nameInput");
+        QCOMPARE(text("nameInput"), "Old name"); // Without the ending.
+        type("Taken");
+        press(Qt::Key_Return);
+        QVERIFY(text("errorText").contains("already"));
+        QCOMPARE(readFile("Desk/Taken.html"), "other");
+        find("nameInput")->setProperty("text", "New name");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(QFile::exists(m_root + "/Desk/New name.html"));
+        QVERIFY(!QFile::exists(m_root + "/Desk/Old name.html"));
+
+        QTRY_VERIFY(find("mark-New name.html"));
+        clickItem("mark-New name.html");
+        clickItem("deleteButton");
+        QTRY_COMPARE(focused(), "keepFilesButton");
+        press(Qt::Key_Escape);
+        QVERIFY(QFile::exists(m_root + "/Desk/New name.html"));
+        clickItem("deleteButton");
+        press(Qt::Key_Tab);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!QFile::exists(m_root + "/Desk/New name.html"));
+        QVERIFY(readFile(".trash/New name.html").contains("kept")); // Not lost.
+        QVERIFY(!visible("deleteButton"));
+    }
+
+    void movesThroughTheMenuAndByDragging()
+    {
+        writeFile("Desk/Move me.html", "a");
+        writeFile("Desk/Drag me.html", "b");
+        QTRY_VERIFY(find("mark-Move me.html"));
+        clickItem("mark-Move me.html");
+        clickItem("moveButton");
+        QTRY_COMPARE(focused(), "target-My documents");
+        screenshot("move");
+        clickItem("target-Pictures");
+        QTRY_VERIFY(QFile::exists(m_root + "/Pictures/Move me.html"));
+        QVERIFY(!QFile::exists(m_root + "/Desk/Move me.html"));
+
+        // With the keyboard only: Space marks, F2 renames.
+        writeFile("Desk/Keys.html", "k");
+        QTRY_VERIFY(find("row-Keys.html"));
+        QTest::qWait(300);
+        QObject *list = find("fileList");
+        QVERIFY(QMetaObject::invokeMethod(list, "forceActiveFocus"));
+        while (find("fileList")->property("currentItem").value<QObject *>()->objectName() != "row-Keys.html")
+            press(Qt::Key_Down);
+        press(Qt::Key_Space);
+        QVERIFY(visible("moveButton"));
+        press(Qt::Key_Space);
+        QVERIFY(!visible("moveButton"));
+        press(Qt::Key_F2);
+        QTRY_COMPARE(focused(), "nameInput");
+        press(Qt::Key_Escape);
+
+        // Onto a folder in the list, and onto a folder in the tree.
+        QTRY_VERIFY(find("row-Drag me.html"));
+        QTest::qWait(300);
+        drag("row-Drag me.html", centreOf("row-Inner"));
+        QTRY_VERIFY(QFile::exists(m_root + "/Desk/Inner/Drag me.html"));
+
+        writeFile("Desk/To the tree.html", "c");
+        QTRY_VERIFY(find("row-To the tree.html"));
+        QTest::qWait(300);
+        QQuickItem *tree = qobject_cast<QQuickItem *>(find("folderTree"));
+        QQuickItem *node = findText(tree, "Pictures");
+        QVERIFY(node);
+        drag("row-To the tree.html",
+             node->mapToScene(QPointF(node->width() / 2, node->height() / 2)).toPoint());
+        QTRY_VERIFY(QFile::exists(m_root + "/Pictures/To the tree.html"));
+    }
+
+    void movingAndDeletingStayInsideAndOverwriteNothing()
+    {
+        QObject *view = find("files");
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, m_root)));
+        auto call = [&](const char *method, const QString &first, const QString &second = QString()) {
+            QObject *model = view->property("folderModel").value<QObject *>();
+            QString result;
+            if (second.isNull())
+                QMetaObject::invokeMethod(model, method, Q_RETURN_ARG(QString, result), Q_ARG(QString, first));
+            else
+                QMetaObject::invokeMethod(model, method, Q_RETURN_ARG(QString, result), Q_ARG(QString, first),
+                                          Q_ARG(QString, second));
+            return result;
+        };
+        writeFile("twin.txt", "top");
+        writeFile("Projects/twin.txt", "below");
+        QVERIFY(!call("move", m_root + "/twin.txt", m_root + "/Projects").isEmpty());
+        QCOMPARE(readFile("Projects/twin.txt"), "below");
+        QVERIFY(!call("move", m_root + "/twin.txt", m_outside).isEmpty());
+        QVERIFY(!call("move", m_root + "/Documents", m_root + "/Documents/Invoices").isEmpty());
+        QVERIFY(!call("move", m_outside + "/secret.txt", m_root).isEmpty());
+        QVERIFY(!call("rename", m_root + "/twin.txt", "../out").isEmpty());
+        QVERIFY(!call("rename", m_root + "/twin.txt", ".hidden").isEmpty());
+        for (const QString &path : {m_root, m_outside + "/secret.txt", m_root + "/way-out", m_root + "/.trash"})
+            QVERIFY2(!call("trash", path).isEmpty(), qPrintable(path));
+        QVERIFY(QFile::exists(m_outside + "/secret.txt"));
+        QVERIFY(QFile::exists(m_root + "/twin.txt"));
+    }
+
     // --- Squid and Settings ---
 
     void squidStartsWithoutAnyChats()
     {
-        closeWithEscape(); // Leave the document, which has unsaved changes.
-        QTRY_COMPARE(focused(), "saveFirstButton");
-        press(Qt::Key_Tab);
-        press(Qt::Key_Return); // Don't save.
+        closeWithEscape(); // Leave the document.
         QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
         closeWithEscape(); // Leave Files.
         QCOMPARE(opened(), "");
@@ -426,6 +577,85 @@ private slots:
         screenshot("squid");
         closeWithEscape();
         QCOMPARE(opened(), "");
+    }
+
+    void plusAddsAndRemovesChats()
+    {
+        clickApp("app-Squid");
+        QTRY_COMPARE(focused(), "tab-whatsapp");
+        clickItem("addChat");
+        QTRY_COMPARE(focused(), "add-whatsapp");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "add-telegram");
+        press(Qt::Key_Return);
+        QVERIFY(settingsContain("telegram=true"));
+        screenshot("add-chat");
+        press(Qt::Key_Escape); // A short press closes the list, not Squid.
+        QTRY_COMPARE(focused(), "tab-telegram");
+        QCOMPARE(opened(), "Squid");
+        QCOMPARE(find("squid")->property("current").toString(), "telegram");
+
+        clickItem("addChat");
+        clickItem("add-telegram");
+        clickItem("addDone");
+        QVERIFY(!find("tab-telegram"));
+        QTRY_COMPARE(focused(), "tab-whatsapp");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    // The chat pages themselves are not loaded here, so their counts are given.
+    void newMessagesShowOnTheSquidIcon()
+    {
+        clickApp("app-Squid");
+        QTRY_COMPARE(focused(), "tab-whatsapp");
+        report("whatsapp", 1);
+        closeWithEscape();
+        QVERIFY(!visible("unreadBadge")); // Off until chosen: Squid is gone.
+
+        switchNotices();
+        QVERIFY(settingsContain("notices=true"));
+        QVERIFY(find("squid")); // Running unseen,
+        const int before = currentIndex();
+        press(Qt::Key_Tab);     // without taking the keyboard.
+        QVERIFY(currentIndex() != before);
+        QVERIFY(!visible("unreadBadge"));
+        report("whatsapp", 1);
+        QVERIFY(visible("unreadBadge"));
+        QCOMPARE(find("unreadCount")->property("text").toString(), "1");
+        report("messenger", 2);
+        QCOMPARE(find("unreadCount")->property("text").toString(), "3");
+        report("messenger", 0);
+        screenshot("badge");
+
+        clickApp("app-Squid");
+        QTRY_COMPARE(focused(), "tab-whatsapp");
+        closeWithEscape();
+        QCOMPARE(find("unreadCount")->property("text").toString(), "1");
+
+        switchNotices();
+        QVERIFY(settingsContain("notices=false"));
+        QTRY_VERIFY(!find("squid"));
+        QVERIFY(!visible("unreadBadge"));
+    }
+
+    void chatTitlesTellTheNumberOfMessages()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData("import QtQml\n"
+                          "import \"qrc:/qt/qml/Albatross/chats.js\" as Chats\n"
+                          "QtObject { function run(t: string): int { return Chats.unreadIn(t) } }",
+                          QUrl());
+        QScopedPointer<QObject> object(component.create());
+        QVERIFY2(object, qPrintable(component.errorString()));
+        const QList<std::pair<QString, int>> titles{{"WhatsApp", 0}, {"(1) WhatsApp", 1},
+                {"(12) Messenger | Facebook", 12}, {"(20+) Facebook", 20}, {"Call (1)", 0}, {"", 0}};
+        for (const auto &[title, count] : titles) {
+            int result = -1;
+            QVERIFY(QMetaObject::invokeMethod(object.data(), "run", Q_RETURN_ARG(int, result),
+                                              Q_ARG(QString, title)));
+            QVERIFY2(result == count, qPrintable(title));
+        }
     }
 
     void settingsChangeTheHomeScreen()
@@ -513,6 +743,33 @@ private:
         QTest::qWait(1700);
         QTest::keyRelease(m_window, Qt::Key_Escape);
         QTest::qWait(100);
+    }
+
+    void report(const char *chat, int count)
+    {
+        QVERIFY(QMetaObject::invokeMethod(find("squid"), "report", Q_ARG(QVariant, chat),
+                                          Q_ARG(QVariant, count)));
+        QTest::qWait(50);
+    }
+
+    // Turns "new messages on the home screen" on or off, and goes back home.
+    void switchNotices()
+    {
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Squid");
+        clickItem("toggle-notices");
+        press(Qt::Key_Left);
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    // Clicks Inks and waits for the small icons to arrive.
+    void openFan()
+    {
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        QVERIFY(visible("fan-new"));
     }
 
     // Moves the highlight on the home screen to an app.
@@ -646,6 +903,31 @@ private:
     {
         QFile file(m_root + '/' + name);
         return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+    }
+
+    // Drags with the mouse from an item to a point, in several steps.
+    void drag(const char *objectName, const QPoint &to)
+    {
+        const QPoint from = centreOf(objectName) - QPoint(100, 0);
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, from);
+        for (int step = 1; step <= 10; ++step) {
+            QTest::mouseMove(m_window, from + (to - from) * step / 10);
+            QTest::qWait(20);
+        }
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, to);
+        QTest::qWait(200);
+    }
+
+    // The item with the given file name, as shown in the folder tree.
+    static QQuickItem *findText(QQuickItem *item, const QString &fileName)
+    {
+        if (item->property("fileName").toString() == fileName)
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (QQuickItem *found = findText(child, fileName))
+                return found;
+        }
+        return nullptr;
     }
 
     // Saves pictures when ALBATROSS_SCREENSHOTS names a folder.

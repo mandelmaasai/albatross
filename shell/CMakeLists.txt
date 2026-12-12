@@ -23,6 +23,7 @@ qt_add_qml_module(albatross_ui
     QML_FILES
         Main.qml
         Ring.qml
+        RecentDocuments.qml
         Browser.qml
         FileManager.qml
         BarButton.qml

@@ -31,10 +31,11 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 |---|---|---|
 | Home screen | Arrows or Tab to move, Enter to open | Point and click |
 | Web | Cmd+L address bar, Enter to go | Back, address bar |
-| Diggy | Tab between buttons, tree and list; arrows to move; Enter to open; Backspace to go up | Click |
+| Diggy | Tab between buttons, tree and list; arrows to move; Enter to open; Backspace to go up; Space marks, F2 renames, Delete deletes | Click to open; the circle marks, then Rename, Move… or Delete; drag onto a folder to move |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
-| Squid | Tab between the chat tabs, Enter to show one | Click a tab |
-| Inks | Cmd+S save, Cmd+B, Cmd+I, Cmd+U; Shift+Tab from the text to the toolbar | Toolbar |
+| Squid | Tab between the chat tabs and +, Enter to show one; arrows in the list of chats, Esc closes it | Click a tab or + |
+| Inks on the home screen | Enter shows the recent documents, arrows or Tab between them, Esc closes them | Click Inks, then a document or New |
+| Inks | Saves by itself; Cmd+B, Cmd+I, Cmd+U; Shift+Tab from the text to the toolbar | Toolbar |
 
 Once you have clicked inside a web page, the keys go to the page.
 
@@ -43,7 +44,8 @@ There is no gamepad support yet, and touch is untried.
 ## Contents
 
 - `Main.qml` window, home screen and the opening of apps
-- `Ring.qml` the ring of apps, with clock and date
+- `Ring.qml` the ring of apps, with clock, date and the small icons for recent documents
+- `RecentDocuments.qml` asks for those documents
 - `HomeButton.qml` the albatross button and its circle
 - `Browser.qml` web page with address bar (prototype on Mac only)
 - `FileManager.qml` Diggy
