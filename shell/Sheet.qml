@@ -8,6 +8,7 @@ FocusScope {
     property real panelWidth: 520
     property real panelHeight: 220
     default property alias content: body.data
+    property bool light: false
 
     signal dismissed()
 
@@ -23,7 +24,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#c0101828"
+        color: sheet.light ? "#800e1730" : "#c0101828"
 
         MouseArea {
             anchors.fill: parent
@@ -36,14 +37,14 @@ FocusScope {
         width: Math.min(sheet.panelWidth, parent.width - 32)
         height: Math.min(sheet.panelHeight, parent.height - 32)
         radius: 16
-        color: "#2a3a5e"
+        color: sheet.light ? "white" : "#2a3a5e"
 
         Text {
             id: heading
 
             x: 24
             y: 20
-            color: "white"
+            color: sheet.light ? "#14213d" : "white"
             font.pixelSize: 22
         }
         Item {

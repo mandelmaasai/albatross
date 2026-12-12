@@ -2,6 +2,7 @@
 #include "foldermodel.h"
 
 #include <QClipboard>
+#include <QDate>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -35,7 +36,9 @@ bool toNumber(const QString &text, double *number)
 
 } // namespace
 
-// Reads one formula from left to right.
+// Reads one formula from left to right and works it out on the way. Mistakes in
+// a value, such as dividing by zero, travel along as values, so that IF and
+// IFERROR can pass them by. A formula that cannot be read is "#ERROR".
 class Spreadsheet::Formula
 {
 public:
@@ -43,23 +46,93 @@ public:
 
     Value result()
     {
-        Value value;
-        value.number = expression();
+        const Value value = expression();
         skipSpaces();
-        if (m_error.isEmpty() && m_at < m_text.size())
-            fail();
-        if (m_error.isEmpty() && !std::isfinite(value.number))
-            m_error = QStringLiteral("#ERROR");
-        value.error = m_error;
-        value.isNumber = m_error.isEmpty();
-        return value;
+        if (m_broken || m_at < m_text.size())
+            return error("#ERROR");
+        // A formula that only points at an empty cell shows 0.
+        return value.kind == Value::Empty ? number(0) : value;
     }
 
 private:
-    void fail(const QString &error = QStringLiteral("#ERROR"))
+    // An argument of a function: a range of cells, or a value.
+    struct Argument
     {
-        if (m_error.isEmpty())
-            m_error = error;
+        bool isRange = false;
+        int top = 0, left = 0, bottom = 0, right = 0;
+        Value value;
+    };
+
+    static Value number(double n)
+    {
+        if (!std::isfinite(n))
+            return error("#ERROR");
+        return Value{Value::Number, n, QString()};
+    }
+    static Value boolean(bool b) { return Value{Value::Boolean, b ? 1.0 : 0.0, QString()}; }
+    static Value string(const QString &s) { return Value{Value::Text, 0, s}; }
+    static Value error(const char *code) { return Value{Value::Error, 0, QLatin1String(code)}; }
+
+    // As a number, for arithmetic.
+    static Value asNumber(const Value &value)
+    {
+        double n = 0;
+        switch (value.kind) {
+        case Value::Empty: return number(0);
+        case Value::Number:
+        case Value::Boolean: return number(value.number);
+        case Value::Text: return toNumber(value.text, &n) ? number(n) : error("#VALUE");
+        case Value::Error: break;
+        }
+        return value;
+    }
+
+    static QString asText(const Value &value)
+    {
+        switch (value.kind) {
+        case Value::Number: return QString::number(value.number, 'g', 12);
+        case Value::Boolean: return value.number != 0 ? QStringLiteral("TRUE") : QStringLiteral("FALSE");
+        case Value::Text:
+        case Value::Error: return value.text;
+        case Value::Empty: break;
+        }
+        return QString();
+    }
+
+    // Numbers come before text, as in Excel. Text ignores upper and lower case.
+    static int compare(Value a, Value b)
+    {
+        if (a.kind == Value::Empty)
+            a = b.kind == Value::Text ? string(QString()) : number(0);
+        if (b.kind == Value::Empty)
+            b = a.kind == Value::Text ? string(QString()) : number(0);
+        const bool textA = a.kind == Value::Text;
+        const bool textB = b.kind == Value::Text;
+        if (textA != textB)
+            return textA ? 1 : -1;
+        if (textA)
+            return QString::compare(a.text, b.text, Qt::CaseInsensitive);
+        return a.number < b.number ? -1 : a.number > b.number ? 1 : 0;
+    }
+
+    static bool holds(const QString &op, int order)
+    {
+        if (op == QLatin1String("="))
+            return order == 0;
+        if (op == QLatin1String("<>"))
+            return order != 0;
+        if (op == QLatin1String("<"))
+            return order < 0;
+        if (op == QLatin1String(">"))
+            return order > 0;
+        if (op == QLatin1String("<="))
+            return order <= 0;
+        return order >= 0;
+    }
+
+    void broken()
+    {
+        m_broken = true;
         m_at = m_text.size();
     }
 
@@ -89,70 +162,132 @@ private:
         return found.captured();
     }
 
-    double expression()
+    // Lowest first: comparisons, &, + and -, * and /.
+    Value expression()
     {
-        double value = term();
+        static const QRegularExpression comparison(QStringLiteral("<>|<=|>=|=|<|>"));
+        Value value = joined();
+        for (;;) {
+            const QString op = match(comparison);
+            if (op.isEmpty())
+                return value;
+            const Value other = joined();
+            if (value.kind != Value::Error)
+                value = other.kind == Value::Error ? other : boolean(holds(op, compare(value, other)));
+        }
+    }
+
+    Value joined()
+    {
+        Value value = sum();
+        while (take('&')) {
+            const Value other = sum();
+            if (value.kind != Value::Error) {
+                const QString both = asText(value) + asText(other);
+                value = other.kind == Value::Error ? other
+                        : both.size() > 10000 ? error("#VALUE") : string(both);
+            }
+        }
+        return value;
+    }
+
+    static Value calculate(const Value &a, const Value &b, char op)
+    {
+        const Value x = asNumber(a);
+        if (x.kind == Value::Error)
+            return x;
+        const Value y = asNumber(b);
+        if (y.kind == Value::Error)
+            return y;
+        switch (op) {
+        case '+': return number(x.number + y.number);
+        case '-': return number(x.number - y.number);
+        case '*': return number(x.number * y.number);
+        }
+        return y.number == 0 ? error("#DIV/0") : number(x.number / y.number);
+    }
+
+    Value sum()
+    {
+        Value value = product();
         for (;;) {
             if (take('+'))
-                value += term();
+                value = calculate(value, product(), '+');
             else if (take('-'))
-                value -= term();
+                value = calculate(value, product(), '-');
             else
                 return value;
         }
     }
 
-    double term()
+    Value product()
     {
-        double value = factor();
+        Value value = factor();
         for (;;) {
-            if (take('*')) {
-                value *= factor();
-            } else if (take('/')) {
-                const double divisor = factor();
-                if (divisor == 0)
-                    fail(QStringLiteral("#DIV/0"));
-                else
-                    value /= divisor;
-            } else {
+            if (take('*'))
+                value = calculate(value, factor(), '*');
+            else if (take('/'))
+                value = calculate(value, factor(), '/');
+            else
                 return value;
-            }
         }
     }
 
-    double factor()
+    Value factor()
     {
-        static const QRegularExpression number(QStringLiteral("\\d+(\\.\\d*)?|\\.\\d+"));
-        static const QRegularExpression word(QStringLiteral("[A-Za-z]+(?=\\s*\\()"));
+        static const QRegularExpression digits(QStringLiteral("\\d+(\\.\\d*)?|\\.\\d+"));
+        static const QRegularExpression call(QStringLiteral("[A-Za-z]+(?=\\s*\\()"));
+        static const QRegularExpression truth(QStringLiteral("(TRUE|FALSE)(?![A-Za-z0-9])"),
+                                              QRegularExpression::CaseInsensitiveOption);
         if (++m_depth > 100) {
-            fail();
-            return 0;
+            broken();
+            return error("#ERROR");
         }
-        double value = 0;
+        Value value;
+        int row = 0, column = 0;
+        QString found;
         if (take('-')) {
-            value = -factor();
+            value = calculate(number(0), factor(), '-');
         } else if (take('+')) {
             value = factor();
         } else if (take('(')) {
             value = expression();
             if (!take(')'))
-                fail();
-        } else if (const QString name = match(word); !name.isEmpty()) {
-            value = function(name.toUpper());
-        } else if (int row = 0, column = 0; reference(&row, &column)) {
-            const Value cell = m_sheet.value(row, column);
-            if (!cell.error.isEmpty())
-                fail(cell.error);
-            else if (!cell.isNumber && !cell.isEmpty)
-                fail();
-            value = cell.number;
-        } else if (const QString digits = match(number); !digits.isEmpty()) {
-            value = digits.toDouble();
+                broken();
+        } else if (take('"')) {
+            value = quoted();
+        } else if (!(found = match(call)).isEmpty()) {
+            value = function(found.toUpper());
+        } else if (!(found = match(truth)).isEmpty()) {
+            value = boolean(found.compare(QLatin1String("TRUE"), Qt::CaseInsensitive) == 0);
+        } else if (reference(&row, &column)) {
+            value = m_sheet.value(row, column);
+        } else if (!(found = match(digits)).isEmpty()) {
+            value = number(found.toDouble());
         } else {
-            fail();
+            broken();
         }
         --m_depth;
         return value;
+    }
+
+    // After the opening quote. Two quotes make one.
+    Value quoted()
+    {
+        QString result;
+        while (m_at < m_text.size()) {
+            const QChar c = m_text.at(m_at++);
+            if (c != QLatin1Char('"')) {
+                result += c;
+            } else if (m_at < m_text.size() && m_text.at(m_at) == c) {
+                result += c;
+                ++m_at;
+            } else {
+                return string(result);
+            }
+        }
+        broken();
+        return error("#ERROR");
     }
 
     bool reference(int *row, int *column)
@@ -168,70 +303,344 @@ private:
         *column = across - 1;
         *row = found.mid(letters).toInt() - 1;
         if (*row < 0)
-            fail();
+            broken();
         return true;
     }
 
-    // Only numbers count in a function. Text and empty cells are passed over.
-    double function(const QString &name)
+    Argument argument()
     {
-        QList<double> numbers;
+        Argument result;
+        const qsizetype before = m_at;
+        int row = 0, column = 0, lastRow = 0, lastColumn = 0;
+        if (reference(&row, &column)) {
+            const bool range = take(':');
+            if (range && !reference(&lastRow, &lastColumn))
+                broken();
+            if (!range) {
+                lastRow = row;
+                lastColumn = column;
+            }
+            skipSpaces();
+            const bool alone = m_at >= m_text.size() || QStringLiteral(",;)").contains(m_text.at(m_at));
+            if (range || alone) {
+                result.isRange = true;
+                result.top = std::min(row, lastRow);
+                result.left = std::min(column, lastColumn);
+                result.bottom = std::max(row, lastRow);
+                result.right = std::max(column, lastColumn);
+                return result;
+            }
+        }
+        // Part of something longer, such as A1+1.
+        m_at = before;
+        result.value = expression();
+        return result;
+    }
+
+    // An argument where one value is wanted.
+    Value single(const Argument &argument) const
+    {
+        if (!argument.isRange)
+            return argument.value;
+        if (argument.top != argument.bottom || argument.left != argument.right)
+            return error("#VALUE");
+        return m_sheet.value(argument.top, argument.left);
+    }
+
+    // Calls back with the value of every filled cell in a range.
+    template<typename Visit>
+    void eachCell(const Argument &range, Visit visit) const
+    {
+        // Outside the sheet there is nothing.
+        const int bottom = std::min(range.bottom, m_sheet.m_rows - 1);
+        const int right = std::min(range.right, m_sheet.m_columns - 1);
+        for (int row = range.top; row <= bottom; ++row) {
+            for (int column = range.left; column <= right; ++column) {
+                if (m_sheet.m_cells.contains(key(row, column)))
+                    visit(m_sheet.value(row, column));
+            }
+        }
+    }
+
+    // What counts for SUM and its like: numbers in cells, and values written in
+    // the formula. Text in cells is passed over.
+    Value numbers(const QList<Argument> &arguments, QList<double> *result) const
+    {
+        Value problem;
+        for (const Argument &argument : arguments) {
+            if (argument.isRange) {
+                eachCell(argument, [&](const Value &cell) {
+                    if (cell.kind == Value::Number)
+                        *result << cell.number;
+                    else if (cell.kind == Value::Error)
+                        problem = cell;
+                });
+            } else {
+                const Value value = asNumber(argument.value);
+                if (value.kind == Value::Error)
+                    problem = value;
+                else
+                    *result << value.number;
+            }
+        }
+        return problem;
+    }
+
+    // Whether a cell meets the condition of SUMIF and COUNTIF, such as ">5",
+    // "<>0" or "apple*".
+    static bool meets(const Value &cell, const Value &condition)
+    {
+        if (condition.kind != Value::Text)
+            return cell.kind != Value::Empty && cell.kind != Value::Text && compare(cell, condition) == 0;
+
+        static const QRegularExpression parts(QStringLiteral("^(<>|<=|>=|=|<|>)?(.*)$"),
+                                              QRegularExpression::DotMatchesEverythingOption);
+        const auto found = parts.match(condition.text);
+        const QString op = found.captured(1).isEmpty() ? QStringLiteral("=") : found.captured(1);
+        const QString wanted = found.captured(2);
+        double n = 0;
+        if (toNumber(wanted, &n)) {
+            const Value value = asNumber(cell);
+            if (cell.kind == Value::Empty || value.kind != Value::Number)
+                return op == QLatin1String("<>");
+            return holds(op, compare(value, number(n)));
+        }
+        if (op == QLatin1String("=") || op == QLatin1String("<>")) {
+            const QRegularExpression pattern(QRegularExpression::wildcardToRegularExpression(
+                    wanted, QRegularExpression::UnanchoredWildcardConversion),
+                    QRegularExpression::CaseInsensitiveOption);
+            const auto match = pattern.match(asText(cell), 0, QRegularExpression::NormalMatch,
+                                             QRegularExpression::AnchorAtOffsetMatchOption);
+            const bool same = match.hasMatch() && match.capturedLength() == asText(cell).size();
+            return same == (op == QLatin1String("="));
+        }
+        return cell.kind == Value::Text && holds(op, compare(cell, string(wanted)));
+    }
+
+    Value function(const QString &name)
+    {
+        QList<Argument> arguments;
         take('(');
-        do {
-            const qsizetype before = m_at;
-            int row = 0, column = 0, lastRow = 0, lastColumn = 0;
-            if (reference(&row, &column) && take(':')) {
-                if (!reference(&lastRow, &lastColumn)) {
-                    fail();
+        if (!take(')')) {
+            do {
+                arguments << argument();
+            } while (!m_broken && (take(',') || take(';')));
+            if (!take(')'))
+                broken();
+        }
+        if (m_broken)
+            return error("#ERROR");
+
+        const qsizetype count = arguments.size();
+        auto is = [&name](const char *other) { return name == QLatin1String(other); };
+        // The value of argument i, or what is used when it is left out.
+        auto value = [&](qsizetype i, const Value &otherwise = Value()) {
+            return i < count ? single(arguments.at(i)) : otherwise;
+        };
+
+        if (is("SUM") || is("AVERAGE") || is("MIN") || is("MAX")) {
+            QList<double> list;
+            const Value problem = numbers(arguments, &list);
+            if (problem.kind == Value::Error)
+                return problem;
+            double total = 0;
+            for (const double n : std::as_const(list))
+                total += n;
+            if (is("SUM"))
+                return number(total);
+            if (is("AVERAGE"))
+                return list.isEmpty() ? error("#DIV/0") : number(total / list.size());
+            if (list.isEmpty())
+                return number(0);
+            return number(is("MIN") ? *std::min_element(list.cbegin(), list.cend())
+                                    : *std::max_element(list.cbegin(), list.cend()));
+        }
+        if (is("COUNT") || is("COUNTA")) {
+            const bool all = is("COUNTA");
+            int found = 0;
+            for (const Argument &argument : std::as_const(arguments)) {
+                if (argument.isRange) {
+                    eachCell(argument, [&](const Value &cell) {
+                        if (all ? cell.kind != Value::Empty : cell.kind == Value::Number)
+                            ++found;
+                    });
+                } else if (all || asNumber(argument.value).kind == Value::Number) {
+                    ++found;
+                }
+            }
+            return number(found);
+        }
+        if (is("IF")) {
+            if (count < 2 || count > 3)
+                return error("#ERROR");
+            const Value test = asNumber(value(0));
+            if (test.kind == Value::Error)
+                return test;
+            return test.number != 0 ? value(1) : value(2, boolean(false));
+        }
+        if (is("IFERROR")) {
+            if (count != 2)
+                return error("#ERROR");
+            const Value first = value(0);
+            return first.kind == Value::Error ? value(1) : first;
+        }
+        if (is("AND") || is("OR")) {
+            QList<bool> list;
+            Value problem;
+            for (const Argument &argument : std::as_const(arguments)) {
+                if (argument.isRange) {
+                    eachCell(argument, [&](const Value &cell) {
+                        if (cell.kind == Value::Number || cell.kind == Value::Boolean)
+                            list << (cell.number != 0);
+                        else if (cell.kind == Value::Error)
+                            problem = cell;
+                    });
+                } else {
+                    const Value truth = asNumber(argument.value);
+                    if (truth.kind == Value::Error)
+                        problem = truth;
+                    else
+                        list << (truth.number != 0);
+                }
+            }
+            if (problem.kind == Value::Error)
+                return problem;
+            if (list.isEmpty())
+                return error("#VALUE");
+            return boolean(is("AND") ? !list.contains(false) : list.contains(true));
+        }
+        if (is("COUNTIF") || is("SUMIF")) {
+            const bool sums = is("SUMIF");
+            if (count < 2 || count > (sums ? 3 : 2) || !arguments.at(0).isRange
+                    || (count == 3 && !arguments.at(2).isRange))
+                return error("#ERROR");
+            const Argument &tested = arguments.at(0);
+            const Argument &added = count == 3 ? arguments.at(2) : tested;
+            const Value condition = value(1);
+            if (condition.kind == Value::Error)
+                return condition;
+            const int bottom = std::min(tested.bottom, m_sheet.m_rows - 1);
+            const int right = std::min(tested.right, m_sheet.m_columns - 1);
+            double total = 0;
+            int found = 0;
+            for (int row = tested.top; row <= bottom; ++row) {
+                for (int column = tested.left; column <= right; ++column) {
+                    if (!meets(m_sheet.value(row, column), condition))
+                        continue;
+                    ++found;
+                    if (!sums)
+                        continue;
+                    const int across = added.left + column - tested.left;
+                    const int down = added.top + row - tested.top;
+                    if (down >= m_sheet.m_rows || across >= m_sheet.m_columns)
+                        continue;
+                    const Value cell = m_sheet.value(down, across);
+                    if (cell.kind == Value::Error)
+                        return cell;
+                    if (cell.kind == Value::Number)
+                        total += cell.number;
+                }
+            }
+            return number(sums ? total : found);
+        }
+        if (is("VLOOKUP")) {
+            if (count < 3 || count > 4 || !arguments.at(1).isRange)
+                return error("#ERROR");
+            const Value wanted = value(0);
+            const Argument &table = arguments.at(1);
+            const Value across = asNumber(value(2));
+            // Left out means "about": the first column is sorted.
+            const Value about = asNumber(value(3, boolean(true)));
+            for (const Value &part : {wanted, across, about}) {
+                if (part.kind == Value::Error)
+                    return part;
+            }
+            const int column = int(across.number) - 1;
+            if (column < 0 || column > table.right - table.left)
+                return error("#REF");
+            const int bottom = std::min(table.bottom, m_sheet.m_rows - 1);
+            int best = -1;
+            for (int row = table.top; row <= bottom; ++row) {
+                const Value cell = m_sheet.value(row, table.left);
+                if (cell.kind == Value::Empty || (cell.kind == Value::Text) != (wanted.kind == Value::Text))
+                    continue;
+                const int order = compare(cell, wanted);
+                if (about.number == 0) {
+                    if (order == 0) {
+                        best = row;
+                        break;
+                    }
+                } else if (order <= 0) {
+                    best = row;
+                } else {
                     break;
                 }
-                // Outside the sheet there is nothing to add.
-                const int bottom = std::min(std::max(row, lastRow), m_sheet.m_rows - 1);
-                const int right = std::min(std::max(column, lastColumn), m_sheet.m_columns - 1);
-                for (int r = std::min(row, lastRow); r <= bottom; ++r) {
-                    for (int c = std::min(column, lastColumn); c <= right; ++c) {
-                        if (!m_sheet.m_cells.contains(key(r, c)))
-                            continue;
-                        const Value cell = m_sheet.value(r, c);
-                        if (!cell.error.isEmpty())
-                            fail(cell.error);
-                        else if (cell.isNumber)
-                            numbers << cell.number;
-                    }
-                }
-            } else {
-                m_at = before;
-                numbers << expression();
             }
-        } while (take(',') || take(';'));
-        if (!take(')'))
-            fail();
-
-        double sum = 0;
-        for (const double number : std::as_const(numbers))
-            sum += number;
-        if (name == QLatin1String("SUM"))
-            return sum;
-        if (name == QLatin1String("COUNT"))
-            return numbers.size();
-        if (name == QLatin1String("AVERAGE")) {
-            if (numbers.isEmpty())
-                fail(QStringLiteral("#DIV/0"));
-            return numbers.isEmpty() ? 0 : sum / numbers.size();
+            return best < 0 ? error("#N/A") : m_sheet.value(best, table.left + column);
         }
-        if (name == QLatin1String("MIN"))
-            return numbers.isEmpty() ? 0 : *std::min_element(numbers.cbegin(), numbers.cend());
-        if (name == QLatin1String("MAX"))
-            return numbers.isEmpty() ? 0 : *std::max_element(numbers.cbegin(), numbers.cend());
-        fail(QStringLiteral("#NAME"));
-        return 0;
+        if (is("ROUND")) {
+            if (count < 1 || count > 2)
+                return error("#ERROR");
+            const Value x = asNumber(value(0));
+            const Value places = asNumber(value(1, number(0)));
+            if (x.kind == Value::Error)
+                return x;
+            if (places.kind == Value::Error)
+                return places;
+            const double scale = std::pow(10.0, std::clamp(int(places.number), -10, 10));
+            return number(std::round(x.number * scale) / scale);
+        }
+        if (is("CONCAT") || is("CONCATENATE")) {
+            QString all;
+            Value problem;
+            auto add = [&](const Value &part) {
+                if (part.kind == Value::Error)
+                    problem = part;
+                else if (all.size() <= 10000)
+                    all += asText(part);
+            };
+            for (const Argument &argument : std::as_const(arguments)) {
+                if (argument.isRange)
+                    eachCell(argument, add);
+                else
+                    add(argument.value);
+            }
+            if (problem.kind == Value::Error)
+                return problem;
+            return all.size() > 10000 ? error("#VALUE") : string(all);
+        }
+        if (is("LEFT") || is("RIGHT")) {
+            if (count < 1 || count > 2)
+                return error("#ERROR");
+            const Value text = value(0);
+            const Value length = asNumber(value(1, number(1)));
+            if (text.kind == Value::Error)
+                return text;
+            if (length.kind == Value::Error || length.number < 0)
+                return error("#VALUE");
+            const int letters = int(std::min(length.number, 10000.0));
+            return string(is("LEFT") ? asText(text).left(letters) : asText(text).right(letters));
+        }
+        if (is("LEN") || is("TRIM")) {
+            if (count != 1)
+                return error("#ERROR");
+            const Value text = value(0);
+            if (text.kind == Value::Error)
+                return text;
+            return is("LEN") ? number(asText(text).size()) : string(asText(text).simplified());
+        }
+        if (is("TODAY")) {
+            // Written out, as there are no date formats to show a number as.
+            return count == 0 ? string(QDate::currentDate().toString(Qt::ISODate)) : error("#ERROR");
+        }
+        return error("#NAME");
     }
 
     const Spreadsheet &m_sheet;
     const QString m_text;
     qsizetype m_at = 0;
     int m_depth = 0;
-    QString m_error;
+    bool m_broken = false;
 };
 
 Spreadsheet::Spreadsheet(QObject *parent)
@@ -253,7 +662,8 @@ int Spreadsheet::columnCount(const QModelIndex &parent) const
 
 QHash<int, QByteArray> Spreadsheet::roleNames() const
 {
-    return {{Qt::DisplayRole, "display"}, {InputRole, "input"}, {NumberRole, "isNumber"}};
+    return {{Qt::DisplayRole, "display"}, {InputRole, "input"}, {NumberRole, "isNumber"},
+            {ErrorRole, "isError"}};
 }
 
 QVariant Spreadsheet::data(const QModelIndex &index, int role) const
@@ -265,7 +675,9 @@ QVariant Spreadsheet::data(const QModelIndex &index, int role) const
     if (role == InputRole)
         return input(index.row(), index.column());
     if (role == NumberRole)
-        return value(index.row(), index.column()).isNumber;
+        return value(index.row(), index.column()).kind == Value::Number;
+    if (role == ErrorRole)
+        return value(index.row(), index.column()).kind == Value::Error;
     return QVariant();
 }
 
@@ -283,19 +695,25 @@ Spreadsheet::Value Spreadsheet::value(int row, int column) const
 
     const QString text = m_cells.value(cell);
     Value result;
+    double number = 0;
     if (text.isEmpty()) {
-        result.isEmpty = true;
+        return result;
     } else if (text.startsWith(QLatin1Char('='))) {
         // A formula that needs itself, directly or through others.
         if (m_working.contains(cell))
-            return Value{0, QStringLiteral("#CYCLE")};
+            return Value{Value::Error, 0, QStringLiteral("#CYCLE")};
         if (m_working.size() >= deepest || text.size() > 500)
-            return Value{0, QStringLiteral("#ERROR")};
+            return Value{Value::Error, 0, QStringLiteral("#ERROR")};
         m_working.insert(cell);
         result = Formula(*this, text.mid(1)).result();
         m_working.remove(cell);
+    } else if (toNumber(text, &number)) {
+        result = Value{Value::Number, number, QString()};
+    } else if (text.compare(QLatin1String("TRUE"), Qt::CaseInsensitive) == 0
+               || text.compare(QLatin1String("FALSE"), Qt::CaseInsensitive) == 0) {
+        result = Value{Value::Boolean, text.size() == 4 ? 1.0 : 0.0, QString()};
     } else {
-        result.isNumber = toNumber(text, &result.number);
+        result = Value{Value::Text, 0, text};
     }
     m_values.insert(cell, result);
     return result;
@@ -307,7 +725,11 @@ QString Spreadsheet::display(int row, int column) const
     if (!text.startsWith(QLatin1Char('=')))
         return text;
     const Value result = value(row, column);
-    return result.error.isEmpty() ? QString::number(result.number, 'g', 12) : result.error;
+    switch (result.kind) {
+    case Value::Number: return QString::number(result.number, 'g', 12);
+    case Value::Boolean: return result.number != 0 ? QStringLiteral("TRUE") : QStringLiteral("FALSE");
+    default: return result.text;
+    }
 }
 
 void Spreadsheet::put(qint64 cell, const QString &text)

@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Gui Qml Quick)
 qt_standard_project_setup(REQUIRES 6.8)
 
-file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png)
+file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png images/*.jpg)
 
 set_source_files_properties(Prefs.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
@@ -44,6 +44,8 @@ qt_add_qml_module(albatross_ui
         DocumentBar.qml
         Breadcrumb.qml
         Cells.qml
+        FunctionWindow.qml
+        functions.js
         paths.js
         drives.js
         chats.js

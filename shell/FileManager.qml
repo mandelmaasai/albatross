@@ -5,8 +5,9 @@ import Qt.labs.folderlistmodel
 import "drives.js" as Drives
 import "paths.js" as Paths
 
-// Diggy, the file manager: the drives to the left and the contents of the current
-// folder to the right. Files are opened in Inks or Cells, on top of Diggy.
+// Diggy, the file manager: a tab for each drive at the top. On the hard drive the
+// folders are to the left and the contents of the current folder to the right.
+// Files are opened in Inks or Cells, on top of Diggy.
 FocusScope {
     id: files
 
@@ -181,6 +182,7 @@ FocusScope {
         openDocument(path, true)
     }
 
+    // Shows a drive; the empty key is the hard drive.
     function openDrive(key) {
         drive = key
         marked = []
@@ -259,6 +261,9 @@ FocusScope {
     }
 
     function openMenu() {
+        const corner = createButton.mapToItem(menu, 0, createButton.height + 6)
+        menuPanel.x = corner.x
+        menuPanel.y = corner.y
         menu.visible = true
         folderItem.forceActiveFocus()
     }
@@ -318,7 +323,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#26344f"
+        color: "white"
 
         // Keeps the home screen underneath from reacting to the mouse.
         MouseArea {
@@ -327,88 +332,92 @@ FocusScope {
         }
     }
 
+    // Diggy is light, so its buttons are too.
+    component LightButton: BarButton {
+        light: true
+    }
+
     AppBar {
         id: topBar
 
         width: parent.width
+        light: true
         title: "Diggy"
         icon: "images/apps/diggy.svg"
         homeObjectName: "homeButton"
-        following: createButton
-        previous: driveList
+        following: hardDriveTab
+        previous: list
         onHomeClicked: files.homeClicked()
 
-        Row {
-            id: buttons
+        // A tab for each drive, and "+". They scroll sideways when the window is
+        // too narrow.
+        Flickable {
+            id: driveTabs
 
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 8
+            anchors.fill: parent
+            clip: true
+            contentWidth: tabRow.width + 8
+            boundsBehavior: Flickable.StopAtBounds
 
-            BarButton {
-                id: createButton
-
-                objectName: "createButton"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: files.drive === ""
-                text: "+ Create"
-                KeyNavigation.tab: renameButton
-                KeyNavigation.backtab: topBar.homeButton
-                onClicked: menu.visible ? files.closeMenu() : files.openMenu()
+            function reveal(item) {
+                if (item.x < contentX)
+                    contentX = Math.max(0, item.x - 4)
+                else if (item.x + item.width + 8 > contentX + width)
+                    contentX = item.x + item.width + 8 - width
             }
-            // Shown when something is marked. Keyboard focus passes over them
-            // while they are hidden.
-            BarButton {
-                id: renameButton
 
-                objectName: "renameButton"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: files.marked.length === 1
-                text: "Rename"
-                KeyNavigation.tab: moveButton
-                KeyNavigation.backtab: createButton
-                onClicked: files.askForNewName(files.marked[0])
+            Row {
+                id: tabRow
+
+                x: 4
+                height: parent.height
+                spacing: 10
+
+                LightButton {
+                    id: hardDriveTab
+
+                    objectName: "tab-harddrive"
+                    y: 8
+                    text: "Hard drive"
+                    icon: "harddrive.svg"
+                    checked: files.drive === ""
+                    KeyNavigation.backtab: topBar.homeButton
+                    onActiveFocusChanged: if (activeFocus) driveTabs.reveal(this)
+                    onClicked: {
+                        forceActiveFocus()
+                        files.openDrive("")
+                    }
+                }
+                Repeater {
+                    model: files.cloud
+
+                    delegate: LightButton {
+                        required property var modelData
+
+                        objectName: "tab-" + modelData.key
+                        y: 8
+                        text: modelData.name
+                        icon: modelData.icon
+                        checked: files.drive === modelData.key
+                        onActiveFocusChanged: if (activeFocus) driveTabs.reveal(this)
+                        onClicked: {
+                            forceActiveFocus()
+                            files.openDrive(modelData.key)
+                        }
+                    }
+                }
+                LightButton {
+                    id: addDrive
+
+                    objectName: "addDrive"
+                    y: 8
+                    implicitWidth: 48
+                    text: "+"
+                    KeyNavigation.tab: tree
+                    onActiveFocusChanged: if (activeFocus) driveTabs.reveal(this)
+                    onClicked: files.openDriveList()
+                }
             }
-            BarButton {
-                id: moveButton
-
-                objectName: "moveButton"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: files.marked.length > 0
-                text: "Move…"
-                KeyNavigation.tab: deleteButton
-                KeyNavigation.backtab: renameButton
-                onClicked: files.askWhereToMove(files.marked)
-            }
-            BarButton {
-                id: deleteButton
-
-                objectName: "deleteButton"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: files.marked.length > 0
-                text: "Delete"
-                KeyNavigation.tab: crumbs
-                KeyNavigation.backtab: moveButton
-                onClicked: files.askToDelete(files.marked)
-            }
-        }
-
-        Breadcrumb {
-            id: crumbs
-
-            objectName: "breadcrumb"
-            anchors.left: buttons.right
-            anchors.leftMargin: 12
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            model: files.drive === "" ? Paths.crumbs(folders.documentsPath, files.currentPath)
-                                      : [{ name: files.shownDrive.name, path: "" }]
-            KeyNavigation.tab: addDrive
-            KeyNavigation.backtab: deleteButton
-            onChosen: path => {
-                if (path !== "")
-                    files.show(path)
-            }
-            onDropped: path => files.moveTo(files.dragged, path)
         }
     }
 
@@ -418,7 +427,8 @@ FocusScope {
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
         width: Math.min(280, parent.width * 0.4)
-        color: "#202d4a"
+        color: "#eef2fb"
+        visible: files.drive === ""
 
         Rectangle {
             id: homeRow
@@ -429,11 +439,11 @@ FocusScope {
             objectName: "hardDrive"
             x: 4
             y: 4
-            width: parent.width - 60
+            width: parent.width - 8
             height: 48
             radius: 8
-            color: homeDrop.containsDrag ? "#665c9bf0" : current ? "#33ffffff" : "transparent"
-            border.color: "#9cc8ff"
+            color: homeDrop.containsDrag ? "#b3cbfb" : current ? "#dbe6fd" : "transparent"
+            border.color: "#1a62e8"
             border.width: current && tree.activeFocus ? 3 : 0
 
             DropArea {
@@ -445,14 +455,14 @@ FocusScope {
             Image {
                 x: 10
                 anchors.verticalCenter: parent.verticalCenter
-                source: "images/drive.svg"
+                source: "images/services/harddrive.svg"
                 sourceSize: Qt.size(30, 30)
             }
             Text {
                 x: 48
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Hard drive"
-                color: "white"
+                color: "#14213d"
                 font.pixelSize: 18
                 font.bold: true
             }
@@ -464,107 +474,12 @@ FocusScope {
                 }
             }
         }
-        BarButton {
-            id: addDrive
-
-            objectName: "addDrive"
-            anchors.right: parent.right
-            anchors.rightMargin: 6
-            y: 6
-            implicitWidth: 44
-            implicitHeight: 44
-            text: "+"
-            KeyNavigation.tab: tree
-            KeyNavigation.backtab: crumbs
-            onClicked: files.openDriveList()
-        }
-
-        // The cloud drives, below the folders of the hard drive.
-        Column {
-            id: driveList
-
-            // The drive the keyboard is on.
-            property int current: 0
-
-            objectName: "driveList"
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 8
-            x: 4
-            width: parent.width - 8
-            spacing: 4
-            visible: files.cloud.length > 0
-            activeFocusOnTab: true
-            KeyNavigation.tab: topBar.homeButton
-            KeyNavigation.backtab: list
-            onActiveFocusChanged: current = Math.min(current, files.cloud.length - 1)
-
-            Keys.onPressed: event => {
-                if (event.key === Qt.Key_Up)
-                    current = Math.max(0, current - 1)
-                else if (event.key === Qt.Key_Down)
-                    current = Math.min(files.cloud.length - 1, current + 1)
-                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                         || event.key === Qt.Key_Space)
-                    files.openDrive(files.cloud[current].key)
-                else
-                    return
-                event.accepted = true
-            }
-
-            Rectangle {
-                width: parent.width
-                height: 1
-                color: "#33ffffff"
-            }
-
-            Repeater {
-                model: files.cloud
-
-                delegate: Rectangle {
-                    id: driveRow
-
-                    required property var modelData
-                    required property int index
-
-                    objectName: "cloud-" + modelData.key
-                    width: driveList.width
-                    height: 48
-                    radius: 8
-                    color: files.drive === modelData.key ? "#33ffffff" : "transparent"
-                    border.color: "#9cc8ff"
-                    border.width: driveList.activeFocus && driveList.current === index ? 3 : 0
-
-                    ServiceIcon {
-                        x: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        icon: driveRow.modelData.icon
-                    }
-                    Text {
-                        x: 48
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: driveRow.modelData.name
-                        color: "white"
-                        font.pixelSize: 17
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            driveList.current = driveRow.index
-                            driveList.forceActiveFocus()
-                            files.openDrive(driveRow.modelData.key)
-                        }
-                    }
-                }
-            }
-        }
-
         TreeView {
             id: tree
 
             objectName: "folderTree"
             anchors.fill: parent
             anchors.topMargin: 56
-            anchors.bottomMargin: driveList.visible ? driveList.height + 16 : 0
             anchors.leftMargin: 4
             anchors.rightMargin: 4
             clip: true
@@ -578,7 +493,7 @@ FocusScope {
             columnWidthProvider: column => column === 0 ? tree.width : 0
             onWidthChanged: Qt.callLater(forceLayout)
 
-            KeyNavigation.tab: list
+            KeyNavigation.tab: createButton
             KeyNavigation.backtab: addDrive
 
             Keys.onPressed: event => {
@@ -631,8 +546,8 @@ FocusScope {
                 implicitWidth: tree.width
                 implicitHeight: 44
                 radius: 8
-                color: nodeDrop.containsDrag ? "#665c9bf0" : current ? "#33ffffff" : "transparent"
-                border.color: "#9cc8ff"
+                color: nodeDrop.containsDrag ? "#b3cbfb" : current ? "#dbe6fd" : "transparent"
+                border.color: "#1a62e8"
                 border.width: current && tree.activeFocus ? 3 : 0
 
                 DropArea {
@@ -652,7 +567,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
                     text: node.fileName
-                    color: "white"
+                    color: "#14213d"
                     font.pixelSize: 17
                 }
 
@@ -674,7 +589,7 @@ FocusScope {
                     Text {
                         anchors.centerIn: parent
                         text: node.expanded ? "▾" : "▸"
-                        color: "#c8d3ea"
+                        color: "#4a5578"
                         font.pixelSize: 18
                     }
                     MouseArea {
@@ -686,11 +601,93 @@ FocusScope {
         }
     }
 
+    // Above the list: Create, and what can be done with what is marked.
+    Item {
+        id: actions
+
+        anchors.top: topBar.bottom
+        anchors.left: sidebar.right
+        anchors.right: parent.right
+        height: 64
+        visible: files.drive === ""
+
+        Row {
+            id: buttons
+
+            x: 8
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+
+            LightButton {
+                id: createButton
+
+                objectName: "createButton"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: files.drive === ""
+                text: "+ Create"
+                KeyNavigation.tab: renameButton
+                KeyNavigation.backtab: tree
+                onClicked: menu.visible ? files.closeMenu() : files.openMenu()
+            }
+            // Shown when something is marked. Keyboard focus passes over them
+            // while they are hidden.
+            LightButton {
+                id: renameButton
+
+                objectName: "renameButton"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: files.marked.length === 1
+                text: "Rename"
+                KeyNavigation.tab: moveButton
+                KeyNavigation.backtab: createButton
+                onClicked: files.askForNewName(files.marked[0])
+            }
+            LightButton {
+                id: moveButton
+
+                objectName: "moveButton"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: files.marked.length > 0
+                text: "Move…"
+                KeyNavigation.tab: deleteButton
+                KeyNavigation.backtab: renameButton
+                onClicked: files.askWhereToMove(files.marked)
+            }
+            LightButton {
+                id: deleteButton
+
+                objectName: "deleteButton"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: files.marked.length > 0
+                text: "Delete"
+                KeyNavigation.tab: crumbs
+                KeyNavigation.backtab: moveButton
+                onClicked: files.askToDelete(files.marked)
+            }
+        }
+        Breadcrumb {
+            id: crumbs
+
+            objectName: "breadcrumb"
+            light: true
+            anchors.left: buttons.right
+            anchors.leftMargin: 12
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            model: Paths.crumbs(folders.documentsPath, files.currentPath)
+            KeyNavigation.tab: list
+            KeyNavigation.backtab: deleteButton
+            onChosen: path => files.show(path)
+            onDropped: path => files.moveTo(files.dragged, path)
+        }
+    }
+
     ListView {
         id: list
 
         objectName: "fileList"
-        anchors.top: topBar.bottom
+        anchors.top: actions.bottom
         anchors.bottom: parent.bottom
         anchors.left: sidebar.right
         anchors.right: parent.right
@@ -700,8 +697,8 @@ FocusScope {
         activeFocusOnTab: true
         visible: files.drive === ""
 
-        KeyNavigation.tab: driveList
-        KeyNavigation.backtab: tree
+        KeyNavigation.tab: topBar.homeButton
+        KeyNavigation.backtab: crumbs
 
         function openCurrent() {
             if (currentItem)
@@ -777,9 +774,9 @@ FocusScope {
         width: ListView.view.width
         height: 48
         radius: 8
-        color: rowDrop.containsDrag ? "#665c9bf0" : marked ? "#3f4f7fd0"
-               : current ? "#22ffffff" : "transparent"
-        border.color: "#9cc8ff"
+        color: rowDrop.containsDrag ? "#b3cbfb" : marked ? "#c9dafc"
+               : current ? "#eef2fb" : "transparent"
+        border.color: "#1a62e8"
         border.width: current && ListView.view.activeFocus ? 3 : 0
 
         Image {
@@ -799,7 +796,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideMiddle
             text: fileRow.fileName
-            color: "white"
+            color: "#14213d"
             font.pixelSize: 18
         }
         DropArea {
@@ -844,7 +841,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             visible: fileRow.marked
             text: "✓"
-            color: "#9cc8ff"
+            color: "#1a62e8"
             font.pixelSize: 20
             font.bold: true
         }
@@ -863,7 +860,7 @@ FocusScope {
                 width: 40
                 height: width
                 radius: width / 2
-                color: dotsArea.containsMouse ? "#33ffffff" : "transparent"
+                color: dotsArea.containsMouse ? "#d5ddf2" : "transparent"
 
                 Row {
                     anchors.centerIn: parent
@@ -876,7 +873,7 @@ FocusScope {
                             width: 5
                             height: 5
                             radius: 2.5
-                            color: "#c8d3ea"
+                            color: "#4a5578"
                         }
                     }
                 }
@@ -910,7 +907,7 @@ FocusScope {
         width: Math.min(320, ghostText.implicitWidth + 32)
         height: 40
         radius: 20
-        color: "#3f6fc8"
+        color: "#2f66d0"
         opacity: 0.92
         // The pointer itself decides where something is dropped.
         Drag.hotSpot: Qt.point(width / 2, height / 2)
@@ -934,7 +931,7 @@ FocusScope {
         anchors.centerIn: list
         visible: files.drive === "" && list.count === 0
         text: "This folder is empty"
-        color: "#8fa0c4"
+        color: "#6b7693"
         font.pixelSize: 18
     }
 
@@ -961,8 +958,10 @@ FocusScope {
     // A cloud drive, shown as its own web page. It steps aside for the list of
     // drives, as a web page is drawn on top of everything.
     Item {
-        anchors.fill: list
-        anchors.margins: -8
+        anchors.top: topBar.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
         visible: files.drive !== "" && !driveAdder.visible
 
         Loader {
@@ -984,10 +983,10 @@ FocusScope {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: files.shownDrive ? files.shownDrive.name + " opens in the computer's browser." : ""
-                color: "#c8d3ea"
+                color: "#4a5578"
                 font.pixelSize: 18
             }
-            BarButton {
+            LightButton {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Open"
                 onClicked: Qt.openUrlExternally(files.shownDrive.url)
@@ -1014,19 +1013,20 @@ FocusScope {
         }
 
         Rectangle {
-            x: createButton.visible ? createButton.mapToItem(menu, 0, 0).x : 0
+            id: menuPanel
+
             width: 200
             height: 176
             radius: 12
-            color: "#1b2742"
-            border.color: "#55ffffff"
+            color: "white"
+            border.color: "#b9c5e0"
 
             Column {
                 x: 8
                 y: 8
                 spacing: 8
 
-                BarButton {
+                LightButton {
                     id: folderItem
 
                     objectName: "folderItem"
@@ -1037,7 +1037,7 @@ FocusScope {
                     KeyNavigation.down: documentItem
                     onClicked: files.askForFolderName()
                 }
-                BarButton {
+                LightButton {
                     id: documentItem
 
                     objectName: "documentItem"
@@ -1049,7 +1049,7 @@ FocusScope {
                     KeyNavigation.down: spreadsheetItem
                     onClicked: files.createDocument()
                 }
-                BarButton {
+                LightButton {
                     id: spreadsheetItem
 
                     objectName: "spreadsheetItem"
@@ -1068,7 +1068,7 @@ FocusScope {
         id: dialog
 
         anchors.fill: parent
-        color: "#c0101828"
+        color: "#800e1730"
         visible: false
 
         Keys.onEscapePressed: event => {
@@ -1086,7 +1086,7 @@ FocusScope {
             width: Math.min(440, parent.width - 32)
             height: 220
             radius: 16
-            color: "#2a3a5e"
+            color: "white"
 
             Column {
                 anchors.fill: parent
@@ -1095,15 +1095,15 @@ FocusScope {
 
                 Text {
                     text: files.renaming === "" ? "New folder" : "Rename"
-                    color: "white"
+                    color: "#14213d"
                     font.pixelSize: 22
                 }
                 Rectangle {
                     width: parent.width
                     height: 48
                     radius: 8
-                    color: "#1b2742"
-                    border.color: "#9cc8ff"
+                    color: "#eef2fb"
+                    border.color: "#1a62e8"
                     border.width: nameInput.activeFocus ? 3 : 0
 
                     TextInput {
@@ -1114,8 +1114,9 @@ FocusScope {
                         anchors.margins: 12
                         verticalAlignment: TextInput.AlignVCenter
                         clip: true
-                        color: "white"
-                        selectionColor: "#3f7fd8"
+                        color: "#14213d"
+                        selectionColor: "#2f66d0"
+                        selectedTextColor: "white"
                         selectByMouse: true
                         font.pixelSize: 18
                         KeyNavigation.tab: cancelButton
@@ -1128,14 +1129,14 @@ FocusScope {
 
                     objectName: "errorText"
                     height: 22
-                    color: "#ffb4a8"
+                    color: "#b3261e"
                     font.pixelSize: 15
                 }
                 Row {
                     anchors.right: parent.right
                     spacing: 8
 
-                    BarButton {
+                    LightButton {
                         id: cancelButton
 
                         text: "Cancel"
@@ -1143,7 +1144,7 @@ FocusScope {
                         KeyNavigation.backtab: nameInput
                         onClicked: files.closeDialog()
                     }
-                    BarButton {
+                    LightButton {
                         id: confirmButton
 
                         text: files.renaming === "" ? "Create" : "Rename"
@@ -1188,8 +1189,8 @@ FocusScope {
             width: 200
             height: 4 * 48 + 5 * 8
             radius: 12
-            color: "#1b2742"
-            border.color: "#55ffffff"
+            color: "white"
+            border.color: "#b9c5e0"
 
             MouseArea {
                 anchors.fill: parent
@@ -1200,7 +1201,7 @@ FocusScope {
                 y: 8
                 spacing: 8
 
-                BarButton {
+                LightButton {
                     id: menuRename
 
                     objectName: "menuRename"
@@ -1214,7 +1215,7 @@ FocusScope {
                         files.askForNewName(rowMenu.path)
                     }
                 }
-                BarButton {
+                LightButton {
                     id: menuMove
 
                     objectName: "menuMove"
@@ -1229,7 +1230,7 @@ FocusScope {
                         files.askWhereToMove([rowMenu.path])
                     }
                 }
-                BarButton {
+                LightButton {
                     id: menuDelete
 
                     objectName: "menuDelete"
@@ -1245,7 +1246,7 @@ FocusScope {
                     }
                 }
                 // For doing the same with several, from the bar at the top.
-                BarButton {
+                LightButton {
                     id: menuSelect
 
                     objectName: "menuSelect"
@@ -1267,6 +1268,7 @@ FocusScope {
         id: driveAdder
 
         objectName: "driveAdder"
+        light: true
         title: "Add or remove drives"
         panelHeight: 420
         onDismissed: files.closeDriveList()
@@ -1284,6 +1286,7 @@ FocusScope {
                     required property var modelData
 
                     objectName: "drive-" + modelData.key
+                    light: true
                     icon: modelData.icon
                     width: parent.width
                     text: modelData.name
@@ -1291,7 +1294,7 @@ FocusScope {
                     onToggled: files.toggleDrive(modelData.key)
                 }
             }
-            BarButton {
+            LightButton {
                 objectName: "driveDone"
                 anchors.right: parent.right
                 text: "Done"
@@ -1304,6 +1307,7 @@ FocusScope {
         id: movePicker
 
         objectName: "movePicker"
+        light: true
         title: "Move to"
         panelHeight: 440
         onDismissed: files.closeOverlay(movePicker)
@@ -1337,8 +1341,8 @@ FocusScope {
                 width: ListView.view.width
                 height: 44
                 radius: 8
-                color: ListView.isCurrentItem ? "#33ffffff" : "transparent"
-                border.color: "#9cc8ff"
+                color: ListView.isCurrentItem ? "#dbe6fd" : "transparent"
+                border.color: "#1a62e8"
                 border.width: ListView.isCurrentItem ? 3 : 0
 
                 Text {
@@ -1350,7 +1354,7 @@ FocusScope {
                     readonly property bool here: target.modelData.path === files.currentPath
 
                     text: target.modelData.name + (here ? " (here)" : "")
-                    color: here ? "#8fa0c4" : "white"
+                    color: here ? "#6b7693" : "#14213d"
                     font.pixelSize: 17
                 }
                 MouseArea {
@@ -1367,6 +1371,7 @@ FocusScope {
     Sheet {
         id: deleteSheet
 
+        light: true
         title: "Delete?"
         panelHeight: 210
         onDismissed: files.closeOverlay(deleteSheet)
@@ -1377,7 +1382,7 @@ FocusScope {
             text: (files.chosen.length === 1 ? "“" + files.fileName(files.chosen[0]) + "” is"
                                              : files.chosen.length + " items are")
                   + " moved to the trash."
-            color: "#c8d3ea"
+            color: "#4a5578"
             font.pixelSize: 16
         }
         Row {
@@ -1385,7 +1390,7 @@ FocusScope {
             anchors.bottom: parent.bottom
             spacing: 8
 
-            BarButton {
+            LightButton {
                 id: keepFiles
 
                 objectName: "keepFilesButton"
@@ -1395,7 +1400,7 @@ FocusScope {
                 KeyNavigation.right: confirmDelete
                 onClicked: files.closeOverlay(deleteSheet)
             }
-            BarButton {
+            LightButton {
                 id: confirmDelete
 
                 objectName: "confirmDeleteButton"

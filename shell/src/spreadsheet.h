@@ -6,9 +6,9 @@
 #include <QtQml/qqmlregistration.h>
 
 // The spreadsheet open in Cells. It is kept as a CSV file, which other programs
-// read too. A cell that starts with "=" is a formula: numbers, cells such as B2,
-// + - * / and brackets, and SUM, AVERAGE, MIN, MAX and COUNT of cells or ranges
-// such as A1:A10.
+// read too. A cell that starts with "=" is a formula, written as in Excel:
+// numbers, "text", cells such as B2, ranges such as A1:A10, + - * / &,
+// comparisons and the functions listed in functions.js.
 class Spreadsheet : public QAbstractTableModel
 {
     Q_OBJECT
@@ -24,7 +24,7 @@ class Spreadsheet : public QAbstractTableModel
     Q_PROPERTY(int revision READ revision NOTIFY stateChanged)
 
 public:
-    enum Role { InputRole = Qt::UserRole + 1, NumberRole };
+    enum Role { InputRole = Qt::UserRole + 1, NumberRole, ErrorRole };
 
     explicit Spreadsheet(QObject *parent = nullptr);
 
@@ -65,12 +65,15 @@ signals:
     void stateChanged();
 
 private:
+    // What a cell or a part of a formula amounts to.
     struct Value
     {
+        enum Kind { Empty, Number, Text, Boolean, Error };
+        Kind kind = Empty;
+        // For Number and Boolean.
         double number = 0;
-        QString error;
-        bool isNumber = false;
-        bool isEmpty = false;
+        // For Text, and the code for Error, such as "#DIV/0".
+        QString text;
     };
     struct Change
     {

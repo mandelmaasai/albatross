@@ -198,13 +198,14 @@ FocusScope {
                 Options {
                     width: parent.width
                     title: "Background"
-                    value: Prefs.background
+                    value: Prefs.wallpaper
                     choices: [
+                        { label: "Aurora", value: "aurora" },
                         { label: "Dawn", value: "dawn" },
                         { label: "Night", value: "night" },
                         { label: "Forest", value: "forest" }
                     ]
-                    onChosen: value => Prefs.background = value
+                    onChosen: value => Prefs.wallpaper = value
                 }
                 Options {
                     width: parent.width

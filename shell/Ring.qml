@@ -173,8 +173,10 @@ Item {
 
         Image {
             anchors.centerIn: parent
-            source: "images/bird.svg"
-            sourceSize: Qt.size(112, 84)
+            objectName: "logo"
+            source: "images/logo.svg"
+            // Leaves the same grey edge as around the icons.
+            sourceSize: Qt.size(154, 154)
         }
     }
 
@@ -244,14 +246,15 @@ Item {
                 anchors.centerIn: parent
                 visible: !bubble.isClock
                 source: bubble.isClock ? "" : "images/apps/" + bubble.modelData.icon
-                sourceSize: Qt.size(56, 56)
+                // Fills the circle, leaving a grey rim.
+                sourceSize: Qt.size(70, 70)
             }
 
             // The Tick Tock icon shows the time itself.
             Rectangle {
                 anchors.centerIn: parent
                 visible: bubble.isClock
-                width: 60
+                width: 70
                 height: width
                 radius: width / 2
                 color: "#454b66"
@@ -371,7 +374,7 @@ Item {
                 anchors.centerIn: parent
                 visible: !small.isNew
                 source: ring.fanIndex >= 0 ? "images/apps/" + ring.apps[ring.fanIndex].fileIcon : ""
-                sourceSize: Qt.size(36, 36)
+                sourceSize: Qt.size(48, 48)
             }
             Text {
                 anchors.top: parent.bottom

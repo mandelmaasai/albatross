@@ -86,8 +86,9 @@ Window {
 
     Image {
         anchors.fill: parent
-        source: "images/background-" + Prefs.background + ".svg"
-        sourceSize: Qt.size(1280, 720)
+        source: "images/background-" + Prefs.wallpaper + (Prefs.wallpaper === "aurora" ? ".jpg" : ".svg")
+        // Drawings are made at the size of the home screen; a photograph is used as it is.
+        sourceSize: Prefs.wallpaper === "aurora" ? undefined : Qt.size(1280, 720)
         fillMode: Image.PreserveAspectCrop
     }
 

@@ -77,7 +77,14 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | Chats and cloud drives have the services' own icons, stored in the repository and unchanged | Recognisable at a glance, and nothing is fetched while running. They are trademarks: check each company's terms before a public release |
 | Cloud drives (OneDrive, Google Drive, Dropbox, Proton Drive) are shown in Diggy as the service's own web page | Works without registering with each company. Files cannot be moved between drives; real sync, for example with rclone, is not decided |
 | Cells is a spreadsheet that saves CSV files, with simple formulas | Other programs read CSV. No formatting, on purpose |
-| Diggy, Inks and Cells share a top bar with the app's icon and a breadcrumb | One way to find one's way in every app |
+| Diggy, Inks and Cells share a top bar with the app's icon; Inks and Cells show a breadcrumb in it, Diggy above the file list | One way to find one's way in every app |
+| The default background is a picture of an aurora over ice. Dawn, Night and Forest remain | The developer's picture |
+| App icons are round and fill their circle on the home screen, with a grey rim | The developer's choice |
+| Create is above the file list in Diggy; "+" for cloud drives is in the top bar | Each button next to what it adds to |
+| The hard drive and each cloud drive in Diggy are tabs in the top bar, as the chats are in Squid. A cloud drive fills the window below them | One way to switch in both apps, and more room for the drive's page |
+| Diggy has a light theme; the rest of Albatross is dark | The developer's choice |
+| The albatross emblem is the logo in the middle of the home screen, and the circle for holding Esc has its blue and red | One identity. Check the terms of the tool that made the logo before a public release |
+| Cells has an fx button with twenty common Excel functions. Cells are marked by tapping the first and the last | Formulas without having to type them, also with a finger |
 | Squid uses WhatsApp's own web page, not an API | Meta offers no API for private accounts, and unofficial clients risk getting the account banned |
 
 ## Proposals, not decided

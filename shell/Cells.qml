@@ -28,8 +28,73 @@ FocusScope {
     property var lastSaved: null
     property var afterClose: null
 
+    // Marking cells for a function: a tap on the first cell and one on the last.
+    property bool picking: false
+    property string pickKey
+    property int pickTaps: 0
+    property point pickFrom: Qt.point(0, 0)
+    property point pickTo: Qt.point(0, 0)
+    readonly property rect picked: Qt.rect(Math.min(pickFrom.x, pickTo.x), Math.min(pickFrom.y, pickTo.y),
+                                           Math.abs(pickFrom.x - pickTo.x), Math.abs(pickFrom.y - pickTo.y))
+    readonly property string pickedName: pickTaps === 0 ? ""
+            : cellName(picked.y, picked.x) + (picked.width > 0 || picked.height > 0
+                    ? ":" + cellName(picked.y + picked.height, picked.x + picked.width) : "")
+    // The cell that gets the function.
+    property point target: Qt.point(0, 0)
+
     signal closed()
     signal folderRequested(string path)
+
+    function cellName(atRow, atColumn) {
+        return sheet.columnName(atColumn) + (atRow + 1)
+    }
+
+    // The unbroken run of numbers just above the chosen cell, such as "B2:B5".
+    function numbersAbove() {
+        let top = row
+        while (top > 0 && /^-?\d+([.,]\d+)?$/.test(sheet.display(top - 1, column)))
+            --top
+        return top === row ? "" : cellName(top, column) + ":" + cellName(row - 1, column)
+    }
+
+    function openFunctions() {
+        if (unreadable)
+            return
+        finishTyping()
+        target = Qt.point(column, row)
+        functions.start(numbersAbove())
+    }
+
+    function startPicking(key) {
+        pickKey = key
+        pickTaps = 0
+        picking = true
+        functions.visible = false
+        grid.forceActiveFocus()
+    }
+
+    function pickCell(atRow, atColumn) {
+        select(atRow, atColumn)
+        if (pickTaps !== 1)
+            pickFrom = Qt.point(atColumn, atRow)
+        pickTo = Qt.point(atColumn, atRow)
+        pickTaps = pickTaps === 1 ? 2 : 1
+        grid.forceActiveFocus()
+    }
+
+    function stopPicking(use) {
+        const cells = use ? pickedName : ""
+        picking = false
+        select(target.y, target.x)
+        functions.resume(pickKey, cells)
+    }
+
+    function insertFormula(formula) {
+        functions.visible = false
+        select(target.y, target.x)
+        sheet.set(row, column, formula)
+        grid.forceActiveFocus()
+    }
 
     function select(toRow, toColumn) {
         finishTyping()
@@ -138,8 +203,13 @@ FocusScope {
     Keys.onPressed: event => {
         if (event.key !== Qt.Key_Escape)
             return
-        if (!event.isAutoRepeat)
-            header.homeButton.startClosing()
+        if (!event.isAutoRepeat) {
+            // While marking, Esc only gives up the marking.
+            if (picking)
+                stopPicking(false)
+            else
+                header.homeButton.startClosing()
+        }
         event.accepted = true
     }
 
@@ -183,7 +253,7 @@ FocusScope {
         homeObjectName: "cellsHomeButton"
         root: cells.folderModel.documentsPath
         folder: sheet.path === "" ? root : cells.folderModel.parentOf(sheet.path)
-        next: formula
+        next: functionsButton
         previous: grid
         onHomeClicked: cells.requestClose()
         onFolderChosen: folderPath => cells.showFolder(folderPath)
@@ -213,8 +283,22 @@ FocusScope {
             font.pixelSize: 17
             font.bold: true
         }
-        Rectangle {
+        ToolButton {
+            id: functionsButton
+
+            objectName: "functionsButton"
             x: 76
+            anchors.verticalCenter: parent.verticalCenter
+            text: "fx"
+            textFont.pixelSize: 20
+            textFont.italic: true
+            textFont.bold: true
+            KeyNavigation.tab: formula
+            KeyNavigation.backtab: header.nameField
+            onClicked: cells.openFunctions()
+        }
+        Rectangle {
+            x: 128
             width: parent.width - x - 112
             height: parent.height
             radius: 8
@@ -238,7 +322,7 @@ FocusScope {
                 font.pixelSize: 17
                 activeFocusOnTab: true
                 KeyNavigation.tab: grid
-                KeyNavigation.backtab: header.nameField
+                KeyNavigation.backtab: functionsButton
                 onEditingFinished: sheet.set(cells.row, cells.column, text)
                 onAccepted: grid.forceActiveFocus()
                 Keys.onEscapePressed: event => {
@@ -276,6 +360,54 @@ FocusScope {
         }
     }
 
+    // Takes the place of the line above while cells are being marked.
+    Rectangle {
+        anchors.fill: line
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        radius: 8
+        color: "#ffe3a3"
+        visible: cells.picking
+
+        Text {
+            objectName: "pickedRange"
+            anchors.left: parent.left
+            anchors.right: pickButtons.left
+            anchors.margins: 14
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            text: cells.pickTaps === 0 ? "Tap the first cell, then the last one"
+                                       : "Marked: " + cells.pickedName
+            color: "#10182e"
+            font.pixelSize: 17
+            font.bold: cells.pickTaps > 0
+        }
+        Row {
+            id: pickButtons
+
+            anchors.right: parent.right
+            anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+
+            ToolButton {
+                objectName: "pickCancel"
+                primary: true
+                text: "Cancel"
+                implicitHeight: 40
+                onClicked: cells.stopPicking(false)
+            }
+            ToolButton {
+                objectName: "pickDone"
+                primary: true
+                text: "Use these"
+                implicitHeight: 40
+                enabled: cells.pickTaps > 0
+                onClicked: cells.stopPicking(true)
+            }
+        }
+    }
+
     Item {
         id: grid
 
@@ -292,7 +424,30 @@ FocusScope {
         readonly property int numberWidth: 56
 
         Keys.onPressed: event => {
-            if (event.matches(StandardKey.Undo)) {
+            if (cells.picking) {
+                // Enter marks the first cell, then the last, then uses them.
+                if (event.key === Qt.Key_Left)
+                    cells.select(cells.row, cells.column - 1)
+                else if (event.key === Qt.Key_Right)
+                    cells.select(cells.row, cells.column + 1)
+                else if (event.key === Qt.Key_Up)
+                    cells.select(cells.row - 1, cells.column)
+                else if (event.key === Qt.Key_Down)
+                    cells.select(cells.row + 1, cells.column)
+                else if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
+                    return
+                else if (!event.isAutoRepeat) {
+                    if (cells.pickTaps === 2)
+                        cells.stopPicking(true)
+                    else
+                        cells.pickCell(cells.row, cells.column)
+                }
+                event.accepted = true
+                return
+            }
+            if (event.key === Qt.Key_F3 && (event.modifiers & Qt.ShiftModifier)) {
+                cells.openFunctions()
+            } else if (event.matches(StandardKey.Undo)) {
                 sheet.undo()
             } else if (event.matches(StandardKey.Redo)) {
                 sheet.redo()
@@ -410,12 +565,16 @@ FocusScope {
                 required property int column
                 required property string display
                 required property bool isNumber
+                required property bool isError
                 readonly property bool chosen: row === cells.row && column === cells.column
+                readonly property bool marked: cells.picking && cells.pickTaps > 0
+                        && column >= cells.picked.x && column <= cells.picked.x + cells.picked.width
+                        && row >= cells.picked.y && row <= cells.picked.y + cells.picked.height
 
                 objectName: "cell-" + sheet.columnName(column) + (row + 1)
                 implicitWidth: cells.cellWidth
                 implicitHeight: cells.cellHeight
-                color: chosen ? "#e8effe" : "white"
+                color: marked ? "#ffe3a3" : chosen ? "#e8effe" : "white"
                 border.color: "#dbe2f3"
 
                 Text {
@@ -426,7 +585,7 @@ FocusScope {
                     horizontalAlignment: cell.isNumber ? Text.AlignRight : Text.AlignLeft
                     elide: Text.ElideRight
                     text: cell.display
-                    color: cell.display.startsWith("#") && !cell.isNumber ? "#b3261e" : "#10182e"
+                    color: cell.isError ? "#b3261e" : "#10182e"
                     font.pixelSize: 16
                 }
                 Rectangle {
@@ -439,6 +598,10 @@ FocusScope {
                 // Choose with one tap, type after another.
                 TapHandler {
                     onTapped: {
+                        if (cells.picking) {
+                            cells.pickCell(cell.row, cell.column)
+                            return
+                        }
                         if (cell.chosen && !cells.editing) {
                             cells.edit()
                             return
@@ -524,7 +687,7 @@ FocusScope {
         Text {
             x: 24
             anchors.verticalCenter: parent.verticalCenter
-            text: "Start a cell with = to calculate, as in =A1+A2 or =SUM(A1:A9)"
+            text: "Press fx for a function, or start a cell with = as in =A1+A2"
             color: "#4a5578"
             font.pixelSize: 15
         }
@@ -540,6 +703,17 @@ FocusScope {
             color: cells.problem !== "" ? "#b3261e" : "#4a5578"
             font.pixelSize: 15
         }
+    }
+
+    FunctionWindow {
+        id: functions
+
+        onDismissed: {
+            functions.visible = false
+            grid.forceActiveFocus()
+        }
+        onInserted: formula => cells.insertFormula(formula)
+        onPickRequested: key => cells.startPicking(key)
     }
 
     // Only shown if writing the file fails, so that nothing is lost unnoticed.

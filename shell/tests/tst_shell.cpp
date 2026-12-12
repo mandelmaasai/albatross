@@ -205,7 +205,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, m_root)));
         press(Qt::Key_Backspace); // Up, from the top.
         QCOMPARE(view->property("currentPath").toString(), m_root);
-        press(Qt::Key_Backtab); // Back to the tree.
+        press(Qt::Key_Left); // Back to the tree.
         QCOMPARE(focused(), "folderTree");
     }
 
@@ -213,7 +213,7 @@ private slots:
 
     void createsADocumentFromFiles()
     {
-        backToCreate();
+        toCreate();
         press(Qt::Key_Return);
         QCOMPARE(focused(), "folderItem");
         press(Qt::Key_Tab);
@@ -563,7 +563,7 @@ private slots:
     void cloudDrivesAreAddedAndShown()
     {
         QObject *view = find("files");
-        QVERIFY(!find("cloud-onedrive"));
+        QVERIFY(!find("tab-onedrive"));
         clickItem("addDrive");
         QTRY_COMPARE(focused(), "drive-onedrive");
         press(Qt::Key_Return);
@@ -572,14 +572,32 @@ private slots:
         press(Qt::Key_Escape); // Closes the list, not Diggy.
         QCOMPARE(opened(), "Diggy");
 
-        QTRY_VERIFY(find("cloud-onedrive"));
+        QTRY_VERIFY(find("tab-onedrive"));
         QTest::qWait(200);
-        clickItem("cloud-onedrive");
+        // The tabs with the keyboard: from "+" back to the albatross, and forward again.
+        QCOMPARE(focused(), "addDrive");
+        press(Qt::Key_Backtab);
+        QCOMPARE(focused(), "tab-onedrive");
+        press(Qt::Key_Backtab);
+        QCOMPARE(focused(), "tab-harddrive");
+        press(Qt::Key_Backtab);
+        QCOMPARE(focused(), "homeButton");
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "tab-harddrive");
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "tab-onedrive");
+        press(Qt::Key_Return);
+        QCOMPARE(view->property("drive").toString(), "onedrive");
+        press(Qt::Key_Tab);
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "homeButton"); // Nothing hidden takes the keyboard.
+        clickItem("tab-harddrive");
+        clickItem("tab-onedrive");
         QCOMPARE(view->property("drive").toString(), "onedrive");
         QVERIFY(!visible("fileList"));
         QVERIFY(!visible("createButton"));
         screenshot("drive");
-        clickItem("hardDrive");
+        clickItem("tab-harddrive");
         QCOMPARE(view->property("drive").toString(), "");
         QVERIFY(visible("fileList"));
         closeWithEscape();
@@ -596,7 +614,7 @@ private slots:
         closeWithEscape();
         clickApp("app-Diggy");
         QTRY_COMPARE(focused(), "folderTree");
-        QVERIFY(!find("cloud-onedrive"));
+        QVERIFY(!find("tab-onedrive"));
         closeWithEscape();
         QCOMPARE(opened(), "");
     }
@@ -658,7 +676,12 @@ private slots:
             {"=2+3*4", "14"}, {"=(2+3)*4", "20"}, {"=-3+1", "-2"}, {"=1/0", "#DIV/0"},
             {"=A1", "#CYCLE"}, {"=2+", "#ERROR"}, {"=HELLO(1)", "#NAME"}, {"=B2+1", "1"},
             {"=MAX(1;7;3)", "7"}, {"=AVERAGE(2,4)", "3"}, {"=COUNT(C1:C9)", "0"},
-            {"=SUM(A2:ZZ99999)", "0"}};
+            {"=SUM(A2:ZZ99999)", "0"}, {"=\"a\"&\"b\"&1", "ab1"}, {"=2>1", "TRUE"},
+            {"=IF(1>2,\"yes\",\"no\")", "no"}, {"=IF(B9=0,0,1/B9)", "0"},
+            {"=IFERROR(1/0,\"none\")", "none"}, {"=AND(1,2>1)", "TRUE"}, {"=OR(0,FALSE)", "FALSE"},
+            {"=ROUND(2.567,2)", "2.57"}, {"=LEFT(\"Albatross\",3)", "Alb"}, {"=RIGHT(\"Albatross\",4)", "ross"},
+            {"=LEN(\"bird\")", "4"}, {"=TRIM(\"  a   b \")", "a b"}, {"=CONCAT(\"a\",2)", "a2"},
+            {"=COUNTA(\"x\",1)", "2"}, {"=\"x\"+1", "#VALUE"}};
         for (const auto &[formula, result] : formulas) {
             call(sheet.data(), 0, 0, formula);
             QVERIFY2(shownIn(sheet.data(), 0, 0) == result,
@@ -667,6 +690,113 @@ private slots:
         call(sheet.data(), 0, 0, "=B1");
         call(sheet.data(), 0, 1, "=A1");
         QCOMPARE(shownIn(sheet.data(), 0, 1), "#CYCLE");
+    }
+
+    // SUMIF, COUNTIF and VLOOKUP look things up in a small table.
+    void formulasLookThingsUp()
+    {
+        QScopedPointer<QObject> sheet(newSpreadsheet());
+        const QList<std::pair<QString, QString>> rows{{"apple", "3"}, {"pear", "5"}, {"apricot", "7"}};
+        for (int row = 0; row < rows.size(); ++row) {
+            call(sheet.data(), row, 0, rows[row].first);
+            call(sheet.data(), row, 1, rows[row].second);
+        }
+        const QList<std::pair<QString, QString>> formulas{
+            {"=SUMIF(B1:B3,\">3\")", "12"}, {"=SUMIF(A1:A3,\"ap*\",B1:B3)", "10"},
+            {"=COUNTIF(A1:A3,\"pear\")", "1"}, {"=COUNTIF(B1:B3,\"<>5\")", "2"},
+            {"=VLOOKUP(\"PEAR\",A1:B3,2,FALSE)", "5"}, {"=VLOOKUP(\"plum\",A1:B3,2,FALSE)", "#N/A"},
+            {"=VLOOKUP(\"pear\",A1:B3,3,FALSE)", "#REF"}, {"=MAX(B1:B3)-MIN(B1:B3)", "4"},
+            {"=CONCAT(A1:B1)", "apple3"}};
+        for (const auto &[formula, result] : formulas) {
+            call(sheet.data(), 0, 3, formula);
+            QVERIFY2(shownIn(sheet.data(), 0, 3) == result,
+                     qPrintable(formula + " gave " + shownIn(sheet.data(), 0, 3)));
+        }
+    }
+
+    // The fx button, used by tapping and then with the keyboard only.
+    void functionsAreChosenAndCellsMarked()
+    {
+        clickApp("app-Cells");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "cellGrid");
+        for (const char *entry : {"4", "5", "6"}) {
+            type(entry);
+            press(Qt::Key_Return);
+        }
+
+        // Just below numbers, adding them is offered ready made.
+        clickItem("functionsButton");
+        QVERIFY(visible("functionWindow"));
+        QCOMPARE(focused(), "fn-SUM");
+        screenshot("functions");
+        press(Qt::Key_Return);
+        QCOMPARE(text("formulaPreview"), "=SUM(A1:A3)");
+        QCOMPARE(focused(), "fnInsert");
+        press(Qt::Key_Return);
+        QCOMPARE(shown(3, 0), "15");
+        QCOMPARE(focused(), "cellGrid");
+
+        // Elsewhere the cells are marked by tapping the first and the last.
+        clickItem("cell-C1");
+        clickItem("functionsButton");
+        clickItem("fn-AVERAGE");
+        clickItem("pick-cells");
+        QVERIFY(!visible("functionWindow"));
+        clickItem("cell-A1");
+        clickItem("cell-A3");
+        QCOMPARE(text("pickedRange"), "Marked: A1:A3");
+        screenshot("picking");
+        clickItem("pickDone");
+        screenshot("function-form");
+        clickItem("fnInsert");
+        QCOMPARE(shown(0, 2), "5");
+
+        clickItem("cell-D1");
+        clickItem("functionsButton");
+        clickItem("fn-IF");
+        clickItem("pick-testLeft");
+        clickItem("cell-A1");
+        clickItem("pickDone");
+        clickItem("choose-testOp->");
+        clickItem("field-testRight");
+        type("3");
+        clickItem("field-then");
+        type("big");
+        clickItem("field-otherwise");
+        type("small");
+        QCOMPARE(text("formulaPreview"), "=IF(A1>3,\"big\",\"small\")");
+        screenshot("function-if");
+        clickItem("fnInsert");
+        QCOMPARE(shown(0, 3), "big");
+
+        // Keyboard only: Shift+F3, and Enter to mark the first and the last.
+        clickItem("cell-E1");
+        press(Qt::Key_F3, Qt::ShiftModifier);
+        QCOMPARE(focused(), "fn-SUM");
+        press(Qt::Key_Right);
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "fn-MAX");
+        press(Qt::Key_Return);
+        clickItem("pick-cells");
+        press(Qt::Key_Escape); // Gives up the marking, not the spreadsheet.
+        QVERIFY(visible("functionWindow"));
+        QCOMPARE(opened(), "Cells");
+        clickItem("pick-cells");
+        for (int i = 0; i < 4; ++i)
+            press(Qt::Key_Left);
+        press(Qt::Key_Return);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        press(Qt::Key_Return);
+        QCOMPARE(focused(), "fnInsert");
+        press(Qt::Key_Return);
+        QCOMPARE(shown(0, 4), "6");
+
+        closeWithEscape();
+        QCOMPARE(opened(), "");
     }
 
     // Files from other programs keep their separator, and what cannot be read
@@ -832,7 +962,7 @@ private slots:
         press(Qt::Key_Left);
         clickItem("topic-Controls");
         clickItem("choice-0.8");
-        QVERIFY(settingsContain("background=night"));
+        QVERIFY(settingsContain("wallpaper=night"));
         QVERIFY(settingsContain("clock24=false"));
         QVERIFY(settingsContain("holdSeconds=0.8"));
 
@@ -971,21 +1101,17 @@ private:
         return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
     }
 
-    // From the tree, back past "+" and the breadcrumb.
-    void backToCreate()
+    // From the tree, on to the button above the list.
+    void toCreate()
     {
-        press(Qt::Key_Backtab);
-        QCOMPARE(focused(), "addDrive");
-        press(Qt::Key_Backtab);
-        QCOMPARE(focused(), "breadcrumb");
-        press(Qt::Key_Backtab);
+        press(Qt::Key_Tab);
         QCOMPARE(focused(), "createButton");
     }
 
     // From the tree: to Create, then Folder.
     void openDialog()
     {
-        backToCreate();
+        toCreate();
         press(Qt::Key_Return);
         press(Qt::Key_Return);
         QCOMPARE(focused(), "nameInput");

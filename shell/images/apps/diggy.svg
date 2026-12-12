@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<rect x="4" y="4" width="56" height="56" rx="14" fill="#e9a93a"/>
+<circle cx="32" cy="32" r="32" fill="#e9a93a"/>
+<g transform="translate(3.2 3.2) scale(0.9)">
 <path d="M10 24Q10 20 14 20H24L29 25H50Q54 25 54 29V46H10Z" fill="#fff3d6"/>
 <path d="M19 40V29C19 12 45 12 45 29V40Z" fill="#6b4a3a"/>
 <circle cx="26.500" cy="24" r="2.400" fill="#fff"/><circle cx="37.500" cy="24" r="2.400" fill="#fff"/>
@@ -7,4 +8,5 @@
 <ellipse cx="32" cy="30.500" rx="5" ry="3.800" fill="#ff9fb0"/>
 <path d="M10 35H54V49Q54 53 50 53H14Q10 53 10 49Z" fill="#fff"/>
 <g fill="#ff9fb0"><rect x="15" y="31" width="10" height="7" rx="3.500"/><rect x="39" y="31" width="10" height="7" rx="3.500"/></g>
+</g>
 </svg>

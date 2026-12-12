@@ -100,24 +100,47 @@ Item {
         }
     }
 
+    // The circle in the logo's colours: blue shows where it goes, and red closes
+    // it. The white underneath makes both show on dark and light bars alike.
+    component Circle: ShapePath {
+        id: circle
+
+        property real degrees: 360
+        // The button it goes around, which is as wide as it is high.
+        property real size: 52
+
+        fillColor: "transparent"
+        capStyle: ShapePath.RoundCap
+
+        PathAngleArc {
+            centerX: circle.size / 2
+            centerY: circle.size / 2
+            radiusX: circle.size / 2 - 4
+            radiusY: circle.size / 2 - 4
+            startAngle: -90
+            sweepAngle: circle.degrees
+        }
+    }
+
     Shape {
         anchors.fill: parent
-        visible: button.sweep > 0
+        visible: button.closing || area.containsMouse
 
-        ShapePath {
-            strokeColor: "#ff9f43"
+        Circle {
+            size: button.width
+            strokeColor: "white"
+            strokeWidth: 8
+        }
+        Circle {
+            size: button.width
+            strokeColor: "#12409e"
             strokeWidth: 5
-            fillColor: "transparent"
-            capStyle: ShapePath.RoundCap
-
-            PathAngleArc {
-                centerX: button.width / 2
-                centerY: button.height / 2
-                radiusX: button.width / 2 - 3
-                radiusY: button.height / 2 - 3
-                startAngle: -90
-                sweepAngle: button.sweep
-            }
+        }
+        Circle {
+            size: button.width
+            strokeColor: button.closing ? "#e3557e" : "transparent"
+            strokeWidth: 5
+            degrees: button.sweep
         }
     }
 

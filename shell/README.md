@@ -31,7 +31,7 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 |---|---|---|
 | Home screen | Arrows or Tab to move, Enter to open | Point and click |
 | Web | Cmd+L address bar, Enter to go | Back, address bar |
-| Diggy | Tab between buttons, breadcrumb, +, tree, list and drives; arrows to move; Enter to open; Backspace to go up; Space opens the menu of a file, F2 renames, Delete deletes | Click to open; the three dots for Rename, Move…, Delete and Select; drag onto a folder or a step in the breadcrumb to move; + adds cloud drives |
+| Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter to open; Backspace to go up; Space opens the menu of a file, F2 renames, Delete deletes | Click to open; the three dots for Rename, Move…, Delete and Select; drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives |
 | Cells | Arrows to move, type or Enter to write in a cell, Tab to the right, Esc takes back, Cmd+Z, Cmd+C, Cmd+V | Click a cell, click again to write |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
 | Squid | Tab between the chat tabs and +, Enter to show one; arrows in the list of chats, Esc closes it | Click a tab or + |

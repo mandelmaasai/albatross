@@ -7,7 +7,7 @@ Settings {
     location: StandardPaths.writableLocation(StandardPaths.HomeLocation)
               + "/.config/albatross/settings.ini"
 
-    property string background: "dawn"
+    property string wallpaper: "aurora"
     property bool clock24: true
     property real holdSeconds: 1.3
     // Chat services are off until the user turns them on.
