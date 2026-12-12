@@ -1,0 +1,62 @@
+import QtQuick
+
+// The bar at the top of an app: the albatross, the app's icon and name, and
+// whatever the app puts beside them.
+Rectangle {
+    id: bar
+
+    property string title
+    property url icon
+    property alias homeButton: home
+    property alias homeObjectName: home.objectName
+    default property alias content: slot.data
+
+    // What the keyboard goes to after and before the albatross.
+    property Item following: null
+    property Item previous: null
+
+    signal homeClicked()
+
+    implicitHeight: 64
+    color: "#1b2742"
+
+    Row {
+        id: heading
+
+        x: 8
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 10
+
+        HomeButton {
+            id: home
+
+            KeyNavigation.tab: bar.following
+            KeyNavigation.backtab: bar.previous
+            onClicked: bar.homeClicked()
+        }
+        Image {
+            anchors.verticalCenter: parent.verticalCenter
+            source: bar.icon
+            sourceSize: Qt.size(40, 40)
+        }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            // Makes room in a narrow window.
+            visible: bar.width > 760
+            text: bar.title
+            color: "white"
+            font.pixelSize: 22
+            font.bold: true
+        }
+    }
+
+    Item {
+        id: slot
+
+        anchors.left: heading.right
+        anchors.leftMargin: 14
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        height: parent.height
+    }
+}

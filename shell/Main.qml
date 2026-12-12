@@ -44,7 +44,8 @@ Window {
 
     function showRecent(index) {
         // qmllint disable missing-property
-        ring.openFan(index, recentLoader.item ? recentLoader.item.recent(4) : [])
+        ring.openFan(index, recentLoader.item
+                     ? recentLoader.item.recent(4, Apps.list[index].ending) : [])
         // qmllint enable missing-property
     }
 
@@ -278,14 +279,15 @@ Window {
         id: filesLoader
 
         anchors.fill: parent
-        // Inks lives in Diggy too, which is where documents are kept.
-        active: window.openedView === "files" || window.openedView === "inks"
+        // Inks and Cells live in Diggy too, which is where their files are kept.
+        active: ["files", "inks", "cells"].includes(window.openedView)
         source: "FileManager.qml"
         // qmllint disable missing-property
         onLoaded: {
+            item.embedded = window.embeddedBrowser
             item.homeClicked.connect(window.goHome)
-            if (window.openedView === "inks")
-                item.startInks(window.openedDocument)
+            if (window.openedView !== "files")
+                item.startEditor(window.openedView, window.openedDocument)
         }
         // qmllint enable missing-property
     }

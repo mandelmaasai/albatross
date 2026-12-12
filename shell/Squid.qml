@@ -147,6 +147,7 @@ FocusScope {
                     objectName: "tab-" + modelData.key
                     y: 4
                     text: modelData.name
+                    icon: modelData.icon
                     checked: squid.current === modelData.key
                     onActiveFocusChanged: if (activeFocus) bar.reveal(this)
                     onClicked: squid.select(modelData.key)
@@ -194,7 +195,7 @@ FocusScope {
                     // All of them, when they are to tell about new messages.
                     active: squid.embedded && chat.turnedOn
                             && (Prefs.notices || squid.seen[chat.modelData.key] === true)
-                    source: "ChatView.qml"
+                    source: "WebPage.qml"
                     // The type is unknown here, so that Squid does not depend on QtWebView.
                     // qmllint disable missing-property
                     onLoaded: {
@@ -278,6 +279,7 @@ FocusScope {
                         required property var modelData
 
                         objectName: "add-" + modelData.key
+                        icon: modelData.icon
                         width: (grid.width - grid.spacing) / 2
                         text: modelData.name
                         checked: Prefs[modelData.key]

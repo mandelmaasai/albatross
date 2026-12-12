@@ -32,6 +32,15 @@ The chats in Squid are off until turned on. An opened chat connects to the compa
 | Google Messages | messages.google.com |
 | Element | app.element.io, and the Matrix server of the account |
 
+Cloud drives in Diggy are also off until added, and connect only when opened:
+
+| Drive | Connects to |
+|---|---|
+| OneDrive | onedrive.live.com (Microsoft) |
+| Google Drive | drive.google.com |
+| Dropbox | www.dropbox.com |
+| Proton Drive | account.proton.me |
+
 The pages themselves load further things from their companies and their suppliers. With "Show new messages on the home screen" turned on (off by default), the chats that are on connect when Albatross starts and stay connected.
 
 ## Verification

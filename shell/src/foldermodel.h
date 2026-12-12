@@ -48,9 +48,10 @@ public:
     // All folders, as {path, name, depth}, the document area first.
     Q_INVOKABLE QVariantList allFolders() const;
 
-    // Creates an empty, uniquely named document. Returns its path, or an empty
-    // string if it could not be created.
+    // Creates an empty, uniquely named document or spreadsheet. Returns its path,
+    // or an empty string if it could not be created.
     Q_INVOKABLE QString createDocument(const QString &parentPath);
+    Q_INVOKABLE QString createSpreadsheet(const QString &parentPath);
 
 private:
     // Why a name cannot be used, or an empty string.

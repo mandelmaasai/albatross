@@ -158,10 +158,10 @@ bool Document::isDocument(const QString &path) const
     return file.open(QIODevice::ReadOnly) && file.read(1024).contains(marker);
 }
 
-QVariantList Document::recent(int max) const
+QVariantList Document::recent(int max, const QString &ending) const
 {
     QFileInfoList found;
-    QDirIterator files(FolderModel::documentArea(), {QLatin1Char('*') + suffix},
+    QDirIterator files(FolderModel::documentArea(), {QLatin1Char('*') + ending},
                        QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
     while (files.hasNext())
         found << files.nextFileInfo();
@@ -173,7 +173,7 @@ QVariantList Document::recent(int max) const
     for (const QFileInfo &file : std::as_const(found)) {
         if (result.size() >= max)
             break;
-        if (isDocument(file.filePath())) {
+        if (ending != suffix || isDocument(file.filePath())) {
             result << QVariantMap{{QStringLiteral("path"), file.filePath()},
                                   {QStringLiteral("name"), file.completeBaseName()}};
         }

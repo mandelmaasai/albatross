@@ -74,6 +74,10 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | Inks saves by itself and has no save button. A new name applies when it has been typed | Nothing to remember and nothing to lose |
 | In Diggy, files and folders are marked with a circle and then renamed, moved or deleted, or dragged with the mouse | Works the same with keyboard, mouse and touch |
 | Delete moves to the hidden folder `.trash` in the document area. Nothing empties it yet, and Diggy cannot show it | A mistake must not destroy anything |
+| Chats and cloud drives have the services' own icons, stored in the repository and unchanged | Recognisable at a glance, and nothing is fetched while running. They are trademarks: check each company's terms before a public release |
+| Cloud drives (OneDrive, Google Drive, Dropbox, Proton Drive) are shown in Diggy as the service's own web page | Works without registering with each company. Files cannot be moved between drives; real sync, for example with rclone, is not decided |
+| Cells is a spreadsheet that saves CSV files, with simple formulas | Other programs read CSV. No formatting, on purpose |
+| Diggy, Inks and Cells share a top bar with the app's icon and a breadcrumb | One way to find one's way in every app |
 | Squid uses WhatsApp's own web page, not an API | Meta offers no API for private accounts, and unofficial clients risk getting the account banned |
 
 ## Proposals, not decided

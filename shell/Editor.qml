@@ -26,6 +26,14 @@ FocusScope {
     property var afterClose: null
 
     signal closed()
+    // A step of the breadcrumb was chosen.
+    signal folderRequested(string path)
+
+    // Saves, then shows that folder in Diggy.
+    function showFolder(path) {
+        if (save())
+            folderRequested(path)
+    }
 
     // Writes the text under the name the document has now.
     function writeText() {
@@ -42,13 +50,13 @@ FocusScope {
 
     // Gives the document the name in the field.
     function rename() {
-        if (unreadable || nameField.text === doc.name)
+        if (unreadable || header.nameField.text === doc.name)
             return true
-        const error = doc.save(nameField.text)
+        const error = doc.save(header.nameField.text)
         problem = error
         if (error !== "")
             return false
-        nameField.text = doc.name
+        header.nameField.text = doc.name
         lastSaved = new Date()
         return true
     }
@@ -138,7 +146,7 @@ FocusScope {
             problem = doc.load(filePath)
             unreadable = problem !== ""
         }
-        nameField.text = doc.name
+        header.nameField.text = doc.name
         if (filePath !== "" && problem === "" && !isNew)
             lastSaved = folderModel.modifiedAt(filePath)
         editor.cursorPosition = 0
@@ -149,7 +157,7 @@ FocusScope {
         if (event.key !== Qt.Key_Escape)
             return
         if (!event.isAutoRepeat)
-            homeButton.startClosing()
+            header.homeButton.startClosing()
         event.accepted = true
     }
 
@@ -170,7 +178,7 @@ FocusScope {
 
         interval: 1500
         onTriggered: {
-            if (writer.writeText() && nameField.text === doc.name)
+            if (writer.writeText() && header.nameField.text === doc.name)
                 writer.problem = ""
         }
     }
@@ -205,81 +213,23 @@ FocusScope {
         }
     }
 
-    Item {
+    DocumentBar {
         id: header
 
         width: parent.width
-        height: 68
-
-        HomeButton {
-            id: homeButton
-
-            objectName: "writerHomeButton"
-            x: 12
-            anchors.verticalCenter: parent.verticalCenter
-            KeyNavigation.tab: nameField
-            KeyNavigation.backtab: linkButton
-            onClicked: writer.requestClose()
-        }
-        Image {
-            id: logo
-
-            anchors.left: homeButton.right
-            anchors.leftMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
-            source: "images/apps/inks.svg"
-            sourceSize: Qt.size(48, 48)
-        }
-        Text {
-            id: appName
-
-            anchors.left: logo.right
-            anchors.leftMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
-            // Makes room for the name field in a narrow window.
-            visible: header.width > 760
-            width: visible ? implicitWidth : 0
-            text: "Inks"
-            color: "#10182e"
-            font.pixelSize: 22
-            font.bold: true
-        }
-
-        Rectangle {
-            anchors.left: appName.right
-            anchors.leftMargin: 24
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(460, header.width - x - 16)
-            height: 48
-            radius: 8
-            color: "white"
-            border.color: nameField.activeFocus ? "#1a62e8" : "#ccd5ea"
-            border.width: nameField.activeFocus ? 3 : 1
-
-            TextInput {
-                id: nameField
-
-                objectName: "documentName"
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
-                verticalAlignment: TextInput.AlignVCenter
-                clip: true
-                color: "#10182e"
-                selectionColor: "#b9d0fb"
-                selectedTextColor: "#10182e"
-                selectByMouse: true
-                font.pixelSize: 17
-                activeFocusOnTab: true
-                KeyNavigation.tab: fontChoice
-                KeyNavigation.backtab: homeButton
-                // A new name applies when it is done being typed.
-                onEditingFinished: writer.rename()
-                onAccepted: {
-                    if (writer.rename())
-                        editor.forceActiveFocus()
-                }
-            }
+        title: "Inks"
+        icon: "images/apps/inks.svg"
+        homeObjectName: "writerHomeButton"
+        root: writer.folderModel.documentsPath
+        folder: doc.path === "" ? root : writer.folderModel.parentOf(doc.path)
+        next: fontChoice
+        previous: linkButton
+        onHomeClicked: writer.requestClose()
+        onFolderChosen: folderPath => writer.showFolder(folderPath)
+        onNameDone: writer.rename()
+        onNameAccepted: {
+            if (writer.rename())
+                editor.forceActiveFocus()
         }
     }
 
@@ -321,7 +271,7 @@ FocusScope {
             options: ["Arial", "Times New Roman", "Courier New"]
             value: writer.current("family")
             KeyNavigation.tab: sizeChoice
-            KeyNavigation.backtab: nameField
+            KeyNavigation.backtab: header.nameField
             onChosen: family => {
                 writer.setFormat("family", family)
                 editor.forceActiveFocus()

@@ -45,9 +45,10 @@ public:
 
     Q_INVOKABLE bool isDocument(const QString &path) const;
 
-    // The documents changed last, newest first, as {path, name}. Looks through
-    // the whole document area, but does not follow links.
-    Q_INVOKABLE QVariantList recent(int max) const;
+    // The files with this ending changed last, newest first, as {path, name}.
+    // Looks through the whole document area, but does not follow links.
+    // Of the HTML files only Albatross's own documents count.
+    Q_INVOKABLE QVariantList recent(int max, const QString &ending = QStringLiteral(".html")) const;
 
     // Starts an empty document in a folder. Nothing is written until it is saved.
     Q_INVOKABLE void begin(const QString &folder);

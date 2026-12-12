@@ -149,7 +149,7 @@ QVariantList FolderModel::allFolders() const
         for (const QFileInfo &folder : folders)
             add(folder.filePath(), folder.fileName(), depth + 1);
     };
-    add(m_documents, tr("My documents"), 0);
+    add(m_documents, tr("Hard drive"), 0);
     return result;
 }
 
@@ -179,4 +179,16 @@ QString FolderModel::createDocument(const QString &parentPath)
     for (int number = 2; QFile::exists(path); ++number)
         path = base + QStringLiteral(" %1.html").arg(number);
     return Document::writeEmpty(path) ? path : QString();
+}
+
+QString FolderModel::createSpreadsheet(const QString &parentPath)
+{
+    if (!isInside(parentPath) || !QDir(parentPath).exists())
+        return QString();
+    const QString base = parentPath + QStringLiteral("/Untitled spreadsheet");
+    QString path = base + QStringLiteral(".csv");
+    for (int number = 2; QFile::exists(path); ++number)
+        path = base + QStringLiteral(" %1.csv").arg(number);
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly | QIODevice::NewOnly) ? path : QString();
 }

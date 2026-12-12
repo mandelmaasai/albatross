@@ -1,7 +1,8 @@
 import QtQuick
 import QtWebView
 
-// One chat service. Only used by the prototype on Mac.
+// A service on the web: a chat in Squid or a cloud drive in Diggy. Only used by
+// the prototype on Mac.
 WebView {
     property url start
 

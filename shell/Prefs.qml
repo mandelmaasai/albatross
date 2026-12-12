@@ -18,6 +18,11 @@ Settings {
     property bool slack: false
     property bool googlemessages: false
     property bool element: false
+    // Cloud drives shown in Diggy, also off until added.
+    property bool onedrive: false
+    property bool googledrive: false
+    property bool dropbox: false
+    property bool protondrive: false
     // Keeps the chats running to show new messages on the home screen. Off by
     // default, as that costs memory.
     property bool notices: false

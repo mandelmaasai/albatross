@@ -38,7 +38,14 @@ qt_add_qml_module(albatross_ui
         Toggle.qml
         Options.qml
         Squid.qml
-        ChatView.qml
+        WebPage.qml
+        AppBar.qml
+        ServiceIcon.qml
+        DocumentBar.qml
+        Breadcrumb.qml
+        Cells.qml
+        paths.js
+        drives.js
         chats.js
         apps.js
         address.js
@@ -47,6 +54,8 @@ qt_add_qml_module(albatross_ui
         src/foldermodel.cpp
         src/document.h
         src/document.cpp
+        src/spreadsheet.h
+        src/spreadsheet.cpp
     RESOURCES ${images}
 )
 target_include_directories(albatross_ui PUBLIC src)

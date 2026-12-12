@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 import "chats.js" as Chats
+import "drives.js" as Drives
 
 // Settings: topics to the left, the choices for the chosen topic to the right.
 FocusScope {
@@ -10,7 +11,7 @@ FocusScope {
 
     objectName: "settings"
 
-    readonly property var topics: ["Appearance", "Controls", "Squid", "Privacy", "About"]
+    readonly property var topics: ["Appearance", "Controls", "Drives", "Squid", "Privacy", "About"]
     property string topic: topics[0]
 
     signal homeClicked()
@@ -238,6 +239,35 @@ FocusScope {
             Column {
                 width: parent.width
                 spacing: 12
+                visible: settings.topic === "Drives"
+
+                Repeater {
+                    model: Drives.list
+
+                    delegate: Toggle {
+                        required property var modelData
+
+                        objectName: "toggle-" + modelData.key
+                        width: parent.width
+                        text: modelData.name
+                        icon: modelData.icon
+                        checked: Prefs[modelData.key]
+                        onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
+                    }
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: "A drive that is on appears in Diggy, where it shows the service's own web "
+                          + "page. Nothing is contacted until you open it there."
+                    color: "#c8d3ea"
+                    font.pixelSize: 15
+                }
+            }
+
+            Column {
+                width: parent.width
+                spacing: 12
                 visible: settings.topic === "Squid"
 
                 Repeater {
@@ -249,6 +279,7 @@ FocusScope {
                         objectName: "toggle-" + modelData.key
                         width: parent.width
                         text: modelData.name
+                        icon: modelData.icon
                         checked: Prefs[modelData.key]
                         onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
                     }

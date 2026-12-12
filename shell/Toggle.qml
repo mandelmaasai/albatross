@@ -5,6 +5,8 @@ Rectangle {
     id: toggle
 
     property alias text: label.text
+    // The icon of a service, shown before the text.
+    property string icon: ""
     property bool checked: false
 
     signal toggled()
@@ -25,10 +27,18 @@ Rectangle {
         }
     }
 
+    ServiceIcon {
+        x: 12
+        anchors.verticalCenter: parent.verticalCenter
+        visible: toggle.icon !== ""
+        icon: toggle.icon
+        size: 32
+    }
+
     Text {
         id: label
 
-        x: 18
+        x: toggle.icon !== "" ? 56 : 18
         anchors.verticalCenter: parent.verticalCenter
         color: "white"
         font.pixelSize: 18

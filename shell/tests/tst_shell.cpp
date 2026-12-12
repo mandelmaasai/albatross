@@ -213,7 +213,7 @@ private slots:
 
     void createsADocumentFromFiles()
     {
-        press(Qt::Key_Backtab);
+        backToCreate();
         press(Qt::Key_Return);
         QCOMPARE(focused(), "folderItem");
         press(Qt::Key_Tab);
@@ -427,9 +427,12 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root + "/Desk")));
         QVERIFY(!visible("moveButton"));
 
-        QTRY_VERIFY(find("mark-Old name.html"));
+        QTRY_VERIFY(find("more-Old name.html"));
         QTest::qWait(300);
-        clickItem("mark-Old name.html");
+        clickItem("more-Old name.html");
+        QTRY_COMPARE(focused(), "menuRename");
+        screenshot("row-menu");
+        clickItem("menuSelect"); // Marked things are handled from the top bar.
         QTRY_VERIFY(visible("renameButton"));
         QVERIFY(visible("moveButton"));
         QVERIFY(visible("deleteButton"));
@@ -446,13 +449,14 @@ private slots:
         QTRY_VERIFY(QFile::exists(m_root + "/Desk/New name.html"));
         QVERIFY(!QFile::exists(m_root + "/Desk/Old name.html"));
 
-        QTRY_VERIFY(find("mark-New name.html"));
-        clickItem("mark-New name.html");
-        clickItem("deleteButton");
+        QTRY_VERIFY(find("more-New name.html"));
+        clickItem("more-New name.html");
+        clickItem("menuDelete");
         QTRY_COMPARE(focused(), "keepFilesButton");
         press(Qt::Key_Escape);
         QVERIFY(QFile::exists(m_root + "/Desk/New name.html"));
-        clickItem("deleteButton");
+        clickItem("more-New name.html");
+        clickItem("menuDelete");
         press(Qt::Key_Tab);
         press(Qt::Key_Return);
         QTRY_VERIFY(!QFile::exists(m_root + "/Desk/New name.html"));
@@ -464,16 +468,17 @@ private slots:
     {
         writeFile("Desk/Move me.html", "a");
         writeFile("Desk/Drag me.html", "b");
-        QTRY_VERIFY(find("mark-Move me.html"));
-        clickItem("mark-Move me.html");
-        clickItem("moveButton");
-        QTRY_COMPARE(focused(), "target-My documents");
+        QTRY_VERIFY(find("more-Move me.html"));
+        QTest::qWait(300);
+        clickItem("more-Move me.html");
+        clickItem("menuMove");
+        QTRY_COMPARE(focused(), "target-Hard drive");
         screenshot("move");
         clickItem("target-Pictures");
         QTRY_VERIFY(QFile::exists(m_root + "/Pictures/Move me.html"));
         QVERIFY(!QFile::exists(m_root + "/Desk/Move me.html"));
 
-        // With the keyboard only: Space marks, F2 renames.
+        // With the keyboard only: Space opens the menu, F2 renames.
         writeFile("Desk/Keys.html", "k");
         QTRY_VERIFY(find("row-Keys.html"));
         QTest::qWait(300);
@@ -481,10 +486,14 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(list, "forceActiveFocus"));
         while (find("fileList")->property("currentItem").value<QObject *>()->objectName() != "row-Keys.html")
             press(Qt::Key_Down);
-        press(Qt::Key_Space);
-        QVERIFY(visible("moveButton"));
-        press(Qt::Key_Space);
-        QVERIFY(!visible("moveButton"));
+        for (const bool selected : {true, false}) {
+            press(Qt::Key_Space);
+            QCOMPARE(focused(), "menuRename");
+            press(Qt::Key_Backtab);
+            QCOMPARE(focused(), "menuSelect");
+            press(Qt::Key_Return);
+            QCOMPARE(visible("moveButton"), selected);
+        }
         press(Qt::Key_F2);
         QTRY_COMPARE(focused(), "nameInput");
         press(Qt::Key_Escape);
@@ -533,6 +542,161 @@ private slots:
             QVERIFY2(!call("trash", path).isEmpty(), qPrintable(path));
         QVERIFY(QFile::exists(m_outside + "/secret.txt"));
         QVERIFY(QFile::exists(m_root + "/twin.txt"));
+    }
+
+    // --- Breadcrumb and drives ---
+
+    void theBreadcrumbLeadsBack()
+    {
+        QObject *view = find("files");
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, m_root + "/Desk/Inner")));
+        QTRY_VERIFY(find("crumb-Inner"));
+        QTest::qWait(300); // The steps are placed a moment later.
+        clickItem("crumb-Desk");
+        QCOMPARE(view->property("currentPath").toString(), m_root + "/Desk");
+        QVERIFY(QMetaObject::invokeMethod(find("breadcrumb"), "forceActiveFocus"));
+        press(Qt::Key_Left);
+        press(Qt::Key_Return);
+        QCOMPARE(view->property("currentPath").toString(), m_root);
+    }
+
+    void cloudDrivesAreAddedAndShown()
+    {
+        QObject *view = find("files");
+        QVERIFY(!find("cloud-onedrive"));
+        clickItem("addDrive");
+        QTRY_COMPARE(focused(), "drive-onedrive");
+        press(Qt::Key_Return);
+        QVERIFY(settingsContain("onedrive=true"));
+        screenshot("add-drive");
+        press(Qt::Key_Escape); // Closes the list, not Diggy.
+        QCOMPARE(opened(), "Diggy");
+
+        QTRY_VERIFY(find("cloud-onedrive"));
+        QTest::qWait(200);
+        clickItem("cloud-onedrive");
+        QCOMPARE(view->property("drive").toString(), "onedrive");
+        QVERIFY(!visible("fileList"));
+        QVERIFY(!visible("createButton"));
+        screenshot("drive");
+        clickItem("hardDrive");
+        QCOMPARE(view->property("drive").toString(), "");
+        QVERIFY(visible("fileList"));
+        closeWithEscape();
+
+        // The same drives are handled in Settings.
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Drives");
+        QVERIFY(find("toggle-onedrive")->property("checked").toBool());
+        screenshot("settings-drives");
+        clickItem("toggle-onedrive");
+        QVERIFY(settingsContain("onedrive=false"));
+        press(Qt::Key_Left);
+        closeWithEscape();
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(!find("cloud-onedrive"));
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    // --- Cells ---
+
+    void cellsCalculatesAndSaves()
+    {
+        clickApp("app-Cells");
+        QTest::qWait(300);
+        QVERIFY(visible("fan-new"));
+        screenshot("fan-cells");
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "cellGrid");
+        QCOMPARE(opened(), "Cells");
+
+        for (const char *entry : {"12", "3,5", "=A1+A2", "=SUM(A1:A3)*2", "apples"}) {
+            type(entry);
+            press(Qt::Key_Return);
+        }
+        QCOMPARE(shown(2, 0), "15.5");
+        QCOMPARE(shown(3, 0), "62");
+        QTRY_VERIFY_WITH_TIMEOUT(readFile("Untitled spreadsheet.csv").contains("apples"), 3000);
+        QCOMPARE(readFile("Untitled spreadsheet.csv"), "12\n\"3,5\"\n=A1+A2\n=SUM(A1:A3)*2\napples\n");
+
+        press(Qt::Key_Z, Qt::ControlModifier); // Undo the last cell.
+        QCOMPARE(shown(4, 0), "");
+        press(Qt::Key_Up);                     // From A6, below the last entry,
+        press(Qt::Key_Up);                     // to A4.
+        press(Qt::Key_Return);                 // Typing in what is there,
+        type("+1");
+        press(Qt::Key_Escape);                 // and taking it back.
+        QCOMPARE(shown(3, 0), "62");
+        QCOMPARE(opened(), "Cells");
+        press(Qt::Key_Right);
+        type("7");
+        press(Qt::Key_Tab);
+        QCOMPARE(shown(3, 1), "7");
+        QTest::qWait(200);
+        screenshot("cells");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QVERIFY(readFile("Untitled spreadsheet.csv").contains("=SUM(A1:A3)*2,7"));
+
+        clickApp("app-Cells"); // It is now among the recent ones.
+        QTest::qWait(300);
+        clickApp("fan-0");
+        QTRY_COMPARE(focused(), "cellGrid");
+        QCOMPARE(shown(3, 0), "62");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    void formulasTellWhatIsWrong()
+    {
+        QScopedPointer<QObject> sheet(newSpreadsheet());
+        QVERIFY(sheet);
+        const QList<std::pair<QString, QString>> formulas{
+            {"=2+3*4", "14"}, {"=(2+3)*4", "20"}, {"=-3+1", "-2"}, {"=1/0", "#DIV/0"},
+            {"=A1", "#CYCLE"}, {"=2+", "#ERROR"}, {"=HELLO(1)", "#NAME"}, {"=B2+1", "1"},
+            {"=MAX(1;7;3)", "7"}, {"=AVERAGE(2,4)", "3"}, {"=COUNT(C1:C9)", "0"},
+            {"=SUM(A2:ZZ99999)", "0"}};
+        for (const auto &[formula, result] : formulas) {
+            call(sheet.data(), 0, 0, formula);
+            QVERIFY2(shownIn(sheet.data(), 0, 0) == result,
+                     qPrintable(formula + " gave " + shownIn(sheet.data(), 0, 0)));
+        }
+        call(sheet.data(), 0, 0, "=B1");
+        call(sheet.data(), 0, 1, "=A1");
+        QCOMPARE(shownIn(sheet.data(), 0, 1), "#CYCLE");
+    }
+
+    // Files from other programs keep their separator, and what cannot be read
+    // or shown in full is left alone.
+    void otherPeoplesCsvIsNotSpoiled()
+    {
+        const QByteArray original = "\xEF\xBB\xBFname;price\r\n\"Nuts; salted\";12,50\r\n";
+        writeFile("shop.csv", original);
+        writeFile("latin.csv", "caf\xE9;1\n");
+        writeFile("wide.csv", QByteArray(300, ',') + "x\n");
+        QScopedPointer<QObject> sheet(newSpreadsheet());
+        auto load = [&](const QString &path) {
+            QString error;
+            QMetaObject::invokeMethod(sheet.data(), "load", Q_RETURN_ARG(QString, error), Q_ARG(QString, path));
+            return error;
+        };
+        QVERIFY(!load(m_root + "/latin.csv").isEmpty());
+        QVERIFY(!load(m_root + "/wide.csv").isEmpty());
+        QVERIFY(!load(m_outside + "/secret.txt").isEmpty());
+        QCOMPARE(load(m_root + "/shop.csv"), "");
+        QCOMPARE(shownIn(sheet.data(), 1, 0), "Nuts; salted");
+        call(sheet.data(), 2, 1, "=B2*2");
+        QCOMPARE(shownIn(sheet.data(), 2, 1), "25");
+        QString error;
+        QVERIFY(QMetaObject::invokeMethod(sheet.data(), "save", Q_RETURN_ARG(QString, error),
+                                          Q_ARG(QString, "shop")));
+        QCOMPARE(error, "");
+        QFile file(m_root + "/shop.csv");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original + ";=B2*2\r\n");
     }
 
     // --- Squid and Settings ---
@@ -807,10 +971,21 @@ private:
         return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
     }
 
-    // From the tree: Shift+Tab to Create, then Folder.
-    void openDialog()
+    // From the tree, back past "+" and the breadcrumb.
+    void backToCreate()
     {
         press(Qt::Key_Backtab);
+        QCOMPARE(focused(), "addDrive");
+        press(Qt::Key_Backtab);
+        QCOMPARE(focused(), "breadcrumb");
+        press(Qt::Key_Backtab);
+        QCOMPARE(focused(), "createButton");
+    }
+
+    // From the tree: to Create, then Folder.
+    void openDialog()
+    {
+        backToCreate();
         press(Qt::Key_Return);
         press(Qt::Key_Return);
         QCOMPARE(focused(), "nameInput");
@@ -903,6 +1078,29 @@ private:
     {
         QFile file(m_root + '/' + name);
         return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+    }
+
+    // What a cell of the open spreadsheet shows.
+    QString shown(int row, int column) const { return shownIn(find("spreadsheet"), row, column); }
+
+    static QString shownIn(QObject *sheet, int row, int column)
+    {
+        QString result;
+        QMetaObject::invokeMethod(sheet, "display", Q_RETURN_ARG(QString, result), Q_ARG(int, row),
+                                  Q_ARG(int, column));
+        return result;
+    }
+
+    static void call(QObject *sheet, int row, int column, const QString &text)
+    {
+        QMetaObject::invokeMethod(sheet, "set", Q_ARG(int, row), Q_ARG(int, column), Q_ARG(QString, text));
+    }
+
+    QObject *newSpreadsheet()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData("import Albatross\nSpreadsheet {}", QUrl());
+        return component.create();
     }
 
     // Drags with the mouse from an item to a point, in several steps.

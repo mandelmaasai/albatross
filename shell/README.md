@@ -1,6 +1,6 @@
 # shell
 
-The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype: **Web**, **Diggy** (files), **Inks** (the word processor), **Squid** (chats) and **Settings** work, **Tick Tock** shows the time in its icon, and the other apps only show a placeholder.
+The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype: **Web**, **Diggy** (files), **Inks** (the word processor), **Cells** (a simple spreadsheet), **Squid** (chats) and **Settings** work, **Tick Tock** shows the time in its icon, and the other apps only show a placeholder.
 
 ## Running on the Mac
 
@@ -31,7 +31,8 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 |---|---|---|
 | Home screen | Arrows or Tab to move, Enter to open | Point and click |
 | Web | Cmd+L address bar, Enter to go | Back, address bar |
-| Diggy | Tab between buttons, tree and list; arrows to move; Enter to open; Backspace to go up; Space marks, F2 renames, Delete deletes | Click to open; the circle marks, then Rename, Move… or Delete; drag onto a folder to move |
+| Diggy | Tab between buttons, breadcrumb, +, tree, list and drives; arrows to move; Enter to open; Backspace to go up; Space opens the menu of a file, F2 renames, Delete deletes | Click to open; the three dots for Rename, Move…, Delete and Select; drag onto a folder or a step in the breadcrumb to move; + adds cloud drives |
+| Cells | Arrows to move, type or Enter to write in a cell, Tab to the right, Esc takes back, Cmd+Z, Cmd+C, Cmd+V | Click a cell, click again to write |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
 | Squid | Tab between the chat tabs and +, Enter to show one; arrows in the list of chats, Esc closes it | Click a tab or + |
 | Inks on the home screen | Enter shows the recent documents, arrows or Tab between them, Esc closes them | Click Inks, then a document or New |
@@ -46,6 +47,9 @@ There is no gamepad support yet, and touch is untried.
 - `Main.qml` window, home screen and the opening of apps
 - `Ring.qml` the ring of apps, with clock, date and the small icons for recent documents
 - `RecentDocuments.qml` asks for those documents
+- `Cells.qml` and `src/spreadsheet.cpp` the spreadsheet
+- `AppBar.qml`, `DocumentBar.qml`, `Breadcrumb.qml` the top bar of Diggy, Inks and Cells
+- `drives.js`, `chats.js`, `ServiceIcon.qml`, `WebPage.qml` cloud drives and chats
 - `HomeButton.qml` the albatross button and its circle
 - `Browser.qml` web page with address bar (prototype on Mac only)
 - `FileManager.qml` Diggy

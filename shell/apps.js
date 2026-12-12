@@ -11,8 +11,10 @@ const list = [
     { name: "Video", icon: "video.svg" },
     { name: "Diggy", icon: "diggy.svg", view: "files" },
     { name: "Terminal", icon: "terminal.svg" },
-    { name: "Inks", icon: "inks.svg", view: "inks", recent: true },
-    { name: "Cells", icon: "cells.svg" },
+    { name: "Inks", icon: "inks.svg", view: "inks", recent: true, ending: ".html",
+      fileIcon: "documents.svg", newLabel: "New document" },
+    { name: "Cells", icon: "cells.svg", view: "cells", recent: true, ending: ".csv",
+      fileIcon: "cells.svg", newLabel: "New spreadsheet" },
     { name: "Apps", icon: "software.svg" },
     { name: "Settings", icon: "settings.svg", view: "settings" }
 ]

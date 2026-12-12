@@ -184,7 +184,7 @@ Item {
         width: Math.min(implicitWidth, 300)
         elide: Text.ElideMiddle
         text: ring.fanCurrent >= 0
-              ? (ring.fanItems[ring.fanCurrent].path === "" ? "New document"
+              ? (ring.fanItems[ring.fanCurrent].path === "" ? ring.apps[ring.fanIndex].newLabel
                                                           : ring.fanItems[ring.fanCurrent].name)
               : ring.apps.length ? ring.apps[ring.currentIndex].name : ""
         color: "white"
@@ -370,7 +370,7 @@ Item {
             Image {
                 anchors.centerIn: parent
                 visible: !small.isNew
-                source: "images/apps/documents.svg"
+                source: ring.fanIndex >= 0 ? "images/apps/" + ring.apps[ring.fanIndex].fileIcon : ""
                 sourceSize: Qt.size(36, 36)
             }
             Text {
