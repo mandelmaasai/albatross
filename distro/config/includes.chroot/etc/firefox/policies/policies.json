@@ -1,0 +1,13 @@
+{
+  "policies": {
+    "SearchEngines": { "Default": "DuckDuckGo" },
+    "SearchSuggestEnabled": false,
+    "Homepage": { "URL": "https://duckduckgo.com/", "StartPage": "homepage" },
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DontCheckDefaultBrowser": true,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "FirefoxHome": { "SponsoredTopSites": false, "SponsoredPocket": false }
+  }
+}

@@ -1,0 +1,84 @@
+# Decisions
+
+These are the starting point and may be reconsidered if measurements or tests speak against them.
+
+## 2026-12-12: Foundation
+
+| Decision | Reason |
+|---|---|
+| Build on Debian stable, not from scratch | The work can go into interface, defaults and installation |
+| 64-bit x86 only | Computers about 10 years old can run it |
+| labwc (Wayland) for window management | Light and ready-made |
+| Qt 6 / QML for the interface | Good for touch and animation, can be developed on macOS |
+| SDL for gamepads | Qt 6 has no gamepad support of its own |
+| live-build in GitHub Actions | An x86 ISO can be built without owning a Linux computer |
+
+## 2026-12-12: Browser
+
+| Decision | Reason |
+|---|---|
+| Firefox ESR with DuckDuckGo as search engine and start page, telemetry off | DuckDuckGo's own browser does not exist for Linux |
+| Search suggestions off | Otherwise what you type is sent before you press Enter |
+
+The prototype on Mac shows web pages inside its own window with Apple's web engine, with an address bar of its own. That is only for trying out the flow. On Linux, Albatross starts Firefox as a separate window instead of carrying a web engine itself. How to get home from Firefox with keyboard and gamepad is not solved yet.
+
+## 2026-12-12: Language and Files
+
+| Decision | Reason |
+|---|---|
+| Interface and repository in English | The developer's choice |
+| Part of the interface is written in C++ | QML cannot create folders |
+| Files only works inside the home folder | Keeps it simple and avoids damage to the system |
+
+## 2026-12-12: Home screen, closing and Writer
+
+| Decision | Reason |
+|---|---|
+| An albatross button in every app instead of Home and close buttons | One way back that looks the same everywhere |
+| To close, hold Esc or the albatross button for 1.3 seconds; letting go cancels | Nothing closes by accident, and it works the same with keyboard, mouse and touch |
+| The time is shown in the Clock icon, the date under the bird when Clock is highlighted | A calmer home screen |
+| Web has DuckDuckGo's own icon | Shows where it goes |
+| Writer saves HTML files marked as made by Albatross | Opens in any browser, and other HTML files are never rewritten |
+| Pictures are stored inside the document, and pasted or opened text may not fetch anything | A document is complete in itself and causes no network traffic |
+| New documents are created in Files | One place for files |
+
+The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, downloaded unchanged from duckduckgo.com. Check their terms before Albatross is given to the public.
+
+## 2026-12-12: Documents, Inky and Tick Tock
+
+| Decision | Reason |
+|---|---|
+| Files and Inky only reach `~/Albatross`, the user's document area | The user never sees the rest of the disk. Replaces "inside the home folder" above |
+| The word processor is called Inky and opens with an empty page | Writing should start at once |
+| A new document from Inky is not written to disk until it is saved | No empty files are left behind |
+| The clock is called Tick Tock | The developer's choice |
+
+## 2026-12-12: Settings and Squid
+
+| Decision | Reason |
+|---|---|
+| Settings only offers choices that work: background, clock, hold time and chats | No buttons that do nothing |
+| Squid shows the chats turned on in Settings, one tab each: WhatsApp and Messenger | One place for chats |
+| Chats are off until turned on | Meta collects data from users of these services |
+| Messenger is opened at facebook.com/messages | messenger.com closed in April 2026 |
+
+## 2026-12-12: Names and icons
+
+| Decision | Reason |
+|---|---|
+| Files is called Diggy, Inky is called Inks, Spreadsheets is called Cells | The developer's choice. Earlier entries use the old names |
+| The icons of Squid, Inks, Cells and Diggy have playful details | Character, without losing what each app is |
+| Squid uses WhatsApp's own web page, not an API | Meta offers no API for private accounts, and unofficial clients risk getting the account banned |
+
+## Proposals, not decided
+
+- **Cloud services and stores:** Chrome, Play Store, Google Drive and OneDrive (in the sketch) are not preinstalled. Users add what they want. Play Store would also need a heavy Android layer on Linux.
+- **Glass effects:** a background blurred in advance instead of live blur, if measurements on old graphics hardware show it is needed.
+
+## Open questions
+
+- How should Squid work on Linux? The tabs on the Mac use Apple's web engine. Carrying an engine on Linux is heavy, and separate Firefox windows would not be tabs inside Squid.
+- How much memory do the chats need? WhatsApp in particular may be heavy on a 2 GB computer.
+
+- Which old computer will be used for testing?
+- Is there a gamepad to test with?

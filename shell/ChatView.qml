@@ -1,0 +1,14 @@
+import QtQuick
+import QtWebView
+
+// One chat service. Only used by the prototype on Mac.
+WebView {
+    property url start
+
+    // WhatsApp turns away browsers it does not recognise, and on a Mac it
+    // advertises its own app above the QR code. This is WebKit on Linux, which
+    // Albatross is meant to be.
+    httpUserAgent: "Mozilla/5.0 (X11; Linux x86_64) "
+                   + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+    onStartChanged: url = start
+}

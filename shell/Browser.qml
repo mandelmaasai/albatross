@@ -1,0 +1,145 @@
+import QtQuick
+import QtWebView
+import "address.js" as Address
+
+// A web page inside the Albatross window. Only used by the prototype on Mac,
+// with the system's own web engine. Albatross on Linux starts Firefox.
+FocusScope {
+    id: browser
+
+    property alias url: view.url
+    readonly property alias title: view.title
+    readonly property alias loading: view.loading
+
+    signal homeClicked()
+
+    // Loads what is typed in the address bar.
+    function go() {
+        const target = Address.toUrl(address.text)
+        if (target === "")
+            return
+        address.edited = false
+        view.url = target
+    }
+
+    function showAddress() {
+        if (!address.edited) {
+            address.text = view.url.toString()
+            address.cursorPosition = 0
+        }
+    }
+
+    Component.onCompleted: address.forceActiveFocus()
+
+    Keys.onEscapePressed: event => {
+        if (!event.isAutoRepeat)
+            homeButton.startClosing()
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "#1b2742"
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+        }
+    }
+
+    Row {
+        id: buttons
+
+        x: 8
+        y: 6
+        spacing: 8
+
+        HomeButton {
+            id: homeButton
+
+            objectName: "homeButton"
+            KeyNavigation.tab: backButton
+            KeyNavigation.backtab: address
+            onClicked: browser.homeClicked()
+        }
+        BarButton {
+            id: backButton
+
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Back"
+            enabled: view.canGoBack
+            KeyNavigation.tab: address
+            KeyNavigation.backtab: homeButton
+            onClicked: view.goBack()
+        }
+    }
+
+    Rectangle {
+        anchors.left: buttons.right
+        anchors.right: parent.right
+        anchors.margins: 8
+        y: 8
+        height: 48
+        radius: 24
+        color: "#2a3a5e"
+        border.color: "#9cc8ff"
+        border.width: address.activeFocus ? 3 : 0
+
+        TextInput {
+            id: address
+
+            // True while the user has typed something that is not loaded yet.
+            property bool edited: false
+
+            objectName: "addressBar"
+            anchors.fill: parent
+            anchors.leftMargin: 20
+            anchors.rightMargin: 20
+            verticalAlignment: TextInput.AlignVCenter
+            clip: true
+            color: "white"
+            selectionColor: "#3f7fd8"
+            selectByMouse: true
+            font.pixelSize: 17
+            activeFocusOnTab: true
+            inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
+            KeyNavigation.tab: homeButton
+            KeyNavigation.backtab: backButton
+
+            onTextEdited: edited = true
+            onAccepted: browser.go()
+            onActiveFocusChanged: {
+                if (activeFocus)
+                    Qt.callLater(selectAll)
+            }
+
+            // First Esc puts the address back, the next one closes.
+            Keys.onEscapePressed: event => {
+                if (event.isAutoRepeat)
+                    return
+                if (edited) {
+                    edited = false
+                    browser.showAddress()
+                    selectAll()
+                } else {
+                    homeButton.startClosing()
+                }
+            }
+        }
+    }
+
+    WebView {
+        id: view
+
+        anchors.fill: parent
+        anchors.topMargin: 64
+        onUrlChanged: browser.showAddress()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+L"  // Cmd+L on Mac
+        onActivated: {
+            address.forceActiveFocus()
+            address.selectAll()
+        }
+    }
+}

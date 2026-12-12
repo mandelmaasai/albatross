@@ -1,0 +1,49 @@
+# Albatross
+
+A Linux-based operating system with its own interface: a ring of app icons around a bird logo. The sketch is in `design/home-screen-sketch.png`.
+
+## Three principles
+
+Every change must satisfy all three.
+
+1. **Light on resources.** It should give new life to computers about 10 years old. It runs with 2 GB RAM and uses less than 500 MB when idle. Weigh every new dependency against that budget.
+2. **Easy to use.** Every function must be reachable with keyboard and mouse, with touch and with a gamepad. Only one thing is highlighted at a time. Every app has the albatross button (`shell/HomeButton.qml`) in the top left: to go back, hold it or hold Esc for 1.3 seconds while a circle closes around it; letting go cancels.
+3. **Privacy.** No telemetry or anything like it. Every network connection the system makes must be listed in `docs/privacy.md`.
+
+## Users
+
+In this order: the developer, then family, then the public if it turns out well. Build for the first step now; an installer, broad hardware support and translations come later.
+
+## Technology
+
+- Base: Debian stable, 64-bit x86 only
+- Window management: labwc (Wayland)
+- Interface: Qt 6 / QML, with C++ for what QML cannot do
+- Gamepad: SDL
+- Browser: Firefox ESR with DuckDuckGo, configured in `distro/`
+- ISO build: live-build in GitHub Actions
+
+The reasons are in `docs/decisions.md`. Record new and changed decisions there.
+
+## Development
+
+- `./run.sh` builds and starts the interface, `./run.sh test` runs the tests.
+- MacBook with M1 Pro (ARM). The target is x86, so nothing built on the Mac runs on the test computer.
+- The Mac also has an old Intel Homebrew in `/usr/local`. Qt is in `/opt/homebrew`.
+- Linux is tested in a virtual machine (UTM) with ARM Debian.
+- The ISO is built for x86 in GitHub Actions and tried from USB on an old computer.
+
+## Folders
+
+- `shell/` the interface
+- `distro/` package lists, defaults and ISO build
+- `design/` sketches and icons
+- `docs/` goals, decisions and the privacy promise
+- `.github/workflows/` automated builds
+
+## Ways of working
+
+- Small steps, one branch per thing.
+- `main` must always build.
+- Everything in the repository and the interface is in English. The developer writes in Swedish, so reply in Swedish.
+- Do not claim that a goal in `docs/goals.md` is met until it has been measured.

@@ -1,0 +1,36 @@
+# Goals
+
+## What Albatross should be
+
+1. **Light on resources**, so that old computers get new life.
+2. **Very easy to use**, with keyboard and mouse, touch or a gamepad.
+3. **Private**, with no telemetry.
+
+## Who it is for
+
+1. The developer
+2. Family
+3. The public, if it turns out well
+
+## Measurable goals
+
+| Goal | Limit | Measured |
+|---|---|---|
+| Age of supported computers | about 10 years | not tried |
+| Minimum RAM | 2 GB | not tried |
+| RAM use when idle | under 500 MB | not measured |
+
+Proposed method: the `used` column of `free -m`, one minute after startup with no programs open.
+
+## First milestone
+
+Albatross starts from USB on the test computer, and you can browse the web, manage files and shut down.
+
+## The way there
+
+1. ~~Goals and limits~~
+2. Prototype of the home screen on the Mac (in progress: gamepad and touch remain)
+3. Linux in a virtual machine: start real programs and get back home
+4. First ISO on a real old computer
+5. Everyday functions: wifi, sound, battery, updates, settings, on-screen keyboard
+6. Installer and first release
