@@ -1,0 +1,150 @@
+#!/bin/sh
+# Looks for a newer version of Albatross, and installs it. Installed as
+# /usr/libexec/albatross/update.
+#
+#   update check     as anybody: prints "current <version>" and, if there is a
+#                    newer one, "available <version>" and "note <what is new>"
+#   update install   through sudo, for the owner, whose password comes on
+#                    standard input
+#
+# What is wrong is printed on the last line, and it ends with 1.
+#
+# A version is made known by a small file, "latest", with its number and the
+# checksums of its packages, and a signature of that file made with a key that
+# only the developer has (distro/release/publish.sh). Nothing is installed whose
+# signature does not match one of the keys that came with Albatross.
+set -e
+umask 022
+
+signers=/usr/share/albatross/release-signers
+manifest_address=https://raw.githubusercontent.com/mandelmaasai/albatross/main/release
+packages_address=https://github.com/mandelmaasai/albatross/releases/download
+installed=
+# For the tests. Not as administrator, who takes nothing from the outside.
+if [ "$(id -u)" != 0 ]; then
+    signers=${ALBATROSS_SIGNERS:-$signers}
+    manifest_address=${ALBATROSS_MANIFEST_ADDRESS:-$manifest_address}
+    installed=${ALBATROSS_INSTALLED:-}
+fi
+
+fail() {
+    echo "$1"
+    exit 1
+}
+
+# Fetches address $1 into file $2, at most $3 bytes. Only https: curl is told
+# "=https". The tests fetch files, which the administrator never does.
+fetch() {
+    protocols="=https"
+    case $1 in
+    file://*)
+        if [ "$(id -u)" != 0 ]; then
+            protocols="=file"
+        fi
+        ;;
+    esac
+    curl --silent --show-error --fail --location --proto "$protocols" --max-time 600 \
+        --max-filesize "$3" --output "$2" "$1"
+}
+
+# Whether the first version is higher than the second.
+newer() {
+    [ "$1" != "$2" ] || return 1
+    if command -v dpkg > /dev/null; then
+        dpkg --compare-versions "$1" gt "$2"
+    else
+        [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]
+    fi
+}
+
+checksum() {
+    if command -v sha256sum > /dev/null; then
+        sha256sum "$1" | cut -d ' ' -f 1
+    else
+        shasum -a 256 "$1" | cut -d ' ' -f 1
+    fi
+}
+
+# Fetches the file about the latest version into $1 and checks its signature.
+# Sets latest; leaves it empty if nothing has been released.
+read_manifest() {
+    latest=
+    grep -q '^albatross ' "$signers" 2> /dev/null ||
+        fail "Updates are not set up in this version."
+    # A missing file is answered with 404: nothing is released yet.
+    if ! fetch "$manifest_address/latest" "$1/latest" 65536 2> "$1/problem"; then
+        grep -Eq '404|\(37\)' "$1/problem" && return 0
+        cat "$1/problem" >&2
+        fail "GitHub could not be reached."
+    fi
+    fetch "$manifest_address/latest.sig" "$1/latest.sig" 65536 2> "$1/problem" ||
+        fail "GitHub could not be reached."
+    ssh-keygen -Y verify -f "$signers" -I albatross -n albatross-release \
+        -s "$1/latest.sig" < "$1/latest" > /dev/null 2>&1 ||
+        fail "The signature does not match. Nothing was installed."
+    latest=$(sed -n 's/^version //p' "$1/latest" | head -n 1)
+    echo "$latest" | grep -Eqx '[0-9]+(\.[0-9]+)*' || fail "The version number cannot be read."
+}
+
+current() {
+    if [ -n "$installed" ]; then
+        echo "$installed"
+    else
+        # Single quotes: dpkg-query is to see the braces.
+        dpkg-query --show --showformat='${Version}' albatross 2> /dev/null ||
+            fail "Albatross is not installed as a package."
+    fi
+}
+
+check() {
+    folder=$(mktemp -d)
+    trap 'rm -rf "$folder"' EXIT
+    now=$(current) || fail "$now"
+    read_manifest "$folder"
+    echo "current $now"
+    if [ -n "$latest" ] && newer "$latest" "$now"; then
+        echo "available $latest"
+        sed -n 's/^note /note /p' "$folder/latest" | head -n 20
+    fi
+}
+
+install_latest() {
+    [ "$(id -u)" = 0 ] || fail "This has to be run as administrator."
+    IFS= read -r password || fail "The password is missing."
+    # Only the owner of the computer, who has to say who they are.
+    printf '%s\n' "$password" | /usr/libexec/albatross/profiles confirm || exit 1
+    password=
+
+    # A folder that only the administrator can write in.
+    folder=/var/cache/albatross-update
+    rm -rf "$folder"
+    mkdir -m 755 "$folder"
+    now=$(current) || fail "$now"
+    read_manifest "$folder"
+    [ -n "$latest" ] && newer "$latest" "$now" || fail "There is nothing newer to install."
+
+    # The name is put together here, not taken from the file.
+    package=albatross_${latest}_$(dpkg --print-architecture).deb
+    wanted=$(awk -v name="$package" '$1 == "file" && $3 == name { print $2 }' "$folder/latest")
+    [ -n "$wanted" ] || fail "That version has no package for this computer."
+    fetch "$packages_address/v$latest/$package" "$folder/$package" 209715200 ||
+        fail "The package could not be fetched."
+    [ "$(checksum "$folder/$package")" = "$wanted" ] ||
+        fail "The package is not the one that was signed. Nothing was installed."
+
+    # What a new version needs comes from Debian.
+    apt-get update >&2 || true
+    # As a unit of its own, so that it is finished also if one logs out.
+    systemd-run --quiet --wait --collect --pipe --unit=albatross-update \
+        --setenv=DEBIAN_FRONTEND=noninteractive \
+        apt-get install --yes --option Dpkg::Options::=--force-confold "$folder/$package" >&2 ||
+        fail "The installation did not work. See journalctl -u albatross-update."
+    rm -rf "$folder"
+    echo "installed $latest"
+}
+
+case $1 in
+check) check ;;
+install) install_latest ;;
+*) fail "Use: update check or install." ;;
+esac

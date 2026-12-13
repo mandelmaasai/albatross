@@ -72,6 +72,7 @@ There is no gamepad support yet, and touch is untried.
 - `ChatClient.qml`, `WhatsApp.qml` and `src/courier.cpp` WhatsApp
 - `Login.qml`, `ProfileSettings.qml`, `src/profiles.cpp` profiles
 - `src/greetd.cpp` logging in, and `system/profiles.cpp` the program that makes users, when installed
+- `UpdateSettings.qml` and `src/updater.cpp` Check for updates under Settings, About; the work is done by `distro/package/update`
 - `TerminalView.qml` and `src/terminal.cpp` the terminal. It needs libvterm; on the Mac: `arch -arm64 /opt/homebrew/bin/brew install libvterm`. In it, hold Esc to close and press it shortly for Esc; copy and paste are Ctrl+Shift+C and V (Command+C and V on the Mac)
 - `courier/` the helper that speaks WhatsApp, written in Go. It is built if Go 1.26 or newer is installed; the first build downloads the libraries it uses
 - `src/docx.cpp`, `src/xlsx.cpp`, with `src/office.cpp` and `src/zip.cpp`, the DOCX and XLSX files

@@ -9,6 +9,9 @@ libvterm-dev
 # For making the package.
 dpkg-dev
 file
+# For the tests of the update program.
+curl
+openssh-client
 qt6-base-dev
 qt6-declarative-dev
 # The QML modules the interface imports.

@@ -22,6 +22,16 @@ Turning off telemetry in Firefox does not stop all background connections. Which
 
 Chats, mail and cloud drives are all off until added. A service that is used connects to the company behind it, which can collect data about its users. Albatross does not control that.
 
+### Updates of Albatross
+
+Only when **Check for updates** or **Install** is pressed under Settings, About. Nothing is looked for by itself, and nothing about the computer or the user is sent. GitHub and Debian see the computer's network address and the time.
+
+| Connects to | When |
+|---|---|
+| raw.githubusercontent.com | Check for updates, and again before installing: the number of the latest version and its signature |
+| github.com, and the download address it gives (under githubusercontent.com) | Install: the new version |
+| Debian package servers | Install: what the new version needs |
+
 ### Albatross's own views
 
 These speak directly with the company's servers, always encrypted, and fetch no advertisements or tracking scripts. Requests only name the program as "Albatross".

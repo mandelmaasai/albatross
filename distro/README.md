@@ -6,7 +6,18 @@ Package lists, defaults and configuration for live-build. No ISO can be built ye
 
 ## Releasing a version
 
-Commit and push as usual. When what is on `main` is to be a version:
+**Once, before the first signed version,** on the developer's computer:
+
+```bash
+distro/release/keys.sh
+git add distro/package/release-signers
+git commit -m "Keys for signing versions"
+git push
+```
+
+It makes two keys in `~/.albatross-keys` and asks for a passphrase for each. Keep a copy of the folder somewhere safe, and move `reserve` away from the computer. If both are lost, no installed Albatross can be updated.
+
+**For each version,** commit and push as usual. When what is on `main` is to be a version:
 
 ```bash
 git tag v0.2
@@ -14,6 +25,14 @@ git push origin v0.2
 ```
 
 GitHub builds and tests it for x86-64 and ARM, installs the package as a check, and puts both packages under [Releases](https://github.com/mandelmaasai/albatross/releases). Version numbers have to grow.
+
+Installed computers hear nothing of it until it is signed. When GitHub is done:
+
+```bash
+distro/release/publish.sh 0.2 "What is new, in one line"
+```
+
+It fetches the packages, signs their checksums with your key, and pushes `release/latest` and its signature. From then on **Check for updates** finds it. A version cannot be called back from those who have installed it: release a new one instead.
 
 To install one by hand, in the virtual machine (`arm64`; an ordinary computer takes `amd64`):
 
@@ -23,7 +42,7 @@ sudo apt-get install ./albatross_0.2_arm64.deb
 sudo reboot
 ```
 
-The packages are **not signed yet**, and Albatross does not fetch them by itself.
+Installing by hand checks no signature. It is needed once: a version without the button cannot update itself.
 
 `build-packages.list` is what it takes to build on Debian 13. The automated build (`.github/workflows/build.yml`) builds and tests every push on x86-64.
 

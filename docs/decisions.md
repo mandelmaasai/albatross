@@ -165,7 +165,10 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 |---|---|
 | Albatross is one Debian package, made with CPack from the same install rules | `apt` brings in what a new version needs, and can put the previous one back |
 | A version is marked with a tag (`v0.2`). GitHub builds, tests and publishes it; a push alone publishes nothing | Half-finished work does not reach anybody |
-| The update button (not built yet) installs only packages signed with a key that stays on the developer's Mac, and only for the owner of the computer | Somebody who takes over the GitHub account still cannot reach the computers. Signing is once per version, however many computers there are |
+| Check for updates installs only what is signed with a key that stays on the developer's Mac, and only for the owner of the computer | Somebody who takes over the GitHub account still cannot reach the computers. Signing is once per version, however many computers there are |
+| What is signed is a small file with the version and the checksums of its packages, kept in `release/` on `main`. `ssh-keygen` signs and checks it | One signature for each version. OpenSSH is on the Mac and in Debian, and the file is fetched without GitHub's programming interface and its limits |
+| There are two keys, one in reserve, and both are trusted by every installation | If one is lost, installed computers can still be updated |
+| The update is done by a short shell program run as administrator (`distro/package/update`), which takes nothing from whoever starts it but the owner's password | Short enough to read, and what it installs is decided by the signature |
 | The package is pointed to from greetd by an addition to its service, with settings of its own | A package may not write over another's file |
 
 ## Open questions
@@ -174,6 +177,8 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 - Should the files of a profile be encrypted? A password alone does not protect them if the computer or the disk is taken. To be weighed: the whole disk (LUKS) or each profile.
 - How is a profile removed, and what becomes of its files?
 - The login screen has no way to shut the computer down yet.
+- If a new version does not start, there is no way back yet but the terminal.
+- The signature is made of what GitHub built. It says that the developer released that version, not that the content has been looked into. Somebody inside the GitHub account at that moment could get their own content signed.
 - A password may be as short as four characters. That is little if the computer is reachable over a network, for example with SSH for testing.
 - On a computer where the first profile was made on the login screen, who is the administrator? The first Debian user of a virtual machine already is, but a profile made by Albatross is not.
 - GIFs can be received but not sent. A .gif file has to be made into an H.264 film first: the FFmpeg part of Qt Multimedia could do that on Linux, but Qt on the Mac does not have it.

@@ -12,5 +12,8 @@ sudo
 polkitd
 dbus-user-session
 libpam-systemd
+# Updates.
+curl
+openssh-client
 # The terminal.
 libvterm0

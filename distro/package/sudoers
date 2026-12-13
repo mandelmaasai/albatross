@@ -1,4 +1,8 @@
 # The only things Albatross may do as administrator. Only the login screen can
-# make profiles; a profile can change its own password.
+# make profiles; a profile can change its own password, and the owner can
+# install an update.
 _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles password
+# Installing an update. The program itself lets only the owner through, with
+# the owner's password, and installs only what is signed.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update install

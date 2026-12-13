@@ -1,0 +1,114 @@
+import QtQuick
+
+// The part of About in Settings that looks for a newer version and installs it.
+// Nothing is fetched until the button is pressed.
+Column {
+    id: page
+
+    required property Profiles profiles
+    // Installing concerns the whole computer, so it is the owner's to do.
+    readonly property bool allowed: profiles.owner || profiles.currentId === ""
+    readonly property string step: Updater.state
+
+    function install() {
+        if (password.text === "")
+            return
+        Updater.install(password.text)
+        password.text = ""
+    }
+
+    spacing: 12
+
+    BarButton {
+        id: check
+
+        objectName: "checkUpdates"
+        visible: Updater.available && page.step !== "installing" && page.step !== "installed"
+        enabled: page.step !== "checking"
+        text: "Check for updates"
+        onClicked: Updater.check()
+    }
+
+    Text {
+        objectName: "updateStatus"
+        width: parent.width
+        wrapMode: Text.Wrap
+        visible: text !== ""
+        textFormat: Text.PlainText
+        text: !Updater.available ? "Updates work in the installed Albatross."
+              : page.step === "checking" ? "Looking…"
+              : page.step === "current" ? "You have the latest version."
+              : page.step === "found" ? "Version " + Updater.version + " is available."
+              : page.step === "installing"
+                ? "Installing version " + Updater.version + ". Do not turn off the computer."
+              : page.step === "installed"
+                ? "Version " + Updater.version + " is installed. Log in again to use it."
+              : ""
+        color: "white"
+        font.pixelSize: 18
+    }
+
+    Text {
+        objectName: "updateNotes"
+        width: parent.width
+        wrapMode: Text.Wrap
+        visible: page.step === "found" && Updater.notes.length > 0
+        textFormat: Text.PlainText
+        text: Updater.notes.join("\n")
+        color: "#c8d3ea"
+        font.pixelSize: 16
+    }
+
+    Text {
+        width: parent.width
+        wrapMode: Text.Wrap
+        visible: page.step === "found" && !page.allowed
+        text: "Only the owner of the computer can install it."
+        color: "#c8d3ea"
+        font.pixelSize: 15
+    }
+
+    Field {
+        id: password
+
+        inputName: "updatePassword"
+        visible: page.step === "found" && page.allowed
+        secret: true
+        placeholder: "Your password"
+        onAccepted: page.install()
+        KeyNavigation.up: check
+        KeyNavigation.down: installButton
+    }
+    BarButton {
+        id: installButton
+
+        objectName: "installUpdate"
+        visible: password.visible
+        checked: true
+        text: "Install"
+        Keys.onUpPressed: password.forceActiveFocus()
+        onClicked: page.install()
+    }
+
+    Text {
+        objectName: "updateProblem"
+        width: parent.width
+        wrapMode: Text.Wrap
+        visible: Updater.problem !== ""
+        textFormat: Text.PlainText
+        text: Updater.problem
+        color: "#ffd7d2"
+        font.pixelSize: 15
+    }
+
+    BarButton {
+        objectName: "restartAlbatross"
+        visible: page.step === "installed"
+        checked: true
+        text: "Log out now"
+        onClicked: {
+            page.profiles.logOut()
+            Qt.exit(page.profiles.exitCode)
+        }
+    }
+}

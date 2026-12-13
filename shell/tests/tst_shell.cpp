@@ -22,6 +22,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QMimeData>
+#include <QProcess>
 #include <QPainter>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -2615,6 +2616,127 @@ private slots:
         qunsetenv("ALBATROSS_HELPER");
         qunsetenv("GREETD_SOCK");
         qputenv("USER", user);
+    }
+
+    // What Albatross knows about new versions is a signed file. The script that
+    // reads it is run as it is, with keys and a "GitHub" made here.
+    void onlyASignedVersionIsAccepted()
+    {
+        const QString base = m_outside + "/update-test";
+        QVERIFY(QDir().mkpath(base + "/released"));
+        const auto run = [](const QString &program, const QStringList &arguments,
+                            const QString &input = {}) {
+            QProcess process;
+            process.setStandardInputFile(input.isEmpty() ? QProcess::nullDevice() : input);
+            process.start(program, arguments);
+            process.waitForFinished(30000);
+            return QPair<int, QString>(process.exitCode(),
+                                       QString::fromUtf8(process.readAllStandardOutput()));
+        };
+        const auto write = [](const QString &path, const QByteArray &contents) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+        };
+        for (const char *key : {"ours", "theirs"}) {
+            QCOMPARE(run("ssh-keygen", {"-q", "-t", "ed25519", "-N", "", "-f", base + "/" + key})
+                             .first, 0);
+        }
+        QFile ours(base + "/ours.pub");
+        QVERIFY(ours.open(QIODevice::ReadOnly));
+        QVERIFY(write(base + "/signers",
+                      "albatross namespaces=\"albatross-release\" " + ours.readAll()));
+
+        const QString latest = base + "/released/latest";
+        const auto sign = [&](const char *key) {
+            QFile::remove(latest + ".sig");
+            return run("ssh-keygen", {"-q", "-Y", "sign", "-f", base + "/" + key, "-n",
+                                      "albatross-release", latest}).first == 0;
+        };
+        qputenv("ALBATROSS_SIGNERS", (base + "/signers").toLocal8Bit());
+        qputenv("ALBATROSS_MANIFEST_ADDRESS", ("file://" + base + "/released").toLocal8Bit());
+        qputenv("ALBATROSS_INSTALLED", "0.2");
+        const auto check = [&] {
+            return run("/bin/sh", {ALBATROSS_SOURCE "/distro/package/update", "check"});
+        };
+
+        // Nothing released yet.
+        QCOMPARE(check(), qMakePair(0, QString("current 0.2\n")));
+
+        QVERIFY(write(latest, "albatross 1\nversion 0.10\nnote A clock\nfile 00 x.deb\n"));
+        QVERIFY(sign("ours"));
+        QCOMPARE(check(), qMakePair(0, QString("current 0.2\navailable 0.10\nnote A clock\n")));
+        // The same, or older, is not offered.
+        qputenv("ALBATROSS_INSTALLED", "0.10");
+        QCOMPARE(check(), qMakePair(0, QString("current 0.10\n")));
+        qputenv("ALBATROSS_INSTALLED", "0.2");
+
+        // Changed after it was signed, or signed by somebody else.
+        const QString refused = "The signature does not match. Nothing was installed.\n";
+        QVERIFY(write(latest, "albatross 1\nversion 9.9\n"));
+        QCOMPARE(check(), qMakePair(1, refused));
+        QVERIFY(sign("theirs"));
+        QCOMPARE(check(), qMakePair(1, refused));
+
+        // Installing is not for just anybody.
+        QCOMPARE(run("/bin/sh", {ALBATROSS_SOURCE "/distro/package/update", "install"}),
+                 qMakePair(1, QString("This has to be run as administrator.\n")));
+
+        // Without keys nothing is accepted.
+        QVERIFY(write(base + "/signers", "# No keys yet.\n"));
+        QCOMPARE(check(), qMakePair(1, QString("Updates are not set up in this version.\n")));
+        qunsetenv("ALBATROSS_SIGNERS");
+        qunsetenv("ALBATROSS_MANIFEST_ADDRESS");
+        qunsetenv("ALBATROSS_INSTALLED");
+    }
+
+    void updatesAreLookedForWhenAskedAndInstalledWithAPassword()
+    {
+        const QString base = m_outside + "/updater-test";
+        QVERIFY(QDir().mkpath(base));
+        QFile script(base + "/update");
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\n"
+                     "echo \"$1\" >> \"$(dirname \"$0\")/asked\"\n"
+                     "case $1 in\n"
+                     "check) echo 'current 0.2'; echo 'available 0.3'; echo 'note A clock' ;;\n"
+                     "install) read -r password\n"
+                     "    [ \"$password\" = secret ] || { echo 'Wrong password.'; exit 1; }\n"
+                     "    echo 'installed 0.3' ;;\n"
+                     "esac\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_UPDATER", script.fileName().toLocal8Bit());
+
+        QTest::mouseMove(m_window, QPoint(m_window->width() - 5, 5));
+        goTo("app-Web");
+        clickItem("app-Settings");
+        QCOMPARE(opened(), "Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-About");
+        QTRY_VERIFY(visible("checkUpdates"));
+        QTest::qWait(300);
+        // Nothing has been looked for by itself.
+        QVERIFY(!QFile::exists(base + "/asked"));
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "checkUpdates");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("updateStatus"), "Version 0.3 is available.");
+        QCOMPARE(text("updateNotes"), "A clock");
+        screenshot("update-found");
+
+        clickItem("updatePassword");
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("updateProblem"), "Wrong password.");
+        QVERIFY(visible("installUpdate"));
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("restartAlbatross"));
+        QCOMPARE(text("updateStatus"), "Version 0.3 is installed. Log in again to use it.");
+        screenshot("update-installed");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        qunsetenv("ALBATROSS_UPDATER");
     }
 
     void theLoginScreenCreatesAndOpensProfiles()

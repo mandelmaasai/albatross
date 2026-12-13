@@ -360,20 +360,31 @@ FocusScope {
                 wrapMode: Text.Wrap
                 visible: settings.topic === "Privacy"
                 text: "Albatross sends no telemetry and no usage statistics.\n\n"
-                      + "Web pages, mail and chats that you open connect to the companies behind them."
+                      + "Web pages, mail and chats that you open connect to the companies behind them.\n\n"
+                      + "Under About, Check for updates connects to GitHub, and installing also to "
+                      + "Debian. Nothing is looked for until you ask."
                 color: "white"
                 font.pixelSize: 18
             }
 
-            Text {
+            Column {
                 width: parent.width
-                wrapMode: Text.Wrap
+                spacing: 24
                 visible: settings.topic === "About"
-                text: "Albatross, an early prototype.\n"
-                      + "Version " + (Qt.application.version || "unknown") + "\n\n"
-                      + "Your documents are in the folder Albatross in your home folder."
-                color: "white"
-                font.pixelSize: 18
+
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: "Albatross, an early prototype.\n"
+                          + "Version " + (Qt.application.version || "unknown") + "\n\n"
+                          + "Your documents are in the folder Albatross in your home folder."
+                    color: "white"
+                    font.pixelSize: 18
+                }
+                UpdateSettings {
+                    width: parent.width
+                    profiles: account
+                }
             }
         }
     }

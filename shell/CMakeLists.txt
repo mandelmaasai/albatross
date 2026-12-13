@@ -78,6 +78,7 @@ qt_add_qml_module(albatross_ui
         ServiceIcon.qml
         DocumentBar.qml
         TerminalView.qml
+        UpdateSettings.qml
         Breadcrumb.qml
         Cells.qml
         FunctionWindow.qml
@@ -122,6 +123,8 @@ qt_add_qml_module(albatross_ui
         src/greetd.cpp
         src/terminal.h
         src/terminal.cpp
+        src/updater.h
+        src/updater.cpp
     RESOURCES ${images}
 )
 target_include_directories(albatross_ui PUBLIC src)
@@ -194,6 +197,8 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     qt_add_executable(tst_shell tests/tst_shell.cpp)
     target_link_libraries(tst_shell PRIVATE albatross_ui albatross_uiplugin Qt6::Quick Qt6::Test)
+    # Where the update script lies.
+    target_compile_definitions(tst_shell PRIVATE ALBATROSS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/..")
     add_test(NAME shell COMMAND tst_shell)
     set_tests_properties(shell PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

@@ -10,6 +10,8 @@
 //   profiles list       prints "user<tab>name" for each, the owner first
 //   profiles create     user, name, password, the owner's password
 //   profiles password   present password, new password; for the one who ran sudo
+//   profiles confirm    the password of the one who ran sudo; succeeds only if
+//                       that is the owner. Asked before an update (update)
 
 #include <crypt.h>
 #include <grp.h>
@@ -199,6 +201,24 @@ int changePassword()
     return setPassword(user, next) ? 0 : fail("The password could not be saved.");
 }
 
+// What concerns the whole computer is the owner's to decide.
+int confirmOwner()
+{
+    const char *caller = std::getenv("SUDO_UID");
+    const passwd *entry = caller ? getpwuid(static_cast<uid_t>(std::strtoul(caller, nullptr, 10)))
+                                 : nullptr;
+    if (!entry)
+        return fail("No profile is logged in.");
+    const std::string user = entry->pw_name;
+    const std::vector<Profile> all = profiles();
+    if (all.empty() || all.front().user != user)
+        return fail("Only the owner of the computer can do that.");
+    std::string password;
+    if (!line(&password) || !passwordIs(user, password))
+        return fail("Wrong password.");
+    return 0;
+}
+
 }
 
 int main(int argc, char *argv[])
@@ -209,9 +229,11 @@ int main(int argc, char *argv[])
             std::printf("%s\t%s\n", profile.user.c_str(), profile.name.c_str());
         return 0;
     }
-    if (command != "create" && command != "password")
-        return fail("Use: profiles list, create or password.");
+    if (command != "create" && command != "password" && command != "confirm")
+        return fail("Use: profiles list, create, password or confirm.");
     if (geteuid() != 0)
         return fail("This has to be run as administrator.");
+    if (command == "confirm")
+        return confirmOwner();
     return command == "create" ? create() : changePassword();
 }
