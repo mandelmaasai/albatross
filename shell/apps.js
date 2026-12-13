@@ -12,7 +12,7 @@ const list = [
     { name: "Tick Tock", icon: "clock" },
     { name: "Video", icon: "video.svg" },
     { name: "Diggy", icon: "diggy.svg", view: "files" },
-    { name: "Terminal", icon: "terminal.svg" },
+    { name: "Terminal", icon: "terminal.svg", view: "terminal" },
     { name: "Inks", icon: "inks.svg", view: "inks", recent: true, endings: [".docx", ".html"],
       fileIcon: "documents.svg", newLabel: "New document" },
     { name: "Cells", icon: "cells.svg", view: "cells", recent: true, endings: [".xlsx", ".csv"],

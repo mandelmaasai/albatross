@@ -41,7 +41,7 @@ Column {
         KeyNavigation.down: present
         onClicked: {
             page.profiles.logOut()
-            Qt.exit(10)
+            Qt.exit(page.profiles.exitCode)
         }
     }
 
@@ -105,8 +105,12 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
         text: "Each profile has its own documents, settings, accounts and chats. New profiles are "
-              + "made on the login screen.\n\nIn this prototype the password closes Albatross, "
-              + "not the files: they can still be read on the computer."
+              + "made on the login screen.\n\n"
+              + (page.profiles.system
+                 ? "Each profile is a user of its own on this computer, so the others cannot read "
+                   + "its files. An administrator, or anyone who takes the disk, still can."
+                 : "In this prototype the password closes Albatross, not the files: they can still "
+                   + "be read on the computer.")
         color: "#c8d3ea"
         font.pixelSize: 15
     }

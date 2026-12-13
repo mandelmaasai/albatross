@@ -3,3 +3,14 @@ firefox-esr
 fonts-liberation
 # Emojis in chats.
 fonts-noto-color-emoji
+# The window manager, and the login screen that starts it.
+labwc
+xwayland
+greetd
+# Albatross makes profiles and turns the computer off through these.
+sudo
+polkitd
+dbus-user-session
+libpam-systemd
+# The terminal.
+libvterm0

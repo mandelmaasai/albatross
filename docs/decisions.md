@@ -146,11 +146,27 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | Every push is built and tested in GitHub Actions in a Debian 13 container, x86-64 | The development is on a Mac with a newer Qt. What does not work with Debian's is found at once |
 | Go for the WhatsApp helper is taken from trixie-backports; nothing else is | Debian stable's own Go is too old for the library |
 
+## 2026-12-13: Albatross as a distribution
+
+| Decision | Reason |
+|---|---|
+| greetd starts the login screen in labwc instead of a text console, and each login starts labwc with Albatross for that user | As decided for profiles above. No desktop environment and no display manager of any weight |
+| A profile is a Debian user in the group `albatross`; the one with the lowest number is the owner. The full name is the profile's name, and the user name is made from it | Nothing kept beside the system's own list of users |
+| A small program without Qt (`shell/system/profiles.cpp`) is all that runs as administrator. sudo lets the login screen create profiles with it, and a profile change its own password | A profile that is logged in cannot make users, and what runs as administrator is short enough to read |
+| On the Mac, and when not installed, the profiles are still the stand-in | So that the screens can be tried out there |
+| The terminal is part of Albatross, on libvterm | It has the albatross button and closes like every app. A terminal program of its own could not. libvterm is small and in Debian |
+| A short press on Esc goes to the terminal; only a held one closes it. Ctrl+W goes to the shell there | Programs in a terminal need both keys |
+| The boot menu is hidden; Esc during the first second still shows it | Nothing to choose at start, but a way in when something is broken |
+| `polkitd` is installed | Without it only the administrator can shut down and restart. Its memory use is not measured |
+
 ## Open questions
 
 - Passwords and names have to be written with a keyboard. An on-screen keyboard is needed for touch and gamepad, above all on the login screen.
 - Should the files of a profile be encrypted? A password alone does not protect them if the computer or the disk is taken. To be weighed: the whole disk (LUKS) or each profile.
 - How is a profile removed, and what becomes of its files?
+- The login screen has no way to shut the computer down yet.
+- A password may be as short as four characters. That is little if the computer is reachable over a network, for example with SSH for testing.
+- On a computer where the first profile was made on the login screen, who is the administrator? The first Debian user of a virtual machine already is, but a profile made by Albatross is not.
 - GIFs can be received but not sent. A .gif file has to be made into an H.264 film first: the FFmpeg part of Qt Multimedia could do that on Linux, but Qt on the Mac does not have it.
 - WhatsApp turns away programs that are too old. The library then has to be updated, and Albatross built again. How does that reach an installed computer?
 - Should Albatross register its own app with Microsoft, Google and Dropbox?

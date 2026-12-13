@@ -12,12 +12,15 @@
 #include "mailbox.h"
 #include "mime.h"
 #include "profiles.h"
+#include "terminal.h"
 
 #include <QDir>
 #include <QFile>
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QMimeData>
 #include <QPainter>
 #include <QQmlApplicationEngine>
@@ -25,12 +28,16 @@
 #include <QQuickItem>
 #include <QQuickTextDocument>
 #include <QQuickWindow>
+#include <QSemaphore>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTest>
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextList>
 #include <QtQml/qqmlextensionplugin.h>
+
+#include <cstring>
 
 Q_IMPORT_QML_PLUGIN(AlbatrossPlugin)
 
@@ -53,6 +60,10 @@ private slots:
         qputenv("ALBATROSS_COURIER", "none");
         // Nor turn this computer off.
         qputenv("ALBATROSS_POWER", "pretend");
+        // The same shell in the terminal wherever the tests run, and the
+        // profiles of the stand-in.
+        qputenv("SHELL", "/bin/sh");
+        qunsetenv("ALBATROSS_SYSTEM");
         // Something on the "disk" that must never be seen, and the empty document
         // area that Albatross makes for itself. The tests then work inside it.
         writeFile("secret.txt", "outside");
@@ -2227,6 +2238,74 @@ private slots:
         goTo("app-Web");
     }
 
+    void theTerminalRunsAShell()
+    {
+        if (!Terminal::available())
+            QSKIP("Built without libvterm.");
+        // A pointer left resting on the power button would take the highlight
+        // there again whenever an app closes.
+        QTest::mouseMove(m_window, QPoint(m_window->width() - 5, 5));
+        goTo("app-Terminal");
+        press(Qt::Key_Return);
+        QCOMPARE(opened(), "Terminal");
+        QTRY_COMPARE(focused(), "terminal");
+        auto *terminal = qobject_cast<Terminal *>(find("terminal"));
+        QVERIFY(terminal);
+        const auto shows = [&](const QString &wanted) {
+            return terminal->screenText().split('\n').contains(wanted);
+        };
+
+        type("echo al''ba");
+        press(Qt::Key_Return);
+        QTRY_VERIFY2(shows("alba"), qPrintable(terminal->screenText()));
+        type("pwd");
+        press(Qt::Key_Return);
+        QTRY_VERIFY2(terminal->screenText().contains(QFileInfo(QDir::homePath()).fileName()),
+                     qPrintable(terminal->screenText()));
+        QTest::qWait(100);
+        screenshot("terminal");
+
+        // Ctrl+W is a key of the shell's: it takes a word away, and the app stays.
+        type("echo one two");
+#ifdef Q_OS_MACOS
+        press(Qt::Key_W, Qt::MetaModifier);
+#else
+        press(Qt::Key_W, Qt::ControlModifier);
+#endif
+        press(Qt::Key_Return);
+        QTRY_VERIFY2(shows("one"), qPrintable(terminal->screenText()));
+        // A short press on Esc goes to the shell too.
+        press(Qt::Key_Escape);
+        QTest::qWait(1600);
+        QCOMPARE(opened(), "Terminal");
+
+        // Held, it closes.
+        QTest::keyPress(m_window, Qt::Key_Escape);
+        QTest::qWait(600);
+        screenshot("terminal-closing");
+        QTest::qWait(1100);
+        QTest::keyRelease(m_window, Qt::Key_Escape);
+        QTRY_COMPARE(opened(), "");
+
+        // The albatross in the corner does the same, and so does ending the shell.
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "terminal");
+        QTest::qWait(200);
+        const QPoint bird = centreOf("terminalHome");
+        QVERIFY(bird.x() < 60 && bird.y() < 60);
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, bird);
+        QTest::qWait(1700);
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, bird);
+        QTRY_COMPARE(opened(), "");
+        goTo("app-Terminal");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "terminal");
+        type("exit");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(opened(), "");
+        goTo("app-Web");
+    }
+
     void settingsAndPowerHaveTheirPlacesByTheBird()
     {
         // Past the icon furthest to the left is Settings, and below it power.
@@ -2390,6 +2469,152 @@ private slots:
 
         qunsetenv("ALBATROSS_BASE_HOME");
         qputenv("HOME", home);
+    }
+
+    // Installed, the profiles are the system's users. A script stands in for the
+    // program that handles them, and a thread for greetd.
+    void installedProfilesAreTheSystemsUsers()
+    {
+        const QString base = m_outside + "/system-test";
+        QVERIFY(QDir().mkpath(base));
+        QFile helper(base + "/profiles");
+        QVERIFY(helper.open(QIODevice::WriteOnly));
+        helper.write("#!/bin/sh\n"
+                     "dir=$(dirname \"$0\")\n"
+                     "case $1 in\n"
+                     "list) cat \"$dir/users\" 2>/dev/null || true ;;\n"
+                     "create) read -r user; read -r name; read -r password; read -r owner\n"
+                     "    if [ -s \"$dir/users\" ] && [ \"$owner\" != secret ]; then\n"
+                     "        echo 'That is not the password of the owner.'; exit 1; fi\n"
+                     "    printf '%s\\t%s\\n' \"$user\" \"$name\" >> \"$dir/users\" ;;\n"
+                     "password) read -r present; [ \"$present\" = secret ] ||\n"
+                     "    { echo 'The present password is wrong.'; exit 1; } ;;\n"
+                     "esac\n");
+        helper.close();
+        QVERIFY(helper.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+        const QString socket = QStringLiteral("albatross-greetd-test");
+        QLocalServer::removeServer(socket);
+        QStringList started;
+        QString path;
+        QSemaphore ready;
+        std::unique_ptr<QThread> greetd(QThread::create([&] {
+            QLocalServer server;
+            server.listen(socket);
+            path = server.fullServerName();
+            ready.release();
+            // One connection for each logging in: a wrong password, then a right one.
+            for (int session = 0; session < 2; ++session) {
+                if (!server.waitForNewConnection(20000))
+                    return;
+                QLocalSocket *client = server.nextPendingConnection();
+                const auto read = [client](qint64 bytes) {
+                    while (client->bytesAvailable() < bytes) {
+                        if (!client->waitForReadyRead(5000))
+                            return QByteArray();
+                    }
+                    return client->read(bytes);
+                };
+                const auto reply = [client](const QJsonObject &message) {
+                    const QByteArray json = QJsonDocument(message).toJson(QJsonDocument::Compact);
+                    const quint32 length = json.size();
+                    client->write(reinterpret_cast<const char *>(&length), sizeof length);
+                    client->write(json);
+                    client->waitForBytesWritten(5000);
+                };
+                QString user;
+                for (;;) {
+                    const QByteArray header = read(4);
+                    if (header.size() != 4)
+                        break;
+                    quint32 length;
+                    memcpy(&length, header.constData(), sizeof length);
+                    const QJsonObject asked = QJsonDocument::fromJson(read(length)).object();
+                    const QString type = asked["type"].toString();
+                    if (type == "create_session") {
+                        user = asked["username"].toString();
+                        reply({{"type", "auth_message"}, {"auth_message_type", "secret"},
+                               {"auth_message", "Password:"}});
+                    } else if (type == "post_auth_message_response") {
+                        if (asked["response"].toString() == "secret")
+                            reply({{"type", "success"}});
+                        else
+                            reply({{"type", "error"}, {"error_type", "auth_error"}});
+                    } else {
+                        if (type == "start_session")
+                            started << user;
+                        reply({{"type", "success"}});
+                    }
+                }
+                delete client;
+            }
+        }));
+        greetd->start();
+        ready.acquire();
+
+        qputenv("ALBATROSS_SYSTEM", "1");
+        qputenv("ALBATROSS_HELPER", helper.fileName().toLocal8Bit());
+        qputenv("GREETD_SOCK", path.toLocal8Bit());
+        const QByteArray user = qgetenv("USER");
+        qputenv("USER", "_greetd");
+
+        QCOMPARE(Profiles::userFor(QStringLiteral(" Åsa  Öst ")), "asa-ost");
+        QCOMPARE(Profiles::userFor(QStringLiteral("123")), "user123");
+        // A name the system already has is not taken.
+        QCOMPARE(Profiles::userFor(QStringLiteral("root")), "root2");
+
+        // The login screen: the first profile is made and logged in to.
+        QObject::disconnect(&m_engine, &QQmlEngine::exit, nullptr, nullptr);
+        QSignalSpy exits(&m_engine, &QQmlEngine::exit);
+        QQmlComponent component(&m_engine, "Albatross", "Login");
+        std::unique_ptr<QObject> login(component.create());
+        QVERIFY2(login, qPrintable(component.errorString()));
+        QQuickWindow *main = m_window;
+        m_window = qobject_cast<QQuickWindow *>(login.get());
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+        QTRY_COMPARE(focused(), "newName");
+        type("Ada");
+        press(Qt::Key_Down);
+        type("secret");
+        press(Qt::Key_Down);
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(exits.size(), 1);
+        // The system's session takes over; Albatross is not started again here.
+        QCOMPARE(exits.first().first().toInt(), 0);
+        login.reset();
+        m_window = main;
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+
+        Profiles profiles;
+        QCOMPARE(profiles.list().size(), 1);
+        QCOMPARE(profiles.list().first().toMap().value("id").toString(), "ada");
+        QCOMPARE(profiles.currentId(), QString()); // The login screen is nobody.
+        QVERIFY(!profiles.logIn("ada", "wrong"));
+        QCOMPARE(profiles.problem(), "Wrong password.");
+
+        QVERIFY(!profiles.create("ada", "hidden", "secret").isEmpty());
+        QVERIFY(!profiles.create("Ben, the second", "hidden", "secret").isEmpty());
+        QCOMPARE(profiles.create("Ben", "hidden", "wrong"),
+                 "That is not the password of the owner.");
+        QCOMPARE(profiles.create("Ben", "hidden", "secret"), QString());
+        QCOMPARE(profiles.list().size(), 2);
+
+        // In a session, the one who runs it is logged in.
+        qputenv("USER", "ada");
+        QCOMPARE(profiles.currentName(), "Ada");
+        QVERIFY(profiles.owner());
+        QCOMPARE(profiles.changePassword("wrong", "changed"), "The present password is wrong.");
+        QCOMPARE(profiles.changePassword("secret", "changed"), QString());
+
+        greetd->wait();
+        QCOMPARE(started, QStringList{"ada"});
+        qunsetenv("ALBATROSS_SYSTEM");
+        qunsetenv("ALBATROSS_HELPER");
+        qunsetenv("GREETD_SOCK");
+        qputenv("USER", user);
     }
 
     void theLoginScreenCreatesAndOpensProfiles()

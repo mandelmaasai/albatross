@@ -1,0 +1,8 @@
+#!/bin/sh
+# Albatross for the one who has logged in, run by greetd as that user. Logging
+# out ends it, and greetd shows the login screen again.
+. /usr/libexec/albatross/environment.sh
+# How Albatross knows which profile this is.
+USER=$(id -un)
+export USER
+exec systemd-cat -t albatross labwc -C /etc/albatross/labwc -S /usr/libexec/albatross/albatross

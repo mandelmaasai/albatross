@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!-- The window manager in Albatross. Having a keyboard and a mouse section of
+     its own replaces labwc's, so its menus and shortcuts are not there. -->
+<labwc_config>
+  <keyboard>
+    <keybind key="A-Tab">
+      <action name="NextWindow" />
+    </keybind>
+  </keyboard>
+  <mouse>
+    <context name="Client">
+      <mousebind button="Left" action="Press">
+        <action name="Focus" />
+        <action name="Raise" />
+      </mousebind>
+    </context>
+    <context name="TitleBar">
+      <mousebind button="Left" action="Drag">
+        <action name="Move" />
+      </mousebind>
+    </context>
+    <context name="Close">
+      <mousebind button="Left" action="Click">
+        <action name="Close" />
+      </mousebind>
+    </context>
+  </mouse>
+</labwc_config>

@@ -1,0 +1,5 @@
+#!/bin/sh
+# The login screen, run by greetd as the user _greetd. It ends when somebody has
+# logged in. What goes wrong: journalctl -t albatross
+. /usr/libexec/albatross/environment.sh
+exec systemd-cat -t albatross labwc -C /etc/albatross/labwc -S /usr/libexec/albatross/albatross

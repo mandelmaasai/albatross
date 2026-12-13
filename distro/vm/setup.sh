@@ -23,8 +23,9 @@ sudo mkdir -p /etc/firefox/policies
 sudo cp "$root/distro/config/includes.chroot/etc/firefox/policies/policies.json" \
     /etc/firefox/policies/policies.json
 
-cmake -S "$root/shell" -B "$root/build"
-cmake --build "$root/build" --parallel "$(nproc)" -- --keep-going
+cmake -S "$root/shell" -B "$root/build" "$@"
+# Two at a time: more does not fit in 2 GB of memory.
+cmake --build "$root/build" --parallel 2 -- --keep-going
 
 echo
 echo "Built. From a text console, not inside another desktop, start it with:"

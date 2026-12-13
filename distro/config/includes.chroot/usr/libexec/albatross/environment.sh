@@ -1,0 +1,15 @@
+# Shared by the login screen and the sessions. Read, not run.
+
+# The keyboard chosen when Debian was installed.
+if [ -r /etc/default/keyboard ]; then
+    . /etc/default/keyboard
+    export XKB_DEFAULT_LAYOUT="${XKBLAYOUT:-}" XKB_DEFAULT_MODEL="${XKBMODEL:-}"
+    export XKB_DEFAULT_VARIANT="${XKBVARIANT:-}" XKB_DEFAULT_OPTIONS="${XKBOPTIONS:-}"
+fi
+# What this particular computer needs, such as drawing without a graphics card.
+if [ -r /etc/albatross/environment ]; then
+    set -a
+    . /etc/albatross/environment
+    set +a
+fi
+export ALBATROSS_SYSTEM=1 XDG_CURRENT_DESKTOP=Albatross

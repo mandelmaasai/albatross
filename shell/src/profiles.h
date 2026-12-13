@@ -7,11 +7,14 @@
 
 // The people who use this computer. A profile has a name, a password and a home
 // folder of its own, where all that Albatross keeps for it lies: documents,
-// settings, accounts and chats. Albatross runs with HOME set to that folder.
+// settings, accounts and chats.
 //
-// This is a stand-in for the prototype, so that the screens can be tried out. It
-// keeps others from opening a profile in Albatross, but not from reading its
-// files. On Linux the profiles are to be the system's users (docs/decisions.md).
+// Installed on Linux, the profiles are the system's users (ALBATROSS_SYSTEM=1):
+// the program system/profiles.cpp makes them, and greetd logs them in.
+//
+// Otherwise they are a stand-in, so that the screens can be tried out: Albatross
+// runs with HOME set to a folder of the profile's. It keeps others from opening
+// a profile in Albatross, but not from reading its files.
 class Profiles : public QObject
 {
     Q_OBJECT
@@ -25,6 +28,12 @@ class Profiles : public QObject
     Q_PROPERTY(bool owner READ owner NOTIFY changed)
     // Whether what web pages store on the Mac is kept apart from the others'.
     Q_PROPERTY(bool ownWebData READ ownWebData NOTIFY changed)
+    // Whether the profiles are the system's users.
+    Q_PROPERTY(bool system READ system CONSTANT)
+    // What Albatross is to end with after logging in or out.
+    Q_PROPERTY(int exitCode READ exitCode CONSTANT)
+    // Why the last logging in did not work.
+    Q_PROPERTY(QString problem READ problem NOTIFY changed)
 
 public:
     // What Albatross ends with to be started again, after logging in or out.
@@ -38,6 +47,11 @@ public:
     QString currentName() const;
     bool owner() const;
     bool ownWebData() const;
+    static bool system();
+    // The system's users are logged in and out by ending Albatross; the
+    // stand-in starts it again.
+    static int exitCode() { return system() ? 0 : restart; }
+    QString problem() const { return m_problem; }
 
     // Adds a profile. When there are others, the owner's password is needed.
     // Gives what is wrong, or nothing.
@@ -45,10 +59,10 @@ public:
                                const QString &ownerPassword = {});
     // For the one logged in. Gives what is wrong, or nothing.
     Q_INVOKABLE QString changePassword(const QString &password, const QString &newPassword);
-    // Sets up the environment for the profile. Albatross is then to be started
-    // again with Qt.exit(10). False if the password is wrong.
+    // Logs in. Albatross is then to end with Qt.exit(exitCode). False if the
+    // password is wrong, or with problem set.
     Q_INVOKABLE bool logIn(const QString &id, const QString &password);
-    // Back to nobody. Albatross is then to be started again.
+    // Back to nobody. Albatross is then to end the same way.
     Q_INVOKABLE void logOut();
 
     static QString homeOf(const QString &id);
@@ -58,7 +72,17 @@ public:
     // program. Gives the program itself for the first one and for nobody, and
     // if the link cannot be made.
     static QString programFor(const QString &program);
+    // The system's name for the user behind a profile name, one that is free.
+    static QString userFor(const QString &name);
 
 signals:
     void changed();
+
+private:
+    // The system's users that are profiles, as list() gives them.
+    QVariantList users() const;
+
+    mutable QVariantList m_users;
+    mutable bool m_read = false;
+    QString m_problem;
 };

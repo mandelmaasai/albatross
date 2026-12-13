@@ -21,7 +21,7 @@ Quit with Cmd+Q.
 
 At the first start you create your profile: a name and a password. It takes over the documents, settings and linked services that are already there. Later you log in at the start, and log out under **Settings, Profile**. New profiles are made on the login screen, with the first profile's password. Each has its own documents, settings, accounts and chats.
 
-This is a stand-in for Linux users (see `docs/decisions.md`): the password closes Albatross, not the files. If you forget it, remove `~/.config/albatross/profiles.json` and the profiles are made anew. The first one gets the same files back; the files of the others stay in `~/.local/share/albatross-profiles` but have to be moved by hand.
+Installed on Linux, each profile is a user of the system (see `distro/README.md`). On the Mac and from a build folder it is a stand-in: the password closes Albatross, not the files. If you forget it, remove `~/.config/albatross/profiles.json` and the profiles are made anew. The first one gets the same files back; the files of the others stay in `~/.local/share/albatross-profiles` but have to be moved by hand.
 
 ## Documents
 
@@ -70,7 +70,9 @@ There is no gamepad support yet, and touch is untried.
 - `CloudView.qml`, `Cloud.qml` and `src/clouddrive.cpp` OneDrive, Google Drive and Dropbox
 - `SignIn.qml`, `Field.qml` and `src/accounts.cpp` signing in; see `docs/accounts.md`
 - `ChatClient.qml`, `WhatsApp.qml` and `src/courier.cpp` WhatsApp
-- `Login.qml`, `ProfileSettings.qml` and `src/profiles.cpp` profiles
+- `Login.qml`, `ProfileSettings.qml`, `src/profiles.cpp` profiles
+- `src/greetd.cpp` logging in, and `system/profiles.cpp` the program that makes users, when installed
+- `TerminalView.qml` and `src/terminal.cpp` the terminal. It needs libvterm; on the Mac: `arch -arm64 /opt/homebrew/bin/brew install libvterm`. In it, hold Esc to close and press it shortly for Esc; copy and paste are Ctrl+Shift+C and V (Command+C and V on the Mac)
 - `courier/` the helper that speaks WhatsApp, written in Go. It is built if Go 1.26 or newer is installed; the first build downloads the libraries it uses
 - `src/docx.cpp`, `src/xlsx.cpp`, with `src/office.cpp` and `src/zip.cpp`, the DOCX and XLSX files
 - `AppBar.qml`, `DocumentBar.qml`, `Breadcrumb.qml` the top bar of Diggy, Inks and Cells

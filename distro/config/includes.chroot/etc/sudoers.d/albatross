@@ -1,0 +1,4 @@
+# The only things Albatross may do as administrator. Only the login screen can
+# make profiles; a profile can change its own password.
+_greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles password

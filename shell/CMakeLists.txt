@@ -19,6 +19,10 @@ file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} 
 set_source_files_properties(Prefs.qml Deck.qml Cloud.qml WhatsApp.qml
                             PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
+# For the terminal. Without it Albatross is built without a terminal.
+find_path(VTERM_INCLUDE vterm.h HINTS /opt/homebrew/include)
+find_library(VTERM_LIBRARY vterm HINTS /opt/homebrew/lib)
+
 # The interface is a library so that the tests can load the same code.
 qt_add_library(albatross_ui STATIC)
 qt_add_qml_module(albatross_ui
@@ -70,6 +74,7 @@ qt_add_qml_module(albatross_ui
         AppBar.qml
         ServiceIcon.qml
         DocumentBar.qml
+        TerminalView.qml
         Breadcrumb.qml
         Cells.qml
         FunctionWindow.qml
@@ -110,11 +115,26 @@ qt_add_qml_module(albatross_ui
         src/profiles.cpp
         src/power.h
         src/power.cpp
+        src/greetd.h
+        src/greetd.cpp
+        src/terminal.h
+        src/terminal.cpp
     RESOURCES ${images}
 )
 target_include_directories(albatross_ui PUBLIC src)
 target_link_libraries(albatross_ui PUBLIC Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick
                       PRIVATE ZLIB::ZLIB)
+if(VTERM_INCLUDE AND VTERM_LIBRARY)
+    target_include_directories(albatross_ui PRIVATE ${VTERM_INCLUDE})
+    target_link_libraries(albatross_ui PRIVATE ${VTERM_LIBRARY})
+    target_compile_definitions(albatross_ui PRIVATE ALBATROSS_VTERM)
+    # For forkpty.
+    if(NOT APPLE)
+        target_link_libraries(albatross_ui PRIVATE util)
+    endif()
+else()
+    message(STATUS "libvterm not found: building without the terminal")
+endif()
 
 qt_add_executable(albatross src/main.cpp)
 target_link_libraries(albatross PRIVATE albatross_ui albatross_uiplugin Qt6::Gui Qt6::Qml)
@@ -149,6 +169,19 @@ if(go_version VERSION_GREATER_EQUAL 1.26)
         DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/albatross-courier)
 else()
     message(STATUS "Go 1.26 or newer not found: building without the WhatsApp helper")
+endif()
+
+# Installed on Linux (cmake --install), Albatross lies in /usr/libexec/albatross,
+# with the program that handles the system's users beside it.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(albatross-profiles system/profiles.cpp)
+    target_link_libraries(albatross-profiles PRIVATE crypt)
+    set_target_properties(albatross-profiles PROPERTIES OUTPUT_NAME profiles)
+    install(TARGETS albatross albatross-profiles RUNTIME DESTINATION libexec/albatross)
+    if(TARGET albatross_courier)
+        install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/albatross-courier
+                DESTINATION libexec/albatross)
+    endif()
 endif()
 
 include(CTest)

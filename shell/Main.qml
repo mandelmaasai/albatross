@@ -131,6 +131,12 @@ Window {
         // qmllint enable missing-property
     }
 
+    // Installed, Albatross is all there is on the screen.
+    Component.onCompleted: {
+        if (account.system)
+            showFullScreen()
+    }
+
     // Quitting saves an open document, and waits if that fails.
     onClosing: close => {
         // qmllint disable missing-property
@@ -344,7 +350,7 @@ Window {
             onChosen: key => {
                 if (key === "logout") {
                     account.logOut()
-                    Qt.exit(10)
+                    Qt.exit(account.exitCode)
                 } else if (key === "restart") {
                     machine.restart()
                 } else {
@@ -486,6 +492,15 @@ Window {
     }
 
     Loader {
+        anchors.fill: parent
+        active: window.openedView === "terminal"
+        source: "TerminalView.qml"
+        // qmllint disable missing-property
+        onLoaded: item.homeClicked.connect(window.goHome)
+        // qmllint enable missing-property
+    }
+
+    Loader {
         id: mailLoader
 
         anchors.fill: parent
@@ -536,7 +551,8 @@ Window {
 
     Shortcut {
         sequences: [StandardKey.Close]
-        enabled: window.openedApp !== ""
+        // In a terminal, Ctrl+W takes away a word.
+        enabled: window.openedApp !== "" && window.openedView !== "terminal"
         onActivated: window.requestHome()
     }
 }

@@ -2,6 +2,8 @@
 
 Package lists, defaults and configuration for live-build. No ISO can be built yet.
 
+`config/includes.chroot` holds the files that make Debian into Albatross: the login screen at start, no boot menu, and what Albatross may do as administrator. `vm/install.sh` copies them into a virtual machine.
+
 `build-packages.list` is what it takes to build on Debian 13. The automated build (`.github/workflows/build.yml`) builds and tests every push on x86-64.
 
 ## Trying it in a virtual machine
@@ -19,13 +21,20 @@ In the virtual machine, logged in at the text console:
 sudo apt-get install -y git
 git clone https://github.com/mandelmaasai/albatross.git
 cd albatross
-distro/vm/setup.sh
-labwc -s "$PWD/build/albatross"
+distro/vm/install.sh
+sudo reboot
 ```
 
-If the screen stays black, try `WLR_RENDERER=pixman QT_QUICK_BACKEND=software labwc -s "$PWD/build/albatross"`. Shut down and Restart on the power button act on the virtual machine itself.
+It then starts straight into Albatross, with no boot menu. Your Debian user is the first profile, with the same password. More profiles are made on the login screen, and each becomes a Debian user. Shut down and Restart on the power button act on the virtual machine itself.
 
-**Not tried yet:** all of the above. Note here what does not work.
+Without `git`, copy from the Mac instead: `rsync -az --exclude build --exclude .claude ./ USER@ADDRESS:albatross/`.
+
+- **After a change:** run `distro/vm/install.sh` again and restart.
+- **Something is wrong on the screen:** log in over SSH or on another console (Ctrl+Alt+F2), and look at `sudo journalctl -t albatross`.
+- **Back to the text console:** `sudo systemctl disable greetd && sudo reboot`.
+- **Only try it, without installing:** `distro/vm/setup.sh`, then `labwc -s "$PWD/build/albatross"`, with `WLR_RENDERER=pixman QT_QUICK_BACKEND=software` in front.
+
+**Tried:** building and starting from the build folder. **Not tried:** `install.sh`, logging in, making profiles and the terminal on Linux. Note here what does not work.
 
 ## The browser
 

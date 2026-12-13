@@ -52,13 +52,13 @@ Window {
 
     function logIn(id, secret) {
         if (!profiles.logIn(id, secret)) {
-            problem = "Wrong password."
+            problem = profiles.problem || "Wrong password."
             password.text = ""
             password.forceActiveFocus()
             return
         }
-        // Started again, now as the one who logged in.
-        Qt.exit(10)
+        // Ends, and Albatross starts for the one who logged in.
+        Qt.exit(profiles.exitCode)
     }
 
     function create() {
@@ -69,11 +69,17 @@ Window {
         const wanted = newName.text
         const secret = newPassword.text
         problem = profiles.create(wanted, secret, ownerPassword.text)
-        if (problem === "")
-            logIn(profiles.list[profiles.list.length - 1].id, secret)
+        if (problem !== "")
+            return
+        const made = profiles.list.find(item => item.name === wanted.trim().replace(/\s+/g, " "))
+        if (made)
+            logIn(made.id, secret)
     }
 
     Component.onCompleted: {
+        // Installed, it is all there is on the screen.
+        if (profiles.system)
+            showFullScreen()
         if (first)
             addNew()
         else
@@ -245,7 +251,7 @@ Window {
 
                 // A new profile.
                 Text {
-                    visible: window.step === "new" && window.first
+                    visible: window.step === "new" && window.first && !profiles.system
                     width: parent.width
                     wrapMode: Text.Wrap
                     text: "What Albatross already keeps on this computer goes with this profile."
