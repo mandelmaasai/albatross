@@ -79,6 +79,8 @@ qt_add_qml_module(albatross_ui
         DocumentBar.qml
         TerminalView.qml
         UpdateSettings.qml
+        WifiView.qml
+        VolumeBar.qml
         Breadcrumb.qml
         Cells.qml
         FunctionWindow.qml
@@ -125,6 +127,12 @@ qt_add_qml_module(albatross_ui
         src/terminal.cpp
         src/updater.h
         src/updater.cpp
+        src/status.h
+        src/status.cpp
+        src/wifi.h
+        src/wifi.cpp
+        src/sound.h
+        src/sound.cpp
     RESOURCES ${images}
 )
 target_include_directories(albatross_ui PUBLIC src)

@@ -2,9 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// The two buttons that belong to the bird in the lower left corner of the home
-// screen: Settings above it and power to the right of it. They cannot be moved.
-// A short press on power unfolds what can be done around it. Each of those has
+// The buttons that belong to the bird in the lower left corner of the home
+// screen, in an arc around it: from above it to the right of it Settings, the
+// network, the battery and power. They cannot be moved. A short press on power unfolds what can be done around it. Each of those has
 // to be held, as the albatross does to close an app, and so does the power
 // button itself to log out at once.
 FocusScope {
@@ -25,24 +25,31 @@ FocusScope {
     // held, what holding it will do.
     readonly property string label: button.progress >= 0.25 ? "Log out"
             : settings.activeFocus ? "Settings"
+            : network.activeFocus ? (Status.online ? "Connected" : "No network")
+            : battery.activeFocus ? (!Status.pluggedIn ? "Battery " + Status.charge + "%"
+                                     : Status.battery ? "Plugged in " + Status.charge + "%"
+                                                      : "Plugged in")
             : list.activeFocus ? choices[current].name : "Power"
 
-    // A little apart from the bird's circle, 20 degrees from straight above it
-    // and from straight to the right: the two mirror each other.
-    readonly property point powerAt: Qt.point(hub.x + 133, hub.y - 49)
-    readonly property point settingsAt: Qt.point(hub.x + 49, hub.y - 133)
-    readonly property real ringRadius: 34
+    // Evenly spread a little apart from the bird's circle, from straight above
+    // it to straight to the right.
+    readonly property point settingsAt: Qt.point(hub.x, hub.y - 148)
+    readonly property point networkAt: Qt.point(hub.x + 74, hub.y - 128)
+    readonly property point batteryAt: Qt.point(hub.x + 128, hub.y - 74)
+    readonly property point powerAt: Qt.point(hub.x + 148, hub.y)
+    readonly property real ringRadius: 32
 
-    // Around the side of the power button that faces away from the bird, from
-    // the top down. The angle is counted clockwise from straight above it.
+    // Further out than the other buttons, from the top down, counted from the
+    // bird.
     readonly property var choices: [
-        { key: "logout", name: "Log out", icon: "images/power/logout.svg", angle: 45 },
-        { key: "restart", name: "Restart", icon: "images/power/restart.svg", angle: 90 },
-        { key: "shutdown", name: "Shut down", icon: "images/power/shutdown.svg", angle: 135 }
+        { key: "logout", name: "Log out", icon: "images/power/logout.svg", x: 175, y: -147 },
+        { key: "restart", name: "Restart", icon: "images/power/restart.svg", x: 208, y: -93 },
+        { key: "shutdown", name: "Shut down", icon: "images/power/shutdown.svg", x: 226, y: -32 }
     ]
 
     signal chosen(string key)
     signal settingsWanted()
+    signal networkWanted()
     // The keyboard is to go back to the icons.
     signal handedBack()
 
@@ -77,6 +84,23 @@ FocusScope {
         settingsWanted()
     }
 
+    function openNetwork() {
+        open = false
+        networkWanted()
+    }
+
+    // One step along the arc from the button that is highlighted: 1 towards
+    // power, -1 towards Settings. Past either end lie the icons of the ring.
+    function walk(direction) {
+        const arc = [settings, network, battery, button]
+        const next = arc[arc.findIndex(item => item.activeFocus) + direction]
+        open = false
+        if (next)
+            next.forceActiveFocus()
+        else
+            handedBack()
+    }
+
     // Goes to one of the choices.
     function pick(index) {
         current = index
@@ -101,26 +125,23 @@ FocusScope {
             else
                 handedBack()
             break
-        // Settings is up to the left of power, and the ring up to the right.
+        // The arc runs from Settings down to the right to power, and the ring
+        // lies beyond both its ends.
         case Qt.Key_Up:
             if (onList)
                 pick(Math.max(0, current - 1))
-            else if (settings.activeFocus)
-                handedBack()
             else if (open)
                 pick(0)
             else
-                enterSettings()
+                walk(-1)
             break
         case Qt.Key_Down:
             if (onList)
                 pick(Math.min(last, current + 1))
-            else if (settings.activeFocus)
-                enterPower()
             else if (open)
                 pick(last)
             else
-                handedBack()
+                walk(1)
             break
         case Qt.Key_Left:
             if (onList)
@@ -128,28 +149,19 @@ FocusScope {
             else if (open)
                 toggle()
             else
-                handedBack()
+                walk(-1)
             break
         case Qt.Key_Right:
             if (open && !onList)
                 pick(1)
             else if (!open)
-                handedBack()
+                walk(1)
             break
-        // Tab goes from Settings to power, and on to the first icon.
         case Qt.Key_Tab:
-            open = false
-            if (settings.activeFocus)
-                enterPower()
-            else
-                handedBack()
+            walk(1)
             break
         case Qt.Key_Backtab:
-            open = false
-            if (settings.activeFocus)
-                handedBack()
-            else
-                enterSettings()
+            walk(-1)
             break
         default: return
         }
@@ -175,6 +187,22 @@ FocusScope {
     }
 
     Glass {
+        objectName: "networkGlass"
+        picture: corner.backdrop
+        center: corner.networkAt
+        radius: corner.ringRadius
+        highlighted: network.activeFocus
+    }
+
+    Glass {
+        objectName: "batteryGlass"
+        picture: corner.backdrop
+        center: corner.batteryAt
+        radius: corner.ringRadius
+        highlighted: battery.activeFocus
+    }
+
+    Glass {
         objectName: "powerGlass"
         picture: corner.backdrop
         center: corner.powerAt
@@ -196,17 +224,13 @@ FocusScope {
                 required property var modelData
                 required property int index
                 readonly property bool selected: holder.activeFocus
-                // Which way it lies from the power button.
-                readonly property real across: Math.sin(modelData.angle * Math.PI / 180)
-                readonly property real up: Math.cos(modelData.angle * Math.PI / 180)
-
                 objectName: "power-" + modelData.key
                 visible: corner.spread > 0
                 enabled: corner.open
                 opacity: corner.spread
                 scale: selected ? 1.18 : 1
                 picture: corner.backdrop
-                center: Qt.point(corner.powerAt.x + 80 * across, corner.powerAt.y - 80 * up)
+                center: Qt.point(corner.hub.x + modelData.x, corner.hub.y + modelData.y)
                 radius: 26
                 highlighted: selected && !holder.closing
 
@@ -276,15 +300,17 @@ FocusScope {
         onClicked: corner.choose("logout")
     }
 
-    // The glass behind it is what is seen; this takes the press.
-    Item {
-        id: settings
+    // The glass behind each of these is what is seen; they take the press.
+    component Round: Item {
+        id: round
 
+        property point center
         readonly property bool selected: activeFocus
 
-        objectName: "app-Settings"
-        x: corner.settingsAt.x - width / 2
-        y: corner.settingsAt.y - height / 2
+        signal used()
+
+        x: center.x - width / 2
+        y: center.y - height / 2
         width: 2 * corner.ringRadius
         height: width
 
@@ -292,24 +318,115 @@ FocusScope {
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
                     || event.key === Qt.Key_Space) {
                 if (!event.isAutoRepeat)
-                    corner.openSettings()
+                    round.used()
                 event.accepted = true
             }
         }
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+            onContainsMouseChanged: {
+                if (containsMouse)
+                    round.forceActiveFocus()
+            }
+            onClicked: {
+                round.forceActiveFocus()
+                round.used()
+            }
+        }
+    }
+
+    Round {
+        id: settings
+
+        objectName: "app-Settings"
+        center: corner.settingsAt
+        onUsed: corner.openSettings()
 
         Image {
             anchors.centerIn: parent
             source: "images/gear.svg"
             sourceSize: Qt.size(34, 34)
         }
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            onContainsMouseChanged: {
-                if (containsMouse)
-                    settings.forceActiveFocus()
+    }
+
+    Round {
+        id: network
+
+        objectName: "network"
+        center: corner.networkAt
+        onUsed: corner.openNetwork()
+
+        Image {
+            objectName: "networkIcon"
+            anchors.centerIn: parent
+            source: "images/network/" + (!Status.online ? "none" : !Status.wireless ? "cable"
+                                         : "wifi-" + Status.strength) + ".svg"
+            sourceSize: Qt.size(34, 34)
+        }
+    }
+
+    // Only shows how things are; there is nothing to open.
+    Round {
+        id: battery
+
+        objectName: "battery"
+        center: corner.batteryAt
+
+        Image {
+            objectName: "plugIcon"
+            anchors.centerIn: parent
+            visible: Status.pluggedIn
+            source: "images/power/plug.svg"
+            sourceSize: Qt.size(34, 34)
+        }
+
+        // Without the cord, how much is left.
+        Column {
+            anchors.centerIn: parent
+            visible: !Status.pluggedIn
+            spacing: 2
+
+            Item {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 33
+                height: 17
+
+                Rectangle {
+                    width: 30
+                    height: parent.height
+                    radius: 4
+                    color: "transparent"
+                    border.color: "white"
+                    border.width: 2
+
+                    Rectangle {
+                        x: 4
+                        y: 4
+                        width: Math.max(1, (parent.width - 8) * Status.charge / 100)
+                        height: parent.height - 8
+                        radius: 1
+                        color: Status.charge <= 15 ? "#ff8da6" : "white"
+                    }
+                }
+                Rectangle {
+                    x: 30
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 3
+                    height: 7
+                    radius: 1
+                    color: "white"
+                }
             }
-            onClicked: corner.openSettings()
+            Text {
+                objectName: "charge"
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: Status.charge + "%"
+                color: "white"
+                font.pixelSize: 14
+                font.bold: true
+            }
         }
     }
 }

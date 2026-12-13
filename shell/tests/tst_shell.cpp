@@ -65,6 +65,14 @@ private slots:
         // profiles of the stand-in.
         qputenv("SHELL", "/bin/sh");
         qunsetenv("ALBATROSS_SYSTEM");
+        // The network and the battery are read from files of the tests' own,
+        // where to begin with there is a wireless network and no battery.
+        writeSystemFile("proc/net/route",
+                        "Iface\tDestination\tGateway\tFlags\nwlan0\t00000000\t0101A8C0\t0003\n");
+        writeSystemFile("proc/net/wireless", " wlan0: 0000   60.  -50.  -256\n");
+        writeSystemFile("sys/class/net/wlan0/wireless/status", "");
+        qputenv("ALBATROSS_SYSTEM_ROOT", (m_home.path() + "/system").toLocal8Bit());
+        qputenv("ALBATROSS_VOLUME_FILE", (m_home.path() + "/volume").toLocal8Bit());
         // Something on the "disk" that must never be seen, and the empty document
         // area that Albatross makes for itself. The tests then work inside it.
         writeFile("secret.txt", "outside");
@@ -2315,6 +2323,7 @@ private slots:
         QCOMPARE(focused(), "app-Settings");
         QCOMPARE(find("appName")->property("text").toString(), "Settings");
         QVERIFY(visible("settingsGlass") && visible("powerGlass"));
+        QVERIFY(visible("networkGlass") && visible("batteryGlass"));
         // In the lower left corner, the bird at the very bottom and the two
         // buttons mirroring each other around it.
         const QPoint bird = centreOf("logo");
@@ -2325,13 +2334,25 @@ private slots:
         QVERIFY(qAbs(toSettings.y() + toPower.x()) <= 1);
         // The pointer may still rest on the power button from before.
         QCOMPARE(find("powerButton")->property("sweep").toReal(), 0.0);
+        // Between them the other two, which mirror each other too.
+        const QPoint toNetwork = centreOf("network") - bird;
+        const QPoint toBattery = centreOf("battery") - bird;
+        QVERIFY(qAbs(toNetwork.x() + toBattery.y()) <= 1);
+        QVERIFY(qAbs(toNetwork.y() + toBattery.x()) <= 1);
         screenshot("settings-highlighted");
+        // Along the arc from Settings to power.
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "network");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "battery");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "powerButton");
         press(Qt::Key_Right); // Back out to the ring,
         goTo("app-Video");
         press(Qt::Key_Down);  // and in again from the lowest icon.
         QCOMPARE(focused(), "powerButton");
+        press(Qt::Key_Up);
+        press(Qt::Key_Up);
         press(Qt::Key_Up);
         QCOMPARE(focused(), "app-Settings");
         press(Qt::Key_Return);
@@ -2348,6 +2369,181 @@ private slots:
         QCOMPARE(centreOf("app-Settings"), place);
         QCOMPARE(opened(), "");
         goTo("app-Web");
+    }
+
+    void theNetworkAndTheBatteryShowHowThingsAre()
+    {
+        QObject *status = singleton("Status");
+        const auto look = [status] {
+            QVERIFY(QMetaObject::invokeMethod(status, "refresh"));
+            QTest::qWait(100);
+        };
+        const auto icon = [this] {
+            return find("networkIcon")->property("source").toUrl().fileName();
+        };
+        look();
+        QCOMPARE(icon(), "wifi-3.svg");
+        QVERIFY(visible("plugIcon") && !visible("charge"));
+        goTo("app-Inks");
+        press(Qt::Key_Left);
+        press(Qt::Key_Down);
+        QCOMPARE(find("appName")->property("text").toString(), "Connected");
+        press(Qt::Key_Down);
+        QCOMPARE(find("appName")->property("text").toString(), "Plugged in");
+
+        // A laptop without its cord, and a wireless mouse with a battery of its
+        // own, which does not count.
+        writeSystemFile("sys/class/power_supply/AC/type", "Mains\n");
+        writeSystemFile("sys/class/power_supply/AC/online", "0\n");
+        writeSystemFile("sys/class/power_supply/BAT0/type", "Battery\n");
+        writeSystemFile("sys/class/power_supply/BAT0/capacity", "78\n");
+        writeSystemFile("sys/class/power_supply/BAT0/status", "Discharging\n");
+        writeSystemFile("sys/class/power_supply/mouse/type", "Battery\n");
+        writeSystemFile("sys/class/power_supply/mouse/scope", "Device\n");
+        writeSystemFile("sys/class/power_supply/mouse/capacity", "5\n");
+        look();
+        QVERIFY(!visible("plugIcon") && visible("charge"));
+        QCOMPARE(text("charge"), "78%");
+        QCOMPARE(find("appName")->property("text").toString(), "Battery 78%");
+        screenshot("battery");
+        writeSystemFile("sys/class/power_supply/AC/online", "1\n");
+        look();
+        QVERIFY(visible("plugIcon") && !visible("charge"));
+        QCOMPARE(find("appName")->property("text").toString(), "Plugged in 78%");
+
+        // By cable, and then nothing at all.
+        QVERIFY(QDir(m_home.path() + "/system/sys/class/net/wlan0").removeRecursively());
+        look();
+        QCOMPARE(icon(), "cable.svg");
+        writeSystemFile("proc/net/route", "Iface\tDestination\tGateway\tFlags\n");
+        look();
+        QCOMPARE(icon(), "none.svg");
+        press(Qt::Key_Up);
+        QCOMPARE(find("appName")->property("text").toString(), "No network");
+        screenshot("no-network");
+        press(Qt::Key_Escape);
+        goTo("app-Web");
+    }
+
+    void wirelessNetworksAreListedAndJoined()
+    {
+        // In place of NetworkManager's program.
+        const QString base = m_home.path() + "/nmcli";
+        QVERIFY(QDir().mkpath(base));
+        QFile script(base + "/nmcli");
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\n"
+                     "log='" + base.toUtf8() + "/log'\n"
+                     "echo \"$*\" >> \"$log\"\n"
+                     "case \"$*\" in\n"
+                     "*TYPE,DEVICE,STATE*) printf 'ethernet:enp0s1:connected\\nwifi:wlan0:disconnected\\n' ;;\n"
+                     "*NAME,TYPE*) printf 'Home:802-11-wireless\\nWired:802-3-ethernet\\n' ;;\n"
+                     "*'wifi list'*) printf '%s\\n' ' :40:WPA2:Home' ' :90:WPA2:Cafe\\:Two' "
+                     "' :55::Open' ' :70:WPA2:Home' ' :80:WPA2:' ;;\n"
+                     "'--ask '*) read -r word; echo \"given $word\" >> \"$log\"; test \"$word\" = right ;;\n"
+                     "esac\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_NMCLI", script.fileName().toLocal8Bit());
+        const auto log = [&base] {
+            QFile file(base + "/log");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+
+        clickItem("network");
+        QCOMPARE(opened(), "Wi-Fi");
+        QObject *wifi = singleton("Wifi");
+        QTRY_COMPARE(wifi->property("networks").toList().size(), 3);
+        // The strongest first, each name once.
+        const QVariantList found = wifi->property("networks").toList();
+        QCOMPARE(found[0].toMap()["name"].toString(), "Cafe:Two");
+        QCOMPARE(found[1].toMap()["name"].toString(), "Home");
+        QCOMPARE(found[1].toMap()["signal"].toInt(), 70);
+        QVERIFY(found[1].toMap()["known"].toBool());
+        QVERIFY(!found[2].toMap()["secured"].toBool());
+        // The keyboard is in the list, on one of its rows.
+        const auto inList = [this] {
+            return find("networks")->property("activeFocus").toBool()
+                    && focused() != "wifiPassword";
+        };
+        QTRY_VERIFY(inList());
+        QTRY_VERIFY(find("network-Cafe:Two"));
+        screenshot("wifi");
+
+        // A password is asked for, and goes to nmcli unseen by others.
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "wifiPassword");
+        type("wrong");
+        screenshot("wifi-password");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(text("wifiProblem").contains("Check the password"));
+        QTRY_VERIFY(log().contains("connection delete id Cafe:Two"));
+        QVERIFY(log().contains("--ask device wifi connect Cafe:Two\ngiven wrong"));
+        QCOMPARE(log().count("wrong"), 1);
+        QTRY_VERIFY(inList());
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "wifiPassword");
+        type("right");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(log().contains("given right"));
+        QTRY_VERIFY(!wifi->property("busy").toBool());
+        QCOMPARE(wifi->property("problem").toString(), "");
+
+        // A known network needs none.
+        QTRY_VERIFY(inList());
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(log().contains("connection up id Home"));
+        QTRY_VERIFY(!wifi->property("busy").toBool());
+
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        qunsetenv("ALBATROSS_NMCLI");
+        goTo("app-Web");
+    }
+
+    void theVolumeKeysShowTheVolume()
+    {
+        // The real script, with a stand-in for the sound server's program.
+        const QString base = m_home.path() + "/sound";
+        QVERIFY(QDir().mkpath(base));
+        QFile script(base + "/wpctl");
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\n"
+                     "cd '" + base.toUtf8() + "'\n"
+                     "level=$(cat level 2>/dev/null || echo 40)\n"
+                     "case \"$*\" in\n"
+                     "*'5%+') echo $((level + 5)) > level ;;\n"
+                     "*'5%-') echo $((level - 5)) > level ;;\n"
+                     "*'set-mute'*toggle) touch muted ;;\n"
+                     "*'set-mute'*) rm -f muted ;;\n"
+                     "get-volume*) printf 'Volume: 0.%02d' $level; "
+                     "if [ -e muted ]; then printf ' [MUTED]'; fi; echo ;;\n"
+                     "esac\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", base.toLocal8Bit() + ':' + path);
+        qputenv("ALBATROSS_VOLUME", ALBATROSS_SOURCE "/distro/package/volume");
+
+        QVERIFY(!visible("volumeBar"));
+        press(Qt::Key_VolumeUp);
+        QTRY_VERIFY(visible("volumeBar"));
+        QTRY_COMPARE(text("volumeText"), "45%");
+        const auto *bar = qobject_cast<QQuickItem *>(find("volumeBar"));
+        const QPointF corner = bar->mapToScene(QPointF(bar->width(), 0));
+        QVERIFY(corner.x() > m_window->width() - 40 && corner.y() < 40);
+        QTest::qWait(200);
+        screenshot("volume");
+        press(Qt::Key_VolumeDown);
+        press(Qt::Key_VolumeDown);
+        QTRY_COMPARE(text("volumeText"), "35%");
+        press(Qt::Key_VolumeMute);
+        QTRY_COMPARE(text("volumeText"), "Off");
+        // Gone again by itself.
+        QTRY_VERIFY_WITH_TIMEOUT(!visible("volumeBar"), 3000);
+        qputenv("PATH", path);
+        qunsetenv("ALBATROSS_VOLUME");
     }
 
     void onDeckShowsTheLatestFirst()
@@ -3266,6 +3462,16 @@ private:
     }
 
     bool isBold(const QString &part) const { return formatOf(part).fontWeight() >= QFont::Bold; }
+
+    // A file of the system's, as the tests have it.
+    void writeSystemFile(const QString &name, const QByteArray &content)
+    {
+        const QString path = m_home.path() + "/system/" + name;
+        QVERIFY(QDir().mkpath(QFileInfo(path).path()));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(content);
+    }
 
     void writeFile(const QString &name, const QByteArray &content)
     {

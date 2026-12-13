@@ -1,0 +1,23 @@
+#!/bin/sh
+# The volume keys: "volume up", "down" or "mute". Changes the volume and tells
+# Albatross how loud it now is, which shows it for a moment. Run by the window
+# manager, see rc.xml.
+sink=@DEFAULT_AUDIO_SINK@
+case $1 in
+    up)
+        wpctl set-mute $sink 0
+        wpctl set-volume --limit 1.0 $sink 5%+
+        ;;
+    down) wpctl set-volume $sink 5%- ;;
+    mute) wpctl set-mute $sink toggle ;;
+    *) exit 1 ;;
+esac
+
+# As "Volume: 0.40", with [MUTED] after it when silenced.
+now=$(wpctl get-volume $sink 2>/dev/null)
+level=$(echo "$now" | awk '/^Volume:/ { printf "%d", $2 * 100 + 0.5 }')
+muted=0
+case $now in *MUTED*) muted=1 ;; esac
+file=${ALBATROSS_VOLUME_FILE:-${XDG_RUNTIME_DIR:-/tmp}/albatross-volume}
+# -1: there is nothing to play sound with.
+echo "${level:--1} $muted" > "$file"

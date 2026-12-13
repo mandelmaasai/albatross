@@ -219,7 +219,7 @@ Window {
         }
 
         // Past the outermost icon to the left is Settings, and downwards the
-        // power button, both in the corner by the bird.
+        // power button, the two ends of the arc of buttons around the bird.
         function arrow(dx, dy) {
             const before = ring.currentIndex
             ring.move(dx, dy)
@@ -347,6 +347,7 @@ Window {
             backdrop: wallpaper
             onHandedBack: stage.forceActiveFocus()
             onSettingsWanted: window.open({ name: "Settings", view: "settings" })
+            onNetworkWanted: window.open({ name: "Wi-Fi", view: "wifi" })
             onChosen: key => {
                 if (key === "logout") {
                     account.logOut()
@@ -481,6 +482,15 @@ Window {
 
     Loader {
         anchors.fill: parent
+        active: window.openedView === "wifi"
+        source: "WifiView.qml"
+        // qmllint disable missing-property
+        onLoaded: item.homeClicked.connect(window.goHome)
+        // qmllint enable missing-property
+    }
+
+    Loader {
+        anchors.fill: parent
         active: window.openedView === "ondeck"
         source: "OnDeck.qml"
         // qmllint disable missing-property
@@ -547,6 +557,30 @@ Window {
                 item.open()
         }
         // qmllint enable missing-property
+    }
+
+    // Above all of Albatross's own: it shows when the volume keys are used.
+    VolumeBar {
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 16
+    }
+
+    // Installed, the window manager takes these keys before they get here.
+    Shortcut {
+        sequence: "Volume Up"
+        context: Qt.ApplicationShortcut
+        onActivated: Sound.change("up")
+    }
+    Shortcut {
+        sequence: "Volume Down"
+        context: Qt.ApplicationShortcut
+        onActivated: Sound.change("down")
+    }
+    Shortcut {
+        sequence: "Volume Mute"
+        context: Qt.ApplicationShortcut
+        onActivated: Sound.change("mute")
     }
 
     Shortcut {

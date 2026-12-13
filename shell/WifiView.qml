@@ -1,0 +1,286 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+
+// The wireless networks within reach. Choosing one connects to it, and asks for
+// the password if it needs one that is not known.
+FocusScope {
+    id: view
+
+    objectName: "wifi"
+
+    // The network whose password is being asked for.
+    property string asking: ""
+
+    signal homeClicked()
+
+    function choose(network) {
+        if (Wifi.busy)
+            return
+        if (network.active) {
+            Wifi.disconnectNow()
+        } else if (!network.secured || network.known) {
+            asking = ""
+            Wifi.connectTo(network.name)
+        } else {
+            asking = network.name
+        }
+    }
+
+    function connectWith(password) {
+        if (password === "")
+            return
+        const name = asking
+        asking = ""
+        list.forceActiveFocus()
+        Wifi.connectTo(name, password)
+    }
+
+    function stopAsking() {
+        asking = ""
+        list.forceActiveFocus()
+    }
+
+    Component.onCompleted: {
+        list.forceActiveFocus()
+        Wifi.scan()
+    }
+
+    Keys.onEscapePressed: event => {
+        if (event.isAutoRepeat)
+            return
+        if (asking !== "")
+            stopAsking()
+        else
+            topBar.homeButton.startClosing()
+    }
+
+    // The list is made anew when networks have been looked for, and the
+    // highlight stays on the same network.
+    Connections {
+        target: Wifi
+
+        function onChanged() {
+            // Once the list has taken in the new networks.
+            Qt.callLater(list.stayPut)
+            Status.refresh()
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "#26344f"
+
+        MouseArea {
+            anchors.fill: parent
+            hoverEnabled: true
+        }
+    }
+
+    AppBar {
+        id: topBar
+
+        width: parent.width
+        title: "Wi-Fi"
+        icon: "images/network/wifi-3.svg"
+        homeObjectName: "homeButton"
+        following: again
+        previous: list
+        onHomeClicked: view.homeClicked()
+
+        BarButton {
+            id: again
+
+            objectName: "scanAgain"
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            text: Wifi.busy ? "Looking…" : "Look again"
+            onClicked: Wifi.scan()
+            Keys.onDownPressed: list.forceActiveFocus()
+            Keys.onLeftPressed: topBar.homeButton.forceActiveFocus()
+        }
+    }
+
+    Column {
+        id: notes
+
+        anchors.top: topBar.bottom
+        anchors.topMargin: 12
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(640, parent.width - 32)
+        spacing: 8
+
+        Text {
+            objectName: "wifiProblem"
+            width: parent.width
+            wrapMode: Text.Wrap
+            visible: text !== ""
+            textFormat: Text.PlainText
+            text: Wifi.problem
+            color: "#ffd7d2"
+            font.pixelSize: 17
+        }
+        Text {
+            objectName: "wifiNone"
+            width: parent.width
+            wrapMode: Text.Wrap
+            visible: text !== ""
+            text: !Wifi.present ? "This computer has no wireless network card, or it is turned off."
+                  : list.count > 0 ? "" : Wifi.busy ? "Looking for networks…" : "No networks found."
+            color: "#c8d3ea"
+            font.pixelSize: 18
+        }
+    }
+
+    ListView {
+        id: list
+
+        // Not the model itself, which would forget the highlight.
+        readonly property var rows: Wifi.networks
+        // The name of the highlighted network.
+        property string chosen: ""
+
+        function stayPut() {
+            currentIndex = Math.max(0, rows.findIndex(row => row.name === chosen))
+        }
+
+        objectName: "networks"
+        anchors.top: notes.bottom
+        anchors.topMargin: 8
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: notes.width
+        clip: true
+        spacing: 6
+        activeFocusOnTab: true
+        model: rows.length
+        currentIndex: 0
+
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Up) {
+                if (currentIndex > 0)
+                    decrementCurrentIndex()
+                else
+                    again.forceActiveFocus()
+            } else if (event.key === Qt.Key_Down) {
+                incrementCurrentIndex()
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                       || event.key === Qt.Key_Space) {
+                if (!event.isAutoRepeat && rows[currentIndex])
+                    view.choose(rows[currentIndex])
+            } else {
+                return
+            }
+            chosen = rows[currentIndex]?.name ?? ""
+            event.accepted = true
+        }
+
+        delegate: Column {
+            id: entry
+
+            required property int index
+            readonly property var network: list.rows[index] ?? ({})
+            readonly property bool asked: view.asking === network.name
+
+            width: list.width
+            spacing: 6
+
+            Rectangle {
+                objectName: "network-" + entry.network.name
+                width: parent.width
+                height: 56
+                radius: 12
+                color: entry.network.active ? "#3f6fc8" : area.containsMouse ? "#33ffffff" : "#1affffff"
+                border.color: "#9cc8ff"
+                border.width: list.activeFocus && list.currentIndex === entry.index ? 3 : 0
+
+                Image {
+                    x: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "images/network/wifi-" + (entry.network.strength ?? 1) + ".svg"
+                    sourceSize: Qt.size(30, 30)
+                }
+                Text {
+                    x: 60
+                    width: parent.width - 260
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    // A name is what somebody else has made up.
+                    textFormat: Text.PlainText
+                    text: entry.network.name ?? ""
+                    color: "white"
+                    font.pixelSize: 18
+                }
+                Text {
+                    anchors.right: lock.left
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: entry.network.active ? "Connected · choose to disconnect"
+                          : entry.network.known ? "Saved" : ""
+                    color: "#dbe6ff"
+                    font.pixelSize: 15
+                }
+                Image {
+                    id: lock
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    opacity: entry.network.secured ? 1 : 0
+                    source: "images/network/lock.svg"
+                    sourceSize: Qt.size(22, 22)
+                }
+                MouseArea {
+                    id: area
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: {
+                        list.currentIndex = entry.index
+                        list.chosen = entry.network.name
+                        list.forceActiveFocus()
+                        view.choose(entry.network)
+                    }
+                }
+            }
+
+            Loader {
+                width: parent.width
+                active: entry.asked
+                visible: active
+
+                sourceComponent: Row {
+                    spacing: 8
+
+                    Component.onCompleted: password.forceActiveFocus()
+
+                    Field {
+                        id: password
+
+                        inputName: "wifiPassword"
+                        width: list.width - join.width - 8
+                        secret: true
+                        placeholder: "Password"
+                        onAccepted: view.connectWith(text)
+                        // Enter must not go on to the list, which would ask again.
+                        Keys.onReturnPressed: {}
+                        Keys.onEnterPressed: {}
+                        KeyNavigation.right: join
+                        Keys.onUpPressed: view.stopAsking()
+                        Keys.onDownPressed: join.forceActiveFocus()
+                    }
+                    BarButton {
+                        id: join
+
+                        objectName: "wifiConnect"
+                        checked: true
+                        text: "Connect"
+                        onClicked: view.connectWith(password.text)
+                        Keys.onUpPressed: password.forceActiveFocus()
+                        Keys.onLeftPressed: password.forceActiveFocus()
+                    }
+                }
+            }
+        }
+    }
+}

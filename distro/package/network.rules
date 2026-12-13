@@ -1,0 +1,11 @@
+// Lets those who use Albatross at the computer look for wireless networks and
+// connect to them. A network saved this way is there for every profile.
+polkit.addRule(function(action, subject) {
+    var allowed = ["org.freedesktop.NetworkManager.network-control",
+                   "org.freedesktop.NetworkManager.wifi.scan",
+                   "org.freedesktop.NetworkManager.settings.modify.system"];
+    if (allowed.indexOf(action.id) >= 0 && subject.local && subject.active
+            && subject.isInGroup("albatross")) {
+        return polkit.Result.YES;
+    }
+});

@@ -171,6 +171,17 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | The update is done by a short shell program run as administrator (`distro/package/update`), which takes nothing from whoever starts it but the owner's password | Short enough to read, and what it installs is decided by the signature |
 | The package is pointed to from greetd by an addition to its service, with settings of its own | A package may not write over another's file |
 
+## 2026-12-13: Network, battery and volume
+
+- Four small buttons stand in an arc around the bird: Settings, the network, the battery and power. The choices of the power button unfold further out.
+- The network button shows the signal, a cable, or a line across when there is no network. Pressing it opens **Wi-Fi**, a view like the other apps, with the albatross button.
+- The battery button shows a plug when the cord is in, or there is no battery, and otherwise how much is left. It opens nothing.
+- How things are is read from Linux's own files every five seconds. No program is started and nothing is added for it.
+- Wireless networks are handled by **NetworkManager**, through `nmcli`. A password is given to it on standard input, never as an argument. A polkit rule lets the members of `albatross` who sit at the computer connect without an administrator's password.
+- Sound is **PipeWire** with WirePlumber. Debian without a desktop has no sound server, and Firefox needs one.
+- The volume keys are bound in the window manager, so that they also work over the browser. The bar that shows the volume is Albatross's own and is therefore not seen over another program.
+- What NetworkManager and PipeWire cost in memory has **not been measured**, and it counts against the 500 MB.
+
 ## Open questions
 
 - Passwords and names have to be written with a keyboard. An on-screen keyboard is needed for touch and gamepad, above all on the login screen.

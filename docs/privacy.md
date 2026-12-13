@@ -22,6 +22,10 @@ Turning off telemetry in Firefox does not stop all background connections. Which
 
 Chats, mail and cloud drives are all off until added. A service that is used connects to the company behind it, which can collect data about its users. Albatross does not control that.
 
+### Networks
+
+The network is handled by Debian's NetworkManager. It asks the network it joins for an address, as every computer does, and looking for wireless networks happens by radio, without connecting anywhere. It does not call out to see whether the internet can be reached: the Debian package that turns that on, `network-manager-config-connectivity-debian`, is not installed. This has not been measured.
+
 ### Updates of Albatross
 
 Only when **Check for updates** or **Install** is pressed under Settings, About. Nothing is looked for by itself, and nothing about the computer or the user is sent. GitHub and Debian see the computer's network address and the time.
@@ -108,6 +112,8 @@ The rest of this is about the prototype, where a profile's password keeps others
 | `~/.config/albatross/ondeck.ini` | On Deck: names and places of marked files; subjects of marked mail; the text of marked chat messages and whom the chat is with |
 | `~/Albatross/.cloud` | A file from a cloud drive while it is being worked on |
 | `~/Albatross/Not uploaded` | A changed file that could not be sent back |
+
+The passwords of wireless networks are kept by NetworkManager in `/etc/NetworkManager/system-connections`, which only root can read. A network saved by one profile is there for all of them.
 
 Signing out removes the password or the tokens. Mail itself is not stored. Unlinking WhatsApp removes the keys, the chats, the messages and their pictures. Disappearing messages are removed when their time is up.
 

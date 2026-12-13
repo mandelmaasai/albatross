@@ -193,12 +193,12 @@ Item {
         moved = i
     }
 
-    // Keeps a place on the screen, clear of the corner with the bird, Settings
-    // and the power button.
+    // Keeps a place on the screen, clear of the corner with the bird and the
+    // buttons around it.
     function allowed(at) {
         let x = Math.max(50, Math.min(width - 50, at.x))
         let y = Math.max(50, Math.min(height - 50, at.y))
-        const right = corner.x + 305
+        const right = corner.x + 320
         const top = corner.y - 270
         if (x < right && y > top) {
             // Out the shorter way.

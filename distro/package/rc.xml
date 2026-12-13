@@ -6,6 +6,16 @@
     <keybind key="A-Tab">
       <action name="NextWindow" />
     </keybind>
+    <!-- Here, so that they work also over the browser. -->
+    <keybind key="XF86AudioRaiseVolume">
+      <action name="Execute" command="/usr/libexec/albatross/volume up" />
+    </keybind>
+    <keybind key="XF86AudioLowerVolume">
+      <action name="Execute" command="/usr/libexec/albatross/volume down" />
+    </keybind>
+    <keybind key="XF86AudioMute">
+      <action name="Execute" command="/usr/libexec/albatross/volume mute" />
+    </keybind>
   </keyboard>
   <mouse>
     <context name="Client">

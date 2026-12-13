@@ -12,6 +12,13 @@ sudo
 polkitd
 dbus-user-session
 libpam-systemd
+# Wireless networks, and sound.
+network-manager
+wpasupplicant
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
 # Updates.
 curl
 openssh-client

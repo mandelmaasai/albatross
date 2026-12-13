@@ -1,0 +1,72 @@
+import QtQuick
+
+// The volume, shown for a moment when it is changed.
+Rectangle {
+    id: bar
+
+    property int level: 0
+    property bool muted: false
+
+    objectName: "volumeBar"
+    width: 280
+    height: 56
+    radius: 28
+    color: "#e61b2742"
+    border.color: "#8cb4d2ff"
+    visible: opacity > 0
+    opacity: hide.running ? 1 : 0
+    Behavior on opacity { NumberAnimation { duration: 150 } }
+
+    Connections {
+        target: Sound
+
+        function onChanged(level, muted) {
+            bar.level = level
+            bar.muted = muted
+            hide.restart()
+        }
+    }
+
+    Timer {
+        id: hide
+
+        interval: 1500
+    }
+
+    Image {
+        x: 16
+        anchors.verticalCenter: parent.verticalCenter
+        source: bar.muted || bar.level <= 0 ? "images/muted.svg" : "images/volume.svg"
+        sourceSize: Qt.size(30, 30)
+    }
+
+    Rectangle {
+        id: track
+
+        x: 60
+        anchors.verticalCenter: parent.verticalCenter
+        width: 146
+        height: 8
+        radius: 4
+        color: "#40ffffff"
+        visible: bar.level >= 0
+
+        Rectangle {
+            width: parent.width * Math.min(100, Math.max(0, bar.level)) / 100
+            height: parent.height
+            radius: 4
+            color: bar.muted ? "#8892ad" : "white"
+        }
+    }
+
+    Text {
+        objectName: "volumeText"
+        anchors.right: parent.right
+        anchors.rightMargin: 18
+        anchors.verticalCenter: parent.verticalCenter
+        text: bar.level < 0 ? "No sound device" : bar.muted ? "Off" : bar.level + "%"
+        color: "white"
+        font.pixelSize: 17
+        font.bold: true
+    }
+}

@@ -72,6 +72,8 @@ jobs:
           test -x /usr/libexec/albatross/greeter
           test -x /usr/libexec/albatross/session
           test -x /usr/libexec/albatross/update
+          test -x /usr/libexec/albatross/volume
+          test -f /usr/share/polkit-1/rules.d/50-albatross.rules
           test -f /usr/share/albatross/release-signers
           test -f /etc/albatross/greetd.toml
           test -f /usr/lib/systemd/system/greetd.service.d/albatross.conf
