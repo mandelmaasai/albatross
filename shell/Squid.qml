@@ -4,6 +4,7 @@ import "chats.js" as Chats
 // Squid: the chats.
 ServiceTabs {
     objectName: "squid"
+    deckKind: "chat"
     title: "Squid"
     icon: "images/apps/squid.svg"
     services: Chats.list

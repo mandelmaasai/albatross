@@ -53,6 +53,10 @@ Cloud drives in Diggy are also off until added, and connect only when opened:
 
 The pages themselves load further things from their companies and their suppliers. With "Show new messages on the home screen" turned on (off by default), the chats that are on connect when Albatross starts and stay connected.
 
+## Kept on the computer
+
+On Deck keeps its list in `~/.config/albatross/ondeck.ini`, as plain text: the names and places of marked files, and for mail and chats the text you chose when adding, which may be a piece of a message, and the address of the page. Nothing of it is sent anywhere.
+
 ## Verification
 
 Before every release we listen to the network traffic of a freshly installed, untouched machine and compare it with this list. Preinstalled programs are included.

@@ -10,7 +10,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 
 file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png images/*.jpg)
 
-set_source_files_properties(Prefs.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(Prefs.qml Deck.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # The interface is a library so that the tests can load the same code.
 qt_add_library(albatross_ui STATIC)
@@ -40,6 +40,9 @@ qt_add_qml_module(albatross_ui
         Squid.qml
         ServiceTabs.qml
         Robin.qml
+        Deck.qml
+        DeckSheet.qml
+        OnDeck.qml
         mail.js
         WebPage.qml
         AppBar.qml

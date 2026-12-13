@@ -505,6 +505,8 @@ private slots:
             press(Qt::Key_Space);
             QCOMPARE(focused(), "menuRename");
             press(Qt::Key_Backtab);
+            QCOMPARE(focused(), "menuDeck");
+            press(Qt::Key_Backtab);
             QCOMPARE(focused(), "menuSelect");
             press(Qt::Key_Return);
             QCOMPARE(visible("moveButton"), selected);
@@ -948,6 +950,126 @@ private slots:
         press(Qt::Key_Left);
         closeWithEscape();
         QCOMPARE(opened(), "");
+    }
+
+    // --- On Deck ---
+
+    void thingsFromDiggyMailAndNotesAreOnDeck()
+    {
+        QVERIFY(QDir(m_root).mkpath("Later"));
+        QVERIFY(!visible("deckBadge"));
+
+        // A folder, from the menu of the three dots.
+        clickApp("app-Diggy");
+        QTest::qWait(300);
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root)));
+        QTRY_VERIFY(find("row-Later"));
+        QTest::qWait(300);
+        clickItem("more-Later");
+        clickItem("menuDeck");
+        QTRY_VERIFY(visible("onDeck-Later"));
+        closeWithEscape();
+        QTRY_VERIFY(visible("deckBadge"));
+
+        // Mail, without a web page the text is typed.
+        clickApp("app-Robin Email");
+        QTRY_COMPARE(focused(), "openSettings");
+        clickItem("addMail");
+        press(Qt::Key_Return); // Gmail.
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "tab-gmail");
+        clickItem("addToDeck");
+        QTRY_COMPARE(focused(), "deckInput");
+        for (const QChar letter : QString("answer Robin"))
+            QTest::keyClick(m_window, letter.toLatin1());
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "tab-gmail");
+        closeWithEscape();
+
+        // A note of one's own.
+        clickApp("app-On Deck");
+        QTRY_VERIFY(find("deckList")->property("activeFocus").toBool());
+        clickItem("deckNew");
+        for (const QChar letter : QString("buy milk"))
+            QTest::keyClick(m_window, letter.toLatin1());
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("deck-buy milk"));
+        QVERIFY(find("deck-answer Robin"));
+        QVERIFY(find("deck-Later"));
+        QTest::qWait(300);
+        screenshot("on-deck");
+
+        // Space ticks off the note, which is first.
+        press(Qt::Key_Space);
+        QTest::qWait(300);
+        QVERIFY(visible("deckClear"));
+
+        // Mail opens where it is, and going back leads to the list.
+        clickItem("deck-answer Robin");
+        QTRY_COMPARE(opened(), "Robin Email");
+        QCOMPARE(find("robin")->property("current").toString(), "gmail");
+        closeWithEscape();
+        QTRY_COMPARE(opened(), "On Deck");
+
+        QTest::qWait(300);
+        clickItem("deck-Later");
+        QTRY_COMPARE(opened(), "Diggy");
+        QCOMPARE(find("files")->property("currentPath").toString(), m_root + "/Later");
+        // A new name is followed.
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root)));
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "askForNewName", Q_ARG(QVariant, m_root + "/Later")));
+        for (const QChar letter : QString("Sooner"))
+            QTest::keyClick(m_window, letter.toLatin1());
+        press(Qt::Key_Return);
+        closeWithEscape();
+        QTRY_COMPARE(opened(), "On Deck");
+        QTRY_VERIFY(find("deck-Sooner"));
+
+        QTest::qWait(300);
+        clickItem("deckClear");
+        QTRY_VERIFY(!find("deck-buy milk"));
+        clickItem("remove-answer Robin");
+        QTRY_VERIFY(!find("deck-answer Robin"));
+        screenshot("on-deck-left");
+        clickItem("remove-Sooner");
+        QTRY_VERIFY(!find("deck-Sooner"));
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QVERIFY(!visible("deckBadge"));
+
+        // Back to no mail, as before.
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Robin Email");
+        clickItem("toggle-gmail");
+        press(Qt::Key_Left);
+        closeWithEscape();
+        QVERIFY(QDir(m_root + "/Sooner").removeRecursively());
+    }
+
+    void whereTheOutlookInboxTurnedUpIsRemembered()
+    {
+        clickApp("app-Robin Email");
+        QTRY_COMPARE(opened(), "Robin Email");
+        const QVariantMap outlook{
+            {"key", "outlook"}, {"url", "https://outlook.office.com/mail/"},
+            {"inboxes", QStringList{"https://outlook.live.com/mail/"}},
+            {"signedOut", "https://www.microsoft.com/"}};
+        const auto land = [&](const QString &address) {
+            QVERIFY(QMetaObject::invokeMethod(find("robin"), "landed",
+                                              Q_ARG(QVariant, outlook), Q_ARG(QVariant, address)));
+        };
+        land("https://login.live.com/");
+        QVERIFY(!settingsContain("outlookAddress=https"));
+        land("https://outlook.live.com/mail/0/inbox");
+        QVERIFY(settingsContain("outlookAddress=https://outlook.live.com/mail/"));
+        land("https://www.microsoft.com/outlook"); // Signed out.
+        // Written a moment later.
+        QTRY_VERIFY([&] {
+            QFile file(m_outside + "/.config/albatross/settings.ini");
+            return file.open(QIODevice::ReadOnly) && !file.readAll().contains("outlookAddress=https");
+        }());
+        closeWithEscape();
     }
 
     void newMessagesShowOnTheSquidIcon()

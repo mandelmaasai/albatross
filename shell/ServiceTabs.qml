@@ -16,6 +16,8 @@ FocusScope {
     property string addName
     property string adderTitle
     property string emptyText
+    // What On Deck calls something from here: "chat" or "mail".
+    property string deckKind
     // Loads all that are on at once, to count what is unread.
     property bool keepAll: false
 
@@ -29,6 +31,11 @@ FocusScope {
     // Unread messages per service, and in all that are turned on.
     property var counts: ({})
     readonly property int unread: added.reduce((sum, entry) => sum + (counts[entry.key] ?? 0), 0)
+
+    // Where a page is to go once it has been loaded.
+    property var wanted: ({})
+    // The address of the page that is being put on deck.
+    property string marked: ""
 
     signal homeClicked()
     signal settingsClicked()
@@ -53,6 +60,65 @@ FocusScope {
         const index = Math.max(0, added.findIndex(entry => entry.key === current))
         select(added[index].key)
         tabs.itemAt(index).forceActiveFocus()
+    }
+
+    // The web page of a service, or null if it is not loaded.
+    function webOf(key) {
+        for (let i = 0; i < pages.count; ++i) {
+            const service = pages.itemAt(i)
+            if (service.modelData.key === key)
+                return service.web
+        }
+        return null
+    }
+
+    // Puts what is shown on deck. What is selected on the page is suggested as
+    // the text, otherwise the page's title.
+    function askForDeck() {
+        const web = webOf(current)
+        marked = ""
+        if (!web) {
+            deckSheet.ask("")
+            return
+        }
+        const address = web.url.toString()
+        marked = address.startsWith("https://") ? address : ""
+        web.runJavaScript("window.getSelection().toString()", selected => {
+            // Without the number of unread, and on one line.
+            const text = String(selected || web.title).replace(/^\(\d+\+?\)\s*/, "")
+            deckSheet.ask(text.replace(/\s+/g, " ").trim().slice(0, 200))
+        })
+    }
+
+    // Shows a service at an address that On Deck has kept.
+    function showPage(key, address) {
+        const web = webOf(key)
+        if (address.startsWith("https://")) {
+            if (!web)
+                wanted[key] = address
+            else if (web.url.toString() !== address)
+                web.url = address
+        }
+        current = key
+        focusCurrent()
+    }
+
+    // Some services' sign-in pages do not remember who one is, while their inbox
+    // does. Where the inbox turned up is kept, and opened the next time.
+    function landed(service, address) {
+        if (!service.inboxes)
+            return
+        const name = service.key + "Address"
+        const inbox = service.inboxes.find(start => address.startsWith(start))
+        if (inbox && !address.includes("error")) {
+            Prefs[name] = inbox
+        } else if (Prefs[name] && address.startsWith(service.signedOut)) {
+            // Not signed in any more: back to where one signs in.
+            Prefs[name] = ""
+            const web = webOf(service.key)
+            if (web)
+                web.url = service.url
+        }
     }
 
     function report(key, count) {
@@ -124,7 +190,7 @@ FocusScope {
         id: bar
 
         anchors.left: heading.right
-        anchors.right: parent.right
+        anchors.right: deckButton.visible ? deckButton.left : parent.right
         anchors.rightMargin: 8
         y: 4
         height: 56
@@ -173,20 +239,47 @@ FocusScope {
         }
     }
 
+    BarButton {
+        id: deckButton
+
+        // Says for a moment that it was done.
+        property bool added: false
+
+        objectName: "addToDeck"
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        y: 8
+        visible: tabbed.added.length > 0
+        implicitWidth: 130
+        text: added ? "✓ Added" : "+ On Deck"
+        onClicked: tabbed.askForDeck()
+
+        Timer {
+            id: addedTimer
+
+            interval: 2000
+            onTriggered: deckButton.added = false
+        }
+    }
+
     Item {
         id: page
 
         anchors.fill: parent
         anchors.topMargin: 64
         // A web page is drawn on top of everything, so it steps aside for the list.
-        visible: !adder.visible
+        visible: !adder.visible && !deckSheet.visible
 
         // All services, so that turning one on does not reload the others.
         Repeater {
+            id: pages
+
             model: tabbed.services
 
             delegate: Item {
                 id: service
+
+                readonly property Item web: view.item as Item
 
                 required property var modelData
                 readonly property bool turnedOn: Prefs[modelData.key] === true
@@ -212,9 +305,21 @@ FocusScope {
                         // Before the address, which starts the loading.
                         if (service.modelData.agent)
                             item.httpUserAgent = service.modelData.agent
-                        item.start = service.modelData.url
+                        const key = service.modelData.key
+                        item.start = tabbed.wanted[key] ?? (Prefs[key + "Address"] || service.modelData.url)
+                        delete tabbed.wanted[key]
                     }
                     // qmllint enable missing-property
+                }
+                Connections {
+                    target: view.item
+                    ignoreUnknownSignals: true
+
+                    function onUrlChanged() {
+                        // qmllint disable missing-property
+                        tabbed.landed(service.modelData, view.item.url.toString())
+                        // qmllint enable missing-property
+                    }
                 }
 
                 Column {
@@ -257,6 +362,19 @@ FocusScope {
                 onClicked: tabbed.settingsClicked()
             }
         }
+    }
+
+    DeckSheet {
+        id: deckSheet
+
+        onAccepted: text => {
+            Deck.add({ kind: tabbed.deckKind, title: text, service: tabbed.current,
+                       address: tabbed.marked })
+            deckButton.added = true
+            addedTimer.restart()
+            tabbed.focusCurrent()
+        }
+        onCancelled: tabbed.focusCurrent()
     }
 
     Sheet {

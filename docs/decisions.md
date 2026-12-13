@@ -86,6 +86,9 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | The albatross emblem is the logo in the middle of the home screen, and the circle for holding Esc has its blue and red | One identity. Check the terms of the tool that made the logo before a public release |
 | The logo sits on frosted glass: the background blurred once in C++, not with a graphics effect | Keeps the picture visible and costs nothing while idle, also without a good graphics card |
 | Mail is called Robin Email. Each service (Gmail, Outlook, Proton Mail, iCloud Mail, Yahoo Mail) is a tab with its own web mail, as the chats are in Squid | Works without Albatross handling passwords or mail. A mail program of our own (IMAP) would use less memory and work offline, but is much more work; not decided |
+| On Deck takes the place of Photos in the ring. It lists what is marked to be dealt with: files and folders from Diggy, mail and chats through a button in Robin Email and Squid, and notes of one's own. A blue number on its icon tells how many are left | One picture of what needs doing |
+| For mail and chats, On Deck keeps the text that was selected on the page (or its title) and the page's address | The services' pages cannot be looked into in any other way. Whether the address leads to the very message depends on the service |
+| Where the Outlook inbox turned up after signing in is remembered and opened the next time | Its common sign-in asked for the user name every time |
 | Cells has an fx button with twenty common Excel functions. Cells are marked by tapping the first and the last | Formulas without having to type them, also with a finger |
 | Squid uses WhatsApp's own web page, not an API | Meta offers no API for private accounts, and unofficial clients risk getting the account banned |
 

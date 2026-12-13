@@ -5,6 +5,7 @@ import "mail.js" as Mail
 // written.
 ServiceTabs {
     objectName: "robin"
+    deckKind: "mail"
     title: "Robin Email"
     icon: "images/apps/robin.png"
     services: Mail.list

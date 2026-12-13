@@ -52,10 +52,13 @@ FocusScope {
     function rename() {
         if (unreadable || header.nameField.text === doc.name)
             return true
+        const old = doc.path
         const error = doc.save(header.nameField.text)
         problem = error
         if (error !== "")
             return false
+        if (old !== "")
+            Deck.moved(old, doc.path)
         header.nameField.text = doc.name
         lastSaved = new Date()
         return true

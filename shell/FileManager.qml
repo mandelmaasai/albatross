@@ -89,6 +89,7 @@ FocusScope {
             nameInput.forceActiveFocus()
             return
         }
+        Deck.moved(renaming, renaming.substring(0, renaming.lastIndexOf("/") + 1) + name + ending)
         marked = []
         closeDialog()
     }
@@ -106,7 +107,34 @@ FocusScope {
     }
 
     function moveTo(paths, folderPath) {
-        forEach(paths, path => folders.move(path, folderPath))
+        forEach(paths, path => {
+            const error = folders.move(path, folderPath)
+            if (error === "")
+                Deck.moved(path, folderPath + "/" + fileName(path))
+            return error
+        })
+    }
+
+    function addMarkedToDeck() {
+        for (const path of marked)
+            Deck.addFile(path, folders.isFolder(path))
+        marked = []
+        message = "Added to On Deck"
+        list.forceActiveFocus()
+    }
+
+    // Shows what On Deck points at.
+    function openPath(path) {
+        if (!folders.isInside(path) || isNaN(folders.modifiedAt(path).getTime()))
+            message = "It has been moved or deleted."
+        else if (folders.isFolder(path))
+            show(path)
+        else if (path.endsWith(".csv") || reader.isDocument(path))
+            startEditor(path.endsWith(".csv") ? "cells" : "inks", path)
+        else {
+            show(folders.parentOf(path))
+            message = "Albatross cannot open this kind of file yet."
+        }
     }
 
     function askToDelete(paths) {
@@ -660,9 +688,20 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: files.marked.length > 0
                 text: "Delete"
-                KeyNavigation.tab: crumbs
+                KeyNavigation.tab: deckButton
                 KeyNavigation.backtab: moveButton
                 onClicked: files.askToDelete(files.marked)
+            }
+            LightButton {
+                id: deckButton
+
+                objectName: "deckButton"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: files.marked.length > 0
+                text: "+ On Deck"
+                KeyNavigation.tab: crumbs
+                KeyNavigation.backtab: deleteButton
+                onClicked: files.addMarkedToDeck()
             }
         }
         Breadcrumb {
@@ -677,7 +716,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             model: Paths.crumbs(folders.documentsPath, files.currentPath)
             KeyNavigation.tab: list
-            KeyNavigation.backtab: deleteButton
+            KeyNavigation.backtab: deckButton
             onChosen: path => files.show(path)
             onDropped: path => files.moveTo(files.dragged, path)
         }
@@ -792,7 +831,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: 54
-            anchors.rightMargin: 96
+            anchors.rightMargin: 124
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideMiddle
             text: fileRow.fileName
@@ -844,6 +883,15 @@ FocusScope {
             color: "#1a62e8"
             font.pixelSize: 20
             font.bold: true
+        }
+        Image {
+            objectName: "onDeck-" + fileRow.fileName
+            anchors.right: dots.left
+            anchors.rightMargin: 30
+            anchors.verticalCenter: parent.verticalCenter
+            visible: Deck.has(fileRow.filePath)
+            source: "images/apps/ondeck.svg"
+            sourceSize: Qt.size(24, 24)
         }
         // Three dots, for Rename, Move and Delete.
         Item {
@@ -1187,7 +1235,7 @@ FocusScope {
             id: rowPanel
 
             width: 200
-            height: 4 * 48 + 5 * 8
+            height: 5 * 48 + 6 * 8
             radius: 12
             color: "white"
             border.color: "#b9c5e0"
@@ -1209,7 +1257,7 @@ FocusScope {
                     text: "Rename"
                     KeyNavigation.tab: menuMove
                     KeyNavigation.down: menuMove
-                    KeyNavigation.backtab: menuSelect
+                    KeyNavigation.backtab: menuDeck
                     onClicked: {
                         rowMenu.visible = false
                         files.askForNewName(rowMenu.path)
@@ -1252,11 +1300,29 @@ FocusScope {
                     objectName: "menuSelect"
                     width: 184
                     text: files.marked.includes(rowMenu.path) ? "Unselect" : "Select"
-                    KeyNavigation.tab: menuRename
+                    KeyNavigation.tab: menuDeck
+                    KeyNavigation.down: menuDeck
                     KeyNavigation.backtab: menuDelete
                     KeyNavigation.up: menuDelete
                     onClicked: {
                         files.mark(rowMenu.path)
+                        rowMenu.close()
+                    }
+                }
+                LightButton {
+                    id: menuDeck
+
+                    objectName: "menuDeck"
+                    width: 184
+                    text: Deck.has(rowMenu.path) ? "Take off deck" : "Add to On Deck"
+                    KeyNavigation.tab: menuRename
+                    KeyNavigation.backtab: menuSelect
+                    KeyNavigation.up: menuSelect
+                    onClicked: {
+                        if (Deck.has(rowMenu.path))
+                            Deck.removeFile(rowMenu.path)
+                        else
+                            Deck.addFile(rowMenu.path, folders.isFolder(rowMenu.path))
                         rowMenu.close()
                     }
                 }

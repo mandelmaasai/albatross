@@ -7,7 +7,7 @@ const list = [
     { name: "Robin Email", icon: "robin.png", size: 80, view: "mail" },
     { name: "Squid", icon: "squid.svg", view: "chat" },
     { name: "Music", icon: "music.svg" },
-    { name: "Photos", icon: "photos.svg" },
+    { name: "On Deck", icon: "ondeck.svg", view: "ondeck" },
     { name: "Tick Tock", icon: "clock" },
     { name: "Video", icon: "video.svg" },
     { name: "Diggy", icon: "diggy.svg", view: "files" },

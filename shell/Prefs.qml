@@ -24,6 +24,8 @@ Settings {
     property bool protonmail: false
     property bool icloudmail: false
     property bool yahoomail: false
+    // Where the Outlook inbox turned up after signing in.
+    property string outlookAddress: ""
     // Cloud drives shown in Diggy, also off until added.
     property bool onedrive: false
     property bool googledrive: false

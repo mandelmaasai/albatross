@@ -21,6 +21,11 @@ Window {
     property string openedTopic: ""
     // The document chosen on the home screen, or empty for a new one.
     property string openedDocument: ""
+    // The file or folder chosen in On Deck.
+    property string openedPath: ""
+    // Set when something was opened from On Deck, which is then where going
+    // back leads.
+    property bool backToDeck: false
     property alias currentIndex: ring.currentIndex
     property alias browser: browserLoader.item
 
@@ -35,11 +40,29 @@ Window {
         openedUrl = app.url ?? ""
         openedTopic = app.topic ?? ""
         openedDocument = app.document ?? ""
+        openedPath = app.path ?? ""
         ring.closeFan()
         // Set last: this creates the view, which needs the URL.
         openedView = app.view ?? ""
         if (openedUrl !== "" && !embeddedBrowser)
             Qt.openUrlExternally(openedUrl)
+    }
+
+    function openFromDeck(item) {
+        if (item.kind === "file") {
+            open({ name: "Diggy", view: "files", path: item.path })
+        } else {
+            const mail = item.kind === "mail"
+            // It was asked for, also if it has been removed since.
+            Prefs[item.service] = true
+            open({ name: mail ? "Robin Email" : "Squid", view: item.kind })
+            const tabs = mail ? mailLoader.item : squidLoader.item
+            // qmllint disable missing-property
+            if (tabs)
+                tabs.showPage(item.service, item.address ?? "")
+            // qmllint enable missing-property
+        }
+        backToDeck = true
     }
 
     function showRecent(index) {
@@ -76,6 +99,12 @@ Window {
     }
 
     function goHome() {
+        if (backToDeck) {
+            backToDeck = false
+            window.requestActivate()
+            open(Apps.list.find(app => app.view === "ondeck"))
+            return
+        }
         openedApp = ""
         openedView = ""
         openedUrl = ""
@@ -160,23 +189,12 @@ Window {
             event.accepted = true
         }
 
-        Row {
+        Image {
             x: 24
             y: 20
-            spacing: 12
             opacity: 0.6
-
-            Image {
-                anchors.verticalCenter: parent.verticalCenter
-                source: "images/bird.svg"
-                sourceSize: Qt.size(80, 40)
-            }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "albatross"
-                color: "white"
-                font.pixelSize: 26
-            }
+            source: "images/bird.svg"
+            sourceSize: Qt.size(80, 40)
         }
 
         Ring {
@@ -185,6 +203,7 @@ Window {
             anchors.fill: parent
             apps: Apps.list
             backdrop: wallpaper
+            onDeck: Deck.count
             // qmllint disable missing-property
             unread: squidLoader.item ? squidLoader.item.unread : 0
             // qmllint enable missing-property
@@ -293,6 +312,8 @@ Window {
             item.homeClicked.connect(window.goHome)
             if (window.openedView !== "files")
                 item.startEditor(window.openedView, window.openedDocument)
+            else if (window.openedPath !== "")
+                item.openPath(window.openedPath)
         }
         // qmllint enable missing-property
     }
@@ -311,6 +332,20 @@ Window {
     }
 
     Loader {
+        anchors.fill: parent
+        active: window.openedView === "ondeck"
+        source: "OnDeck.qml"
+        // qmllint disable missing-property
+        onLoaded: {
+            item.homeClicked.connect(window.goHome)
+            item.openRequested.connect(window.openFromDeck)
+        }
+        // qmllint enable missing-property
+    }
+
+    Loader {
+        id: mailLoader
+
         anchors.fill: parent
         active: window.openedView === "mail"
         source: "Robin.qml"

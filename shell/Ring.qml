@@ -9,6 +9,8 @@ Item {
     property var apps: []
     // Unread chat messages, shown on the Squid icon.
     property int unread: 0
+    // Things left to do, shown on the On Deck icon.
+    property int onDeck: 0
     property int currentIndex: 0
     // Shown in the Tick Tock icon, and as a date when it is highlighted.
     property date now: new Date()
@@ -299,9 +301,12 @@ Item {
 
             Rectangle {
                 readonly property bool isChat: bubble.modelData.view === "chat"
+                readonly property bool isDeck: bubble.modelData.view === "ondeck"
+                // Unread chats on Squid, and what is left to do on On Deck.
+                readonly property int number: isChat ? ring.unread : isDeck ? ring.onDeck : 0
 
-                objectName: isChat ? "unreadBadge" : ""
-                visible: isChat && ring.unread > 0
+                objectName: isChat ? "unreadBadge" : isDeck ? "deckBadge" : ""
+                visible: number > 0
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.rightMargin: -4
@@ -316,9 +321,9 @@ Item {
                 Text {
                     id: count
 
-                    objectName: parent.isChat ? "unreadCount" : ""
+                    objectName: parent.isChat ? "unreadCount" : parent.isDeck ? "deckCount" : ""
                     anchors.centerIn: parent
-                    text: ring.unread > 99 ? "99+" : ring.unread
+                    text: parent.number > 99 ? "99+" : parent.number
                     color: "white"
                     font.pixelSize: 17
                     font.bold: true
