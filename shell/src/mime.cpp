@@ -64,10 +64,10 @@ QByteArray fromQuotedPrintable(const QByteArray &bytes, bool header)
 qsizetype contentStart(const QByteArray &message)
 {
     const qsizetype windows = message.indexOf("\r\n\r\n");
-    const qsizetype unix = message.indexOf("\n\n");
-    if (windows >= 0 && (unix < 0 || windows < unix))
+    const qsizetype bare = message.indexOf("\n\n");
+    if (windows >= 0 && (bare < 0 || windows < bare))
         return windows + 4;
-    return unix >= 0 ? unix + 2 : message.size();
+    return bare >= 0 ? bare + 2 : message.size();
 }
 
 // The value of a parameter such as boundary="abc".

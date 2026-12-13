@@ -3,6 +3,9 @@ project(albatross LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Plain C++: GCC's own additions define words such as "unix" as numbers, which
+# the Mac's compiler does not, so that code builds here and not on Linux.
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 # 6.8 is the Qt version in Debian stable.
 # Network is for mail and cloud drives. Qt Qml uses it too.
