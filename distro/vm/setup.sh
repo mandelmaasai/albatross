@@ -24,7 +24,7 @@ sudo cp "$root/distro/config/includes.chroot/etc/firefox/policies/policies.json"
     /etc/firefox/policies/policies.json
 
 cmake -S "$root/shell" -B "$root/build"
-cmake --build "$root/build" --parallel "$(nproc)"
+cmake --build "$root/build" --parallel "$(nproc)" -- --keep-going
 
 echo
 echo "Built. From a text console, not inside another desktop, start it with:"

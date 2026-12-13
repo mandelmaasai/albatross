@@ -50,9 +50,10 @@ Item {
 
     // Let go before the circle closed.
     function release() {
-        const short = closing && progress < 0.25
+        // "short" is a reserved word to Qt 6.8, which Debian has.
+        const brief = closing && progress < 0.25
         stop()
-        if (short && taps)
+        if (brief && taps)
             tapped()
     }
 
