@@ -96,7 +96,7 @@ Item {
         Image {
             anchors.centerIn: parent
             source: "images/bird.svg"
-            sourceSize: Qt.size(30, 22)
+            sourceSize: Qt.size(38, 19)
         }
     }
 

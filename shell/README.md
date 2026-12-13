@@ -1,6 +1,6 @@
 # shell
 
-The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype: **Web**, **Diggy** (files), **Inks** (the word processor), **Cells** (a simple spreadsheet), **Squid** (chats) and **Settings** work, **Tick Tock** shows the time in its icon, and the other apps only show a placeholder.
+The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype: **Web**, **Diggy** (files), **Inks** (the word processor), **Cells** (a simple spreadsheet), **Robin Email**, **Squid** (chats) and **Settings** work, **Tick Tock** shows the time in its icon, and the other apps only show a placeholder.
 
 ## Running on the Mac
 
@@ -34,7 +34,7 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter to open; Backspace to go up; Space opens the menu of a file, F2 renames, Delete deletes | Click to open; the three dots for Rename, Move…, Delete and Select; drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives |
 | Cells | Arrows to move, type or Enter to write in a cell, Tab to the right, Esc takes back, Cmd+Z, Cmd+C, Cmd+V | Click a cell, click again to write |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
-| Squid | Tab between the chat tabs and +, Enter to show one; arrows in the list of chats, Esc closes it | Click a tab or + |
+| Squid and Robin Email | Tab between the tabs and +, Enter to show one; arrows in the list of services, Esc closes it | Click a tab or + |
 | Inks on the home screen | Enter shows the recent documents, arrows or Tab between them, Esc closes them | Click Inks, then a document or New |
 | Inks | Saves by itself; Cmd+B, Cmd+I, Cmd+U; Shift+Tab from the text to the toolbar | Toolbar |
 
@@ -49,14 +49,15 @@ There is no gamepad support yet, and touch is untried.
 - `RecentDocuments.qml` asks for those documents
 - `Cells.qml` and `src/spreadsheet.cpp` the spreadsheet
 - `AppBar.qml`, `DocumentBar.qml`, `Breadcrumb.qml` the top bar of Diggy, Inks and Cells
-- `drives.js`, `chats.js`, `ServiceIcon.qml`, `WebPage.qml` cloud drives and chats
+- `drives.js`, `chats.js`, `mail.js`, `ServiceIcon.qml`, `WebPage.qml` cloud drives, chats and mail
+- `ServiceTabs.qml` tabs of services on the web, shared by `Squid.qml` and `Robin.qml` (Robin Email)
+- `src/frost.cpp` the blurred background behind the logo
 - `HomeButton.qml` the albatross button and its circle
 - `Browser.qml` web page with address bar (prototype on Mac only)
 - `FileManager.qml` Diggy
 - `Editor.qml` Inks, with `ToolButton.qml`, `Choice.qml`, `Sheet.qml` and `ImagePicker.qml`
 - `BarButton.qml` button for bars and dialogs
 - `SettingsView.qml` Settings, with `Toggle.qml` and `Options.qml`; `Prefs.qml` what is chosen
-- `Squid.qml` chats, with `ChatView.qml` (prototype on Mac only) and `chats.js`
 - `apps.js` which apps are shown, `address.js` what the address bar does with text
 - `src/` C++: startup, folders and documents
 - `tests/` tests of the interface

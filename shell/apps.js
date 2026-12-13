@@ -3,7 +3,8 @@
 // The apps in the ring, clockwise from the top.
 const list = [
     { name: "Web", icon: "duckduckgo.png", view: "web", url: "https://duckduckgo.com/" },
-    { name: "Mail", icon: "mail.svg" },
+    // The bird has no disc of its own, so it is drawn a little larger.
+    { name: "Robin Email", icon: "robin.png", size: 80, view: "mail" },
     { name: "Squid", icon: "squid.svg", view: "chat" },
     { name: "Music", icon: "music.svg" },
     { name: "Photos", icon: "photos.svg" },

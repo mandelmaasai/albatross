@@ -85,6 +85,8 @@ Window {
     }
 
     Image {
+        id: wallpaper
+
         anchors.fill: parent
         source: "images/background-" + Prefs.wallpaper + (Prefs.wallpaper === "aurora" ? ".jpg" : ".svg")
         // Drawings are made at the size of the home screen; a photograph is used as it is.
@@ -165,8 +167,9 @@ Window {
             opacity: 0.6
 
             Image {
+                anchors.verticalCenter: parent.verticalCenter
                 source: "images/bird.svg"
-                sourceSize: Qt.size(64, 48)
+                sourceSize: Qt.size(80, 40)
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -181,6 +184,7 @@ Window {
 
             anchors.fill: parent
             apps: Apps.list
+            backdrop: wallpaper
             // qmllint disable missing-property
             unread: squidLoader.item ? squidLoader.item.unread : 0
             // qmllint enable missing-property
@@ -302,6 +306,23 @@ Window {
             item.homeClicked.connect(window.goHome)
             if (window.openedTopic !== "")
                 item.topic = window.openedTopic
+        }
+        // qmllint enable missing-property
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: window.openedView === "mail"
+        source: "Robin.qml"
+        // qmllint disable missing-property
+        onLoaded: {
+            item.embedded = window.embeddedBrowser
+            item.homeClicked.connect(window.goHome)
+            item.settingsClicked.connect(() => {
+                window.goHome()
+                window.open({ name: "Settings", view: "settings", topic: "Robin Email" })
+            })
+            item.open()
         }
         // qmllint enable missing-property
     }

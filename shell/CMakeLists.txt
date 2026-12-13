@@ -38,6 +38,9 @@ qt_add_qml_module(albatross_ui
         Toggle.qml
         Options.qml
         Squid.qml
+        ServiceTabs.qml
+        Robin.qml
+        mail.js
         WebPage.qml
         AppBar.qml
         ServiceIcon.qml
@@ -54,6 +57,8 @@ qt_add_qml_module(albatross_ui
     SOURCES
         src/foldermodel.h
         src/foldermodel.cpp
+        src/frost.h
+        src/frost.cpp
         src/document.h
         src/document.cpp
         src/spreadsheet.h

@@ -14,6 +14,8 @@ Item {
     property date now: new Date()
     readonly property bool onClock: apps.length > 0 && apps[currentIndex].icon === "clock"
 
+    // The picture behind the home screen.
+    property Image backdrop: null
     readonly property real centerX: width / 2
     readonly property real centerY: height / 2 + 20
     readonly property real radiusX: 330
@@ -161,6 +163,18 @@ Item {
         onClicked: ring.closeFan()
     }
 
+    // The background behind the logo, blurred.
+    Frost {
+        objectName: "frost"
+        x: ring.centerX - width / 2
+        y: ring.centerY - height / 2
+        width: 170
+        height: width
+        backdrop: ring.backdrop
+        // An address is read as it was written, so it is completed here.
+        source: ring.backdrop ? Qt.resolvedUrl(ring.backdrop.source) : ""
+    }
+
     Rectangle {
         x: ring.centerX - width / 2
         y: ring.centerY - height / 2
@@ -247,7 +261,8 @@ Item {
                 visible: !bubble.isClock
                 source: bubble.isClock ? "" : "images/apps/" + bubble.modelData.icon
                 // Fills the circle, leaving a grey rim.
-                sourceSize: Qt.size(70, 70)
+                readonly property int size: bubble.modelData.size ?? 70
+                sourceSize: Qt.size(size, size)
             }
 
             // The Tick Tock icon shows the time itself.

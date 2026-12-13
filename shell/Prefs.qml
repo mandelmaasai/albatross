@@ -18,6 +18,12 @@ Settings {
     property bool slack: false
     property bool googlemessages: false
     property bool element: false
+    // Mail services in Robin Email, off until added.
+    property bool gmail: false
+    property bool outlook: false
+    property bool protonmail: false
+    property bool icloudmail: false
+    property bool yahoomail: false
     // Cloud drives shown in Diggy, also off until added.
     property bool onedrive: false
     property bool googledrive: false

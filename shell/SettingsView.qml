@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Window
 import "chats.js" as Chats
 import "drives.js" as Drives
+import "mail.js" as Mail
 
 // Settings: topics to the left, the choices for the chosen topic to the right.
 FocusScope {
@@ -11,7 +12,7 @@ FocusScope {
 
     objectName: "settings"
 
-    readonly property var topics: ["Appearance", "Controls", "Drives", "Squid", "Privacy", "About"]
+    readonly property var topics: ["Appearance", "Controls", "Drives", "Robin Email", "Squid", "Privacy", "About"]
     property string topic: topics[0]
 
     signal homeClicked()
@@ -134,6 +135,7 @@ FocusScope {
                         x: 10
                         anchors.verticalCenter: parent.verticalCenter
                         source: row.modelData === "Squid" ? "images/apps/squid.svg"
+                                : row.modelData === "Robin Email" ? "images/apps/robin.png"
                                 : "images/settings/" + row.modelData.toLowerCase() + ".svg"
                         sourceSize: Qt.size(32, 32)
                     }
@@ -269,6 +271,35 @@ FocusScope {
             Column {
                 width: parent.width
                 spacing: 12
+                visible: settings.topic === "Robin Email"
+
+                Repeater {
+                    model: Mail.list
+
+                    delegate: Toggle {
+                        required property var modelData
+
+                        objectName: "toggle-" + modelData.key
+                        width: parent.width
+                        text: modelData.name
+                        icon: modelData.icon
+                        checked: Prefs[modelData.key]
+                        onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
+                    }
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: "A service that is on appears in Robin Email, where it shows its own web "
+                          + "mail. You sign in there. Nothing is contacted until you open it."
+                    color: "#c8d3ea"
+                    font.pixelSize: 15
+                }
+            }
+
+            Column {
+                width: parent.width
+                spacing: 12
                 visible: settings.topic === "Squid"
 
                 Repeater {
@@ -311,7 +342,7 @@ FocusScope {
                 wrapMode: Text.Wrap
                 visible: settings.topic === "Privacy"
                 text: "Albatross sends no telemetry and no usage statistics.\n\n"
-                      + "Web pages and chats that you open connect to the companies behind them."
+                      + "Web pages, mail and chats that you open connect to the companies behind them."
                 color: "white"
                 font.pixelSize: 18
             }

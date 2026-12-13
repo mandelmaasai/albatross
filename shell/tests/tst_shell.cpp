@@ -69,6 +69,21 @@ private slots:
 
     // --- Home screen ---
 
+    void theLogoIsOnBlurredBackground()
+    {
+        // Near the top of the circle, above the logo.
+        const QPoint glass = centreOf("logo") - QPoint(0, 74);
+        QTRY_VERIFY(m_window->grabWindow().pixelColor(glass).isValid());
+        QVERIFY(find("frost")->property("source").toUrl().toString().endsWith("background-aurora.jpg"));
+        QTest::qWait(300);
+        const QColor blurred = m_window->grabWindow().pixelColor(glass);
+        find("frost")->setProperty("visible", false);
+        QTest::qWait(300);
+        const QColor bare = m_window->grabWindow().pixelColor(glass);
+        find("frost")->setProperty("visible", true);
+        QVERIFY(blurred != bare);
+    }
+
     void arrowsMoveAlongTheRing()
     {
         screenshot("home");
@@ -899,6 +914,42 @@ private slots:
     }
 
     // The chat pages themselves are not loaded here, so their counts are given.
+    // --- Robin Email ---
+
+    void mailServicesAreAddedAndShown()
+    {
+        clickApp("app-Robin Email");
+        QTRY_COMPARE(opened(), "Robin Email");
+        QTRY_COMPARE(focused(), "openSettings");
+        QVERIFY(!find("tab-gmail"));
+        screenshot("robin-empty");
+
+        clickItem("addMail");
+        QTRY_COMPARE(focused(), "add-gmail");
+        press(Qt::Key_Return);
+        QVERIFY(settingsContain("gmail=true"));
+        screenshot("add-mail");
+        press(Qt::Key_Escape); // Closes the list, not Robin.
+        QCOMPARE(opened(), "Robin Email");
+        QTRY_COMPARE(focused(), "tab-gmail");
+        QCOMPARE(find("robin")->property("current").toString(), "gmail");
+        screenshot("robin");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        // The same accounts are handled in Settings.
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Robin Email");
+        QVERIFY(find("toggle-gmail")->property("checked").toBool());
+        screenshot("settings-mail");
+        clickItem("toggle-gmail");
+        QVERIFY(settingsContain("gmail=false"));
+        press(Qt::Key_Left);
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
     void newMessagesShowOnTheSquidIcon()
     {
         clickApp("app-Squid");

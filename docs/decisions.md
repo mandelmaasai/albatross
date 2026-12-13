@@ -84,6 +84,8 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | The hard drive and each cloud drive in Diggy are tabs in the top bar, as the chats are in Squid. A cloud drive fills the window below them | One way to switch in both apps, and more room for the drive's page |
 | Diggy has a light theme; the rest of Albatross is dark | The developer's choice |
 | The albatross emblem is the logo in the middle of the home screen, and the circle for holding Esc has its blue and red | One identity. Check the terms of the tool that made the logo before a public release |
+| The logo sits on frosted glass: the background blurred once in C++, not with a graphics effect | Keeps the picture visible and costs nothing while idle, also without a good graphics card |
+| Mail is called Robin Email. Each service (Gmail, Outlook, Proton Mail, iCloud Mail, Yahoo Mail) is a tab with its own web mail, as the chats are in Squid | Works without Albatross handling passwords or mail. A mail program of our own (IMAP) would use less memory and work offline, but is much more work; not decided |
 | Cells has an fx button with twenty common Excel functions. Cells are marked by tapping the first and the last | Formulas without having to type them, also with a finger |
 | Squid uses WhatsApp's own web page, not an API | Meta offers no API for private accounts, and unofficial clients risk getting the account banned |
 

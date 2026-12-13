@@ -32,6 +32,16 @@ The chats in Squid are off until turned on. An opened chat connects to the compa
 | Google Messages | messages.google.com |
 | Element | app.element.io, and the Matrix server of the account |
 
+Mail in Robin Email is off until added, and connects only when opened:
+
+| Mail | Connects to |
+|---|---|
+| Gmail | accounts.google.com, mail.google.com |
+| Outlook | outlook.office.com, login.microsoftonline.com, outlook.live.com (Microsoft) |
+| Proton Mail | account.proton.me, mail.proton.me |
+| iCloud Mail | www.icloud.com (Apple) |
+| Yahoo Mail | mail.yahoo.com, login.yahoo.com |
+
 Cloud drives in Diggy are also off until added, and connect only when opened:
 
 | Drive | Connects to |
