@@ -33,10 +33,10 @@ Window {
     readonly property bool withoutProgram: Qt.application.name === "Qml Runtime"
 
     // Only the prototype on Mac shows web pages itself. What one signs in to on
-    // them is kept by macOS for all profiles alike, so only the first profile
-    // gets them inside Albatross.
+    // them is kept by macOS under the program's name, so they are shown only
+    // when this profile has a name of its own (see Profiles::programFor).
     property bool embeddedBrowser: Qt.platform.os === "osx"
-                                   && (account.currentId === "" || account.owner)
+                                   && account.ownWebData
 
     Profiles {
         id: account

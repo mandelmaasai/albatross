@@ -83,7 +83,7 @@ The pages themselves load further things from their companies and their supplier
 
 None of this is encrypted by Albatross, and none of it is sent anywhere else.
 
-Each profile has these under its own home folder. In the prototype a profile's password keeps others from opening it in Albatross, but not from reading the files on the computer. What one signs in to on web pages inside Albatross is kept by macOS, not per profile, so only the first profile shows web pages inside Albatross; the others open them in the computer's browser.
+Each profile has these under its own home folder. In the prototype a profile's password keeps others from opening it in Albatross, but not from reading the files on the computer. What one signs in to on web pages inside Albatross is kept by macOS in `~/Library` of the Mac's user, under the name of the program. The first profile runs as `albatross`, and each of the others as `albatross-` and part of its identity, so their logins are kept apart but, like the files, are not protected from one another.
 
 | Where | What |
 |---|---|

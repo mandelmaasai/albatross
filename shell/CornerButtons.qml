@@ -4,8 +4,9 @@ import QtQuick
 
 // The two buttons that belong to the bird in the lower left corner of the home
 // screen: Settings above it and power to the right of it. They cannot be moved.
-// A short press on power unfolds what can be done around it; holding it logs
-// out, as holding the albatross closes an app.
+// A short press on power unfolds what can be done around it. Each of those has
+// to be held, as the albatross does to close an app, and so does the power
+// button itself to log out at once.
 FocusScope {
     id: corner
 
@@ -59,12 +60,14 @@ FocusScope {
         // Under a resting pointer the button keeps its highlight, so that only
         // one thing has one.
         if (open && !button.pointedAt)
-            list.forceActiveFocus()
+            pick(0)
         else
             button.forceActiveFocus()
     }
 
     function choose(key) {
+        // The choice is about to go away, and must not take the keyboard with it.
+        button.forceActiveFocus()
         open = false
         chosen(key)
     }
@@ -77,7 +80,9 @@ FocusScope {
     // Goes to one of the choices.
     function pick(index) {
         current = index
-        list.forceActiveFocus()
+        // qmllint disable missing-property
+        choiceItems.itemAt(index).take()
+        // qmllint enable missing-property
     }
 
     onActiveFocusChanged: {
@@ -177,19 +182,12 @@ FocusScope {
         highlighted: button.activeFocus && !button.closing
     }
 
-    Item {
+    FocusScope {
         id: list
 
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                    || event.key === Qt.Key_Space) {
-                if (!event.isAutoRepeat)
-                    corner.choose(corner.choices[corner.current].key)
-                event.accepted = true
-            }
-        }
-
         Repeater {
+            id: choiceItems
+
             model: corner.choices
 
             delegate: Glass {
@@ -197,7 +195,7 @@ FocusScope {
 
                 required property var modelData
                 required property int index
-                readonly property bool selected: corner.current === index && list.activeFocus
+                readonly property bool selected: holder.activeFocus
                 // Which way it lies from the power button.
                 readonly property real across: Math.sin(modelData.angle * Math.PI / 180)
                 readonly property real up: Math.cos(modelData.angle * Math.PI / 180)
@@ -210,7 +208,11 @@ FocusScope {
                 picture: corner.backdrop
                 center: Qt.point(corner.powerAt.x + 80 * across, corner.powerAt.y - 80 * up)
                 radius: 26
-                highlighted: selected
+                highlighted: selected && !holder.closing
+
+                function take() {
+                    holder.forceActiveFocus()
+                }
 
                 // It comes out from behind the power button. Moved this way, the
                 // glass is not worked out anew for every frame.
@@ -221,17 +223,26 @@ FocusScope {
 
                 Behavior on scale { NumberAnimation { duration: 90 } }
 
-                Image {
+                HomeButton {
+                    id: holder
+
                     anchors.centerIn: parent
-                    source: choice.modelData.icon
-                    sourceSize: Qt.size(26, 26)
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
+                    // Its circle then closes along the rim of the glass.
+                    width: 2 * choice.radius + 8
+                    height: width
+                    activeFocusOnTab: false
+                    bare: true
+                    escapeHolds: false
+                    picture: choice.modelData.icon
+                    pictureSize: Qt.size(26, 26)
                     // Not while they move: that is not the pointer moving.
-                    onPositionChanged: {
-                        if (corner.spread === 1)
+                    onPointedAtChanged: {
+                        if (pointedAt && corner.spread === 1)
+                            corner.pick(choice.index)
+                    }
+                    // Also a finger, and a pointer that was already there.
+                    onClosingChanged: {
+                        if (closing)
                             corner.pick(choice.index)
                     }
                     onClicked: corner.choose(choice.modelData.key)

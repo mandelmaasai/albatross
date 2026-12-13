@@ -2173,8 +2173,20 @@ private slots:
         QCOMPARE(focused(), "powerButton"); // The pointer rests on it.
         QVERIFY(!find("power-logout")->property("selected").toBool());
         screenshot("power-menu");
-        clickItem("power-shutdown");
-        QCOMPARE(asked.size(), 1);
+        // A short press is not enough for any of them.
+        for (const char *choice : {"power-logout", "power-restart", "power-shutdown"}) {
+            clickItem(choice);
+            QTest::qWait(1500);
+            QVERIFY(asked.isEmpty() && restarts.isEmpty());
+            QVERIFY(visible(choice));
+        }
+        const QPoint off = centreOf("power-shutdown");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, off);
+        QTest::qWait(600);
+        screenshot("power-holding-choice");
+        QVERIFY(asked.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(asked.size(), 1, 2500);
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, off);
         QCOMPARE(asked.last().first().toString(), "poweroff");
         QTRY_VERIFY(!visible("power-shutdown"));
 
@@ -2188,8 +2200,12 @@ private slots:
         press(Qt::Key_Down); // From Log out, at the top, to Restart.
         // Only the circle by the bird says what it is.
         QCOMPARE(find("appName")->property("text").toString(), "Restart");
-        press(Qt::Key_Return);
-        QCOMPARE(asked.size(), 2);
+        press(Qt::Key_Return); // Too short.
+        QTest::qWait(1500);
+        QCOMPARE(asked.size(), 1);
+        QTest::keyPress(m_window, Qt::Key_Return);
+        QTRY_COMPARE_WITH_TIMEOUT(asked.size(), 2, 2500);
+        QTest::keyRelease(m_window, Qt::Key_Return);
         QCOMPARE(asked.last().first().toString(), "reboot");
         QVERIFY(restarts.isEmpty());
 
@@ -2331,9 +2347,29 @@ private slots:
         QVERIFY(!(file.permissions() & (QFile::ReadGroup | QFile::ReadOther)));
         file.close();
 
+        // Web data on the Mac follows the program's name. Nobody and the first
+        // one have the program's own; the others get a name of their own.
+        const QString program = base + "/albatross";
+        QFile made(program);
+        QVERIFY(made.open(QIODevice::WriteOnly));
+        made.close();
+        QCOMPARE(Profiles::programFor(program), program);
+        QVERIFY(profiles.logIn(ada, "secret"));
+        QCOMPARE(Profiles::programFor(program), program);
+        QVERIFY(profiles.ownWebData());
+        profiles.logOut();
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        qputenv("HOME", home);
+
         QVERIFY(!profiles.logIn(ben, "secret"));
         QCOMPARE(qgetenv("HOME"), home);
         QVERIFY(profiles.logIn(ben, "hidden"));
+        const QString linked = Profiles::programFor(program);
+        QCOMPARE(QFileInfo(linked).fileName(), "albatross-" + ben.left(8));
+        QCOMPARE(QFileInfo(linked).canonicalFilePath(), QFileInfo(program).canonicalFilePath());
+        QCOMPARE(Profiles::programFor(program), linked);
+        // Not started under it, so web pages stay in the computer's browser.
+        QVERIFY(!profiles.ownWebData());
         QCOMPARE(QDir::homePath(), Profiles::homeOf(ben));
         QCOMPARE(profiles.currentName(), "Ben");
         QVERIFY(!profiles.owner());

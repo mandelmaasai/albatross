@@ -1,0 +1,27 @@
+# What it takes to build, test and try Albatross on Debian 13 (trixie). Used by
+# the automated build and by distro/vm/setup.sh. What the finished system
+# installs is listed in distro/config/package-lists.
+cmake
+g++
+make
+zlib1g-dev
+qt6-base-dev
+qt6-declarative-dev
+# The QML modules the interface imports.
+qml6-module-qtcore
+qml6-module-qtqml
+qml6-module-qtqml-workerscript
+qml6-module-qtquick
+qml6-module-qtquick-window
+qml6-module-qtquick-shapes
+qml6-module-qt-labs-folderlistmodel
+qml6-module-qtmultimedia
+# Icons are SVG drawings, and labwc is a Wayland compositor.
+qt6-svg-plugins
+qt6-wayland
+fonts-dejavu-core
+fonts-liberation
+fonts-noto-color-emoji
+# For the WhatsApp helper, from trixie-backports: trixie's own Go is too old.
+golang-1.26-go
+ca-certificates

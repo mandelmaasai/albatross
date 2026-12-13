@@ -2,6 +2,31 @@
 
 Package lists, defaults and configuration for live-build. No ISO can be built yet.
 
+`build-packages.list` is what it takes to build on Debian 13. The automated build (`.github/workflows/build.yml`) builds and tests every push on x86-64.
+
+## Trying it in a virtual machine
+
+On the Mac:
+
+1. Install UTM: `arch -arm64 /opt/homebrew/bin/brew install --cask utm`
+2. Download the small installation image of Debian 13 for **arm64** from <https://www.debian.org/distrib/netinst>.
+3. In UTM: **Create a New Virtual Machine, Virtualize, Linux**, and choose the image. Give it **2048 MB** of memory, as the goal is, and about 20 GB of disk.
+4. Install Debian. **Leave the root password empty**, which gives your user `sudo`. At "Software selection", untick the desktop environment and GNOME; keep "standard system utilities".
+
+In the virtual machine, logged in at the text console:
+
+```bash
+sudo apt-get install -y git
+git clone https://github.com/mandelmaasai/albatross.git
+cd albatross
+distro/vm/setup.sh
+labwc -s "$PWD/build/albatross"
+```
+
+If the screen stays black, try `WLR_RENDERER=pixman QT_QUICK_BACKEND=software labwc -s "$PWD/build/albatross"`. Shut down and Restart on the power button act on the virtual machine itself.
+
+**Not tried yet:** all of the above. Note here what does not work.
+
 ## The browser
 
 Firefox ESR with DuckDuckGo as search engine and start page. DuckDuckGo's own browser does not exist for Linux.

@@ -1,0 +1,38 @@
+# Builds and tests Albatross on the system it is meant for: Debian stable on
+# 64-bit x86, with that system's Qt.
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debian:
+    name: Debian 13, x86-64
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - name: Git, for fetching the code
+        run: |
+          apt-get update
+          apt-get install -y git ca-certificates
+
+      - uses: actions/checkout@v4
+
+      - name: Packages
+        run: |
+          echo "deb http://deb.debian.org/debian trixie-backports main" > /etc/apt/sources.list.d/trixie-backports.list
+          apt-get update
+          apt-get install -y $(grep -v '^#' distro/build-packages.list)
+
+      # Not as root, which may read anything and so would pass by the tests of
+      # what may not be read.
+      - name: Build and test
+        run: |
+          useradd --create-home builder
+          chown -R builder .
+          su builder -c 'cmake -S shell -B build && cmake --build build --parallel "$(nproc)" && ctest --test-dir build --output-on-failure'

@@ -119,7 +119,8 @@ target_link_libraries(albatross PRIVATE albatross_ui albatross_uiplugin Qt6::Gui
 # WhatsApp is spoken by a helper program written in Go, in courier/. Without Go,
 # or with one too old for its library, Albatross is built without it and shows
 # WhatsApp's web page. The first build downloads the libraries it names.
-find_program(GO_EXECUTABLE go HINTS /opt/homebrew/bin /usr/local/go/bin)
+# /usr/lib/go-1.26 is where Debian's package from trixie-backports puts it.
+find_program(GO_EXECUTABLE go HINTS /opt/homebrew/bin /usr/local/go/bin /usr/lib/go-1.26/bin)
 set(go_version "")
 if(GO_EXECUTABLE)
     execute_process(COMMAND ${GO_EXECUTABLE} env GOVERSION

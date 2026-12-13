@@ -118,6 +118,7 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | Albatross adds its own login screen, through greetd, and a small program with the right to create users (not built yet) | greetd is in Debian and light. Only that one small program needs to run as administrator |
 | Until then the prototype keeps the list of profiles itself (`src/profiles.cpp`), with salted password hashes | So that the screens can be tried on the Mac. It closes Albatross, not the files |
 | The first profile takes over the home folder that Albatross already used. Only it can allow new profiles | Nothing is moved or lost. Like the first user of an installed system |
+| On the Mac, every profile but the first is run through a link with a name of its own | Apple's web engine keeps logins under the program's name. So each profile gets web pages inside Albatross without sharing logins. On Linux the system's users will keep them apart |
 
 ## 2026-12-13: Home screen, second round
 
@@ -128,7 +129,7 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | The circles are blurred glass with no colour of their own and a thin rim; the icons are thin white lines | They stand out from the picture without hiding it |
 | The faint bird in the upper left corner of the home screen is gone. The albatross buttons in the apps remain | The bird is already on the home screen |
 | Settings is no longer in the ring, and neither it nor the power button can be moved. Icons cannot be moved into that corner | What concerns the computer itself is in one place, and is always found there |
-| The power button unfolds Log out, Restart and Shut down around it. Holding it logs out | The same hold as for closing an app. The small buttons take one press: they are only reached by unfolding first |
+| The power button unfolds Log out, Restart and Shut down around it, and each of them has to be held. Holding the power button itself logs out | The same hold as for closing an app, so that nothing is turned off by mistake |
 | Restart and shut down use `systemctl` | It is in Debian already, and asks no administrator's password of the person at the computer |
 | Icons are moved by holding and dragging, or by holding Enter and using the arrows. One put on another changes places with it. The places are kept per profile, and Settings puts the ring back | Every way of steering can do it, and no icon can hide another |
 | Enter and Space open an icon when the key is let go | Holding the key has to be told apart from pressing it |
@@ -138,12 +139,18 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 - **Cloud services and stores:** Chrome, Play Store, Google Drive and OneDrive (in the sketch) are not preinstalled. Users add what they want. Play Store would also need a heavy Android layer on Linux.
 - **Glass effects:** a background blurred in advance instead of live blur, if measurements on old graphics hardware show it is needed.
 
+## 2026-12-13: Building for Debian
+
+| Decision | Reason |
+|---|---|
+| Every push is built and tested in GitHub Actions in a Debian 13 container, x86-64 | The development is on a Mac with a newer Qt. What does not work with Debian's is found at once |
+| Go for the WhatsApp helper is taken from trixie-backports; nothing else is | Debian stable's own Go is too old for the library |
+
 ## Open questions
 
 - Passwords and names have to be written with a keyboard. An on-screen keyboard is needed for touch and gamepad, above all on the login screen.
 - Should the files of a profile be encrypted? A password alone does not protect them if the computer or the disk is taken. To be weighed: the whole disk (LUKS) or each profile.
 - How is a profile removed, and what becomes of its files?
-- The WhatsApp helper needs Go 1.26 or newer. Debian stable's Go is older, so the ISO build has to fetch Go from elsewhere.
 - GIFs can be received but not sent. A .gif file has to be made into an H.264 film first: the FFmpeg part of Qt Multimedia could do that on Linux, but Qt on the Mac does not have it.
 - WhatsApp turns away programs that are too old. The library then has to be updated, and Albatross built again. How does that reach an installed computer?
 - Should Albatross register its own app with Microsoft, Google and Dropbox?

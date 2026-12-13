@@ -1,6 +1,7 @@
 #include "profiles.h"
 
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QtQml/qqmlextensionplugin.h>
@@ -16,7 +17,19 @@ int main(int argc, char *argv[])
     {
         QGuiApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("Albatross"));
-        program = QFile::encodeName(app.applicationFilePath());
+        // Without the profile's link, if started through one.
+        const QString real = QFileInfo(app.applicationFilePath()).canonicalFilePath();
+        program = QFile::encodeName(real);
+#ifdef Q_OS_MACOS
+        // Starts again under the profile's own name, see Profiles::programFor.
+        QByteArray wanted = QFile::encodeName(Profiles::programFor(real));
+        if (QFileInfo(QFile::decodeName(wanted)).fileName()
+                != QFileInfo(QFile::decodeName(argv[0])).fileName()) {
+            argv[0] = wanted.data();
+            execv(wanted.constData(), argv);
+            return 1;
+        }
+#endif
 
         QQmlApplicationEngine engine;
         QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
@@ -28,6 +41,7 @@ int main(int argc, char *argv[])
     // Started again from the beginning, so that nothing of one profile is left
     // for the next.
     if (code == Profiles::restart) {
+        argv[0] = program.data();
         execv(program.constData(), argv);
         return 1;
     }

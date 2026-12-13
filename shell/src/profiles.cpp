@@ -1,7 +1,9 @@
 #include "profiles.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPasswordDigestor>
@@ -81,6 +83,8 @@ int indexOf(const QJsonArray &profiles, const QString &id)
     return -1;
 }
 
+QString linkName(const QString &id) { return QLatin1String("albatross-") + id.left(8); }
+
 QString tooShort()
 {
     return QStringLiteral("The password needs at least %1 characters.").arg(Profiles::shortestPassword);
@@ -116,6 +120,29 @@ bool Profiles::owner() const
     QJsonArray profiles;
     read(&profiles);
     return !currentId().isEmpty() && indexOf(profiles, currentId()) == 0;
+}
+
+bool Profiles::ownWebData() const
+{
+    // The first has the program's own name, as before there were profiles.
+    return currentId().isEmpty() || owner()
+            || QFileInfo(QCoreApplication::arguments().value(0)).fileName() == linkName(currentId());
+}
+
+QString Profiles::programFor(const QString &program)
+{
+    const Profiles profiles;
+    const QString id = profiles.currentId();
+    if (id.isEmpty() || profiles.owner() || homeOf(id).isEmpty())
+        return program;
+    const QString real = QFileInfo(program).canonicalFilePath();
+    const QString link = QFileInfo(real).dir().filePath(linkName(id));
+    if (QFileInfo(link).canonicalFilePath() != real) {
+        QFile::remove(link);
+        if (!QFile::link(real, link))
+            return program;
+    }
+    return link;
 }
 
 QString Profiles::homeOf(const QString &id)

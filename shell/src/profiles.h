@@ -23,6 +23,8 @@ class Profiles : public QObject
     Q_PROPERTY(QString currentName READ currentName NOTIFY changed)
     // Whether the one logged in is the first profile.
     Q_PROPERTY(bool owner READ owner NOTIFY changed)
+    // Whether what web pages store on the Mac is kept apart from the others'.
+    Q_PROPERTY(bool ownWebData READ ownWebData NOTIFY changed)
 
 public:
     // What Albatross ends with to be started again, after logging in or out.
@@ -35,6 +37,7 @@ public:
     QString currentId() const;
     QString currentName() const;
     bool owner() const;
+    bool ownWebData() const;
 
     // Adds a profile. When there are others, the owner's password is needed.
     // Gives what is wrong, or nothing.
@@ -49,6 +52,12 @@ public:
     Q_INVOKABLE void logOut();
 
     static QString homeOf(const QString &id);
+    // What the program is to be started as for the one logged in. The Mac keeps
+    // the logins and other data of web pages under the name of the program, so
+    // every profile but the first has a name of its own: a link beside the
+    // program. Gives the program itself for the first one and for nobody, and
+    // if the link cannot be made.
+    static QString programFor(const QString &program);
 
 signals:
     void changed();
