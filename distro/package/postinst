@@ -1,0 +1,27 @@
+#!/bin/sh
+# Run when the package has been installed, the first time and at every update.
+set -e
+
+if [ "$1" = configure ]; then
+    # Profiles are the members of this group.
+    groupadd --force --system albatross
+
+    # The browser with DuckDuckGo. The folder is Firefox's, so it is copied.
+    mkdir -p /etc/firefox/policies
+    cp /usr/share/albatross/firefox-policies.json /etc/firefox/policies/policies.json
+
+    # A virtual machine has no graphics card to draw with. What somebody has
+    # written there themselves is kept.
+    if [ ! -e /etc/albatross/environment ] && systemd-detect-virt --quiet --vm; then
+        printf 'WLR_RENDERER=pixman\nQT_QUICK_BACKEND=software\n' > /etc/albatross/environment
+    fi
+
+    # greetd is not restarted here: that would end the session of whoever is
+    # installing. It takes effect at the next start.
+    systemctl daemon-reload > /dev/null 2>&1 || true
+    systemctl enable greetd.service
+    systemctl set-default graphical.target
+    if command -v update-grub > /dev/null; then
+        update-grub
+    fi
+fi

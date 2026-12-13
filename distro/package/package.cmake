@@ -1,0 +1,50 @@
+# What goes into the package besides the programs, and what it needs: included by
+# shell/CMakeLists.txt on Linux. "cpack" in the build folder then makes
+# albatross_<version>_<architecture>.deb.
+
+set(files ${CMAKE_CURRENT_LIST_DIR})
+
+install(PROGRAMS ${files}/greeter ${files}/session DESTINATION libexec/albatross)
+install(FILES ${files}/environment.sh DESTINATION libexec/albatross)
+install(FILES ${files}/greetd-service.conf
+        DESTINATION lib/systemd/system/greetd.service.d RENAME albatross.conf)
+install(FILES ${files}/../config/includes.chroot/etc/firefox/policies/policies.json
+        DESTINATION share/albatross RENAME firefox-policies.json)
+install(FILES ${files}/rc.xml DESTINATION /etc/albatross/labwc)
+install(FILES ${files}/greetd.toml DESTINATION /etc/albatross)
+install(FILES ${files}/grub.cfg DESTINATION /etc/default/grub.d RENAME albatross.cfg)
+# sudo refuses a file that others can write to, and this is what it wants.
+install(FILES ${files}/sudoers DESTINATION /etc/sudoers.d RENAME albatross
+        PERMISSIONS OWNER_READ GROUP_READ)
+
+set(CPACK_GENERATOR DEB)
+set(CPACK_PACKAGE_NAME albatross)
+set(CPACK_PACKAGE_VERSION ${ALBATROSS_VERSION})
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Albatross, a light interface for Debian")
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Albatross")
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+# The rules above name both /usr and /etc.
+set(CPACK_SET_DESTDIR ON)
+set(CPACK_INSTALL_PREFIX /usr)
+set(CPACK_PACKAGING_INSTALL_PREFIX /usr)
+set(CPACK_STRIP_FILES TRUE)
+# The libraries the programs are linked to are found by themselves. Named here
+# is what they use otherwise.
+if(NOT DEFINED CPACK_DEBIAN_PACKAGE_SHLIBDEPS)
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+endif()
+set(needs
+    # The QML modules the interface imports.
+    qml6-module-qtcore qml6-module-qtqml qml6-module-qtqml-workerscript
+    qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-shapes
+    qml6-module-qt-labs-folderlistmodel qml6-module-qtmultimedia
+    qt6-svg-plugins qt6-wayland
+    fonts-dejavu-core fonts-liberation fonts-noto-color-emoji ca-certificates
+    # The window manager, the login screen and the browser.
+    labwc xwayland greetd firefox-esr xdg-utils
+    # Albatross makes profiles and turns the computer off through these.
+    passwd sudo polkitd systemd dbus-user-session libpam-systemd)
+list(JOIN needs ", " CPACK_DEBIAN_PACKAGE_DEPENDS)
+set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${files}/postinst;${files}/postrm")
+set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
+include(CPack)

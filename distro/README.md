@@ -2,7 +2,28 @@
 
 Package lists, defaults and configuration for live-build. No ISO can be built yet.
 
-`config/includes.chroot` holds the files that make Debian into Albatross: the login screen at start, no boot menu, and what Albatross may do as administrator. `vm/install.sh` copies them into a virtual machine.
+`package/` holds what makes Debian into Albatross: the login screen at start, no boot menu, and what Albatross may do as administrator. It all goes into one package, `albatross_<version>_<architecture>.deb`, together with the programs.
+
+## Releasing a version
+
+Commit and push as usual. When what is on `main` is to be a version:
+
+```bash
+git tag v0.2
+git push origin v0.2
+```
+
+GitHub builds and tests it for x86-64 and ARM, installs the package as a check, and puts both packages under [Releases](https://github.com/mandelmaasai/albatross/releases). Version numbers have to grow.
+
+To install one by hand, in the virtual machine (`arm64`; an ordinary computer takes `amd64`):
+
+```bash
+wget https://github.com/mandelmaasai/albatross/releases/download/v0.2/albatross_0.2_arm64.deb
+sudo apt-get install ./albatross_0.2_arm64.deb
+sudo reboot
+```
+
+The packages are **not signed yet**, and Albatross does not fetch them by itself.
 
 `build-packages.list` is what it takes to build on Debian 13. The automated build (`.github/workflows/build.yml`) builds and tests every push on x86-64.
 
@@ -32,9 +53,10 @@ Without `git`, copy from the Mac instead: `rsync -az --exclude build --exclude .
 - **After a change:** run `distro/vm/install.sh` again and restart.
 - **Something is wrong on the screen:** log in over SSH or on another console (Ctrl+Alt+F2), and look at `sudo journalctl -t albatross`.
 - **Back to the text console:** `sudo systemctl disable greetd && sudo reboot`.
+- What `install.sh` builds is version `0.0.0~dev`, and any released version replaces it.
 - **Only try it, without installing:** `distro/vm/setup.sh`, then `labwc -s "$PWD/build/albatross"`, with `WLR_RENDERER=pixman QT_QUICK_BACKEND=software` in front.
 
-**Tried:** building and starting from the build folder. **Not tried:** `install.sh`, logging in, making profiles and the terminal on Linux. Note here what does not work.
+**Tried:** `install.sh` in its first form, and logging in. **Not tried:** the package. Note here what does not work.
 
 ## The browser
 

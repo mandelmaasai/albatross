@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run when the package has been removed. greetd stays, with its own settings.
+set -e
+
+if [ "$1" = remove ]; then
+    systemctl daemon-reload > /dev/null 2>&1 || true
+    if command -v update-grub > /dev/null; then
+        update-grub
+    fi
+fi

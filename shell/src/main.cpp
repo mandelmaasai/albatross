@@ -17,6 +17,7 @@ int main(int argc, char *argv[])
     {
         QGuiApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("Albatross"));
+        app.setApplicationVersion(QString::fromLatin1(ALBATROSS_VERSION));
         // Without the profile's link, if started through one.
         const QString real = QFileInfo(app.applicationFilePath()).canonicalFilePath();
         program = QFile::encodeName(real);

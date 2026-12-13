@@ -6,6 +6,9 @@ g++
 make
 zlib1g-dev
 libvterm-dev
+# For making the package.
+dpkg-dev
+file
 qt6-base-dev
 qt6-declarative-dev
 # The QML modules the interface imports.

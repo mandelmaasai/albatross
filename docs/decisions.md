@@ -159,6 +159,15 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | The boot menu is hidden; Esc during the first second still shows it | Nothing to choose at start, but a way in when something is broken |
 | `polkitd` is installed | Without it only the administrator can shut down and restart. Its memory use is not measured |
 
+## 2026-12-13: Versions and updates
+
+| Decision | Reason |
+|---|---|
+| Albatross is one Debian package, made with CPack from the same install rules | `apt` brings in what a new version needs, and can put the previous one back |
+| A version is marked with a tag (`v0.2`). GitHub builds, tests and publishes it; a push alone publishes nothing | Half-finished work does not reach anybody |
+| The update button (not built yet) installs only packages signed with a key that stays on the developer's Mac, and only for the owner of the computer | Somebody who takes over the GitHub account still cannot reach the computers. Signing is once per version, however many computers there are |
+| The package is pointed to from greetd by an addition to its service, with settings of its own | A package may not write over another's file |
+
 ## Open questions
 
 - Passwords and names have to be written with a keyboard. An on-screen keyboard is needed for touch and gamepad, above all on the login screen.

@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
 project(albatross LANGUAGES CXX)
 
+# Set by the build of a marked version, from its name (v0.2 gives 0.2).
+set(ALBATROSS_VERSION "0.0.0~dev" CACHE STRING "The version of Albatross")
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 # Plain C++: GCC's own additions define words such as "unix" as numbers, which
@@ -138,6 +141,7 @@ endif()
 
 qt_add_executable(albatross src/main.cpp)
 target_link_libraries(albatross PRIVATE albatross_ui albatross_uiplugin Qt6::Gui Qt6::Qml)
+target_compile_definitions(albatross PRIVATE ALBATROSS_VERSION="${ALBATROSS_VERSION}")
 
 # WhatsApp is spoken by a helper program written in Go, in courier/. Without Go,
 # or with one too old for its library, Albatross is built without it and shows
@@ -182,6 +186,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/albatross-courier
                 DESTINATION libexec/albatross)
     endif()
+    include(${CMAKE_CURRENT_SOURCE_DIR}/../distro/package/package.cmake)
 endif()
 
 include(CTest)

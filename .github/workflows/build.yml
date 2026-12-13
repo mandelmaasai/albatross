@@ -1,5 +1,8 @@
-# Builds and tests Albatross on the system it is meant for: Debian stable on
-# 64-bit x86, with that system's Qt.
+# Builds and tests Albatross on the system it is meant for: Debian stable, with
+# that system's Qt. Then makes the package and installs it. 64-bit x86 is what
+# Albatross is for; ARM is for the virtual machine on the developer's Mac.
+#
+# A tag such as v0.2 marks a version, and its packages are put under Releases.
 name: Build
 
 on:
@@ -12,8 +15,16 @@ permissions:
 
 jobs:
   debian:
-    name: Debian 13, x86-64
-    runs-on: ubuntu-latest
+    name: Debian 13, ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     container: debian:trixie
     env:
       LANG: C.UTF-8
@@ -33,8 +44,60 @@ jobs:
 
       # Not as root, which may read anything and so would pass by the tests of
       # what may not be read.
-      - name: Build and test
+      - name: Build, test and package
         run: |
+          version='0.0.0~dev'
+          case "$GITHUB_REF" in
+          refs/tags/v*) version=${GITHUB_REF#refs/tags/v} ;;
+          esac
+          if ! echo "$version" | grep -Eqx '[0-9]+(\.[0-9]+)*(~dev)?'; then
+              echo "A version is marked as v0.2 or v1.0.1, not $GITHUB_REF" >&2
+              exit 1
+          fi
           useradd --create-home builder
           chown -R builder .
-          su builder -c 'cmake -S shell -B build && cmake --build build --parallel "$(nproc)" -- --keep-going && ctest --test-dir build --output-on-failure'
+          su builder -c "cmake -S shell -B build -DCMAKE_INSTALL_PREFIX=/usr -DALBATROSS_VERSION='$version' &&
+              cmake --build build --parallel $(nproc) -- --keep-going &&
+              ctest --test-dir build --output-on-failure &&
+              cd build && cpack"
+
+      # What the package puts in place, and that it can be installed at all.
+      - name: Install the package
+        run: |
+          apt-get install -y ./build/albatross_*.deb
+          test -x /usr/libexec/albatross/albatross
+          test -x /usr/libexec/albatross/greeter
+          test -x /usr/libexec/albatross/session
+          test -f /etc/albatross/greetd.toml
+          test -f /usr/lib/systemd/system/greetd.service.d/albatross.conf
+          test "$(stat -c '%U %a' /etc/sudoers.d/albatross)" = "root 440"
+          visudo -c
+          /usr/libexec/albatross/profiles list
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: albatross-${{ matrix.arch }}
+          path: build/albatross_*.deb
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: debian
+    runs-on: ubuntu-latest
+    # Only this job may write to the repository.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: albatross-*
+          merge-multiple: true
+
+      - name: Put the packages under Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" albatross_*.deb \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+              --title "Albatross ${GITHUB_REF_NAME#v}"

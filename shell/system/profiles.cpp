@@ -1,7 +1,7 @@
 // The only part of Albatross that runs as administrator: it lists the profiles,
 // makes new ones and changes passwords. A profile is a user of the system that
 // is a member of the group "albatross". Installed as /usr/libexec/albatross/profiles
-// and run through sudo, see distro/config/includes.chroot/etc/sudoers.d/albatross.
+// and run through sudo, see distro/package/sudoers.
 //
 // Passwords come on standard input, one value to a line, never as arguments,
 // which others on the computer can see. What is wrong is written to standard

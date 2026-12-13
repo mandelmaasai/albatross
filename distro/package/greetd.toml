@@ -1,0 +1,9 @@
+# Albatross: the login screen at start, instead of a text console. greetd is
+# pointed here by greetd-service.conf; its own /etc/greetd/config.toml is left
+# as it was.
+[terminal]
+vt = 7
+
+[default_session]
+command = "/usr/libexec/albatross/greeter"
+user = "_greetd"

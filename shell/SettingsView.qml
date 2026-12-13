@@ -369,7 +369,8 @@ FocusScope {
                 width: parent.width
                 wrapMode: Text.Wrap
                 visible: settings.topic === "About"
-                text: "Albatross, an early prototype.\n\n"
+                text: "Albatross, an early prototype.\n"
+                      + "Version " + (Qt.application.version || "unknown") + "\n\n"
                       + "Your documents are in the folder Albatross in your home folder."
                 color: "white"
                 font.pixelSize: 18
