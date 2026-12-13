@@ -123,10 +123,11 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 
 | Decision | Reason |
 |---|---|
-| The bird is right in the lower left corner of the window, in a circle that reaches past its edges. The ring of apps stays where it was | Leaves the middle of the picture free |
-| The name of what is highlighted is written in an arc inside the circle, and rolls if it does not fit | One place to read it, also for long names of documents |
+| The bird is in the lower left corner in a large circle, with Settings above it and the power button to the right, mirroring each other. The left and lower edge of the large circle are outside the window. The middle of the screen was tried too | The middle of the picture is left free, and the three belong together |
+| The name of what is highlighted is written in an arc at the top of the circle, and rolls if it does not fit | One place to read it, also for long names of documents |
+| The circles are blurred glass with no colour of their own and a thin rim; the icons are thin white lines | They stand out from the picture without hiding it |
 | The faint bird in the upper left corner of the home screen is gone. The albatross buttons in the apps remain | The bird is already on the home screen |
-| Settings sits above the circle and the power button to the right of it. Settings is no longer in the ring, and neither of the two can be moved. Each has a circle of its own like the bird's, all three of strongly blurred glass with no colour of its own, so that Settings and power are only their symbols. The two mirror each other about the line from the corner | What concerns the computer itself is in one place, and is always found there |
+| Settings is no longer in the ring, and neither it nor the power button can be moved. Icons cannot be moved into that corner | What concerns the computer itself is in one place, and is always found there |
 | The power button unfolds Log out, Restart and Shut down around it. Holding it logs out | The same hold as for closing an app. The small buttons take one press: they are only reached by unfolding first |
 | Restart and shut down use `systemctl` | It is in Debian already, and asks no administrator's password of the person at the computer |
 | Icons are moved by holding and dragging, or by holding Enter and using the arrows. One put on another changes places with it. The places are kept per profile, and Settings puts the ring back | Every way of steering can do it, and no icon can hide another |

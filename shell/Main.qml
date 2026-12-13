@@ -213,7 +213,7 @@ Window {
         }
 
         // Past the outermost icon to the left is Settings, and downwards the
-        // power button, both by the bird.
+        // power button, both in the corner by the bird.
         function arrow(dx, dy) {
             const before = ring.currentIndex
             ring.move(dx, dy)
@@ -321,11 +321,11 @@ Window {
             anchors.fill: parent
             apps: Apps.list
             backdrop: wallpaper
+            corner: Qt.point(-stage.edge.width, stage.height + stage.edge.height)
             onDeck: Deck.count
             // qmllint disable missing-property
             unread: (squidLoader.item ? squidLoader.item.unread : 0) + WhatsApp.unread
             // qmllint enable missing-property
-            corner: Qt.point(-stage.edge.width, stage.height + stage.edge.height)
             elsewhere: buttons.activeFocus ? buttons.label : ""
             onActivated: app => window.open(app)
             onRecentRequested: index => window.showRecent(index)

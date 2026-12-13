@@ -40,7 +40,7 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | Where | Keyboard | Mouse |
 |---|---|---|
 | Home screen | Arrows or Tab to move, Enter to open. Hold Enter until the icon lifts, move it with the arrows, Enter puts it down and Esc takes it back | Point and click. Hold an icon down, or drag it, to move it; **Settings, Appearance** puts them back in the ring |
-| Settings and power, by the bird | Left from the icon furthest left gives Settings, Down from the lowest the power button; Tab past the last icon gives both. Enter opens. On the power button Enter unfolds, arrows go around it; hold Enter to log out | Click. On the power button, click to unfold, then Log out, Restart or Shut down; hold it to log out |
+| Settings and power, by the bird | Left from the icons furthest left gives Settings, Down from the lowest the power button; Tab past the last icon gives both. Enter opens. On the power button Enter unfolds, Up and Down choose; hold Enter to log out | Click. On the power button, click to unfold, then Log out, Restart or Shut down; hold it to log out |
 | Web | Cmd+L address bar, Enter to go | Back, address bar |
 | Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter on a folder opens it, on a file goes to **Open** and the buttons beside it; Backspace to go up; F2 renames, Delete deletes, Space opens the menu of a folder; the trash is below the last folder in the tree | Click a folder to open it. Click a file to choose it, then use Open, Rename, Move…, Delete or On Deck above the list; Select marks several. The three dots beside a folder in the tree rename, move or delete it. Drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives |
 | Cells | Arrows to move, Shift+arrows to mark several, type or Enter to write in a cell, Tab to the right, Esc takes back, Cmd+Z, Cmd+C, Cmd+V, Cmd+B, Cmd+I, Cmd+U; Shift+F3 for the functions; Shift+Tab from the first column to the toolbar | Click a cell, click again to write. Drag, Shift+click or pull the dot in the corner to mark several. The toolbar formats what is marked |
@@ -62,7 +62,7 @@ There is no gamepad support yet, and touch is untried.
 
 - `Main.qml` window, home screen and the opening of apps
 - `Ring.qml` the ring of apps (listed in `apps.js`), the bird in the corner and the small icons for recent documents and things on deck
-- `ArcText.qml` the name, and the date, written in an arc inside the circle around the bird
+- `ArcText.qml` the name, and the date, written in an arc at the top of the circle around the bird
 - `CornerButtons.qml` Settings and the power button by the bird, with `src/power.cpp` for restart and shut down. Only on Linux is the computer itself turned off or restarted; on the Mac, Shut down quits Albatross and Restart starts it again
 - `RecentDocuments.qml` asks for those documents
 - `Cells.qml` and `src/spreadsheet.cpp` the spreadsheet

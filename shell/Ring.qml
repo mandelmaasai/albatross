@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // The app icons in a ring, and the bird in the lower left corner of the window
-// with the name of what is highlighted around it. Exactly one icon is
+// with the name of what is highlighted above it. Exactly one icon is
 // highlighted. An icon that is held can be moved.
 Item {
     id: ring
@@ -21,23 +21,20 @@ Item {
     // The picture behind the home screen.
     property Image backdrop: null
     readonly property real centerX: width / 2
-    readonly property real centerY: height / 2 + 20
+    readonly property real centerY: height / 2
     readonly property real radiusX: 330
     readonly property real radiusY: 250
 
-    // The window's lower left corner, in these coordinates. The bird sits right
-    // in it, in a circle that reaches past the window's edges and has the name
-    // of what is highlighted inside it. The circle is centred as far from the
-    // side as from the bottom, so that what is around it can mirror itself. The
-    // drawing of the bird has empty space around it, so its own centre is
-    // further in from the side and nearer the bottom.
+    // The window's lower left corner, in these coordinates. The circle around
+    // the bird is centred so near it that its left and lower edges are outside
+    // the window, and the name under the bird is at the very bottom. Settings
+    // and the power button are around it.
     property point corner: Qt.point(0, height)
-    readonly property point hubCentre: Qt.point(corner.x + 66, corner.y - 66)
-    readonly property real hubRadius: 90
-    readonly property point birdCentre: Qt.point(corner.x + 80, corner.y - 52)
+    readonly property point hubCentre: Qt.point(corner.x + 86, corner.y - 58)
+    readonly property real hubRadius: 100
 
     // Set when the highlight is on something else than the icons; what that
-    // calls itself is then written around the bird.
+    // calls itself is then written above the bird.
     property string elsewhere
 
     // Where icons have been moved to, by name.
@@ -96,13 +93,14 @@ Item {
         if (i === moved)
             return movedTo
         const own = apps[i] ? places[apps[i].name] : undefined
-        // A window of another shape must not leave an icon under the buttons.
+        // Nor may an icon that was put somewhere else come to lie under them.
         if (own)
             return allowed(Qt.point(own[0], own[1]))
-        let angle = 2 * Math.PI * i / apps.length
+        const first = Math.PI / apps.length
+        let angle = first + 2 * Math.PI * i / apps.length
         // The others make room along the ring, unless they have been arranged.
         if (!arranged && fanIndex >= 0 && i !== fanIndex) {
-            const hub = 2 * Math.PI * fanIndex / apps.length
+            const hub = first + 2 * Math.PI * fanIndex / apps.length
             const steps = wrap(i - fanIndex)
             const usual = 2 * Math.PI * steps / apps.length
             const aside = fanGap + (steps - 1) * (2 * Math.PI - 2 * fanGap) / (apps.length - 2)
@@ -200,8 +198,8 @@ Item {
     function allowed(at) {
         let x = Math.max(50, Math.min(width - 50, at.x))
         let y = Math.max(50, Math.min(height - 50, at.y))
-        const right = corner.x + 285
-        const top = corner.y - 285
+        const right = corner.x + 305
+        const top = corner.y - 270
         if (x < right && y > top) {
             // Out the shorter way.
             if (right - x < y - top)
@@ -303,8 +301,8 @@ Item {
 
     Image {
         objectName: "logo"
-        x: ring.birdCentre.x - width / 2
-        y: ring.birdCentre.y - height / 2
+        x: ring.hubCentre.x - width / 2
+        y: ring.hubCentre.y - height / 2
         source: "images/logo.svg"
         sourceSize: Qt.size(154, 154)
     }
@@ -312,8 +310,8 @@ Item {
     ArcText {
         objectName: "appName"
         center: ring.hubCentre
-        radius: 78
-        pixelSize: 15
+        radius: 84
+        pixelSize: 16
         text: ring.elsewhere !== "" ? ring.elsewhere
               : ring.fanCurrent >= 0
               ? (ring.fanItems[ring.fanCurrent].path === "" ? ring.apps[ring.fanIndex].newLabel
@@ -325,8 +323,8 @@ Item {
     ArcText {
         objectName: "dateLabel"
         center: ring.hubCentre
-        radius: 63
-        pixelSize: 11
+        radius: 69
+        pixelSize: 12
         visible: ring.onClock && ring.elsewhere === "" && ring.fanCurrent < 0
         text: ring.now.toLocaleDateString(Qt.locale("en_GB"), "dddd d MMMM")
     }

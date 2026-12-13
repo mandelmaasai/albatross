@@ -14,7 +14,8 @@ Item {
     property url picture: "images/bird.svg"
     property size pictureSize: Qt.size(38, 19)
     property bool taps: false
-    // Only the picture, with no disc behind it.
+    // Only the picture, with no disc behind it: whoever puts something else
+    // there also shows the highlight. The circle then appears only when held.
     property bool bare: false
     property bool escapeHolds: true
     readonly property alias pointedAt: area.containsMouse
@@ -27,7 +28,7 @@ Item {
     property real progress: 0
     readonly property bool closing: countdown.running
     // How much of the circle is drawn, in degrees. Pointing at the button shows all of it.
-    readonly property real sweep: closing ? 360 * progress : pointedOut ? 360 : 0
+    readonly property real sweep: closing ? 360 * progress : pointedOut && !bare ? 360 : 0
     property Item returnTo: null
 
     function start() {
@@ -119,7 +120,7 @@ Item {
         radius: width / 2
         color: button.bare ? "transparent" : button.pointedOut ? "#3a4d7d" : "#26365c"
         border.color: "#9cc8ff"
-        border.width: button.activeFocus && !button.closing ? 3 : 0
+        border.width: button.activeFocus && !button.closing && !button.bare ? 3 : 0
 
         Image {
             anchors.centerIn: parent
@@ -152,7 +153,7 @@ Item {
 
     Shape {
         anchors.fill: parent
-        visible: button.closing || button.pointedOut
+        visible: button.closing || button.pointedOut && !button.bare
 
         Circle {
             size: button.width

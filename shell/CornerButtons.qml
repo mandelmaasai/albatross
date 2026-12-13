@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // The two buttons that belong to the bird in the lower left corner of the home
-// screen: Settings above it, and power to the right of it. They cannot be moved.
+// screen: Settings above it and power to the right of it. They cannot be moved.
 // A short press on power unfolds what can be done around it; holding it logs
 // out, as holding the albatross closes an app.
 FocusScope {
@@ -16,23 +16,28 @@ FocusScope {
     property Image backdrop: null
     property bool open: false
     property int current: 0
+    // From 0, folded, to 1, open: the same movement as the small icons around
+    // an app in the ring.
+    property real spread: open ? 1 : 0
+    Behavior on spread { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     // What is highlighted, for the name by the bird. While the power button is
     // held, what holding it will do.
     readonly property string label: button.progress >= 0.25 ? "Log out"
             : settings.activeFocus ? "Settings"
             : list.activeFocus ? choices[current].name : "Power"
 
-    // Straight to the right of the bird's circle and straight above it, so that
-    // the two mirror each other. Their circles just meet it.
-    readonly property point powerAt: Qt.point(hub.x + 129, hub.y)
-    readonly property point settingsAt: Qt.point(hub.x, hub.y - 129)
-    readonly property real ringRadius: 42
+    // A little apart from the bird's circle, 20 degrees from straight above it
+    // and from straight to the right: the two mirror each other.
+    readonly property point powerAt: Qt.point(hub.x + 133, hub.y - 49)
+    readonly property point settingsAt: Qt.point(hub.x + 49, hub.y - 133)
+    readonly property real ringRadius: 34
 
-    // Clockwise around the power button, from straight above it.
+    // Around the side of the power button that faces away from the bird, from
+    // the top down. The angle is counted clockwise from straight above it.
     readonly property var choices: [
-        { key: "logout", name: "Log out", icon: "images/power/logout.svg", angle: 0 },
-        { key: "restart", name: "Restart", icon: "images/power/restart.svg", angle: 45 },
-        { key: "shutdown", name: "Shut down", icon: "images/power/shutdown.svg", angle: 90 }
+        { key: "logout", name: "Log out", icon: "images/power/logout.svg", angle: 45 },
+        { key: "restart", name: "Restart", icon: "images/power/restart.svg", angle: 90 },
+        { key: "shutdown", name: "Shut down", icon: "images/power/shutdown.svg", angle: 135 }
     ]
 
     signal chosen(string key)
@@ -82,7 +87,7 @@ FocusScope {
 
     // Nothing here lets a key through to the icons behind.
     Keys.onPressed: event => {
-        const last = choices.length - 1
+        const last = corner.choices.length - 1
         const onList = list.activeFocus
         switch (event.key) {
         case Qt.Key_Escape:
@@ -91,11 +96,10 @@ FocusScope {
             else
                 handedBack()
             break
+        // Settings is up to the left of power, and the ring up to the right.
         case Qt.Key_Up:
-            if (onList && current === 0)
-                button.forceActiveFocus()
-            else if (onList)
-                pick(current - 1)
+            if (onList)
+                pick(Math.max(0, current - 1))
             else if (settings.activeFocus)
                 handedBack()
             else if (open)
@@ -108,23 +112,23 @@ FocusScope {
                 pick(Math.min(last, current + 1))
             else if (settings.activeFocus)
                 enterPower()
+            else if (open)
+                pick(last)
+            else
+                handedBack()
             break
         case Qt.Key_Left:
-            if (onList && current === 0)
+            if (onList)
                 button.forceActiveFocus()
-            else if (onList)
-                pick(current - 1)
             else if (open)
                 toggle()
             else
                 handedBack()
             break
         case Qt.Key_Right:
-            if (onList)
-                pick(Math.min(last, current + 1))
-            else if (open)
-                pick(last)
-            else
+            if (open && !onList)
+                pick(1)
+            else if (!open)
                 handedBack()
             break
         // Tab goes from Settings to power, and on to the first icon.
@@ -162,6 +166,7 @@ FocusScope {
         picture: corner.backdrop
         center: corner.settingsAt
         radius: corner.ringRadius
+        highlighted: settings.activeFocus
     }
 
     Glass {
@@ -169,6 +174,7 @@ FocusScope {
         picture: corner.backdrop
         center: corner.powerAt
         radius: corner.ringRadius
+        highlighted: button.activeFocus && !button.closing
     }
 
     Item {
@@ -186,7 +192,7 @@ FocusScope {
         Repeater {
             model: corner.choices
 
-            delegate: Rectangle {
+            delegate: Glass {
                 id: choice
 
                 required property var modelData
@@ -197,36 +203,37 @@ FocusScope {
                 readonly property real up: Math.cos(modelData.angle * Math.PI / 180)
 
                 objectName: "power-" + modelData.key
-                visible: corner.open
-                x: corner.powerAt.x + 80 * across - width / 2
-                y: corner.powerAt.y - 80 * up - height / 2
-                width: 54
-                height: width
-                radius: width / 2
-                color: selected ? "#e65c74ad" : "#e6445a8c"
-                border.color: selected ? "#8fc4ff" : "#80ffffff"
-                border.width: selected ? 4 : 1
+                visible: corner.spread > 0
+                enabled: corner.open
+                opacity: corner.spread
+                scale: selected ? 1.18 : 1
+                picture: corner.backdrop
+                center: Qt.point(corner.powerAt.x + 80 * across, corner.powerAt.y - 80 * up)
+                radius: 26
+                highlighted: selected
+
+                // It comes out from behind the power button. Moved this way, the
+                // glass is not worked out anew for every frame.
+                transform: Translate {
+                    x: corner.spread > 0 ? (1 - corner.spread) * (corner.powerAt.x - choice.center.x) : 0
+                    y: corner.spread > 0 ? (1 - corner.spread) * (corner.powerAt.y - choice.center.y) : 0
+                }
+
+                Behavior on scale { NumberAnimation { duration: 90 } }
 
                 Image {
                     anchors.centerIn: parent
                     source: choice.modelData.icon
-                    sourceSize: Qt.size(28, 28)
-                }
-                // Outside the circle, further from the button.
-                Text {
-                    x: choice.across < 0.1 ? (parent.width - width) / 2
-                       : parent.width / 2 + 33 * choice.across
-                    y: (parent.height - height) / 2 - 38 * choice.up
-                    text: choice.modelData.name
-                    color: "white"
-                    font.pixelSize: 15
-                    style: Text.Outline
-                    styleColor: "#90101828"
+                    sourceSize: Qt.size(26, 26)
                 }
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
-                    onPositionChanged: corner.pick(choice.index)
+                    // Not while they move: that is not the pointer moving.
+                    onPositionChanged: {
+                        if (corner.spread === 1)
+                            corner.pick(choice.index)
+                    }
                     onClicked: corner.choose(choice.modelData.key)
                 }
             }
@@ -247,7 +254,7 @@ FocusScope {
         height: width
         bare: true
         picture: "images/power/shutdown.svg"
-        pictureSize: Qt.size(36, 36)
+        pictureSize: Qt.size(32, 32)
         taps: true
         escapeHolds: false
         onPointedAtChanged: {
@@ -258,7 +265,8 @@ FocusScope {
         onClicked: corner.choose("logout")
     }
 
-    Rectangle {
+    // The glass behind it is what is seen; this takes the press.
+    Item {
         id: settings
 
         readonly property bool selected: activeFocus
@@ -268,10 +276,6 @@ FocusScope {
         y: corner.settingsAt.y - height / 2
         width: 2 * corner.ringRadius
         height: width
-        radius: width / 2
-        color: "transparent"
-        border.color: "#8fc4ff"
-        border.width: selected ? 4 : 0
 
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
@@ -284,12 +288,10 @@ FocusScope {
 
         Image {
             anchors.centerIn: parent
-            source: "images/sliders.svg"
-            sourceSize: Qt.size(36, 36)
+            source: "images/gear.svg"
+            sourceSize: Qt.size(34, 34)
         }
         MouseArea {
-            id: pointer
-
             anchors.fill: parent
             hoverEnabled: true
             onContainsMouseChanged: {

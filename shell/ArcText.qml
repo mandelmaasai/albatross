@@ -11,8 +11,8 @@ Item {
     property point center
     property real radius: 100
     // Where the line may be, in degrees clockwise from the top.
-    property real from: -50
-    property real to: 62
+    property real from: -60
+    property real to: 60
     property int pixelSize: 26
 
     readonly property var letters: Array.from(text)

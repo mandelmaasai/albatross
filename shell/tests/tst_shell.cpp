@@ -2168,6 +2168,7 @@ private slots:
         QVERIFY(!visible("power-shutdown"));
         clickItem("powerButton");
         QTRY_VERIFY(visible("power-shutdown") && visible("power-restart") && visible("power-logout"));
+        QTest::qWait(300); // They come out from behind the button.
         QVERIFY(!find("app-Web")->property("selected").toBool()); // One highlight.
         QCOMPARE(focused(), "powerButton"); // The pointer rests on it.
         QVERIFY(!find("power-logout")->property("selected").toBool());
@@ -2175,7 +2176,7 @@ private slots:
         clickItem("power-shutdown");
         QCOMPARE(asked.size(), 1);
         QCOMPARE(asked.last().first().toString(), "poweroff");
-        QVERIFY(!visible("power-shutdown"));
+        QTRY_VERIFY(!visible("power-shutdown"));
 
         // With the keyboard: past the last icon and Settings, Enter, and right.
         press(Qt::Key_Escape);
@@ -2184,7 +2185,9 @@ private slots:
         QCOMPARE(focused(), "powerButton");
         press(Qt::Key_Return);
         QTRY_VERIFY(visible("power-restart"));
-        press(Qt::Key_Right); // From Log out, straight above, on around the button.
+        press(Qt::Key_Down); // From Log out, at the top, to Restart.
+        // Only the circle by the bird says what it is.
+        QCOMPARE(find("appName")->property("text").toString(), "Restart");
         press(Qt::Key_Return);
         QCOMPARE(asked.size(), 2);
         QCOMPARE(asked.last().first().toString(), "reboot");
@@ -2211,18 +2214,30 @@ private slots:
     void settingsAndPowerHaveTheirPlacesByTheBird()
     {
         // Past the icon furthest to the left is Settings, and below it power.
-        goTo("app-Cells");
-        for (int i = 0; i < 4 && focused() != "app-Settings"; ++i)
-            press(Qt::Key_Left);
+        goTo("app-Inks");
+        press(Qt::Key_Left);
         QCOMPARE(focused(), "app-Settings");
         QCOMPARE(find("appName")->property("text").toString(), "Settings");
         QVERIFY(visible("settingsGlass") && visible("powerGlass"));
+        // In the lower left corner, the bird at the very bottom and the two
+        // buttons mirroring each other around it.
+        const QPoint bird = centreOf("logo");
+        QVERIFY(bird.x() < 100 && m_window->height() - bird.y() < 65);
+        const QPoint toSettings = centreOf("app-Settings") - bird;
+        const QPoint toPower = centreOf("powerButton") - bird;
+        QVERIFY(qAbs(toSettings.x() + toPower.y()) <= 1);
+        QVERIFY(qAbs(toSettings.y() + toPower.x()) <= 1);
         // The pointer may still rest on the power button from before.
         QCOMPARE(find("powerButton")->property("sweep").toReal(), 0.0);
         screenshot("settings-highlighted");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "powerButton");
+        press(Qt::Key_Right); // Back out to the ring,
+        goTo("app-Video");
+        press(Qt::Key_Down);  // and in again from the lowest icon.
+        QCOMPARE(focused(), "powerButton");
         press(Qt::Key_Up);
+        QCOMPARE(focused(), "app-Settings");
         press(Qt::Key_Return);
         QCOMPARE(opened(), "Settings");
         closeWithEscape();
