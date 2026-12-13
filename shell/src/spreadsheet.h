@@ -1,12 +1,15 @@
 #pragma once
 
+#include "xlsx.h"
+
 #include <QAbstractTableModel>
 #include <QHash>
 #include <QSet>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
-// The spreadsheet open in Cells. It is kept as a CSV file, which other programs
-// read too. A cell that starts with "=" is a formula, written as in Excel:
+// The spreadsheet open in Cells. It is kept as an XLSX or a CSV file, which other
+// programs read too. Only XLSX keeps the formatting of cells. A cell that starts with "=" is a formula, written as in Excel:
 // numbers, "text", cells such as B2, ranges such as A1:A10, + - * / &,
 // comparisons and the functions listed in functions.js.
 class Spreadsheet : public QAbstractTableModel
@@ -22,9 +25,16 @@ class Spreadsheet : public QAbstractTableModel
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY stateChanged)
     // Changes with every edit, for bindings that ask about the content.
     Q_PROPERTY(int revision READ revision NOTIFY stateChanged)
+    // "xlsx" or "csv".
+    Q_PROPERTY(QString fileType READ fileType NOTIFY pathChanged)
+    // Whether any cell has formatting, which a CSV file cannot keep.
+    Q_PROPERTY(bool formatted READ formatted NOTIFY stateChanged)
+    // What the user should know about the file, or empty.
+    Q_PROPERTY(QString notice READ notice NOTIFY pathChanged)
 
 public:
-    enum Role { InputRole = Qt::UserRole + 1, NumberRole, ErrorRole };
+    enum Role { InputRole = Qt::UserRole + 1, NumberRole, ErrorRole, BoldRole, ItalicRole,
+                UnderlineRole, AlignmentRole, SizeRole, FamilyRole };
 
     explicit Spreadsheet(QObject *parent = nullptr);
 
@@ -37,6 +47,9 @@ public:
     QString name() const;
     bool modified() const { return m_modified; }
     bool blank() const { return !m_onDisk && m_cells.isEmpty(); }
+    QString fileType() const;
+    bool formatted() const { return !m_formats.isEmpty(); }
+    QString notice() const { return m_notice; }
     bool canUndo() const { return !m_undo.isEmpty(); }
     bool canRedo() const { return !m_redo.isEmpty(); }
     int revision() const { return m_revision; }
@@ -47,12 +60,30 @@ public:
     Q_INVOKABLE void set(int row, int column, const QString &text);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
-    Q_INVOKABLE void copy(int row, int column) const;
+    // Copies a rectangle of cells, with tabs between them and a line for each row.
+    Q_INVOKABLE void copy(int top, int left, int bottom, int right) const;
+    // Pastes such text with its first cell in the given one.
     Q_INVOKABLE void paste(int row, int column);
     // "A", "B", ... "Z", "AA", ...
     Q_INVOKABLE static QString columnName(int column);
     // Adds empty rows, so that there is always one below the given row.
     Q_INVOKABLE void reach(int row);
+
+    // The formatting of a cell, as bold, italic, underline, alignment, pointSize
+    // and family.
+    Q_INVOKABLE QVariantMap format(int row, int column) const;
+    // Sets one of those on a rectangle of cells. Does nothing in a CSV file.
+    Q_INVOKABLE void setFormat(int top, int left, int bottom, int right, const QString &name,
+                               const QVariant &value);
+    // Empties a rectangle of cells, keeping their formatting.
+    Q_INVOKABLE void clear(int top, int left, int bottom, int right);
+
+    // Changes the file to "xlsx" or "csv". A saved file is replaced, and the old
+    // one moved to the trash. Returns a message if it cannot be done.
+    Q_INVOKABLE QString setFileType(const QString &type);
+
+    // Writes an empty spreadsheet. Returns false if the file cannot be written.
+    static bool writeEmpty(const QString &path);
 
     // Starts an empty spreadsheet in a folder. Nothing is written until saved.
     Q_INVOKABLE void begin(const QString &folder);
@@ -80,20 +111,32 @@ private:
         qint64 cell;
         QString before;
         QString after;
+        CellFormat formatBefore;
+        CellFormat formatAfter;
     };
     class Formula;
 
     static qint64 key(int row, int column) { return (qint64(row) << 16) | column; }
     Value value(int row, int column) const;
-    void put(qint64 cell, const QString &text);
+    void put(qint64 cell, const QString &text, const CellFormat &format);
+    // Makes changes that are undone and redone together.
+    void change(const QList<Change> &changes);
     void changed();
     QByteArray toCsv() const;
+    QByteArray toXlsx() const;
+    bool write(const QString &path) const;
+    // These fill the cells from the content of a file, or say why they cannot.
+    QString readCsv(QByteArray bytes, QHash<qint64, QString> *cells);
+    QString readXlsx(const QByteArray &bytes, QHash<qint64, QString> *cells,
+                     QHash<qint64, CellFormat> *formats, bool *moreSheets) const;
 
     QHash<qint64, QString> m_cells;
+    QHash<qint64, CellFormat> m_formats;
+    QString m_notice;
     mutable QHash<qint64, Value> m_values;
     mutable QSet<qint64> m_working;
-    QList<Change> m_undo;
-    QList<Change> m_redo;
+    QList<QList<Change>> m_undo;
+    QList<QList<Change>> m_redo;
     int m_rows;
     int m_columns;
     QString m_path;

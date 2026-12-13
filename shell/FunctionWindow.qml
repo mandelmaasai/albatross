@@ -21,6 +21,16 @@ Sheet {
     title: chosen ? chosen.name + ": " + chosen.help.toLowerCase() : "Functions"
     panelWidth: 760
     panelHeight: 540
+    closable: true
+    closeName: "functionClose"
+
+    // Esc closes at once, wherever the keyboard is. There is nothing to hold.
+    Shortcut {
+        sequences: ["Escape"]
+        enabled: window.visible
+        autoRepeat: false
+        onActivated: window.dismissed()
+    }
 
     function start(likely) {
         above = likely

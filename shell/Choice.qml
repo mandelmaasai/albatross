@@ -30,6 +30,7 @@ Rectangle {
     border.color: activeFocus ? "#1a62e8" : "#ccd5ea"
     border.width: activeFocus ? 3 : 1
     activeFocusOnTab: true
+    opacity: enabled ? 1 : 0.35
     z: list.visible ? 10 : 0
 
     onActiveFocusChanged: {

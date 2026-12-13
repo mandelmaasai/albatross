@@ -35,6 +35,29 @@ QtObject {
         file.items = JSON.stringify(list)
     }
 
+    // The newest that are left to do, for the small icons on the home screen.
+    function latest(many) {
+        return items.filter(item => !item.done).slice(0, many).map(item => ({
+            name: item.kind === "file" ? item.path.substring(item.path.lastIndexOf("/") + 1)
+                                       : item.title,
+            icon: iconOf(item), item: item }))
+    }
+
+    function iconOf(item) {
+        if (item.kind === "mail")
+            return "images/apps/robin.png"
+        if (item.kind === "chat")
+            return "images/apps/squid.svg"
+        if (item.kind === "note")
+            return "images/apps/ondeck.svg"
+        if (item.kind === "cloud" || item.folder)
+            return "images/apps/diggy.svg"
+        const path = item.path.toLowerCase()
+        return path.endsWith(".docx") || path.endsWith(".html") ? "images/apps/documents.svg"
+               : path.endsWith(".xlsx") || path.endsWith(".csv") ? "images/apps/cells.svg"
+               : "images/file.svg"
+    }
+
     function add(item) {
         const id = Date.now() + "-" + Math.floor(Math.random() * 1000000)
         write([Object.assign({ id: id, done: false }, item)].concat(items))
@@ -64,6 +87,22 @@ QtObject {
 
     function clearDone() {
         write(items.filter(item => !item.done))
+    }
+
+    // A single mail, message or cloud file that is on deck and not yet done,
+    // told by what kind it is, whose it is and its number there ("ref").
+    function entry(kind, service, ref) {
+        return items.find(item => item.kind === kind && item.service === service
+                                  && item.ref === ref && !item.done)
+    }
+
+    // Puts it on deck, or takes it off if it is there.
+    function toggle(item) {
+        const found = entry(item.kind, item.service, item.ref)
+        if (found)
+            remove(found.id)
+        else
+            add(item)
     }
 
     // Follows a file or folder that got a new name or place, and what is in it.

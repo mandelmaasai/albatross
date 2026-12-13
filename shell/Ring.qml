@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// The app icons in a ring around the bird. Exactly one icon is highlighted.
+// The app icons in a ring, and the bird in the lower left corner of the window
+// with the name of what is highlighted around it. Exactly one icon is
+// highlighted. An icon that is held can be moved.
 Item {
     id: ring
 
@@ -23,8 +25,42 @@ Item {
     readonly property real radiusX: 330
     readonly property real radiusY: 250
 
-    // An app with recent documents first shows them in small icons around
-    // itself. The other apps move aside along the ring to make room.
+    // The window's lower left corner, in these coordinates. The bird sits right
+    // in it, in a circle that reaches past the window's edges and has the name
+    // of what is highlighted inside it. The circle is centred as far from the
+    // side as from the bottom, so that what is around it can mirror itself. The
+    // drawing of the bird has empty space around it, so its own centre is
+    // further in from the side and nearer the bottom.
+    property point corner: Qt.point(0, height)
+    readonly property point hubCentre: Qt.point(corner.x + 66, corner.y - 66)
+    readonly property real hubRadius: 90
+    readonly property point birdCentre: Qt.point(corner.x + 80, corner.y - 52)
+
+    // Set when the highlight is on something else than the icons; what that
+    // calls itself is then written around the bird.
+    property string elsewhere
+
+    // Where icons have been moved to, by name.
+    readonly property var places: read(Prefs.iconPlaces)
+    readonly property bool arranged: apps.some(app => places[app.name] !== undefined)
+    // The icon that is being moved, or -1, and where it is now.
+    property int moved: -1
+    property point movedTo
+
+    // The pointer is on an icon.
+    signal touched()
+
+    function read(text) {
+        try {
+            const found = JSON.parse(text)
+            return found && typeof found === "object" ? found : {}
+        } catch (error) {
+            return {}
+        }
+    }
+
+    // An app with recent documents, and On Deck, first show them in small icons
+    // around itself. The other apps move aside along the ring to make room.
     property bool fanOpen: false
     property int fanIndex: -1
     property var fanItems: []
@@ -33,12 +69,15 @@ Item {
     // From 0, closed, to 1, open.
     property real spread: fanOpen ? 1 : 0
     Behavior on spread { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-    readonly property real fanRadius: 115
+    // Wider when there are many of them.
+    readonly property real fanRadius: fanItems.length > 5 ? 130 : 115
     // The free angle on each side of the app whose documents are shown.
-    readonly property real fanGap: 42 * Math.PI / 180
+    readonly property real fanGap: (fanItems.length > 5 ? 50 : 42) * Math.PI / 180
 
     signal activated(var app)
     signal recentRequested(int index)
+    // One of the things on deck was chosen among the small icons.
+    signal deckPicked(var item)
 
     // Where the mouse pointer was last seen. Qt also reports a movement when an
     // icon moves under a pointer at rest, which must not move the highlight.
@@ -51,10 +90,18 @@ Item {
         return moved
     }
 
-    // The position of icon number i, clockwise from the top.
+    // The position of icon number i: where it has been put, or else in the ring,
+    // clockwise from the top.
     function position(i) {
+        if (i === moved)
+            return movedTo
+        const own = apps[i] ? places[apps[i].name] : undefined
+        // A window of another shape must not leave an icon under the buttons.
+        if (own)
+            return allowed(Qt.point(own[0], own[1]))
         let angle = 2 * Math.PI * i / apps.length
-        if (fanIndex >= 0 && i !== fanIndex) {
+        // The others make room along the ring, unless they have been arranged.
+        if (!arranged && fanIndex >= 0 && i !== fanIndex) {
             const hub = 2 * Math.PI * fanIndex / apps.length
             const steps = wrap(i - fanIndex)
             const usual = 2 * Math.PI * steps / apps.length
@@ -65,16 +112,25 @@ Item {
                         centerY - radiusY * Math.cos(angle))
     }
 
-    // The position of small icon number i. The first one is up to the right.
+    // The position of small icon number i. The first one is up to the right. An
+    // icon near the edge has them on the side towards the middle instead.
     function fanPosition(i) {
         const hub = position(fanIndex)
-        const angle = (45 + i * 72) * Math.PI / 180
+        const near = hub.x < 170 || hub.x > width - 170 || hub.y < 160 || hub.y > height - 170
+        const inwards = Math.atan2(width / 2 - hub.x, hub.y - height / 2)
+        const count = fanItems.length
+        const angle = near
+                ? inwards + (i - (count - 1) / 2) * Math.min(48, 240 / (count - 1)) * Math.PI / 180
+                : (45 + i * 360 / Math.max(5, count)) * Math.PI / 180
         return Qt.point(hub.x + spread * fanRadius * Math.sin(angle),
                         hub.y - spread * fanRadius * Math.cos(angle))
     }
 
-    function openFan(index, documents) {
-        fanItems = [{ name: "New", path: "" }].concat(documents)
+    // The first small icon is for a new document, or for all of On Deck.
+    function openFan(index, entries) {
+        const first = apps[index].view === "ondeck"
+                ? { name: "All", all: true } : { name: "New", path: "" }
+        fanItems = [first].concat(entries)
         fanIndex = index
         fanCurrent = 0
         fanOpen = true
@@ -112,9 +168,14 @@ Item {
     }
 
     function choose(i) {
-        const app = Object.assign({}, apps[fanIndex], { document: fanItems[i].path })
+        const entry = fanItems[i]
+        const app = entry.all ? apps[fanIndex]
+                              : Object.assign({}, apps[fanIndex], { document: entry.path })
         closeFan()
-        activated(app)
+        if (entry.item)
+            deckPicked(entry.item)
+        else
+            activated(app)
     }
 
     function wrap(i) {
@@ -126,10 +187,78 @@ Item {
         currentIndex = wrap(currentIndex + direction)
     }
 
+    // Takes up icon number i, to be moved.
+    function lift(i) {
+        closeFan()
+        currentIndex = i
+        movedTo = position(i)
+        moved = i
+    }
+
+    // Keeps a place on the screen, clear of the corner with the bird, Settings
+    // and the power button.
+    function allowed(at) {
+        let x = Math.max(50, Math.min(width - 50, at.x))
+        let y = Math.max(50, Math.min(height - 50, at.y))
+        const right = corner.x + 285
+        const top = corner.y - 285
+        if (x < right && y > top) {
+            // Out the shorter way.
+            if (right - x < y - top)
+                x = right
+            else
+                y = top
+        }
+        return Qt.point(Math.round(x), Math.round(y))
+    }
+
+    // Puts down the icon that is being moved. One that it lands on takes its
+    // old place.
+    function drop() {
+        const i = moved
+        if (i < 0)
+            return
+        const at = allowed(movedTo)
+        moved = -1
+        const from = position(i)
+        const next = Object.assign({}, places)
+        for (let other = 0; other < apps.length; ++other) {
+            const there = position(other)
+            if (other !== i && Math.hypot(there.x - at.x, there.y - at.y) < 70) {
+                next[apps[other].name] = [from.x, from.y]
+                break
+            }
+        }
+        next[apps[i].name] = [at.x, at.y]
+        Prefs.iconPlaces = JSON.stringify(next)
+    }
+
+    // Arrow key while an icon is held with the keyboard.
+    function push(dx, dy) {
+        movedTo = allowed(Qt.point(movedTo.x + dx * 40, movedTo.y + dy * 40))
+    }
+
     // Arrow key: go to the neighbor that lies furthest in the arrow's direction.
-    // If neither neighbor lies that way, nothing happens.
+    // If neither neighbor lies that way, nothing happens. With icons moved
+    // about, it is the nearest one in that direction.
     function move(dx, dy) {
         const here = position(currentIndex)
+        if (arranged) {
+            let nearest = currentIndex
+            let distance = Infinity
+            for (let i = 0; i < apps.length; ++i) {
+                const there = position(i)
+                const along = (there.x - here.x) * dx + (there.y - here.y) * dy
+                const across = Math.abs((there.x - here.x) * dy)
+                             + Math.abs((there.y - here.y) * dx)
+                if (i !== currentIndex && along > 1 && along + 2 * across < distance) {
+                    nearest = i
+                    distance = along + 2 * across
+                }
+            }
+            currentIndex = nearest
+            return
+        }
         let best = currentIndex
         let bestGain = 1
         for (const direction of [1, -1]) {
@@ -152,7 +281,7 @@ Item {
         closeFan()
         if (wasHub)
             return
-        if (apps[currentIndex].recent)
+        if (apps[currentIndex].recent || (apps[currentIndex].view === "ondeck" && onDeck > 0))
             recentRequested(currentIndex)
         else
             activated(apps[currentIndex])
@@ -165,50 +294,41 @@ Item {
         onClicked: ring.closeFan()
     }
 
-    // The background behind the logo, blurred.
-    Frost {
+    Glass {
         objectName: "frost"
-        x: ring.centerX - width / 2
-        y: ring.centerY - height / 2
-        width: 170
-        height: width
-        backdrop: ring.backdrop
-        // An address is read as it was written, so it is completed here.
-        source: ring.backdrop ? Qt.resolvedUrl(ring.backdrop.source) : ""
+        picture: ring.backdrop
+        center: ring.hubCentre
+        radius: ring.hubRadius
     }
 
-    Rectangle {
-        x: ring.centerX - width / 2
-        y: ring.centerY - height / 2
-        width: 170
-        height: width
-        radius: width / 2
-        color: "#2affffff"
-        border.color: "#b0d4e8ff"
-        border.width: 2
-
-        Image {
-            anchors.centerIn: parent
-            objectName: "logo"
-            source: "images/logo.svg"
-            // Leaves the same grey edge as around the icons.
-            sourceSize: Qt.size(154, 154)
-        }
+    Image {
+        objectName: "logo"
+        x: ring.birdCentre.x - width / 2
+        y: ring.birdCentre.y - height / 2
+        source: "images/logo.svg"
+        sourceSize: Qt.size(154, 154)
     }
 
-    Text {
-        x: ring.centerX - width / 2
-        y: ring.centerY + 100
-        width: Math.min(implicitWidth, 300)
-        elide: Text.ElideMiddle
-        text: ring.fanCurrent >= 0
+    ArcText {
+        objectName: "appName"
+        center: ring.hubCentre
+        radius: 78
+        pixelSize: 15
+        text: ring.elsewhere !== "" ? ring.elsewhere
+              : ring.fanCurrent >= 0
               ? (ring.fanItems[ring.fanCurrent].path === "" ? ring.apps[ring.fanIndex].newLabel
-                                                          : ring.fanItems[ring.fanCurrent].name)
+                 : ring.fanItems[ring.fanCurrent].all ? "All of On Deck"
+                 : ring.fanItems[ring.fanCurrent].name)
               : ring.apps.length ? ring.apps[ring.currentIndex].name : ""
-        color: "white"
-        font.pixelSize: 26
-        style: Text.Raised
-        styleColor: "#80000000"
+    }
+
+    ArcText {
+        objectName: "dateLabel"
+        center: ring.hubCentre
+        radius: 63
+        pixelSize: 11
+        visible: ring.onClock && ring.elsewhere === "" && ring.fanCurrent < 0
+        text: ring.now.toLocaleDateString(Qt.locale("en_GB"), "dddd d MMMM")
     }
 
     Timer {
@@ -216,18 +336,6 @@ Item {
         running: ring.visible
         repeat: true
         onTriggered: ring.now = new Date()
-    }
-
-    Text {
-        objectName: "dateLabel"
-        x: ring.centerX - width / 2
-        y: ring.centerY + 134
-        visible: ring.onClock
-        text: ring.now.toLocaleDateString(Qt.locale("en_GB"), "dddd d MMMM")
-        color: "white"
-        font.pixelSize: 19
-        style: Text.Raised
-        styleColor: "#80000000"
     }
 
     Repeater {
@@ -240,6 +348,8 @@ Item {
             required property var modelData
 
             readonly property bool selected: index === ring.currentIndex && ring.fanCurrent < 0
+                                             && ring.elsewhere === ""
+            readonly property bool lifted: index === ring.moved
 
             objectName: "app-" + modelData.name
             readonly property point place: ring.position(index)
@@ -252,7 +362,8 @@ Item {
             color: selected ? "#66ffffff" : "#33ffffff"
             border.color: selected ? "#8fc4ff" : "#40ffffff"
             border.width: selected ? 4 : 1
-            scale: selected ? 1.18 : 1
+            scale: lifted ? 1.35 : selected ? 1.18 : 1
+            z: lifted ? 1 : 0
 
             Behavior on scale { NumberAnimation { duration: 90 } }
 
@@ -331,20 +442,45 @@ Item {
             }
 
             MouseArea {
+                // From the middle of the icon to where it was taken hold of.
+                property point grip
+
                 anchors.fill: parent
                 hoverEnabled: true
+                pressAndHoldInterval: 500
                 // Only when the mouse moves, so that a mouse at rest does not
                 // take the highlight away from the keyboard.
                 onPositionChanged: mouse => {
-                    if (!ring.pointerMoved(this, mouse.x, mouse.y))
+                    if (bubble.lifted && pressed) {
+                        const at = mapToItem(ring, mouse.x, mouse.y)
+                        ring.movedTo = Qt.point(at.x + grip.x, at.y + grip.y)
+                        return
+                    }
+                    if (ring.moved >= 0 || !ring.pointerMoved(this, mouse.x, mouse.y))
                         return
                     ring.currentIndex = bubble.index
                     ring.fanCurrent = -1
+                    ring.touched()
+                }
+                onPressAndHold: mouse => {
+                    const at = mapToItem(ring, mouse.x, mouse.y)
+                    grip = Qt.point(bubble.place.x - at.x, bubble.place.y - at.y)
+                    ring.touched()
+                    ring.lift(bubble.index)
+                }
+                onReleased: {
+                    if (bubble.lifted)
+                        ring.drop()
+                }
+                onCanceled: {
+                    if (bubble.lifted)
+                        ring.moved = -1
                 }
                 onClicked: mouse => {
                     ring.pointerMoved(this, mouse.x, mouse.y)
                     ring.currentIndex = bubble.index
                     ring.fanCurrent = -1
+                    ring.touched()
                     ring.activate()
                 }
             }
@@ -363,10 +499,11 @@ Item {
 
             readonly property bool selected: index === ring.fanCurrent
             readonly property bool isNew: modelData.path === ""
+            readonly property bool isAll: modelData.all === true
             readonly property point place: ring.fanIndex >= 0 ? ring.fanPosition(index)
                                                              : Qt.point(0, 0)
 
-            objectName: isNew ? "fan-new" : "fan-" + (index - 1)
+            objectName: isNew ? "fan-new" : isAll ? "fan-all" : "fan-" + (index - 1)
             x: place.x - width / 2
             y: place.y - height / 2
             width: 60
@@ -393,7 +530,10 @@ Item {
             Image {
                 anchors.centerIn: parent
                 visible: !small.isNew
-                source: ring.fanIndex >= 0 ? "images/apps/" + ring.apps[ring.fanIndex].fileIcon : ""
+                source: small.modelData.icon ? small.modelData.icon
+                        : small.isAll ? "images/apps/ondeck.svg"
+                        : ring.fanIndex >= 0 && ring.apps[ring.fanIndex].fileIcon
+                          ? "images/apps/" + ring.apps[ring.fanIndex].fileIcon : ""
                 sourceSize: Qt.size(48, 48)
             }
             Text {
@@ -401,8 +541,11 @@ Item {
                 anchors.topMargin: 5
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(implicitWidth, 104)
-                elide: Text.ElideMiddle
+                // The end of a file name tells what it is.
+                elide: small.modelData.item && small.modelData.item.kind !== "file"
+                       ? Text.ElideRight : Text.ElideMiddle
                 text: small.modelData.name
+                textFormat: Text.PlainText
                 color: "white"
                 font.pixelSize: 14
                 style: Text.Outline

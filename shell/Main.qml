@@ -32,8 +32,20 @@ Window {
     // Started with Qt's "qml" tool, the C++ part is missing: no Diggy or Inks.
     readonly property bool withoutProgram: Qt.application.name === "Qml Runtime"
 
-    // Only the prototype on Mac shows web pages itself.
+    // Only the prototype on Mac shows web pages itself. What one signs in to on
+    // them is kept by macOS for all profiles alike, so only the first profile
+    // gets them inside Albatross.
     property bool embeddedBrowser: Qt.platform.os === "osx"
+                                   && (account.currentId === "" || account.owner)
+
+    Profiles {
+        id: account
+    }
+
+    Power {
+        id: machine
+        objectName: "power"
+    }
 
     function open(app) {
         openedApp = app.name
@@ -48,9 +60,25 @@ Window {
             Qt.openUrlExternally(openedUrl)
     }
 
+    // WhatsApp connects when Albatross starts, to tell about new messages. If
+    // those are not to be shown, only while Squid is open.
+    Binding {
+        target: WhatsApp
+        property: "wanted"
+        value: Prefs.whatsapp && !Prefs.whatsappWeb && WhatsApp.available
+               && (Prefs.showUnread || window.openedView === "chat")
+    }
+
     function openFromDeck(item) {
         if (item.kind === "file") {
             open({ name: "Diggy", view: "files", path: item.path })
+        } else if (item.kind === "cloud") {
+            Prefs[item.service] = true
+            open({ name: "Diggy", view: "files" })
+            // qmllint disable missing-property
+            if (filesLoader.item)
+                filesLoader.item.showCloud(item)
+            // qmllint enable missing-property
         } else {
             const mail = item.kind === "mail"
             // It was asked for, also if it has been removed since.
@@ -59,17 +87,32 @@ Window {
             const tabs = mail ? mailLoader.item : squidLoader.item
             // qmllint disable missing-property
             if (tabs)
-                tabs.showPage(item.service, item.address ?? "")
+                tabs.showItem(item)
             // qmllint enable missing-property
         }
         backToDeck = true
     }
 
     function showRecent(index) {
+        if (Apps.list[index].view === "ondeck") {
+            ring.openFan(index, Deck.latest(6))
+            return
+        }
         // qmllint disable missing-property
         ring.openFan(index, recentLoader.item
-                     ? recentLoader.item.recent(4, Apps.list[index].ending) : [])
+                     ? recentLoader.item.recent(4, Apps.list[index].endings) : [])
         // qmllint enable missing-property
+    }
+
+    // Straight from the home screen to one thing on deck. A note is only there.
+    function openDeckItem(item) {
+        if (item.kind === "note") {
+            open(Apps.list.find(app => app.view === "ondeck"))
+            return
+        }
+        openFromDeck(item)
+        // Going back leads home, where one came from.
+        backToDeck = false
     }
 
     Loader {
@@ -133,6 +176,55 @@ Window {
         scale: Math.min(window.width / width, window.height / height)
         focus: true
 
+        // How far the window reaches beyond this surface, for what belongs in
+        // its corners.
+        readonly property size edge: Qt.size((window.width / scale - width) / 2,
+                                             (window.height / scale - height) / 2)
+        // Enter or Space has gone down on an icon, and not yet up.
+        property bool pressing: false
+
+        // Held a moment, Enter takes the icon up to be moved with the arrows.
+        Timer {
+            id: hold
+
+            interval: 600
+            onTriggered: {
+                stage.pressing = false
+                ring.lift(ring.currentIndex)
+            }
+        }
+
+        onActiveFocusChanged: {
+            if (!activeFocus) {
+                hold.stop()
+                pressing = false
+                ring.moved = -1
+            }
+        }
+
+        Keys.onReleased: event => {
+            if (!pressing || event.isAutoRepeat || (event.key !== Qt.Key_Return
+                    && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space))
+                return
+            pressing = false
+            hold.stop()
+            ring.activate()
+            event.accepted = true
+        }
+
+        // Past the outermost icon to the left is Settings, and downwards the
+        // power button, both by the bird.
+        function arrow(dx, dy) {
+            const before = ring.currentIndex
+            ring.move(dx, dy)
+            if (ring.currentIndex !== before)
+                return
+            if (dx < 0)
+                buttons.enterSettings()
+            else if (dy > 0)
+                buttons.enterPower()
+        }
+
         Keys.onPressed: event => {
             if (window.openedApp !== "") {
                 if (!event.isAutoRepeat && event.key === Qt.Key_Escape)
@@ -167,18 +259,52 @@ Window {
                 event.accepted = true
                 return
             }
+            // An icon that is held: arrows move it, Enter puts it down.
+            if (ring.moved >= 0) {
+                switch (event.key) {
+                case Qt.Key_Left: ring.push(-1, 0); break
+                case Qt.Key_Right: ring.push(1, 0); break
+                case Qt.Key_Up: ring.push(0, -1); break
+                case Qt.Key_Down: ring.push(0, 1); break
+                case Qt.Key_Escape: ring.moved = -1; break
+                case Qt.Key_Return:
+                case Qt.Key_Enter:
+                case Qt.Key_Space:
+                    if (!event.isAutoRepeat)
+                        ring.drop()
+                    break
+                }
+                event.accepted = true
+                return
+            }
             switch (event.key) {
-            case Qt.Key_Left: ring.move(-1, 0); break
+            case Qt.Key_Left: stage.arrow(-1, 0); break
             case Qt.Key_Right: ring.move(1, 0); break
             case Qt.Key_Up: ring.move(0, -1); break
-            case Qt.Key_Down: ring.move(0, 1); break
-            case Qt.Key_Tab: ring.step(1); break
-            case Qt.Key_Backtab: ring.step(-1); break
+            case Qt.Key_Down: stage.arrow(0, 1); break
+            case Qt.Key_Tab:
+                if (ring.currentIndex === ring.apps.length - 1) {
+                    ring.currentIndex = 0
+                    buttons.enterSettings()
+                } else {
+                    ring.step(1)
+                }
+                break
+            case Qt.Key_Backtab:
+                if (ring.currentIndex === 0) {
+                    ring.currentIndex = ring.apps.length - 1
+                    buttons.enterPower()
+                } else {
+                    ring.step(-1)
+                }
+                break
             case Qt.Key_Return:
             case Qt.Key_Enter:
             case Qt.Key_Space:
-                if (!event.isAutoRepeat)
-                    ring.activate()
+                if (!event.isAutoRepeat) {
+                    stage.pressing = true
+                    hold.restart()
+                }
                 break
             case Qt.Key_F11:
                 window.visibility = window.visibility === Window.FullScreen
@@ -189,14 +315,6 @@ Window {
             event.accepted = true
         }
 
-        Image {
-            x: 24
-            y: 20
-            opacity: 0.6
-            source: "images/bird.svg"
-            sourceSize: Qt.size(80, 40)
-        }
-
         Ring {
             id: ring
 
@@ -205,10 +323,34 @@ Window {
             backdrop: wallpaper
             onDeck: Deck.count
             // qmllint disable missing-property
-            unread: squidLoader.item ? squidLoader.item.unread : 0
+            unread: (squidLoader.item ? squidLoader.item.unread : 0) + WhatsApp.unread
             // qmllint enable missing-property
+            corner: Qt.point(-stage.edge.width, stage.height + stage.edge.height)
+            elsewhere: buttons.activeFocus ? buttons.label : ""
             onActivated: app => window.open(app)
             onRecentRequested: index => window.showRecent(index)
+            onDeckPicked: item => window.openDeckItem(item)
+            onTouched: stage.forceActiveFocus()
+        }
+
+        CornerButtons {
+            id: buttons
+
+            anchors.fill: parent
+            hub: ring.hubCentre
+            backdrop: wallpaper
+            onHandedBack: stage.forceActiveFocus()
+            onSettingsWanted: window.open({ name: "Settings", view: "settings" })
+            onChosen: key => {
+                if (key === "logout") {
+                    account.logOut()
+                    Qt.exit(10)
+                } else if (key === "restart") {
+                    machine.restart()
+                } else {
+                    machine.shutDown()
+                }
+            }
         }
 
         Rectangle {
@@ -367,7 +509,7 @@ Window {
 
         // With new messages on the home screen, the chats also run unseen.
         readonly property bool shown: window.openedView === "chat"
-        readonly property bool listening: Prefs.notices
+        readonly property bool listening: Prefs.showUnread
                 && Chats.list.some(chat => Prefs[chat.key])
 
         anchors.fill: parent

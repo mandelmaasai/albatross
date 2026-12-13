@@ -10,11 +10,13 @@
 #include <QSaveFile>
 #include <QStringDecoder>
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
 
-const QString suffix = QStringLiteral(".csv");
+const QString usualFamily = QStringLiteral("Arial");
+constexpr int usualSize = 12;
 constexpr int visibleRows = 100;
 constexpr int visibleColumns = 26;
 // Larger files are refused rather than cut off, which would lose data.
@@ -292,10 +294,12 @@ private:
 
     bool reference(int *row, int *column)
     {
-        static const QRegularExpression pattern(QStringLiteral("[A-Za-z]{1,2}\\d{1,5}"));
-        const QString found = match(pattern);
+        static const QRegularExpression pattern(QStringLiteral("\\$?[A-Za-z]{1,2}\\$?\\d{1,5}"));
+        QString found = match(pattern);
         if (found.isEmpty())
             return false;
+        // $ keeps a cell in place when formulas are copied in other programs.
+        found.remove(QLatin1Char('$'));
         int letters = 0;
         int across = 0;
         while (found.at(letters).isLetter())
@@ -663,7 +667,9 @@ int Spreadsheet::columnCount(const QModelIndex &parent) const
 QHash<int, QByteArray> Spreadsheet::roleNames() const
 {
     return {{Qt::DisplayRole, "display"}, {InputRole, "input"}, {NumberRole, "isNumber"},
-            {ErrorRole, "isError"}};
+            {ErrorRole, "isError"}, {BoldRole, "bold"}, {ItalicRole, "italic"},
+            {UnderlineRole, "underline"}, {AlignmentRole, "alignment"}, {SizeRole, "pointSize"},
+            {FamilyRole, "family"}};
 }
 
 QVariant Spreadsheet::data(const QModelIndex &index, int role) const
@@ -678,6 +684,8 @@ QVariant Spreadsheet::data(const QModelIndex &index, int role) const
         return value(index.row(), index.column()).kind == Value::Number;
     if (role == ErrorRole)
         return value(index.row(), index.column()).kind == Value::Error;
+    if (role >= BoldRole && role <= FamilyRole)
+        return format(index.row(), index.column()).value(QString::fromLatin1(roleNames().value(role)));
     return QVariant();
 }
 
@@ -698,6 +706,9 @@ Spreadsheet::Value Spreadsheet::value(int row, int column) const
     double number = 0;
     if (text.isEmpty()) {
         return result;
+    } else if (text.startsWith(QLatin1String("'="))) {
+        // A text that would otherwise be a formula.
+        result = Value{Value::Text, 0, text.mid(1)};
     } else if (text.startsWith(QLatin1Char('='))) {
         // A formula that needs itself, directly or through others.
         if (m_working.contains(cell))
@@ -723,7 +734,7 @@ QString Spreadsheet::display(int row, int column) const
 {
     const QString text = input(row, column);
     if (!text.startsWith(QLatin1Char('=')))
-        return text;
+        return text.startsWith(QLatin1String("'=")) ? text.mid(1) : text;
     const Value result = value(row, column);
     switch (result.kind) {
     case Value::Number: return QString::number(result.number, 'g', 12);
@@ -732,12 +743,16 @@ QString Spreadsheet::display(int row, int column) const
     }
 }
 
-void Spreadsheet::put(qint64 cell, const QString &text)
+void Spreadsheet::put(qint64 cell, const QString &text, const CellFormat &format)
 {
     if (text.isEmpty())
         m_cells.remove(cell);
     else
         m_cells.insert(cell, text);
+    if (format.isPlain())
+        m_formats.remove(cell);
+    else
+        m_formats.insert(cell, format);
 }
 
 void Spreadsheet::changed()
@@ -750,6 +765,19 @@ void Spreadsheet::changed()
     emit stateChanged();
 }
 
+void Spreadsheet::change(const QList<Change> &changes)
+{
+    if (changes.isEmpty())
+        return;
+    m_undo << changes;
+    if (m_undo.size() > 200)
+        m_undo.removeFirst();
+    m_redo.clear();
+    for (const Change &change : changes)
+        put(change.cell, change.after, change.formatAfter);
+    changed();
+}
+
 void Spreadsheet::set(int row, int column, const QString &text)
 {
     if (row < 0 || row >= m_rows || column < 0 || column >= m_columns)
@@ -758,21 +786,76 @@ void Spreadsheet::set(int row, int column, const QString &text)
     const QString before = m_cells.value(cell);
     if (text == before)
         return;
-    m_undo << Change{cell, before, text};
-    if (m_undo.size() > 200)
-        m_undo.removeFirst();
-    m_redo.clear();
-    put(cell, text);
-    changed();
+    const CellFormat format = m_formats.value(cell);
+    change({{cell, before, text, format, format}});
+}
+
+void Spreadsheet::clear(int top, int left, int bottom, int right)
+{
+    QList<Change> changes;
+    for (int row = std::max(0, top); row <= std::min(bottom, m_rows - 1); ++row) {
+        for (int column = std::max(0, left); column <= std::min(right, m_columns - 1); ++column) {
+            const qint64 cell = key(row, column);
+            if (!m_cells.contains(cell))
+                continue;
+            const CellFormat format = m_formats.value(cell);
+            changes << Change{cell, m_cells.value(cell), QString(), format, format};
+        }
+    }
+    change(changes);
+}
+
+QVariantMap Spreadsheet::format(int row, int column) const
+{
+    const CellFormat format = m_formats.value(key(row, column));
+    return {{QStringLiteral("bold"), format.bold},
+            {QStringLiteral("italic"), format.italic},
+            {QStringLiteral("underline"), format.underline},
+            {QStringLiteral("alignment"), format.alignment},
+            {QStringLiteral("pointSize"), format.size > 0 ? format.size : usualSize},
+            {QStringLiteral("family"), format.family.isEmpty() ? usualFamily : format.family}};
+}
+
+void Spreadsheet::setFormat(int top, int left, int bottom, int right, const QString &name,
+                            const QVariant &value)
+{
+    if (fileType() == QLatin1String("csv"))
+        return;
+    QList<Change> changes;
+    for (int row = std::max(0, top); row <= std::min(bottom, m_rows - 1); ++row) {
+        for (int column = std::max(0, left); column <= std::min(right, m_columns - 1); ++column) {
+            const qint64 cell = key(row, column);
+            const CellFormat before = m_formats.value(cell);
+            CellFormat after = before;
+            if (name == QLatin1String("bold"))
+                after.bold = value.toBool();
+            else if (name == QLatin1String("italic"))
+                after.italic = value.toBool();
+            else if (name == QLatin1String("underline"))
+                after.underline = value.toBool();
+            else if (name == QLatin1String("alignment"))
+                after.alignment = value.toInt();
+            else if (name == QLatin1String("pointSize"))
+                after.size = value.toInt() == usualSize ? 0 : value.toInt();
+            else if (name == QLatin1String("family"))
+                after.family = value.toString() == usualFamily ? QString() : value.toString();
+            if (after == before)
+                continue;
+            const QString text = m_cells.value(cell);
+            changes << Change{cell, text, text, before, after};
+        }
+    }
+    change(changes);
 }
 
 void Spreadsheet::undo()
 {
     if (m_undo.isEmpty())
         return;
-    const Change change = m_undo.takeLast();
-    put(change.cell, change.before);
-    m_redo << change;
+    const QList<Change> changes = m_undo.takeLast();
+    for (auto change = changes.crbegin(); change != changes.crend(); ++change)
+        put(change->cell, change->before, change->formatBefore);
+    m_redo << changes;
     changed();
 }
 
@@ -780,23 +863,49 @@ void Spreadsheet::redo()
 {
     if (m_redo.isEmpty())
         return;
-    const Change change = m_redo.takeLast();
-    put(change.cell, change.after);
-    m_undo << change;
+    const QList<Change> changes = m_redo.takeLast();
+    for (const Change &change : changes)
+        put(change.cell, change.after, change.formatAfter);
+    m_undo << changes;
     changed();
 }
 
-void Spreadsheet::copy(int row, int column) const
+void Spreadsheet::copy(int top, int left, int bottom, int right) const
 {
-    QGuiApplication::clipboard()->setText(input(row, column));
+    QStringList lines;
+    for (int row = top; row <= bottom; ++row) {
+        QStringList fields;
+        for (int column = left; column <= right; ++column)
+            fields << input(row, column);
+        lines << fields.join(QLatin1Char('\t'));
+    }
+    QGuiApplication::clipboard()->setText(lines.join(QLatin1Char('\n')));
 }
 
 void Spreadsheet::paste(int row, int column)
 {
-    // One cell at a time, so only the first line.
-    const QString text = QGuiApplication::clipboard()->text().section(QLatin1Char('\n'), 0, 0);
-    if (!text.isEmpty())
-        set(row, column, text);
+    QString text = QGuiApplication::clipboard()->text();
+    text.remove(QLatin1Char('\r'));
+    if (text.endsWith(QLatin1Char('\n')))
+        text.chop(1);
+    if (text.isEmpty() || row < 0 || column < 0 || text.size() > largestFile)
+        return;
+
+    const QStringList lines = text.split(QLatin1Char('\n'));
+    reach(std::min(row + int(lines.size()), mostRows - 1));
+    QList<Change> changes;
+    for (int down = 0; down < lines.size() && row + down < m_rows; ++down) {
+        const QStringList fields = lines.at(down).split(QLatin1Char('\t'));
+        for (int across = 0; across < fields.size() && column + across < m_columns; ++across) {
+            const qint64 cell = key(row + down, column + across);
+            const QString before = m_cells.value(cell);
+            if (fields.at(across) == before)
+                continue;
+            const CellFormat format = m_formats.value(cell);
+            changes << Change{cell, before, fields.at(across), format, format};
+        }
+    }
+    change(changes);
 }
 
 QString Spreadsheet::columnName(int column)
@@ -811,8 +920,9 @@ void Spreadsheet::reach(int row)
 {
     if (row < m_rows - 1 || m_rows >= mostRows)
         return;
-    beginInsertRows(QModelIndex(), m_rows, m_rows + 19);
-    m_rows += 20;
+    const int more = std::max(20, row + 21 - m_rows);
+    beginInsertRows(QModelIndex(), m_rows, m_rows + more - 1);
+    m_rows += more;
     endInsertRows();
 }
 
@@ -824,28 +934,17 @@ QString Spreadsheet::name() const
 void Spreadsheet::begin(const QString &folder)
 {
     const QString base = folder + QStringLiteral("/Untitled spreadsheet");
-    m_path = base + suffix;
+    m_path = base + QStringLiteral(".xlsx");
     for (int number = 2; QFile::exists(m_path); ++number)
-        m_path = base + QStringLiteral(" %1").arg(number) + suffix;
+        m_path = base + QStringLiteral(" %1.xlsx").arg(number);
     m_onDisk = false;
+    m_notice.clear();
     emit pathChanged();
 }
 
-QString Spreadsheet::load(const QString &path)
+QString Spreadsheet::readCsv(QByteArray bytes, QHash<qint64, QString> *cells)
 {
     const QString refusal = tr("Albatross cannot open this file.");
-    const QFileInfo info(path);
-    const QString area = FolderModel::documentArea();
-    if (!path.endsWith(suffix, Qt::CaseInsensitive)
-            || !info.canonicalFilePath().startsWith(area + QLatin1Char('/')))
-        return refusal;
-    if (info.size() > largestFile)
-        return tr("This file is too big for Cells.");
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return tr("The file could not be read.");
-
-    QByteArray bytes = file.readAll();
     const bool byteOrderMark = bytes.startsWith("\xEF\xBB\xBF");
     if (byteOrderMark)
         bytes.remove(0, 3);
@@ -871,19 +970,13 @@ QString Spreadsheet::load(const QString &path)
     }
     const QChar separator = QLatin1Char(semicolons > commas ? ';' : ',');
 
-    QHash<qint64, QString> cells;
     int row = 0;
     int column = 0;
-    int width = 0;
-    int height = 0;
     QString field;
     quoted = false;
     auto endField = [&] {
-        if (!field.isEmpty()) {
-            cells.insert(key(row, column), field);
-            width = std::max(width, column + 1);
-            height = row + 1;
-        }
+        if (!field.isEmpty())
+            cells->insert(key(row, column), field);
         field.clear();
     };
     for (qsizetype i = 0; i < text.size(); ++i) {
@@ -912,19 +1005,86 @@ QString Spreadsheet::load(const QString &path)
     }
     endField();
 
-    beginResetModel();
-    m_cells = cells;
-    m_values.clear();
-    m_rows = std::max(visibleRows, height + 20);
-    m_columns = std::max(visibleColumns, width);
-    endResetModel();
-    m_undo.clear();
-    m_redo.clear();
     m_separator = separator;
     m_byteOrderMark = byteOrderMark;
     m_windowsLines = text.contains(QLatin1String("\r\n"));
+    return QString();
+}
+
+QString Spreadsheet::readXlsx(const QByteArray &bytes, QHash<qint64, QString> *cells,
+                              QHash<qint64, CellFormat> *formats, bool *moreSheets) const
+{
+    Xlsx::Sheet sheet;
+    if (!Xlsx::read(bytes, mostRows, mostColumns, &sheet))
+        return tr("Albatross cannot open this file.");
+    if (sheet.tooBig)
+        return tr("This file is too big for Cells.");
+    for (const Xlsx::Cell &cell : std::as_const(sheet.cells)) {
+        if (!cell.text.isEmpty())
+            cells->insert(key(cell.row, cell.column), cell.text);
+        if (!cell.format.isPlain())
+            formats->insert(key(cell.row, cell.column), cell.format);
+    }
+    *moreSheets = sheet.moreSheets;
+    return QString();
+}
+
+QString Spreadsheet::load(const QString &path)
+{
+    const QString refusal = tr("Albatross cannot open this file.");
+    const QFileInfo info(path);
+    const QString area = FolderModel::documentArea();
+    const bool xlsx = info.suffix().compare(QLatin1String("xlsx"), Qt::CaseInsensitive) == 0;
+    if ((!xlsx && info.suffix().compare(QLatin1String("csv"), Qt::CaseInsensitive) != 0)
+            || !info.canonicalFilePath().startsWith(area + QLatin1Char('/')))
+        return refusal;
+    if (info.size() > largestFile)
+        return tr("This file is too big for Cells.");
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return tr("The file could not be read.");
+    const QByteArray bytes = file.readAll();
+
+    QHash<qint64, QString> cells;
+    QHash<qint64, CellFormat> formats;
+    bool moreSheets = false;
+    const QString problem = xlsx ? readXlsx(bytes, &cells, &formats, &moreSheets)
+                                 : readCsv(bytes, &cells);
+    if (!problem.isEmpty())
+        return problem;
+
+    int width = 0;
+    int height = 0;
+    const auto used = cells.keys() + formats.keys();
+    for (const qint64 cell : used) {
+        height = std::max(height, int(cell >> 16) + 1);
+        width = std::max(width, int(cell & 0xffff) + 1);
+    }
+
+    beginResetModel();
+    m_cells = cells;
+    m_formats = formats;
+    m_values.clear();
+    m_rows = std::max(visibleRows, height + 20);
+    m_columns = std::max(visibleColumns, width);
     m_path = path;
     m_onDisk = true;
+    m_notice.clear();
+    // A file from another program may hold more than Cells can keep, so it is
+    // left as it is, and changes are saved in a copy.
+    if (xlsx && !Xlsx::madeByAlbatross(bytes)) {
+        const QString base = info.path() + QLatin1Char('/') + info.completeBaseName()
+                + QStringLiteral(" copy");
+        m_path = base + QStringLiteral(".xlsx");
+        for (int number = 2; QFile::exists(m_path); ++number)
+            m_path = base + QStringLiteral(" %1.xlsx").arg(number);
+        m_onDisk = false;
+        m_notice = moreSheets ? tr("Only the first sheet is shown. Changes are saved in a copy")
+                              : tr("From another program: changes are saved in a copy");
+    }
+    endResetModel();
+    m_undo.clear();
+    m_redo.clear();
     m_modified = false;
     ++m_revision;
     emit pathChanged();
@@ -958,6 +1118,97 @@ QByteArray Spreadsheet::toCsv() const
     return (m_byteOrderMark ? QByteArray("\xEF\xBB\xBF") : QByteArray()) + text.toUtf8();
 }
 
+QByteArray Spreadsheet::toXlsx() const
+{
+    QList<qint64> used = m_cells.keys();
+    for (auto it = m_formats.keyBegin(); it != m_formats.keyEnd(); ++it) {
+        if (!m_cells.contains(*it))
+            used << *it;
+    }
+    // Row by row, as the file wants them.
+    std::sort(used.begin(), used.end());
+
+    QList<Xlsx::Cell> cells;
+    for (const qint64 at : std::as_const(used)) {
+        Xlsx::Cell cell;
+        cell.row = int(at >> 16);
+        cell.column = int(at & 0xffff);
+        cell.text = m_cells.value(at);
+        cell.format = m_formats.value(at);
+        if (cell.text.startsWith(QLatin1Char('='))) {
+            const Value result = value(cell.row, cell.column);
+            cell.result = result.kind == Value::Number ? Xlsx::Cell::Number
+                    : result.kind == Value::Boolean ? Xlsx::Cell::Boolean
+                    : result.kind == Value::Error ? Xlsx::Cell::Error : Xlsx::Cell::Text;
+            if (result.kind == Value::Number)
+                cell.value = QString::number(result.number, 'g', 15);
+            else if (result.kind == Value::Boolean)
+                cell.value = result.number != 0 ? QStringLiteral("TRUE") : QStringLiteral("FALSE");
+            else
+                cell.value = result.text;
+        }
+        cells << cell;
+    }
+    return Xlsx::write(cells);
+}
+
+bool Spreadsheet::write(const QString &path) const
+{
+    const QByteArray bytes = path.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive) ? toCsv()
+                                                                                        : toXlsx();
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+}
+
+bool Spreadsheet::writeEmpty(const QString &path)
+{
+    Spreadsheet empty;
+    return empty.write(path);
+}
+
+QString Spreadsheet::fileType() const
+{
+    return m_path.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive) ? QStringLiteral("csv")
+                                                                       : QStringLiteral("xlsx");
+}
+
+QString Spreadsheet::setFileType(const QString &type)
+{
+    if (m_path.isEmpty() || type == fileType()
+            || (type != QLatin1String("csv") && type != QLatin1String("xlsx")))
+        return QString();
+    const QFileInfo info(m_path);
+    const QString target = info.path() + QLatin1Char('/') + info.completeBaseName()
+            + QLatin1Char('.') + type;
+    if (QFile::exists(target))
+        return tr("There is already a file named “%1”.").arg(QFileInfo(target).fileName());
+
+    const bool toCsvFile = type == QLatin1String("csv");
+    if (toCsvFile) {
+        m_separator = QLatin1Char(',');
+        // Without the mark Excel reads letters such as å wrongly.
+        m_byteOrderMark = true;
+        m_windowsLines = false;
+    }
+    if (m_onDisk && !write(target))
+        return tr("The spreadsheet could not be saved.");
+    const QString old = m_path;
+    m_path = target;
+    if (toCsvFile) {
+        m_formats.clear();
+        m_undo.clear();
+        m_redo.clear();
+    }
+    emit pathChanged();
+    emit dataChanged(index(0, 0), index(m_rows - 1, m_columns - 1));
+    ++m_revision;
+    emit stateChanged();
+    if (!m_onDisk)
+        return QString();
+    m_modified = false;
+    return FolderModel::moveToTrash(old);
+}
+
 QString Spreadsheet::save(const QString &title)
 {
     if (m_path.isEmpty())
@@ -969,7 +1220,8 @@ QString Spreadsheet::save(const QString &title)
     if (name.contains(QLatin1Char('/')) || name.startsWith(QLatin1Char('.')))
         return tr("The name cannot contain / or start with a dot.");
 
-    const QString target = QFileInfo(m_path).path() + QLatin1Char('/') + name + suffix;
+    const QString target = QFileInfo(m_path).path() + QLatin1Char('/') + name + QLatin1Char('.')
+            + fileType();
     if (name != this->name()) {
         // A change of upper and lower case only is the same file on a Mac.
         const bool sameFile = target.compare(m_path, Qt::CaseInsensitive) == 0;
@@ -983,9 +1235,7 @@ QString Spreadsheet::save(const QString &title)
     // Another file may have taken the name since this one was started.
     if (!m_onDisk && QFile::exists(m_path))
         return tr("Another file already has that name.");
-    QSaveFile file(m_path);
-    const QByteArray bytes = toCsv();
-    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+    if (!write(m_path))
         return tr("The spreadsheet could not be saved.");
     m_onDisk = true;
     m_modified = false;

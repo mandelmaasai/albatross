@@ -1,0 +1,119 @@
+#pragma once
+
+#include "accounts.h"
+
+#include <QHash>
+#include <QVariant>
+#include <QtQml/qqmlregistration.h>
+
+// A cloud drive: OneDrive, Google Drive or Dropbox, spoken to through the
+// company's own programming interface. Folders are listed, files are fetched
+// when they are opened, and what is changed is sent back.
+class CloudDrive : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QString provider READ provider WRITE setProvider NOTIFY stateChanged)
+    // "signedout", "waiting" for the sign-in, or "ready".
+    Q_PROPERTY(QString state READ state NOTIFY stateChanged)
+    Q_PROPERTY(QString code READ code NOTIFY stateChanged)
+    Q_PROPERTY(QUrl codePage READ codePage NOTIFY stateChanged)
+    Q_PROPERTY(QString clientId READ clientId NOTIFY stateChanged)
+    // The folder shown, as {id, name, folder, size, modified, rev}.
+    Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
+    // The folders down to it, as {id, name}. Empty at the top.
+    Q_PROPERTY(QVariantList trail READ trail NOTIFY entriesChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QString message READ message NOTIFY messageChanged)
+
+public:
+    explicit CloudDrive(QObject *parent = nullptr);
+
+    QString provider() const { return m_provider; }
+    void setProvider(const QString &provider);
+    QString state() const;
+    QString code() const { return m_code; }
+    QUrl codePage() const { return m_codePage; }
+    QString clientId() const;
+    QVariantList entries() const { return m_entries; }
+    QVariantList trail() const { return m_trail; }
+    bool busy() const { return m_busy > 0; }
+    QString message() const { return m_message; }
+
+    Q_INVOKABLE void signIn(const QString &clientId, const QString &clientSecret = {});
+    Q_INVOKABLE void submitCode(const QString &code);
+    Q_INVOKABLE void cancelSignIn();
+    Q_INVOKABLE void signOut();
+
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE void openFolder(const QString &id, const QString &name);
+    // Back to a folder above: how many steps of the trail to keep.
+    Q_INVOKABLE void goTo(int depth);
+    Q_INVOKABLE void showTrail(const QVariantList &trail);
+
+    // Fetches a file to work on. Says where it is with downloaded(), and is to
+    // be told with sync() when the work is over.
+    Q_INVOKABLE void openFile(const QVariantMap &entry);
+    Q_INVOKABLE void sync(const QString &path);
+    Q_INVOKABLE void copyToHardDrive(const QVariantMap &entry);
+    // A file from the hard drive into the folder shown.
+    Q_INVOKABLE void upload(const QString &path);
+    Q_INVOKABLE void makeFolder(const QString &name);
+    Q_INVOKABLE void rename(const QVariantMap &entry, const QString &name);
+    // Moves it to the drive's own trash.
+    Q_INVOKABLE void remove(const QVariantMap &entry);
+
+signals:
+    void stateChanged();
+    void entriesChanged();
+    void busyChanged();
+    void messageChanged();
+    void downloaded(const QString &path);
+
+private:
+    // A file being worked on.
+    struct Opened
+    {
+        QString id;
+        QString folder;
+        QString name;
+        QString rev;
+        QByteArray hash;
+        bool exported = false; // A Google document, fetched as DOCX or XLSX.
+    };
+    using Done = std::function<void(const QString &error)>;
+    using Answer = std::function<void(const QJsonObject &answer, const QString &error)>;
+
+    void say(const QString &message);
+    void setBusy(bool busy);
+    QString folderId() const;
+    QString topId() const;
+    void list(const QString &folder, const QString &next, const QVariantList &found, int attempt);
+
+    // A request with the token, and a JSON answer.
+    void call(const QByteArray &verb, const QString &address, const QByteArray &body, Answer done);
+    void download(const QVariantMap &entry, const QString &folder, const QString &name,
+                  std::function<void(const QString &path, const QString &error)> done);
+    void fetch(const QNetworkRequest &request, const QByteArray &verb, const QString &path,
+               std::function<void(const QString &path, const QString &error)> done);
+    void create(const QString &folder, const QString &name, const QString &path, Done done);
+    void update(const QString &id, const QString &path, Done done);
+    void revision(const QString &id, std::function<void(const QString &, const QString &)> done);
+    void removeItem(const QString &id, Done done);
+    void sendFile(const QNetworkRequest &request, const QByteArray &verb, const QString &path,
+                  Done done);
+    void finishSync(const QString &folder, const QStringList &files, const QString &error);
+
+    QNetworkAccessManager m_network;
+    OAuth *m_auth = nullptr;
+    QString m_provider;
+    QString m_code;
+    QUrl m_codePage;
+    QString m_message;
+    QVariantList m_entries;
+    QVariantList m_trail;
+    QHash<QString, Opened> m_opened; // By the folder it was fetched into.
+    bool m_waiting = false;
+    int m_busy = 0;
+    int m_listing = 0;
+};

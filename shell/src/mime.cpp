@@ -1,0 +1,297 @@
+#include "mime.h"
+
+#include <QDateTime>
+#include <QRegularExpression>
+#include <QStringDecoder>
+#include <QTextDocumentFragment>
+#include <QUuid>
+
+namespace {
+
+// What Windows puts where Latin-1 has nothing, from 0x80.
+const char16_t windows1252[32] = {
+    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
+    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178};
+
+QString decoded(const QByteArray &bytes, const QByteArray &charset)
+{
+    const QByteArray name = charset.toLower();
+    if (name.isEmpty() || name == "utf-8" || name == "us-ascii")
+        return QString::fromUtf8(bytes);
+    if (name != "iso-8859-1" && name != "windows-1252") {
+        QStringDecoder decoder(name.constData());
+        if (decoder.isValid())
+            return decoder.decode(bytes);
+    }
+    QString result = QString::fromLatin1(bytes);
+    for (QChar &character : result) {
+        if (character.unicode() >= 0x80 && character.unicode() < 0xA0)
+            character = windows1252[character.unicode() - 0x80];
+    }
+    return result;
+}
+
+QByteArray fromQuotedPrintable(const QByteArray &bytes, bool header)
+{
+    QByteArray result;
+    result.reserve(bytes.size());
+    for (qsizetype i = 0; i < bytes.size(); ++i) {
+        const char byte = bytes.at(i);
+        if (header && byte == '_') {
+            result += ' ';
+        } else if (byte != '=') {
+            result += byte;
+        } else if (i + 1 < bytes.size() && bytes.at(i + 1) == '\n') {
+            ++i; // A line that goes on.
+        } else if (i + 2 < bytes.size() && bytes.at(i + 1) == '\r' && bytes.at(i + 2) == '\n') {
+            i += 2;
+        } else {
+            bool ok = false;
+            const int value = bytes.mid(i + 1, 2).toInt(&ok, 16);
+            if (ok) {
+                result += char(value);
+                i += 2;
+            } else {
+                result += byte;
+            }
+        }
+    }
+    return result;
+}
+
+// Where the header ends and the content begins.
+qsizetype contentStart(const QByteArray &message)
+{
+    const qsizetype windows = message.indexOf("\r\n\r\n");
+    const qsizetype unix = message.indexOf("\n\n");
+    if (windows >= 0 && (unix < 0 || windows < unix))
+        return windows + 4;
+    return unix >= 0 ? unix + 2 : message.size();
+}
+
+// The value of a parameter such as boundary="abc".
+QByteArray parameter(const QByteArray &header, const QByteArray &name)
+{
+    const QRegularExpression pattern(
+            QStringLiteral(";\\s*%1\\*?=\\s*(?:\"([^\"]*)\"|([^;\\s]*))")
+                    .arg(QString::fromLatin1(name)),
+            QRegularExpression::CaseInsensitiveOption);
+    const auto found = pattern.match(QString::fromUtf8(header));
+    const QString value = found.captured(1).isEmpty() ? found.captured(2) : found.captured(1);
+    return value.toUtf8();
+}
+
+struct Parts
+{
+    QString plain;
+    QString page;
+    QStringList attachments;
+};
+
+void read(const QByteArray &part, Parts &parts, int depth)
+{
+    const auto header = Mime::headers(part);
+    const QByteArray content = part.mid(contentStart(part));
+    const QByteArray type = header.value("content-type", "text/plain");
+    const QByteArray kind = type.split(';').first().trimmed().toLower();
+    const QByteArray disposition = header.value("content-disposition");
+
+    if (kind.startsWith("multipart/") && depth < 10) {
+        const QByteArray boundary = "--" + parameter(type, "boundary");
+        if (boundary.size() == 2)
+            return;
+        qsizetype at = content.indexOf(boundary);
+        while (at >= 0) {
+            const qsizetype start = content.indexOf('\n', at);
+            if (start < 0 || content.mid(at + boundary.size(), 2) == "--")
+                break;
+            const qsizetype end = content.indexOf("\n" + boundary, start);
+            QByteArray inner = content.mid(start + 1, end < 0 ? -1 : end - start - 1);
+            if (inner.endsWith('\r'))
+                inner.chop(1);
+            read(inner, parts, depth + 1);
+            at = end < 0 ? -1 : end + 1;
+        }
+        return;
+    }
+
+    QByteArray name = parameter(disposition, "filename");
+    if (name.isEmpty())
+        name = parameter(type, "name");
+    if (disposition.trimmed().toLower().startsWith("attachment")
+            || (kind != "text/plain" && kind != "text/html")) {
+        if (!name.isEmpty())
+            parts.attachments.append(Mime::text(name));
+        return;
+    }
+
+    const QByteArray encoding = header.value("content-transfer-encoding").trimmed().toLower();
+    const QByteArray bytes = encoding == "base64" ? QByteArray::fromBase64(content)
+                             : encoding == "quoted-printable" ? fromQuotedPrintable(content, false)
+                                                              : content;
+    const QString words = decoded(bytes, parameter(type, "charset"));
+    QString &into = kind == "text/html" ? parts.page : parts.plain;
+    if (!into.isEmpty())
+        into += QLatin1Char('\n');
+    into += words;
+}
+
+// A header line that may hold any letters.
+QByteArray coded(const QString &value)
+{
+    bool plain = true;
+    for (const QChar character : value)
+        plain = plain && character.unicode() >= 32 && character.unicode() < 127;
+    if (plain)
+        return value.toLatin1();
+    QByteArray result;
+    for (qsizetype at = 0; at < value.size();) {
+        qsizetype length = qMin<qsizetype>(15, value.size() - at);
+        if (value.at(at + length - 1).isHighSurrogate() && at + length < value.size())
+            ++length; // Not through the middle of a character.
+        if (!result.isEmpty())
+            result += "\r\n ";
+        result += "=?UTF-8?B?" + value.mid(at, length).toUtf8().toBase64() + "?=";
+        at += length;
+    }
+    return result;
+}
+
+// Nothing typed by a person may start a new header line.
+QString oneLine(QString value)
+{
+    value.replace(QLatin1Char('\r'), QLatin1Char(' '));
+    value.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    return value.trimmed();
+}
+
+} // namespace
+
+QHash<QByteArray, QByteArray> Mime::headers(const QByteArray &message)
+{
+    QHash<QByteArray, QByteArray> result;
+    QByteArray name;
+    for (QByteArray line : message.left(contentStart(message)).split('\n')) {
+        if (line.endsWith('\r'))
+            line.chop(1);
+        if (line.startsWith(' ') || line.startsWith('\t')) {
+            if (!name.isEmpty())
+                result[name] += ' ' + line.trimmed();
+            continue;
+        }
+        const qsizetype colon = line.indexOf(':');
+        name = colon > 0 ? line.left(colon).toLower() : QByteArray();
+        if (!name.isEmpty() && !result.contains(name))
+            result.insert(name, line.mid(colon + 1).trimmed());
+        else
+            name.clear();
+    }
+    return result;
+}
+
+QString Mime::text(const QByteArray &value)
+{
+    static const QRegularExpression word(
+            QStringLiteral("=\\?([^?*]+)(?:\\*[^?]*)?\\?([bBqQ])\\?([^?]*)\\?="));
+    // Latin-1 keeps every byte as it is, so that positions fit.
+    const QString raw = QString::fromLatin1(value);
+    QString result;
+    qsizetype at = 0;
+    bool afterWord = false;
+    auto found = word.globalMatch(raw);
+    while (found.hasNext()) {
+        const auto match = found.next();
+        const QString between = raw.mid(at, match.capturedStart() - at);
+        // Space between two coded words is not part of the text.
+        if (!afterWord || !between.trimmed().isEmpty())
+            result += QString::fromUtf8(between.toLatin1());
+        const QByteArray content = match.captured(3).toLatin1();
+        result += decoded(match.captured(2).toLower() == QLatin1String("b")
+                                  ? QByteArray::fromBase64(content)
+                                  : fromQuotedPrintable(content, true),
+                          match.captured(1).toLatin1());
+        at = match.capturedEnd();
+        afterWord = true;
+    }
+    result += QString::fromUtf8(raw.mid(at).toLatin1());
+    return result;
+}
+
+QString Mime::senderName(const QString &from)
+{
+    const qsizetype angle = from.indexOf(QLatin1Char('<'));
+    QString name = angle > 0 ? from.left(angle).trimmed() : QString();
+    name.remove(QLatin1Char('"'));
+    if (!name.isEmpty())
+        return name;
+    QString address = from.mid(angle + 1);
+    address.remove(QLatin1Char('>'));
+    return address.trimmed();
+}
+
+QStringList Mime::addresses(const QString &list)
+{
+    static const QRegularExpression separator(
+            QStringLiteral("[,;](?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)"));
+    static const QRegularExpression angled(QStringLiteral("<([^<>]*)>\\s*$"));
+    static const QRegularExpression address(
+            QStringLiteral("^[^\\s<>@,;:\"()]+@[^\\s<>@,;:\"()]+\\.[^\\s<>@,;:\"()]+$"));
+    QStringList result;
+    const QStringList pieces = list.split(separator, Qt::SkipEmptyParts);
+    for (const QString &piece : pieces) {
+        QString one = piece.trimmed();
+        if (one.isEmpty())
+            continue;
+        const auto found = angled.match(one);
+        if (found.hasMatch())
+            one = found.captured(1).trimmed();
+        if (!address.match(one).hasMatch())
+            return {};
+        result.append(one);
+    }
+    return result;
+}
+
+QString Mime::body(const QByteArray &message)
+{
+    Parts parts;
+    read(message, parts, 0);
+    QString result = !parts.plain.trimmed().isEmpty() ? parts.plain
+                     : QTextDocumentFragment::fromHtml(parts.page).toPlainText();
+    result.remove(QLatin1Char('\r'));
+    result.remove(QChar::ObjectReplacementCharacter); // Where pictures were.
+    static const QRegularExpression gaps(QStringLiteral("\n[ \t]*\n([ \t]*\n)+"));
+    result.replace(gaps, QStringLiteral("\n\n"));
+    result = result.trimmed();
+    if (!parts.attachments.isEmpty())
+        result += QStringLiteral("\n\nAttached: ") + parts.attachments.join(QStringLiteral(", "));
+    return result;
+}
+
+QByteArray Mime::compose(const QString &from, const QStringList &to, const QString &subject,
+                         const QString &text, const QString &inReplyTo)
+{
+    QByteArray message;
+    message += "From: <" + from.toUtf8() + ">\r\n";
+    message += "To: " + to.join(QStringLiteral(",\r\n ")).toUtf8() + "\r\n";
+    message += "Subject: " + coded(oneLine(subject)) + "\r\n";
+    message += "Date: " + QDateTime::currentDateTime().toString(Qt::RFC2822Date).toLatin1() + "\r\n";
+    message += "Message-ID: <" + QUuid::createUuid().toByteArray(QUuid::WithoutBraces) + "@"
+               + from.section(QLatin1Char('@'), 1).toUtf8() + ">\r\n";
+    const QString answered = oneLine(inReplyTo);
+    if (!answered.isEmpty()) {
+        message += "In-Reply-To: " + answered.toUtf8() + "\r\n";
+        message += "References: " + answered.toUtf8() + "\r\n";
+    }
+    message += "MIME-Version: 1.0\r\n"
+               "Content-Type: text/plain; charset=utf-8\r\n"
+               "Content-Transfer-Encoding: base64\r\n\r\n";
+    QString lines = text;
+    lines.remove(QLatin1Char('\r'));
+    lines.replace(QLatin1Char('\n'), QLatin1String("\r\n"));
+    const QByteArray encoded = lines.toUtf8().toBase64();
+    for (qsizetype at = 0; at < encoded.size(); at += 76)
+        message += encoded.mid(at, 76) + "\r\n";
+    return message;
+}

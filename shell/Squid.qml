@@ -11,5 +11,8 @@ ServiceTabs {
     addName: "addChat"
     adderTitle: "Add or remove chats"
     emptyText: "No chats yet. Add one with + or in Settings."
-    keepAll: Prefs.notices
+    keepAll: Prefs.showUnread
+    clientFor: key => key === "whatsapp" && WhatsApp.available && !Prefs.whatsappWeb
+                      ? "ChatClient.qml" : ""
+    hasClient: key => key === "whatsapp" && WhatsApp.available
 }

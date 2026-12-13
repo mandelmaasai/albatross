@@ -94,25 +94,31 @@ void Frost::updatePolish()
     const QRectF here = mapRectToItem(m_backdrop, QRectF(0, 0, width(), height()));
     const QRectF behind((here.topLeft() - offset) / scale, here.size() / scale);
 
-    // A little more than what is behind, so that the edge is blurred with what
-    // is outside it. Made small first, which blurs most of it and costs little.
-    const qreal margin = 0.125;
-    const QRect taken = behind.adjusted(-behind.width() * margin, -behind.height() * margin,
-                                        behind.width() * margin, behind.height() * margin)
-                                .toRect();
-    const int shrink = 5;
-    QImage small = picture.copy(taken).scaled(qMax(1, qRound(width() * (1 + 2 * margin) / shrink)),
-                                              qMax(1, qRound(height() * (1 + 2 * margin) / shrink)),
-                                              Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    // A good deal more than what is behind, so that also a small circle gets
+    // the colours from around it. Made small first, which blurs most of it and
+    // costs little.
+    const qreal perPixel = width() / behind.width();
+    const qreal margin = 48 / perPixel;
+    const QRect taken = behind.adjusted(-margin, -margin, margin, margin).toRect();
+    const int shrink = 12;
+    // Where the circle reaches past the edge of the picture there is nothing to
+    // take, and nothing is drawn there.
+    const QRect inside = taken.intersected(picture.rect());
+    if (inside.isEmpty())
+        return;
+    const QRectF target((inside.x() - behind.x()) * perPixel, (inside.y() - behind.y()) * perPixel,
+                        inside.width() * perPixel, inside.height() * perPixel);
+    QImage small = picture.copy(inside).scaled(qMax(1, qRound(target.width() / shrink)),
+                                               qMax(1, qRound(target.height() / shrink)),
+                                               Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     for (int pass = 0; pass < 3; ++pass)
-        small = boxBlur(small, 2);
+        small = boxBlur(small, 3);
 
-    m_blurred = QImage(qRound(width()), qRound(height()), QImage::Format_RGB32);
+    m_blurred = QImage(qRound(width()), qRound(height()), QImage::Format_ARGB32_Premultiplied);
+    m_blurred.fill(Qt::transparent);
     QPainter painter(&m_blurred);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    painter.drawImage(QRectF(-width() * margin, -height() * margin,
-                             width() * (1 + 2 * margin), height() * (1 + 2 * margin)),
-                      small);
+    painter.drawImage(target, small);
 }
 
 void Frost::paint(QPainter *painter)

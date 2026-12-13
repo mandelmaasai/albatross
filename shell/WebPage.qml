@@ -6,6 +6,11 @@ import QtWebView
 WebView {
     property url start
 
+    // A web page is a window of its own on top of Albatross's, and Qt does not
+    // hide one that is created while it is not to be seen. So it is also moved
+    // out of the way, or chats that run unseen would cover the home screen.
+    x: visible ? 0 : width + 10000
+
     // WhatsApp turns away browsers it does not recognise, and on a Mac it
     // advertises its own app above the QR code. This is WebKit on Linux, which
     // Albatross is meant to be.

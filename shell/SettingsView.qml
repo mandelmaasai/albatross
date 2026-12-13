@@ -12,10 +12,16 @@ FocusScope {
 
     objectName: "settings"
 
-    readonly property var topics: ["Appearance", "Controls", "Drives", "Robin Email", "Squid", "Privacy", "About"]
+    // "Profile" is there when somebody has logged in.
+    readonly property var topics: (account.currentId !== "" ? ["Profile"] : [])
+            .concat(["Appearance", "Controls", "Drives", "Robin Email", "Squid", "Privacy", "About"])
     property string topic: topics[0]
 
     signal homeClicked()
+
+    Profiles {
+        id: account
+    }
 
     function step(direction) {
         const index = topics.indexOf(topic) + direction
@@ -192,6 +198,12 @@ FocusScope {
             width: Math.min(640, parent.width)
             height: childrenRect.height
 
+            ProfileSettings {
+                width: parent.width
+                visible: settings.topic === "Profile"
+                profiles: account
+            }
+
             Column {
                 width: parent.width
                 spacing: 24
@@ -218,6 +230,12 @@ FocusScope {
                         { label: "12-hour", value: false }
                     ]
                     onChosen: value => Prefs.clock24 = value
+                }
+                BarButton {
+                    objectName: "resetIcons"
+                    visible: Prefs.iconPlaces !== "{}"
+                    text: "Put the icons back in the ring"
+                    onClicked: Prefs.iconPlaces = "{}"
                 }
             }
 
@@ -320,18 +338,18 @@ FocusScope {
                     objectName: "toggle-notices"
                     width: parent.width
                     text: "Show new messages on the home screen"
-                    checked: Prefs.notices
-                    onToggled: Prefs.notices = !Prefs.notices
+                    checked: Prefs.showUnread
+                    onToggled: Prefs.showUnread = !Prefs.showUnread
                 }
                 Text {
                     width: parent.width
                     wrapMode: Text.Wrap
                     text: "Each chat belongs to a company that can collect data when you use it. "
                           + "WhatsApp and Messenger belong to Meta. "
-                          + (Prefs.notices
+                          + (Prefs.showUnread
                              ? "The chats that are on connect as soon as Albatross starts, and stay "
                                + "connected to count new messages. This uses more memory."
-                             : "Nothing is contacted until a chat is turned on and opened in Squid.")
+                             : "A chat is not contacted until Squid is opened.")
                     color: "#c8d3ea"
                     font.pixelSize: 15
                 }

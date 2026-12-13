@@ -5,12 +5,16 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # 6.8 is the Qt version in Debian stable.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Gui Qml Quick)
+# Network is for mail and cloud drives. Qt Qml uses it too.
+find_package(Qt6 6.8 REQUIRED COMPONENTS Gui Network Qml Quick)
 qt_standard_project_setup(REQUIRES 6.8)
+# For the zip files that DOCX and XLSX are. Qt uses zlib too.
+find_package(ZLIB REQUIRED)
 
 file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png images/*.jpg)
 
-set_source_files_properties(Prefs.qml Deck.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(Prefs.qml Deck.qml Cloud.qml WhatsApp.qml
+                            PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # The interface is a library so that the tests can load the same code.
 qt_add_library(albatross_ui STATIC)
@@ -22,7 +26,12 @@ qt_add_qml_module(albatross_ui
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/Albatross
     QML_FILES
         Main.qml
+        Login.qml
+        ProfileSettings.qml
         Ring.qml
+        ArcText.qml
+        CornerButtons.qml
+        Glass.qml
         RecentDocuments.qml
         Browser.qml
         FileManager.qml
@@ -43,6 +52,16 @@ qt_add_qml_module(albatross_ui
         Deck.qml
         DeckSheet.qml
         OnDeck.qml
+        Field.qml
+        SignIn.qml
+        Cloud.qml
+        CloudView.qml
+        MailClient.qml
+        WhatsApp.qml
+        ChatClient.qml
+        MediaViewer.qml
+        VideoClip.qml
+        EmojiSheet.qml
         mail.js
         WebPage.qml
         AppBar.qml
@@ -66,20 +85,80 @@ qt_add_qml_module(albatross_ui
         src/document.cpp
         src/spreadsheet.h
         src/spreadsheet.cpp
+        src/zip.h
+        src/zip.cpp
+        src/office.h
+        src/office.cpp
+        src/docx.h
+        src/docx.cpp
+        src/xlsx.h
+        src/xlsx.cpp
+        src/accounts.h
+        src/accounts.cpp
+        src/clouddrive.h
+        src/clouddrive.cpp
+        src/mime.h
+        src/mime.cpp
+        src/mailbox.h
+        src/mailbox.cpp
+        src/courier.h
+        src/courier.cpp
+        src/profiles.h
+        src/profiles.cpp
+        src/power.h
+        src/power.cpp
     RESOURCES ${images}
 )
 target_include_directories(albatross_ui PUBLIC src)
-target_link_libraries(albatross_ui PUBLIC Qt6::Gui Qt6::Qml Qt6::Quick)
+target_link_libraries(albatross_ui PUBLIC Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick
+                      PRIVATE ZLIB::ZLIB)
 
 qt_add_executable(albatross src/main.cpp)
-target_link_libraries(albatross PRIVATE albatross_uiplugin Qt6::Gui Qt6::Qml)
+target_link_libraries(albatross PRIVATE albatross_ui albatross_uiplugin Qt6::Gui Qt6::Qml)
+
+# WhatsApp is spoken by a helper program written in Go, in courier/. Without Go,
+# or with one too old for its library, Albatross is built without it and shows
+# WhatsApp's web page. The first build downloads the libraries it names.
+find_program(GO_EXECUTABLE go HINTS /opt/homebrew/bin /usr/local/go/bin)
+set(go_version "")
+if(GO_EXECUTABLE)
+    execute_process(COMMAND ${GO_EXECUTABLE} env GOVERSION
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE go_version OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    string(REGEX REPLACE "^go" "" go_version "${go_version}")
+endif()
+if(go_version VERSION_GREATER_EQUAL 1.26)
+    set(go_env CGO_ENABLED=0)
+    if(CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
+        list(APPEND go_env GOARCH=arm64)
+    endif()
+    file(GLOB courier_sources CONFIGURE_DEPENDS courier/*.go courier/go.mod courier/go.sum)
+    add_custom_command(
+        OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/albatross-courier
+        COMMAND ${CMAKE_COMMAND} -E env ${go_env} ${GO_EXECUTABLE} build -trimpath
+                "-ldflags=-s -w" -o ${CMAKE_CURRENT_BINARY_DIR}/albatross-courier .
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/courier
+        DEPENDS ${courier_sources}
+        COMMENT "Building the WhatsApp helper"
+        VERBATIM)
+    add_custom_target(albatross_courier ALL
+        DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/albatross-courier)
+else()
+    message(STATUS "Go 1.26 or newer not found: building without the WhatsApp helper")
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     qt_add_executable(tst_shell tests/tst_shell.cpp)
-    target_link_libraries(tst_shell PRIVATE albatross_uiplugin Qt6::Quick Qt6::Test)
+    target_link_libraries(tst_shell PRIVATE albatross_ui albatross_uiplugin Qt6::Quick Qt6::Test)
     add_test(NAME shell COMMAND tst_shell)
     set_tests_properties(shell PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    if(TARGET albatross_courier)
+        add_dependencies(tst_shell albatross_courier)
+        add_test(NAME courier
+            COMMAND ${CMAKE_COMMAND} -E env ${go_env} ${GO_EXECUTABLE} test ./...
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/courier)
+    endif()
 endif()

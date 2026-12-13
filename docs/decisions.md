@@ -85,21 +85,69 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | Diggy has a light theme; the rest of Albatross is dark | The developer's choice |
 | The albatross emblem is the logo in the middle of the home screen, and the circle for holding Esc has its blue and red | One identity. Check the terms of the tool that made the logo before a public release |
 | The logo sits on frosted glass: the background blurred once in C++, not with a graphics effect | Keeps the picture visible and costs nothing while idle, also without a good graphics card |
-| Mail is called Robin Email. Each service (Gmail, Outlook, Proton Mail, iCloud Mail, Yahoo Mail) is a tab with its own web mail, as the chats are in Squid | Works without Albatross handling passwords or mail. A mail program of our own (IMAP) would use less memory and work offline, but is much more work; not decided |
+| Mail is called Robin Email. Each service (Gmail, Outlook, Proton Mail, iCloud Mail, Yahoo Mail) is a tab with its own web mail, as the chats are in Squid | Gmail and Outlook have since got a view of their own, see below; the others are still web mail |
 | On Deck takes the place of Photos in the ring. It lists what is marked to be dealt with: files and folders from Diggy, mail and chats through a button in Robin Email and Squid, and notes of one's own. A blue number on its icon tells how many are left | One picture of what needs doing |
 | For mail and chats, On Deck keeps the text that was selected on the page (or its title) and the page's address | The services' pages cannot be looked into in any other way. Whether the address leads to the very message depends on the service |
 | Where the Outlook inbox turned up after signing in is remembered and opened the next time | Its common sign-in asked for the user name every time |
-| Cells has an fx button with twenty common Excel functions. Cells are marked by tapping the first and the last | Formulas without having to type them, also with a finger |
-| Squid uses WhatsApp's own web page, not an API | Meta offers no API for private accounts, and unofficial clients risk getting the account banned |
+| Cells has an fx button with twenty common Excel functions. In its window, the cells of a function are chosen by tapping the first and the last | Formulas without having to type them, also with a finger |
+| WhatsApp has a simple view of its own, through the unofficial library whatsmeow in a helper program written in Go (`shell/courier`) | The developer's choice. It should use far less memory than the web page. Meta does not allow it, and the account can be suspended. The library only exists in Go |
+| The helper uses an SQLite written in Go and is built without C. It is left out if Go 1.26 or newer is missing | One program without new system libraries, and the rest of Albatross still builds |
+| The helper keeps the messages itself. Text, pictures and GIFs are shown; films, sound, calls and the rest are left to the phone | WhatsApp does not keep messages for a linked device. A small client was asked for |
+| A GIF is played with Qt Multimedia, loaded only when one is opened | WhatsApp's GIFs are short films. On the Mac it added about 14 MB while playing; not measured on Linux |
+| Emojis are chosen from a list of 128 in Squid. On Linux they need the font fonts-noto-color-emoji | Works with keyboard, pointer, finger and gamepad, without an on-screen keyboard |
+| Inks saves DOCX. Cells saves XLSX, or CSV if chosen | Other people's programs read them. HTML documents from before are still opened and kept as HTML |
+| DOCX and XLSX are read and written by our own code on top of zlib, instead of a library | Qt cannot do it, zlib is already loaded by Qt, and an office library would not fit the memory budget. Only what Inks and Cells can show is kept |
+| A DOCX or XLSX made by another program is never written over. Changes are saved in a copy | It can hold things that would be lost, such as tables, charts or more sheets |
+| Changing a spreadsheet between XLSX and CSV moves the old file to the trash. Losing formatting is asked about first | One spreadsheet stays one file, and nothing is deleted |
+| Several cells are marked by dragging, with Shift, or with a dot in the corner of the marked cell | Dragging is what one knows with a mouse; the dot is for a finger, which otherwise scrolls |
+| In Diggy a click on a file chooses it, and what can be done with it is shown as buttons, with Open first. Folders open at once | Nothing is opened by mistake, and everything can be reached without a small menu |
+| Gmail, Outlook, OneDrive, Google Drive and Dropbox have views of their own, written in C++ and QML on Qt Network. The web page remains as a choice | They work like the rest of Albatross and need no web engine. No new dependency |
+| Mail is shown as plain text, only the inbox, and a connection is made for each thing done | Simple, light, and nothing in a mail can report that it was read |
+| Sign-ins use OAuth, except Gmail, which uses an app password. Users register their own app with each company | Albatross never sees those passwords. A registration of Albatross's own is needed before others than the developer can use it easily |
+| A file from a cloud drive is fetched to be worked on and sent back when closed. If it was changed there meanwhile, it is saved as a copy | Nothing is written over |
+| "Show new messages on the home screen" is on by default | The number on Squid is expected. It costs memory, so it can be turned off |
+| Folders are renamed, moved and deleted from the three dots in the tree | A click on a folder opens it, so it cannot also choose it |
+| Diggy has a trash, which remembers where things were. Nothing in it is among the recent documents | A mistake can be undone, and what is thrown away stays out of sight |
 
-## Proposals, not decided
+## 2026-12-13: Profiles
+
+| Decision | Reason |
+|---|---|
+| A profile is a name, a password and a home folder of its own, where documents, settings, accounts and chats are kept | Like any operating system. Albatross already keeps everything under the home folder |
+| In the finished system the profiles are Debian's own users, and Debian is not modified | Linux already keeps users apart, checks passwords (PAM) and protects their files. A system of our own would be weaker, and a changed Debian would have to be maintained by us |
+| Albatross adds its own login screen, through greetd, and a small program with the right to create users (not built yet) | greetd is in Debian and light. Only that one small program needs to run as administrator |
+| Until then the prototype keeps the list of profiles itself (`src/profiles.cpp`), with salted password hashes | So that the screens can be tried on the Mac. It closes Albatross, not the files |
+| The first profile takes over the home folder that Albatross already used. Only it can allow new profiles | Nothing is moved or lost. Like the first user of an installed system |
+
+## 2026-12-13: Home screen, second round
+
+| Decision | Reason |
+|---|---|
+| The bird is right in the lower left corner of the window, in a circle that reaches past its edges. The ring of apps stays where it was | Leaves the middle of the picture free |
+| The name of what is highlighted is written in an arc inside the circle, and rolls if it does not fit | One place to read it, also for long names of documents |
+| The faint bird in the upper left corner of the home screen is gone. The albatross buttons in the apps remain | The bird is already on the home screen |
+| Settings sits above the circle and the power button to the right of it. Settings is no longer in the ring, and neither of the two can be moved. Each has a circle of its own like the bird's, all three of strongly blurred glass with no colour of its own, so that Settings and power are only their symbols. The two mirror each other about the line from the corner | What concerns the computer itself is in one place, and is always found there |
+| The power button unfolds Log out, Restart and Shut down around it. Holding it logs out | The same hold as for closing an app. The small buttons take one press: they are only reached by unfolding first |
+| Restart and shut down use `systemctl` | It is in Debian already, and asks no administrator's password of the person at the computer |
+| Icons are moved by holding and dragging, or by holding Enter and using the arrows. One put on another changes places with it. The places are kept per profile, and Settings puts the ring back | Every way of steering can do it, and no icon can hide another |
+| Enter and Space open an icon when the key is let go | Holding the key has to be told apart from pressing it |
+| Clicking On Deck shows the six latest things on it around the icon, and All | One click to the thing itself, like the recent documents of Inks |
+
 
 - **Cloud services and stores:** Chrome, Play Store, Google Drive and OneDrive (in the sketch) are not preinstalled. Users add what they want. Play Store would also need a heavy Android layer on Linux.
 - **Glass effects:** a background blurred in advance instead of live blur, if measurements on old graphics hardware show it is needed.
 
 ## Open questions
 
-- How should Squid work on Linux? The tabs on the Mac use Apple's web engine. Carrying an engine on Linux is heavy, and separate Firefox windows would not be tabs inside Squid.
+- Passwords and names have to be written with a keyboard. An on-screen keyboard is needed for touch and gamepad, above all on the login screen.
+- Should the files of a profile be encrypted? A password alone does not protect them if the computer or the disk is taken. To be weighed: the whole disk (LUKS) or each profile.
+- How is a profile removed, and what becomes of its files?
+- The WhatsApp helper needs Go 1.26 or newer. Debian stable's Go is older, so the ISO build has to fetch Go from elsewhere.
+- GIFs can be received but not sent. A .gif file has to be made into an H.264 film first: the FFmpeg part of Qt Multimedia could do that on Linux, but Qt on the Mac does not have it.
+- WhatsApp turns away programs that are too old. The library then has to be updated, and Albatross built again. How does that reach an installed computer?
+- Should Albatross register its own app with Microsoft, Google and Dropbox?
+
+- How should the web pages in Squid, Robin Email and Diggy work on Linux? The tabs on the Mac use Apple's web engine. Carrying an engine on Linux is heavy, and separate Firefox windows would not be tabs inside Squid.
 - How much memory do the chats need? WhatsApp in particular may be heavy on a 2 GB computer.
 
 - Which old computer will be used for testing?

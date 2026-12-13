@@ -1,0 +1,649 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import "paths.js" as Paths
+
+// A cloud drive in Diggy. It works as the hard drive does: a folder opens at
+// once, and a file that is chosen shows what can be done with it.
+FocusScope {
+    id: view
+
+    // The CloudDrive shown, or null, and its name.
+    property var drive: null
+    property string service
+    property string name
+    property var folderModel
+    // The entry chosen, and one to be chosen when it has arrived.
+    property var selected: null
+    property string wanted
+
+    readonly property bool ready: drive !== null && drive.state === "ready"
+    readonly property bool openable: selected !== null && !selected.folder
+            && (Paths.documentEnding(selected.fileName) !== "" || Paths.isSpreadsheet(selected.fileName))
+
+    // A fetched file is to be opened.
+    signal editRequested(var drive, string path)
+    signal webChosen()
+
+    function enter() {
+        if (ready)
+            list.forceActiveFocus()
+        else
+            signIn.enter()
+    }
+
+    function choose(entry) {
+        selected = entry
+    }
+
+    function activate(entry) {
+        if (entry.folder) {
+            selected = null
+            drive.openFolder(entry.id, entry.name)
+            list.forceActiveFocus()
+        } else {
+            choose(entry)
+            if (openable)
+                openButton.forceActiveFocus()
+            else
+                copyButton.forceActiveFocus()
+        }
+    }
+
+    // What was chosen in On Deck.
+    function show(item) {
+        wanted = item.ref
+        if (drive !== null && drive.state === "ready")
+            drive.showTrail(item.trail ?? [])
+    }
+
+    function deckItem(entry) {
+        return { kind: "cloud", service: view.service, ref: entry.id, title: entry.name,
+                 folder: entry.folder, trail: view.drive.trail }
+    }
+
+    onDriveChanged: {
+        selected = null
+        if (drive !== null && drive.state === "ready")
+            drive.refresh()
+    }
+
+    Keys.onEscapePressed: event => {
+        if (selected !== null) {
+            selected = null
+            list.forceActiveFocus()
+        }
+        event.accepted = false
+    }
+
+    Connections {
+        target: view.drive
+        ignoreUnknownSignals: true
+
+        function onDownloaded(path) {
+            // Not if something else has come into view while it was on its way.
+            if (view.visible)
+                view.editRequested(view.drive, path)
+        }
+
+        function onEntriesChanged() {
+            const entries = view.drive.entries
+            const id = view.wanted !== "" ? view.wanted : view.selected?.id
+            const at = entries.findIndex(entry => entry.id === id)
+            view.selected = at >= 0 ? entries[at] : null
+            if (at >= 0) {
+                view.wanted = ""
+                list.currentIndex = at
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "white"
+    }
+
+    SignIn {
+        id: signIn
+
+        anchors.fill: parent
+        visible: !view.ready
+        focus: visible
+        light: true
+        heading: "Sign in to " + view.name
+        explanation: view.service === "onedrive"
+                ? "Microsoft only lets in apps that are registered. Register one as described in "
+                  + "docs/accounts.md and type its Application (client) ID. The password is then "
+                  + "typed on Microsoft's own page."
+                : view.service === "googledrive"
+                ? "Google only lets in apps that are registered. Register one as described in "
+                  + "docs/accounts.md and type its client ID and secret. The password is then typed "
+                  + "on Google's own page."
+                : "Dropbox only lets in apps that are registered. Register one as described in "
+                  + "docs/accounts.md and type its app key. The password is then typed on Dropbox's "
+                  + "own page."
+        fields: {
+            const id = view.drive?.clientId ?? ""
+            if (view.service === "googledrive")
+                return [{ key: "client", label: "Client ID", value: id },
+                        { key: "secret", label: "Client secret", secret: true }]
+            return [{ key: "client", value: id,
+                      label: view.service === "dropbox" ? "App key" : "Application (client) ID" }]
+        }
+        waiting: view.drive?.state === "waiting"
+        code: view.drive?.code ?? ""
+        codePage: view.drive?.codePage ?? ""
+        asksForCode: view.service === "dropbox"
+        notice: view.drive?.message ?? ""
+        onSubmitted: values => view.drive.signIn(values.client, values.secret ?? "")
+        onCodeSubmitted: code => view.drive.submitCode(code)
+        onCancelled: view.drive.cancelSignIn()
+        onWebChosen: view.webChosen()
+    }
+
+    Item {
+        anchors.fill: parent
+        visible: view.ready
+
+        Flow {
+            id: actions
+
+            x: 8
+            y: 8
+            width: parent.width - 16
+            spacing: 8
+
+            BarButton {
+                id: openButton
+
+                objectName: "cloudOpen"
+                visible: view.openable
+                light: true
+                checked: true
+                readonly property bool sheet: view.openable
+                                              && Paths.isSpreadsheet(view.selected.fileName)
+                picture: sheet ? "images/apps/cells.svg" : "images/apps/inks.svg"
+                color: sheet ? "#2faa66" : "#3566d6"
+                text: "Open"
+                onClicked: view.drive.openFile(view.selected)
+            }
+            BarButton {
+                id: copyButton
+
+                objectName: "cloudCopy"
+                visible: view.selected !== null && !view.selected.folder
+                light: true
+                text: "Copy to Hard drive"
+                onClicked: view.drive.copyToHardDrive(view.selected)
+            }
+            BarButton {
+                objectName: "cloudRename"
+                visible: view.selected !== null
+                light: true
+                text: "Rename"
+                onClicked: nameSheet.ask(view.selected)
+            }
+            BarButton {
+                objectName: "cloudDelete"
+                visible: view.selected !== null
+                light: true
+                text: "Delete"
+                onClicked: deleteSheet.ask(view.selected)
+            }
+            BarButton {
+                objectName: "cloudDeck"
+                visible: view.selected !== null
+                light: true
+                text: view.selected !== null && Deck.entry("cloud", view.service, view.selected.id)
+                      ? "Take off deck" : "+ On Deck"
+                onClicked: Deck.toggle(view.deckItem(view.selected))
+            }
+            BarButton {
+                objectName: "cloudAdd"
+                light: true
+                text: "+ Add file"
+                onClicked: fileSheet.ask()
+            }
+            BarButton {
+                objectName: "cloudFolder"
+                light: true
+                text: "+ Folder"
+                onClicked: nameSheet.ask(null)
+            }
+            BarButton {
+                objectName: "cloudRefresh"
+                light: true
+                text: "Refresh"
+                onClicked: view.drive.refresh()
+            }
+            BarButton {
+                objectName: "cloudSignOut"
+                light: true
+                text: "Sign out"
+                onClicked: {
+                    view.selected = null
+                    view.drive.signOut()
+                    signIn.enter()
+                }
+            }
+        }
+
+        // The folders down to the one shown.
+        Flow {
+            id: crumbs
+
+            anchors.top: actions.bottom
+            anchors.topMargin: 6
+            x: 8
+            width: parent.width - 16
+            spacing: 4
+
+            Repeater {
+                model: [{ name: view.name }].concat(view.drive?.trail ?? [])
+
+                delegate: Rectangle {
+                    id: crumb
+
+                    required property var modelData
+                    required property int index
+                    readonly property bool last: index === (view.drive?.trail.length ?? 0)
+
+                    function choose() {
+                        view.selected = null
+                        view.drive.goTo(index)
+                        list.forceActiveFocus()
+                    }
+
+                    objectName: "cloudCrumb-" + modelData.name
+                    width: label.implicitWidth + 20
+                    height: 40
+                    radius: 8
+                    color: mouse.containsMouse ? "#e3eafb" : "transparent"
+                    border.color: "#1a62e8"
+                    border.width: activeFocus ? 3 : 0
+                    activeFocusOnTab: true
+
+                    Keys.onReturnPressed: choose()
+                    Keys.onEnterPressed: choose()
+
+                    Text {
+                        id: label
+
+                        anchors.centerIn: parent
+                        text: (crumb.index > 0 ? "›  " : "") + crumb.modelData.name
+                        textFormat: Text.PlainText
+                        color: crumb.last ? "#14213d" : "#4a5578"
+                        font.pixelSize: 17
+                        font.bold: crumb.last
+                    }
+                    MouseArea {
+                        id: mouse
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: crumb.choose()
+                    }
+                }
+            }
+        }
+
+        ListView {
+            id: list
+
+            objectName: "cloudList"
+            focus: view.ready
+            anchors.top: crumbs.bottom
+            anchors.topMargin: 6
+            anchors.bottom: status.top
+            x: 8
+            width: parent.width - 16
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            activeFocusOnTab: true
+            model: view.drive?.entries ?? []
+
+            Keys.onPressed: event => {
+                const entry = view.drive.entries[currentIndex]
+                if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                    currentIndex = Math.max(0, Math.min(count - 1,
+                            currentIndex + (event.key === Qt.Key_Down ? 1 : -1)))
+                    const next = view.drive.entries[currentIndex]
+                    view.selected = next && !next.folder ? next : null
+                } else if (event.key === Qt.Key_Backspace && view.drive.trail.length > 0) {
+                    view.selected = null
+                    view.drive.goTo(view.drive.trail.length - 1)
+                } else if (!entry || event.isAutoRepeat) {
+                    return
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    view.activate(entry)
+                } else if (event.key === Qt.Key_Space) {
+                    // Chooses also a folder, to rename or delete it.
+                    if (entry.folder)
+                        view.choose(entry)
+                    else
+                        view.activate(entry)
+                } else {
+                    return
+                }
+                event.accepted = true
+            }
+
+            delegate: Rectangle {
+                id: row
+
+                required property var modelData
+                required property int index
+
+                objectName: "cloud-" + modelData.name
+                width: ListView.view.width
+                height: 48
+                radius: 8
+                color: view.selected?.id === modelData.id ? "#dbe6fd"
+                       : ListView.isCurrentItem && list.activeFocus ? "#eef2fb" : "transparent"
+                border.color: "#1a62e8"
+                border.width: ListView.isCurrentItem && list.activeFocus ? 3 : 0
+
+                Image {
+                    x: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: row.modelData.folder ? "images/apps/files.svg"
+                                                 : Paths.fileIcon(row.modelData.fileName)
+                    sourceSize: Qt.size(32, 32)
+                }
+                Text {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 54
+                    anchors.rightMargin: 90
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideMiddle
+                    text: row.modelData.name
+                    textFormat: Text.PlainText
+                    color: "#14213d"
+                    font.pixelSize: 18
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: row.modelData.folder ? 56 : 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !!Deck.entry("cloud", view.service, row.modelData.id)
+                    text: "✓ On Deck"
+                    color: "#4a5578"
+                    font.pixelSize: 13
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        list.currentIndex = row.index
+                        list.forceActiveFocus()
+                        if (row.modelData.folder)
+                            view.activate(row.modelData)
+                        else
+                            view.choose(row.modelData)
+                    }
+                }
+                // Three dots choose a folder, which a click would open.
+                Item {
+                    objectName: "cloudMenu-" + row.modelData.name
+                    anchors.right: parent.right
+                    width: 52
+                    height: parent.height
+                    visible: row.modelData.folder
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "•••"
+                        color: "#4a5578"
+                        font.pixelSize: 16
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            list.currentIndex = row.index
+                            list.forceActiveFocus()
+                            view.choose(row.modelData)
+                        }
+                    }
+                }
+            }
+        }
+
+        Text {
+            anchors.centerIn: list
+            visible: list.count === 0 && !(view.drive?.busy ?? false)
+            text: "This folder is empty."
+            color: "#6c7794"
+            font.pixelSize: 18
+        }
+        Text {
+            id: status
+
+            objectName: "cloudMessage"
+            anchors.bottom: parent.bottom
+            x: 16
+            width: parent.width - 32
+            height: text === "" ? 0 : 36
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            text: view.drive?.message || (view.drive?.busy ? "Working..." : "")
+            textFormat: Text.PlainText
+            color: "#4a5578"
+            font.pixelSize: 16
+        }
+    }
+
+    // A new folder, or a new name.
+    Sheet {
+        id: nameSheet
+
+        property var entry: null
+
+        function ask(renamed) {
+            entry = renamed
+            visible = true
+            nameField.text = renamed ? renamed.name : ""
+            nameField.forceActiveFocus()
+            nameField.selectAll()
+        }
+
+        function finish() {
+            const text = nameField.text.trim()
+            if (text === "")
+                return
+            close()
+            if (entry)
+                view.drive.rename(entry, text)
+            else
+                view.drive.makeFolder(text)
+        }
+
+        function close() {
+            visible = false
+            list.forceActiveFocus()
+        }
+
+        light: true
+        title: entry ? "Rename" : "New folder"
+        panelHeight: 200
+        onDismissed: close()
+
+        Field {
+            id: nameField
+
+            inputName: "cloudName"
+            width: parent.width
+            onAccepted: nameSheet.finish()
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                light: true
+                text: "Cancel"
+                onClicked: nameSheet.close()
+            }
+            BarButton {
+                objectName: "cloudNameDone"
+                light: true
+                checked: true
+                text: "OK"
+                onClicked: nameSheet.finish()
+            }
+        }
+    }
+
+    Sheet {
+        id: deleteSheet
+
+        property var entry: null
+
+        function ask(chosen) {
+            entry = chosen
+            visible = true
+            keep.forceActiveFocus()
+        }
+
+        function close() {
+            visible = false
+            list.forceActiveFocus()
+        }
+
+        light: true
+        title: "Delete?"
+        panelHeight: 220
+        onDismissed: close()
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            elide: Text.ElideRight
+            maximumLineCount: 3
+            text: "“" + (deleteSheet.entry?.name ?? "") + "” is moved to the trash of " + view.name + "."
+            textFormat: Text.PlainText
+            color: "#14213d"
+            font.pixelSize: 17
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                id: keep
+
+                objectName: "cloudKeep"
+                light: true
+                text: "Cancel"
+                KeyNavigation.tab: confirm
+                Keys.onRightPressed: confirm.forceActiveFocus()
+                onClicked: deleteSheet.close()
+            }
+            BarButton {
+                id: confirm
+
+                objectName: "cloudConfirmDelete"
+                light: true
+                checked: true
+                text: "Delete"
+                KeyNavigation.tab: keep
+                Keys.onLeftPressed: keep.forceActiveFocus()
+                onClicked: {
+                    deleteSheet.close()
+                    view.selected = null
+                    view.drive.remove(deleteSheet.entry)
+                }
+            }
+        }
+    }
+
+    // Which file on the hard drive to send.
+    Sheet {
+        id: fileSheet
+
+        function ask() {
+            files.model = view.folderModel.allFiles()
+            files.currentIndex = 0
+            visible = true
+            files.forceActiveFocus()
+        }
+
+        function close() {
+            visible = false
+            list.forceActiveFocus()
+        }
+
+        function send(path) {
+            close()
+            view.drive.upload(path)
+        }
+
+        light: true
+        closable: true
+        title: "Add a file from the hard drive"
+        panelWidth: 640
+        panelHeight: 520
+        onDismissed: close()
+
+        ListView {
+            id: files
+
+            objectName: "uploadList"
+            anchors.fill: parent
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            keyNavigationEnabled: true
+            activeFocusOnTab: true
+            Keys.onReturnPressed: if (model[currentIndex]) fileSheet.send(model[currentIndex].path)
+            Keys.onEnterPressed: if (model[currentIndex]) fileSheet.send(model[currentIndex].path)
+
+            delegate: Rectangle {
+                id: choice
+
+                required property var modelData
+                required property int index
+
+                objectName: "upload-" + modelData.name
+                width: ListView.view.width
+                height: 48
+                radius: 8
+                color: ListView.isCurrentItem ? "#dbe6fd" : "transparent"
+                border.color: "#1a62e8"
+                border.width: ListView.isCurrentItem && files.activeFocus ? 3 : 0
+
+                Image {
+                    x: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: Paths.fileIcon(choice.modelData.name)
+                    sourceSize: Qt.size(30, 30)
+                }
+                Text {
+                    x: 48
+                    width: parent.width - x - place.width - 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideMiddle
+                    text: choice.modelData.name
+                    textFormat: Text.PlainText
+                    color: "#14213d"
+                    font.pixelSize: 17
+                }
+                Text {
+                    id: place
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: choice.modelData.folder
+                    textFormat: Text.PlainText
+                    color: "#6c7794"
+                    font.pixelSize: 14
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: fileSheet.send(choice.modelData.path)
+                }
+            }
+        }
+    }
+}

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Cells: a very simple spreadsheet, kept as a CSV file.
+// Cells: a very simple spreadsheet, kept as an XLSX or a CSV file.
 FocusScope {
     id: cells
 
@@ -18,6 +18,11 @@ FocusScope {
     property int row: 0
     property int column: 0
     property bool editing: false
+    // Several cells are marked from the chosen one to this corner.
+    property point extent: Qt.point(0, 0)
+    readonly property rect selection: Qt.rect(Math.min(column, extent.x), Math.min(row, extent.y),
+                                              Math.abs(column - extent.x), Math.abs(row - extent.y))
+    readonly property bool multiple: selection.width > 0 || selection.height > 0
     readonly property int cellWidth: 120
     readonly property int cellHeight: 40
 
@@ -36,17 +41,72 @@ FocusScope {
     property point pickTo: Qt.point(0, 0)
     readonly property rect picked: Qt.rect(Math.min(pickFrom.x, pickTo.x), Math.min(pickFrom.y, pickTo.y),
                                            Math.abs(pickFrom.x - pickTo.x), Math.abs(pickFrom.y - pickTo.y))
-    readonly property string pickedName: pickTaps === 0 ? ""
-            : cellName(picked.y, picked.x) + (picked.width > 0 || picked.height > 0
-                    ? ":" + cellName(picked.y + picked.height, picked.x + picked.width) : "")
+    readonly property string pickedName: pickTaps === 0 ? "" : rangeName(picked)
     // The cell that gets the function.
     property point target: Qt.point(0, 0)
+
+    // The formatting of the chosen cell. A CSV file cannot keep any.
+    readonly property var look: sheet.revision >= 0 ? sheet.format(row, column) : ({})
+    readonly property bool formattable: !unreadable && sheet.fileType === "xlsx"
 
     signal closed()
     signal folderRequested(string path)
 
+    function setFormat(name, value) {
+        if (formattable)
+            eachSelected((top, left, bottom, right) => sheet.setFormat(top, left, bottom, right, name, value))
+    }
+
+    function toggleStyle(name) {
+        setFormat(name, !look[name])
+    }
+
+    // Choosing the alignment a cell has gives the usual one back.
+    function align(alignment) {
+        setFormat("alignment", look.alignment === alignment ? 0 : alignment)
+    }
+
+    // After a choice in a drop-down list.
+    function backToCells() {
+        if (editing)
+            editor.forceActiveFocus()
+        else
+            grid.forceActiveFocus()
+    }
+
+    function chooseFileType(type) {
+        finishTyping()
+        if (type === "csv" && sheet.formatted) {
+            losing.visible = true
+            keepXlsx.forceActiveFocus()
+            return
+        }
+        setFileType(type)
+    }
+
+    function setFileType(type) {
+        losing.visible = false
+        grid.forceActiveFocus()
+        if (unreadable || !save())
+            return
+        const old = sheet.path
+        const error = sheet.setFileType(type)
+        problem = error
+        if (sheet.path === old)
+            return
+        Deck.moved(old, sheet.path)
+        lastSaved = new Date()
+    }
+
     function cellName(atRow, atColumn) {
         return sheet.columnName(atColumn) + (atRow + 1)
+    }
+
+    // "B2", or "B2:D5" for more than one cell.
+    function rangeName(area) {
+        const first = cellName(area.y, area.x)
+        return area.width > 0 || area.height > 0
+                ? first + ":" + cellName(area.y + area.height, area.x + area.width) : first
     }
 
     // The unbroken run of numbers just above the chosen cell, such as "B2:B5".
@@ -61,8 +121,21 @@ FocusScope {
         if (unreadable)
             return
         finishTyping()
-        target = Qt.point(column, row)
-        functions.start(numbersAbove())
+        if (!multiple) {
+            target = Qt.point(column, row)
+            functions.start(numbersAbove())
+            return
+        }
+        // Marked cells are offered to the function, and the result goes after
+        // them rather than over one of them: to the right of a row, else below.
+        const area = selection
+        let toRight = area.height === 0 && area.x + area.width + 1 < sheet.columnCount()
+        let atRow = toRight ? area.y : area.y + area.height + 1
+        let atColumn = toRight ? area.x + area.width + 1 : area.x
+        while (sheet.input(atRow, atColumn) !== "")
+            ++atRow
+        target = Qt.point(atColumn, atRow)
+        functions.start(rangeName(area))
     }
 
     function startPicking(key) {
@@ -101,8 +174,61 @@ FocusScope {
         sheet.reach(toRow)
         row = Math.max(0, Math.min(sheet.rowCount() - 1, toRow))
         column = Math.max(0, Math.min(sheet.columnCount() - 1, toColumn))
+        extent = Qt.point(column, row)
         refresh()
         table.positionViewAtCell(Qt.point(column, row), TableView.Contain)
+    }
+
+    // Marks from the chosen cell to this one.
+    function extend(toRow, toColumn) {
+        finishTyping()
+        sheet.reach(toRow)
+        extent = Qt.point(Math.max(0, Math.min(sheet.columnCount() - 1, toColumn)),
+                          Math.max(0, Math.min(sheet.rowCount() - 1, toRow)))
+        table.positionViewAtCell(extent, TableView.Contain)
+    }
+
+    // The cell under a point in the table, as (column, row).
+    function cellAt(point) {
+        const across = Math.floor((point.x + table.contentX) / cellWidth)
+        const down = Math.floor((point.y + table.contentY) / cellHeight)
+        return Qt.point(Math.max(0, Math.min(sheet.columnCount() - 1, across)),
+                        Math.max(0, Math.min(sheet.rowCount() - 1, down)))
+    }
+
+    // Dragging with the mouse marks cells, also while marking for a function.
+    function startDrag(from) {
+        const cell = cellAt(from)
+        if (picking) {
+            pickFrom = cell
+            pickTo = cell
+            pickTaps = 2
+        } else {
+            select(cell.y, cell.x)
+        }
+        grid.forceActiveFocus()
+    }
+
+    function dragTo(point) {
+        const cell = cellAt(point)
+        if (picking)
+            pickTo = cell
+        else if (cell.x !== extent.x || cell.y !== extent.y)
+            extend(cell.y, cell.x)
+    }
+
+    // Before the handle is dragged, so that it moves the lower right corner.
+    function holdTopLeft() {
+        finishTyping()
+        const area = selection
+        extent = Qt.point(area.x + area.width, area.y + area.height)
+        row = area.y
+        column = area.x
+        refresh()
+    }
+
+    function eachSelected(action) {
+        action(selection.y, selection.x, selection.y + selection.height, selection.x + selection.width)
     }
 
     // Starts typing in the chosen cell, either over it or in what is there.
@@ -208,12 +334,31 @@ FocusScope {
             return
         if (!event.isAutoRepeat) {
             // While marking, Esc only gives up the marking.
-            if (picking)
+            if (picking) {
                 stopPicking(false)
-            else
+            } else {
+                // A short press also leaves one cell chosen.
+                extent = Qt.point(column, row)
                 header.homeButton.startClosing()
+            }
         }
         event.accepted = true
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Bold]
+        enabled: grid.activeFocus || editor.activeFocus
+        onActivated: cells.toggleStyle("bold")
+    }
+    Shortcut {
+        sequences: [StandardKey.Italic]
+        enabled: grid.activeFocus || editor.activeFocus
+        onActivated: cells.toggleStyle("italic")
+    }
+    Shortcut {
+        sequences: [StandardKey.Underline]
+        enabled: grid.activeFocus || editor.activeFocus
+        onActivated: cells.toggleStyle("underline")
     }
 
     Spreadsheet {
@@ -247,17 +392,35 @@ FocusScope {
         }
     }
 
+    readonly property bool covered: functions.visible || failed.visible || losing.visible
+
     DocumentBar {
         id: header
 
+        enabled: !cells.covered
         width: parent.width
         title: "Cells"
         icon: "images/apps/cells.svg"
         homeObjectName: "cellsHomeButton"
         root: cells.folderModel.documentsPath
         folder: sheet.path === "" ? root : cells.folderModel.parentOf(sheet.path)
-        next: functionsButton
+        next: fileChoice
         previous: grid
+        // Above the toolbar, so that the open list is on top of it.
+        z: 10
+        // The kind of file the spreadsheet is kept as.
+        trailing: Choice {
+            id: fileChoice
+
+            objectName: "fileType"
+            width: 110
+            enabled: !cells.unreadable
+            options: ["XLSX", "CSV"]
+            value: sheet.fileType.toUpperCase()
+            KeyNavigation.tab: fontChoice
+            KeyNavigation.backtab: header.nameField
+            onChosen: type => cells.chooseFileType(type.toLowerCase())
+        }
         onHomeClicked: cells.requestClose()
         onFolderChosen: folderPath => cells.showFolder(folderPath)
         onNameDone: cells.rename()
@@ -267,42 +430,203 @@ FocusScope {
         }
     }
 
-    // The chosen cell and what is in it, then undo and redo.
-    Item {
-        id: line
+    component Divider: Item {
+        width: 13
+        height: 44
+
+        Rectangle {
+            x: 6
+            y: 4
+            width: 1
+            height: 36
+            color: "#ccd5ea"
+        }
+    }
+
+    component AlignButton: ToolButton {
+        property int alignment
+
+        enabled: cells.formattable
+        checked: cells.look.alignment === alignment
+        onClicked: cells.align(alignment)
+    }
+
+    component StyleButton: ToolButton {
+        property string style
+
+        enabled: cells.formattable
+        textFont.pixelSize: 22
+        checked: cells.look[style] === true
+        onClicked: cells.toggleStyle(style)
+    }
+
+    Flow {
+        id: toolbar
 
         anchors.top: header.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: 12
         anchors.topMargin: 8
-        width: parent.width
-        height: 48
+        spacing: 2
+        enabled: !cells.covered && !cells.picking
+        z: 5
 
-        Text {
-            x: 12
-            width: 56
-            anchors.verticalCenter: parent.verticalCenter
-            horizontalAlignment: Text.AlignHCenter
-            text: sheet.columnName(cells.column) + (cells.row + 1)
-            color: "#10182e"
-            font.pixelSize: 17
-            font.bold: true
+        Choice {
+            id: fontChoice
+
+            objectName: "cellFont"
+            width: 180
+            enabled: cells.formattable
+            options: ["Arial", "Times New Roman", "Courier New"]
+            value: cells.look.family
+            KeyNavigation.tab: sizeChoice
+            KeyNavigation.backtab: fileChoice
+            onChosen: family => {
+                cells.setFormat("family", family)
+                cells.backToCells()
+            }
         }
+        Choice {
+            id: sizeChoice
+
+            objectName: "cellSize"
+            enabled: cells.formattable
+            options: [10, 12, 14, 18, 24]
+            value: cells.look.pointSize
+            KeyNavigation.tab: boldButton
+            KeyNavigation.backtab: fontChoice
+            onChosen: points => {
+                cells.setFormat("pointSize", points)
+                cells.backToCells()
+            }
+        }
+        Divider {}
+        StyleButton {
+            id: boldButton
+
+            objectName: "cellBold"
+            style: "bold"
+            text: "B"
+            textFont.bold: true
+            KeyNavigation.tab: italicButton
+            KeyNavigation.backtab: sizeChoice
+        }
+        StyleButton {
+            id: italicButton
+
+            objectName: "cellItalic"
+            style: "italic"
+            text: "I"
+            textFont.italic: true
+            KeyNavigation.tab: underlineButton
+            KeyNavigation.backtab: boldButton
+        }
+        StyleButton {
+            id: underlineButton
+
+            objectName: "cellUnderline"
+            style: "underline"
+            text: "U"
+            textFont.underline: true
+            KeyNavigation.tab: leftButton
+            KeyNavigation.backtab: italicButton
+        }
+        Divider {}
+        AlignButton {
+            id: leftButton
+
+            objectName: "cellLeft"
+            icon: "images/editor/align-left.svg"
+            alignment: Qt.AlignLeft
+            KeyNavigation.tab: centerButton
+            KeyNavigation.backtab: underlineButton
+        }
+        AlignButton {
+            id: centerButton
+
+            objectName: "cellCenter"
+            icon: "images/editor/align-center.svg"
+            alignment: Qt.AlignHCenter
+            KeyNavigation.tab: rightButton
+            KeyNavigation.backtab: leftButton
+        }
+        AlignButton {
+            id: rightButton
+
+            objectName: "cellRight"
+            icon: "images/editor/align-right.svg"
+            alignment: Qt.AlignRight
+            KeyNavigation.tab: functionsButton
+            KeyNavigation.backtab: centerButton
+        }
+        Divider {}
         ToolButton {
             id: functionsButton
 
             objectName: "functionsButton"
-            x: 76
-            anchors.verticalCenter: parent.verticalCenter
             text: "fx"
             textFont.pixelSize: 20
             textFont.italic: true
             textFont.bold: true
-            KeyNavigation.tab: formula
-            KeyNavigation.backtab: header.nameField
+            KeyNavigation.tab: undoButton
+            KeyNavigation.backtab: rightButton
             onClicked: cells.openFunctions()
         }
+        Divider {}
+        ToolButton {
+            id: undoButton
+
+            objectName: "undoCell"
+            icon: "images/editor/undo.svg"
+            enabled: sheet.canUndo
+            KeyNavigation.tab: redoButton
+            KeyNavigation.backtab: functionsButton
+            onClicked: {
+                cells.finishTyping()
+                sheet.undo()
+            }
+        }
+        ToolButton {
+            id: redoButton
+
+            objectName: "redoCell"
+            icon: "images/editor/redo.svg"
+            enabled: sheet.canRedo
+            KeyNavigation.tab: formula
+            KeyNavigation.backtab: undoButton
+            onClicked: {
+                cells.finishTyping()
+                sheet.redo()
+            }
+        }
+    }
+
+    // The chosen cell and what is in it.
+    Item {
+        id: line
+
+        anchors.top: toolbar.bottom
+        anchors.topMargin: 8
+        width: parent.width
+        height: 48
+        enabled: !cells.covered
+
+        Text {
+            objectName: "cellName"
+            x: 12
+            width: 84
+            anchors.verticalCenter: parent.verticalCenter
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: sheet.revision >= 0 ? cells.rangeName(cells.selection) : ""
+            color: "#10182e"
+            font.pixelSize: 16
+            font.bold: true
+        }
         Rectangle {
-            x: 128
-            width: parent.width - x - 112
+            x: 104
+            width: parent.width - x - 12
             height: parent.height
             radius: 8
             color: "white"
@@ -325,7 +649,7 @@ FocusScope {
                 font.pixelSize: 17
                 activeFocusOnTab: true
                 KeyNavigation.tab: grid
-                KeyNavigation.backtab: functionsButton
+                KeyNavigation.backtab: redoButton
                 onEditingFinished: sheet.set(cells.row, cells.column, text)
                 onAccepted: grid.forceActiveFocus()
                 Keys.onEscapePressed: event => {
@@ -333,31 +657,6 @@ FocusScope {
                         text = sheet.input(cells.row, cells.column)
                         grid.forceActiveFocus()
                     }
-                }
-            }
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.rightMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 4
-
-            ToolButton {
-                objectName: "undoCell"
-                icon: "images/editor/undo.svg"
-                enabled: sheet.canUndo
-                onClicked: {
-                    cells.finishTyping()
-                    sheet.undo()
-                }
-            }
-            ToolButton {
-                objectName: "redoCell"
-                icon: "images/editor/redo.svg"
-                enabled: sheet.canRedo
-                onClicked: {
-                    cells.finishTyping()
-                    sheet.redo()
                 }
             }
         }
@@ -423,6 +722,7 @@ FocusScope {
         anchors.leftMargin: 12
         anchors.rightMargin: 12
         activeFocusOnTab: true
+        enabled: !cells.covered
 
         readonly property int numberWidth: 56
 
@@ -448,16 +748,25 @@ FocusScope {
                 event.accepted = true
                 return
             }
-            if (event.key === Qt.Key_F3 && (event.modifiers & Qt.ShiftModifier)) {
+            const shift = event.modifiers & Qt.ShiftModifier
+            if (event.key === Qt.Key_F3 && shift) {
                 cells.openFunctions()
+            } else if (shift && event.key === Qt.Key_Left) {
+                cells.extend(cells.extent.y, cells.extent.x - 1)
+            } else if (shift && event.key === Qt.Key_Right) {
+                cells.extend(cells.extent.y, cells.extent.x + 1)
+            } else if (shift && event.key === Qt.Key_Up) {
+                cells.extend(cells.extent.y - 1, cells.extent.x)
+            } else if (shift && event.key === Qt.Key_Down) {
+                cells.extend(cells.extent.y + 1, cells.extent.x)
             } else if (event.matches(StandardKey.Undo)) {
                 sheet.undo()
             } else if (event.matches(StandardKey.Redo)) {
                 sheet.redo()
             } else if (event.matches(StandardKey.Copy)) {
-                sheet.copy(cells.row, cells.column)
+                cells.eachSelected((top, left, bottom, right) => sheet.copy(top, left, bottom, right))
             } else if (event.matches(StandardKey.Paste)) {
-                sheet.paste(cells.row, cells.column)
+                sheet.paste(cells.selection.y, cells.selection.x)
             } else if (event.key === Qt.Key_Left) {
                 cells.select(cells.row, cells.column - 1)
             } else if (event.key === Qt.Key_Right || event.key === Qt.Key_Tab) {
@@ -477,7 +786,7 @@ FocusScope {
                 if (!event.isAutoRepeat)
                     cells.edit()
             } else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
-                sheet.set(cells.row, cells.column, "")
+                cells.eachSelected((top, left, bottom, right) => sheet.clear(top, left, bottom, right))
             } else if (event.text.length === 1 && event.text >= " "
                        && !(event.modifiers & (Qt.ControlModifier | Qt.MetaModifier))) {
                 cells.edit(event.text)
@@ -509,7 +818,8 @@ FocusScope {
 
                 width: cells.cellWidth
                 height: cells.cellHeight
-                color: index === cells.column ? "#cbd9fb" : "#e4e9f6"
+                color: index >= cells.selection.x && index <= cells.selection.x + cells.selection.width
+                       ? "#cbd9fb" : "#e4e9f6"
                 border.color: "#ccd5ea"
 
                 Text {
@@ -536,7 +846,8 @@ FocusScope {
 
                 width: grid.numberWidth
                 height: cells.cellHeight
-                color: index === cells.row ? "#cbd9fb" : "#e4e9f6"
+                color: index >= cells.selection.y && index <= cells.selection.y + cells.selection.height
+                       ? "#cbd9fb" : "#e4e9f6"
                 border.color: "#ccd5ea"
 
                 Text {
@@ -569,7 +880,16 @@ FocusScope {
                 required property string display
                 required property bool isNumber
                 required property bool isError
+                required property bool bold
+                required property bool italic
+                required property bool underline
+                required property int alignment
+                required property int pointSize
+                required property string family
                 readonly property bool chosen: row === cells.row && column === cells.column
+                readonly property bool inSelection: cells.multiple && !cells.picking
+                        && column >= cells.selection.x && column <= cells.selection.x + cells.selection.width
+                        && row >= cells.selection.y && row <= cells.selection.y + cells.selection.height
                 readonly property bool marked: cells.picking && cells.pickTaps > 0
                         && column >= cells.picked.x && column <= cells.picked.x + cells.picked.width
                         && row >= cells.picked.y && row <= cells.picked.y + cells.picked.height
@@ -577,7 +897,7 @@ FocusScope {
                 objectName: "cell-" + sheet.columnName(column) + (row + 1)
                 implicitWidth: cells.cellWidth
                 implicitHeight: cells.cellHeight
-                color: marked ? "#ffe3a3" : chosen ? "#e8effe" : "white"
+                color: marked ? "#ffe3a3" : inSelection ? "#d9e6fd" : chosen ? "#e8effe" : "white"
                 border.color: "#dbe2f3"
 
                 Text {
@@ -585,11 +905,16 @@ FocusScope {
                     anchors.leftMargin: 8
                     anchors.rightMargin: 8
                     verticalAlignment: Text.AlignVCenter
-                    horizontalAlignment: cell.isNumber ? Text.AlignRight : Text.AlignLeft
+                    horizontalAlignment: cell.alignment !== 0 ? cell.alignment
+                            : cell.isNumber ? Text.AlignRight : Text.AlignLeft
                     elide: Text.ElideRight
                     text: cell.display
                     color: cell.isError ? "#b3261e" : "#10182e"
-                    font.pixelSize: 16
+                    font.family: cell.family
+                    font.pixelSize: Math.round(cell.pointSize * 4 / 3)
+                    font.bold: cell.bold
+                    font.italic: cell.italic
+                    font.underline: cell.underline
                 }
                 Rectangle {
                     anchors.fill: parent
@@ -600,18 +925,91 @@ FocusScope {
                 }
                 // Choose with one tap, type after another.
                 TapHandler {
+                    id: tap
+
                     onTapped: {
                         if (cells.picking) {
                             cells.pickCell(cell.row, cell.column)
                             return
                         }
-                        if (cell.chosen && !cells.editing) {
+                        if (tap.point.modifiers & Qt.ShiftModifier) {
+                            cells.extend(cell.row, cell.column)
+                            grid.forceActiveFocus()
+                            return
+                        }
+                        if (cell.chosen && !cells.editing && !cells.multiple) {
                             cells.edit()
                             return
                         }
                         cells.select(cell.row, cell.column)
                         grid.forceActiveFocus()
                     }
+                }
+            }
+        }
+
+        // Over the table, without blocking it: dragging with a mouse marks
+        // cells, and the dot in the corner does the same for a finger.
+        Item {
+            id: marking
+
+            x: table.x
+            y: table.y
+            width: table.width
+            height: table.height
+            clip: true
+
+            DragHandler {
+                target: null
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                grabPermissions: PointerHandler.CanTakeOverFromAnything
+                enabled: !cells.editing
+                onActiveChanged: {
+                    if (active)
+                        cells.startDrag(centroid.pressPosition)
+                }
+                onCentroidChanged: {
+                    if (active)
+                        cells.dragTo(centroid.position)
+                }
+            }
+
+            Rectangle {
+                x: cells.selection.x * cells.cellWidth - table.contentX
+                y: cells.selection.y * cells.cellHeight - table.contentY
+                width: (cells.selection.width + 1) * cells.cellWidth
+                height: (cells.selection.height + 1) * cells.cellHeight
+                visible: cells.multiple && !cells.picking
+                color: "transparent"
+                border.color: "#1a62e8"
+                border.width: 2
+            }
+
+            Item {
+                objectName: "selectionHandle"
+                x: (cells.selection.x + cells.selection.width + 1) * cells.cellWidth
+                   - table.contentX - width / 2
+                y: (cells.selection.y + cells.selection.height + 1) * cells.cellHeight
+                   - table.contentY - height / 2
+                width: 32
+                height: 32
+                visible: !cells.editing && !cells.picking
+
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 14
+                    height: 14
+                    radius: 7
+                    color: "#1a62e8"
+                    border.color: "white"
+                    border.width: 2
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    // The table must not scroll instead.
+                    preventStealing: true
+                    onPressed: cells.holdTopLeft()
+                    onPositionChanged: mouse => cells.dragTo(mapToItem(marking, mouse.x, mouse.y))
                 }
             }
         }
@@ -647,7 +1045,11 @@ FocusScope {
                     selectionColor: "#b9d0fb"
                     selectedTextColor: "#10182e"
                     selectByMouse: true
-                    font.pixelSize: 16
+                    font.family: cells.look.family
+                    font.pixelSize: Math.round(cells.look.pointSize * 4 / 3)
+                    font.bold: cells.look.bold
+                    font.italic: cells.look.italic
+                    font.underline: cells.look.underline
 
                     onActiveFocusChanged: {
                         if (!activeFocus && cells.editing)
@@ -690,7 +1092,10 @@ FocusScope {
         Text {
             x: 24
             anchors.verticalCenter: parent.verticalCenter
-            text: "Press fx for a function, or start a cell with = as in =A1+A2"
+            objectName: "cellHint"
+            text: sheet.notice !== "" ? sheet.notice
+                  : sheet.fileType === "csv" ? "CSV keeps no formatting. Choose XLSX to format cells"
+                  : "Press fx for a function, or start a cell with = as in =A1+A2"
             color: "#4a5578"
             font.pixelSize: 15
         }
@@ -717,6 +1122,55 @@ FocusScope {
         }
         onInserted: formula => cells.insertFormula(formula)
         onPickRequested: key => cells.startPicking(key)
+    }
+
+    // Asked before formatting is thrown away.
+    Sheet {
+        id: losing
+
+        objectName: "csvWarning"
+        title: "CSV cannot keep formatting"
+        panelHeight: 230
+        onDismissed: {
+            losing.visible = false
+            grid.forceActiveFocus()
+        }
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "Fonts, bold, italic, underline and alignment are removed. "
+                  + "The XLSX file is kept in Diggy's trash."
+            color: "#c8d3ea"
+            font.pixelSize: 16
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                id: keepXlsx
+
+                objectName: "keepXlsx"
+                text: "Keep XLSX"
+                KeyNavigation.tab: saveCsv
+                KeyNavigation.backtab: saveCsv
+                onClicked: {
+                    losing.visible = false
+                    grid.forceActiveFocus()
+                }
+            }
+            BarButton {
+                id: saveCsv
+
+                objectName: "saveCsv"
+                text: "Change to CSV"
+                KeyNavigation.tab: keepXlsx
+                KeyNavigation.backtab: keepXlsx
+                onClicked: cells.setFileType("csv")
+            }
+        }
     }
 
     // Only shown if writing the file fails, so that nothing is lost unnoticed.

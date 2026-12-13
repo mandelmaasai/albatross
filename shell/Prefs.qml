@@ -31,7 +31,17 @@ Settings {
     property bool googledrive: false
     property bool dropbox: false
     property bool protondrive: false
-    // Keeps the chats running to show new messages on the home screen. Off by
-    // default, as that costs memory.
-    property bool notices: false
+    // Set when the service's web page is wanted instead of Albatross's own view.
+    property bool whatsappWeb: false
+    property bool gmailWeb: false
+    property bool outlookWeb: false
+    property bool onedriveWeb: false
+    property bool googledriveWeb: false
+    property bool dropboxWeb: false
+    // Keeps the chats running to show new messages on the home screen. That
+    // costs memory, so it can be turned off.
+    property bool showUnread: true
+    // Where icons on the home screen have been moved to, as {name: [x, y]}. The
+    // others have their places in the ring.
+    property string iconPlaces: "{}"
 }

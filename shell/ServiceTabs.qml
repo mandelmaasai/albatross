@@ -32,8 +32,16 @@ FocusScope {
     property var counts: ({})
     readonly property int unread: added.reduce((sum, entry) => sum + (counts[entry.key] ?? 0), 0)
 
+    // The file with Albatross's own view of a service, or empty for its web
+    // page. And whether there is one to go back to.
+    property var clientFor: key => ""
+    property var hasClient: key => false
+    readonly property bool ownClient: current !== "" && clientFor(current) !== ""
+
     // Where a page is to go once it has been loaded.
     property var wanted: ({})
+    // What a view of our own is to show once it has been loaded.
+    property var wantedItems: ({})
     // The address of the page that is being put on deck.
     property string marked: ""
 
@@ -60,6 +68,31 @@ FocusScope {
         const index = Math.max(0, added.findIndex(entry => entry.key === current))
         select(added[index].key)
         tabs.itemAt(index).forceActiveFocus()
+    }
+
+    // Albatross's own view of a service, or null if it is not loaded.
+    function clientOf(key) {
+        for (let i = 0; i < pages.count; ++i) {
+            const service = pages.itemAt(i)
+            if (service.modelData.key === key)
+                return service.own
+        }
+        return null
+    }
+
+    // Shows what On Deck points at.
+    function showItem(item) {
+        if (clientFor(item.service) === "" || !item.ref) {
+            showPage(item.service, item.address ?? "")
+            return
+        }
+        current = item.service
+        focusCurrent()
+        const client = clientOf(item.service)
+        if (client)
+            client.show(item)
+        else
+            wantedItems[item.service] = item
     }
 
     // The web page of a service, or null if it is not loaded.
@@ -190,8 +223,9 @@ FocusScope {
         id: bar
 
         anchors.left: heading.right
-        anchors.right: deckButton.visible ? deckButton.left : parent.right
-        anchors.rightMargin: 8
+        anchors.right: !deckButton.visible ? parent.right
+                       : tabbed.hasClient(tabbed.current) ? parent.right : deckButton.left
+        anchors.rightMargin: !deckButton.visible || !tabbed.hasClient(tabbed.current) ? 8 : 360
         y: 4
         height: 56
         clip: true
@@ -227,6 +261,10 @@ FocusScope {
                     checked: tabbed.current === modelData.key
                     onActiveFocusChanged: if (activeFocus) bar.reveal(this)
                     onClicked: tabbed.select(modelData.key)
+                    Keys.onDownPressed: {
+                        tabbed.select(modelData.key)
+                        tabbed.clientOf(modelData.key)?.enter()
+                    }
                 }
             }
             BarButton {
@@ -249,7 +287,8 @@ FocusScope {
         anchors.right: parent.right
         anchors.rightMargin: 8
         y: 8
-        visible: tabbed.added.length > 0
+        // A view of our own puts single messages on deck itself.
+        visible: tabbed.added.length > 0 && !tabbed.ownClient
         implicitWidth: 130
         text: added ? "✓ Added" : "+ On Deck"
         onClicked: tabbed.askForDeck()
@@ -260,6 +299,16 @@ FocusScope {
             interval: 2000
             onTriggered: deckButton.added = false
         }
+    }
+
+    BarButton {
+        objectName: "ownView"
+        anchors.right: deckButton.left
+        anchors.rightMargin: 8
+        y: 8
+        visible: deckButton.visible && tabbed.hasClient(tabbed.current)
+        text: "Use Albatross's view"
+        onClicked: Prefs[tabbed.current + "Web"] = false
     }
 
     Item {
@@ -280,6 +329,8 @@ FocusScope {
                 id: service
 
                 readonly property Item web: view.item as Item
+                readonly property Item own: client.item as Item
+                readonly property string clientFile: tabbed.clientFor(modelData.key)
 
                 required property var modelData
                 readonly property bool turnedOn: Prefs[modelData.key] === true
@@ -296,7 +347,7 @@ FocusScope {
 
                     anchors.fill: parent
                     // All of them, when they are to tell about new messages.
-                    active: tabbed.embedded && service.turnedOn
+                    active: tabbed.embedded && service.turnedOn && service.clientFile === ""
                             && (tabbed.keepAll || tabbed.seen[service.modelData.key] === true)
                     source: "WebPage.qml"
                     // The type is unknown here, so as not to depend on QtWebView.
@@ -310,6 +361,25 @@ FocusScope {
                         delete tabbed.wanted[key]
                     }
                     // qmllint enable missing-property
+                }
+                Loader {
+                    id: client
+
+                    anchors.fill: parent
+                    active: service.turnedOn && service.clientFile !== ""
+                            && tabbed.seen[service.modelData.key] === true
+                    source: service.clientFile
+                    onLoaded: {
+                        const key = service.modelData.key
+                        // The type differs from service to service.
+                        // qmllint disable missing-property
+                        item.service = key
+                        if (tabbed.wantedItems[key]) {
+                            item.show(tabbed.wantedItems[key])
+                            delete tabbed.wantedItems[key]
+                        }
+                        // qmllint enable missing-property
+                    }
                 }
                 Connections {
                     target: view.item
@@ -325,7 +395,8 @@ FocusScope {
                 Column {
                     anchors.centerIn: parent
                     spacing: 16
-                    visible: !tabbed.embedded || view.status === Loader.Error
+                    visible: service.clientFile === ""
+                             && (!tabbed.embedded || view.status === Loader.Error)
 
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter

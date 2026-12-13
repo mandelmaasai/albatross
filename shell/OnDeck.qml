@@ -1,8 +1,10 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "paths.js" as Paths
 import "chats.js" as Chats
 import "mail.js" as Mail
+import "drives.js" as Drives
 
 // On Deck: everything that has been marked to be dealt with, in one list. What
 // is left comes first, then what is done.
@@ -27,13 +29,17 @@ FocusScope {
     }
 
     function service(item) {
-        return (item.kind === "mail" ? Mail.list : Chats.list).find(entry => entry.key === item.service)
+        const list = item.kind === "mail" ? Mail.list : item.kind === "cloud" ? Drives.list : Chats.list
+        return list.find(entry => entry.key === item.service)
     }
 
     // Where it is from.
     function place(item) {
         if (item.kind === "note")
             return "Note"
+        if (item.kind === "cloud")
+            return [service(item)?.name ?? item.service]
+                    .concat((item.trail ?? []).map(step => step.name)).join(" › ")
         if (item.kind !== "file")
             return service(item)?.name ?? item.service
         // The folders between the document area and the file.
@@ -215,14 +221,12 @@ FocusScope {
                     visible: row.modelData.kind === "file" || row.modelData.kind === "note"
                     source: row.modelData.kind !== "file" ? "images/apps/ondeck.svg"
                             : row.modelData.folder ? "images/apps/files.svg"
-                            : row.name.endsWith(".html") ? "images/apps/documents.svg"
-                            : row.name.endsWith(".csv") ? "images/apps/cells.svg"
-                            : "images/file.svg"
+                            : Paths.fileIcon(row.name)
                     sourceSize: Qt.size(34, 34)
                 }
                 ServiceIcon {
                     anchors.centerIn: parent
-                    visible: row.modelData.kind === "mail" || row.modelData.kind === "chat"
+                    visible: ["mail", "chat", "cloud"].includes(row.modelData.kind)
                     icon: visible ? onDeck.service(row.modelData)?.icon ?? "" : ""
                     size: 34
                 }
@@ -238,6 +242,7 @@ FocusScope {
                 Text {
                     width: parent.width
                     elide: Text.ElideRight
+                    textFormat: Text.PlainText
                     text: row.name
                     color: row.modelData.done ? "#8fa0c4" : "white"
                     font.pixelSize: 18
@@ -246,6 +251,7 @@ FocusScope {
                 Text {
                     width: parent.width
                     elide: Text.ElideRight
+                    textFormat: Text.PlainText
                     text: onDeck.place(row.modelData)
                     color: "#9fb0d6"
                     font.pixelSize: 14

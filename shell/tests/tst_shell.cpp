@@ -1,11 +1,25 @@
+#include "docx.h"
+#include "zip.h"
+
 #include <QClipboard>
 #include <QCursor>
 #include <QScreen>
+#include <QSignalSpy>
 #include <QDesktopServices>
+#include "accounts.h"
+#include "courier.h"
+#include "fakes.h"
+#include "mailbox.h"
+#include "mime.h"
+#include "profiles.h"
+
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMimeData>
+#include <QPainter>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQuickItem>
@@ -35,6 +49,10 @@ private slots:
         QVERIFY(m_home.isValid());
         m_root = QFileInfo(m_home.path()).canonicalFilePath();
         qputenv("HOME", m_root.toLocal8Bit());
+        // The interface must not start the real WhatsApp helper on its own.
+        qputenv("ALBATROSS_COURIER", "none");
+        // Nor turn this computer off.
+        qputenv("ALBATROSS_POWER", "pretend");
         // Something on the "disk" that must never be seen, and the empty document
         // area that Albatross makes for itself. The tests then work inside it.
         writeFile("secret.txt", "outside");
@@ -71,8 +89,8 @@ private slots:
 
     void theLogoIsOnBlurredBackground()
     {
-        // Near the top of the circle, above the logo.
-        const QPoint glass = centreOf("logo") - QPoint(0, 74);
+        // In the circle, below and to the right of the bird.
+        const QPoint glass = centreOf("logo") + QPoint(55, 25);
         QTRY_VERIFY(m_window->grabWindow().pixelColor(glass).isValid());
         QVERIFY(find("frost")->property("source").toUrl().toString().endsWith("background-aurora.jpg"));
         QTest::qWait(300);
@@ -86,12 +104,19 @@ private slots:
 
     void arrowsMoveAlongTheRing()
     {
+        // The first name is measured with the font it is written in: at half
+        // the size the letters would lie on top of each other.
+        QCOMPARE(find("appName")->property("text").toString(), "Web");
+        QFont written;
+        written.setPixelSize(find("appName")->property("pixelSize").toInt());
+        QVERIFY(qAbs(find("appName")->property("lineLength").toReal()
+                     - QFontMetricsF(written).horizontalAdvance("Web")) < 1);
         screenshot("home");
         press(Qt::Key_Right);
         QCOMPARE(currentIndex(), 1);
         press(Qt::Key_Left);
         press(Qt::Key_Left);
-        QCOMPARE(currentIndex(), 12);
+        QCOMPARE(currentIndex(), 11);
         press(Qt::Key_Right);
         QCOMPARE(currentIndex(), 0);
     }
@@ -236,7 +261,7 @@ private slots:
         screenshot("menu");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "editorText");
-        QVERIFY(QFile::exists(m_root + "/Untitled document.html"));
+        QVERIFY(QFile::exists(m_root + "/Untitled document.docx"));
         QVERIFY(!doc()->property("modified").toBool());
     }
 
@@ -270,19 +295,19 @@ private slots:
     void savesByItselfAndRenames()
     {
         QVERIFY(!find("saveButton"));
-        QTRY_VERIFY_WITH_TIMEOUT(readFile("Untitled document.html").contains("world"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(savedText("Untitled document.docx").contains("world"), 3000);
         QTRY_VERIFY(!doc()->property("modified").toBool());
 
         setName("Letter");
         QVERIFY(QMetaObject::invokeMethod(find("writer"), "rename"));
-        QVERIFY(QFile::exists(m_root + "/Letter.html"));
-        QVERIFY(!QFile::exists(m_root + "/Untitled document.html"));
+        QVERIFY(QFile::exists(m_root + "/Letter.docx"));
+        QVERIFY(!QFile::exists(m_root + "/Untitled document.docx"));
 
-        writeFile("Taken.html", "other");
+        writeFile("Taken.docx", "other");
         setName("Taken");
         QVERIFY(QMetaObject::invokeMethod(find("writer"), "rename"));
         QVERIFY(text("saveStatus").contains("already"));
-        QCOMPARE(readFile("Taken.html"), "other");
+        QCOMPARE(readFile("Taken.docx"), "other");
         setName("Letter");
     }
 
@@ -317,7 +342,7 @@ private slots:
         QCOMPARE(error, "");
         press(Qt::Key_S, Qt::ControlModifier); // Still saves at once.
         QVERIFY(textDocument()->toPlainText().startsWith("hello world"));
-        QVERIFY(readFile("Letter.html").contains("data:image/"));
+        QVERIFY(savedHtml("Letter.docx").contains("data:image/"));
         QTest::qWait(300);
         screenshot("writer");
     }
@@ -328,7 +353,7 @@ private slots:
         type(" lastwords");
         closeWithEscape(); // Sooner than the automatic save.
         QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
-        QVERIFY(readFile("Letter.html").contains("lastwords"));
+        QVERIFY(savedText("Letter.docx").contains("lastwords"));
     }
 
     void inksStartsWithAnEmptyPage()
@@ -351,7 +376,7 @@ private slots:
         press(Qt::Key_Return); // "New" is highlighted first.
         QTRY_COMPARE(focused(), "editorText");
         type("first words");
-        QTRY_VERIFY_WITH_TIMEOUT(readFile("Untitled document.html").contains("first words"), 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(savedText("Untitled document.docx").contains("first words"), 3000);
         screenshot("inks");
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -442,16 +467,16 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root + "/Desk")));
         QVERIFY(!visible("moveButton"));
 
-        QTRY_VERIFY(find("more-Old name.html"));
+        QTRY_VERIFY(find("row-Old name.html"));
         QTest::qWait(300);
-        clickItem("more-Old name.html");
-        QTRY_COMPARE(focused(), "menuRename");
-        screenshot("row-menu");
-        clickItem("menuSelect"); // Marked things are handled from the top bar.
-        QTRY_VERIFY(visible("renameButton"));
+        QVERIFY(!visible("openButton"));
+        clickItem("row-Old name.html"); // Chosen, not opened.
+        QVERIFY(!m_window->findChild<QObject *>("writer"));
+        QTRY_VERIFY(visible("openButton"));
+        QVERIFY(visible("renameButton"));
         QVERIFY(visible("moveButton"));
         QVERIFY(visible("deleteButton"));
-        screenshot("marked");
+        screenshot("chosen");
         clickItem("renameButton");
         QTRY_COMPARE(focused(), "nameInput");
         QCOMPARE(text("nameInput"), "Old name"); // Without the ending.
@@ -464,14 +489,14 @@ private slots:
         QTRY_VERIFY(QFile::exists(m_root + "/Desk/New name.html"));
         QVERIFY(!QFile::exists(m_root + "/Desk/Old name.html"));
 
-        QTRY_VERIFY(find("more-New name.html"));
-        clickItem("more-New name.html");
-        clickItem("menuDelete");
+        QTRY_VERIFY(find("row-New name.html"));
+        QTest::qWait(300);
+        clickItem("row-New name.html");
+        clickItem("deleteButton");
         QTRY_COMPARE(focused(), "keepFilesButton");
         press(Qt::Key_Escape);
         QVERIFY(QFile::exists(m_root + "/Desk/New name.html"));
-        clickItem("more-New name.html");
-        clickItem("menuDelete");
+        clickItem("deleteButton");
         press(Qt::Key_Tab);
         press(Qt::Key_Return);
         QTRY_VERIFY(!QFile::exists(m_root + "/Desk/New name.html"));
@@ -483,37 +508,60 @@ private slots:
     {
         writeFile("Desk/Move me.html", "a");
         writeFile("Desk/Drag me.html", "b");
-        QTRY_VERIFY(find("more-Move me.html"));
+        QTRY_VERIFY(find("row-Move me.html"));
         QTest::qWait(300);
-        clickItem("more-Move me.html");
-        clickItem("menuMove");
+        clickItem("row-Move me.html");
+        clickItem("moveButton");
         QTRY_COMPARE(focused(), "target-Hard drive");
         screenshot("move");
         clickItem("target-Pictures");
         QTRY_VERIFY(QFile::exists(m_root + "/Pictures/Move me.html"));
         QVERIFY(!QFile::exists(m_root + "/Desk/Move me.html"));
 
-        // With the keyboard only: Space opens the menu, F2 renames.
-        writeFile("Desk/Keys.html", "k");
+        // With the keyboard only: Enter goes to Open, the arrows along the buttons.
+        writeFile("Desk/Keys.html", "<html><head><meta name=\"generator\" content=\"Albatross\" /></head>"
+                                    "<body><p>k</p></body></html>");
         QTRY_VERIFY(find("row-Keys.html"));
         QTest::qWait(300);
-        QObject *list = find("fileList");
-        QVERIFY(QMetaObject::invokeMethod(list, "forceActiveFocus"));
+        QVERIFY(QMetaObject::invokeMethod(find("fileList"), "forceActiveFocus"));
         while (find("fileList")->property("currentItem").value<QObject *>()->objectName() != "row-Keys.html")
             press(Qt::Key_Down);
-        for (const bool selected : {true, false}) {
-            press(Qt::Key_Space);
-            QCOMPARE(focused(), "menuRename");
-            press(Qt::Key_Backtab);
-            QCOMPARE(focused(), "menuDeck");
-            press(Qt::Key_Backtab);
-            QCOMPARE(focused(), "menuSelect");
-            press(Qt::Key_Return);
-            QCOMPARE(visible("moveButton"), selected);
-        }
+        press(Qt::Key_Return);
+        QCOMPARE(focused(), "openButton");
+        screenshot("open-button");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "renameButton");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "row-Keys.html");
         press(Qt::Key_F2);
         QTRY_COMPARE(focused(), "nameInput");
         press(Qt::Key_Escape);
+
+        // Select, and then more are marked by clicking them.
+        clickItem("row-Keys.html");
+        clickItem("selectButton");
+        clickItem("row-Taken.html");
+        QCOMPARE(find("files")->property("marked").toStringList().size(), 2);
+        QVERIFY(!visible("openButton"));
+        QVERIFY(!visible("renameButton"));
+        QVERIFY(visible("moveButton"));
+        screenshot("marked");
+        clickItem("selectButton"); // Done.
+        QVERIFY(!visible("moveButton"));
+
+        // A short Esc leaves nothing chosen.
+        clickItem("row-Keys.html");
+        QVERIFY(visible("openButton"));
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("openButton"));
+        QCOMPARE(opened(), "Diggy");
+
+        // Open opens it.
+        clickItem("row-Keys.html");
+        clickItem("openButton");
+        QTRY_COMPARE(focused(), "editorText");
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
 
         // Onto a folder in the list, and onto a folder in the tree.
         QTRY_VERIFY(find("row-Drag me.html"));
@@ -607,7 +655,12 @@ private slots:
         QCOMPARE(view->property("drive").toString(), "onedrive");
         press(Qt::Key_Tab);
         press(Qt::Key_Tab);
-        QCOMPARE(focused(), "homeButton"); // Nothing hidden takes the keyboard.
+        QCOMPARE(focused(), "field-client"); // Signing in, not the hidden tree.
+        // The web page is there for who would rather have it.
+        clickItem("useWeb");
+        QVERIFY(settingsContain("onedriveWeb=true"));
+        clickItem("ownView");
+        QVERIFY(settingsContain("onedriveWeb=false"));
         clickItem("tab-harddrive");
         clickItem("tab-onedrive");
         QCOMPARE(view->property("drive").toString(), "onedrive");
@@ -654,8 +707,9 @@ private slots:
         }
         QCOMPARE(shown(2, 0), "15.5");
         QCOMPARE(shown(3, 0), "62");
-        QTRY_VERIFY_WITH_TIMEOUT(readFile("Untitled spreadsheet.csv").contains("apples"), 3000);
-        QCOMPARE(readFile("Untitled spreadsheet.csv"), "12\n\"3,5\"\n=A1+A2\n=SUM(A1:A3)*2\napples\n");
+        QTRY_COMPARE_WITH_TIMEOUT(savedCell("Untitled spreadsheet.xlsx", 4, 0), "apples", 3000);
+        QCOMPARE(savedCell("Untitled spreadsheet.xlsx", 1, 0), "3.5");
+        QCOMPARE(savedCell("Untitled spreadsheet.xlsx", 3, 0), "=SUM(A1:A3)*2");
 
         press(Qt::Key_Z, Qt::ControlModifier); // Undo the last cell.
         QCOMPARE(shown(4, 0), "");
@@ -674,7 +728,7 @@ private slots:
         screenshot("cells");
         closeWithEscape();
         QCOMPARE(opened(), "");
-        QVERIFY(readFile("Untitled spreadsheet.csv").contains("=SUM(A1:A3)*2,7"));
+        QCOMPARE(savedCell("Untitled spreadsheet.xlsx", 3, 1), "7");
 
         clickApp("app-Cells"); // It is now among the recent ones.
         QTest::qWait(300);
@@ -846,6 +900,442 @@ private slots:
         QCOMPARE(file.readAll(), original + ";=B2*2\r\n");
     }
 
+    void cellsFormatTextAndKeepIt()
+    {
+        newSheetFromHome();
+        // The files underneath cannot be reached through the spreadsheet.
+        QVERIFY(!find("fileList")->property("enabled").toBool());
+        type("Price");
+        press(Qt::Key_Return);
+        clickItem("cell-A1");
+        clickItem("cellBold");
+        clickItem("cellCenter");
+        press(Qt::Key_I, Qt::ControlModifier);
+        QVERIFY(cellHas("cell-A1", "bold").toBool());
+        QVERIFY(cellHas("cell-A1", "italic").toBool());
+        QCOMPARE(cellHas("cell-A1", "alignment").toInt(), int(Qt::AlignHCenter));
+
+        QVERIFY(QMetaObject::invokeMethod(find("cellSize"), "forceActiveFocus"));
+        press(Qt::Key_Down); // Opens the list,
+        press(Qt::Key_Down); // goes from 12 to 14,
+        press(Qt::Key_Return);
+        QCOMPARE(cellHas("cell-A1", "pointSize").toInt(), 14);
+        QCOMPARE(focused(), "cellGrid");
+        press(Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(cellHas("cell-A1", "pointSize").toInt(), 12);
+        press(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        QCOMPARE(cellHas("cell-A1", "pointSize").toInt(), 14);
+
+        setName("Format");
+        QVERIFY(QMetaObject::invokeMethod(find("cells"), "rename"));
+        screenshot("cells-format");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        clickApp("app-Cells");
+        QTest::qWait(300);
+        clickApp("fan-0");
+        QTRY_COMPARE(focused(), "cellGrid");
+        QCOMPARE(text("documentName"), "Format");
+        QVERIFY(cellHas("cell-A1", "bold").toBool());
+        QVERIFY(cellHas("cell-A1", "italic").toBool());
+        QVERIFY(!cellHas("cell-A1", "underline").toBool());
+        QCOMPARE(cellHas("cell-A1", "alignment").toInt(), int(Qt::AlignHCenter));
+        QCOMPARE(cellHas("cell-A1", "pointSize").toInt(), 14);
+    }
+
+    // CSV cannot keep formatting, so that is asked about first.
+    void cellsChangeBetweenXlsxAndCsv()
+    {
+        chooseFileType(Qt::Key_Down);
+        QVERIFY(visible("csvWarning"));
+        QCOMPARE(focused(), "keepXlsx");
+        screenshot("csv-warning");
+        press(Qt::Key_Return);
+        QVERIFY(!visible("csvWarning"));
+        QVERIFY(QFile::exists(m_root + "/Format.xlsx"));
+        QVERIFY(!QFile::exists(m_root + "/Format.csv"));
+
+        chooseFileType(Qt::Key_Down);
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "saveCsv");
+        press(Qt::Key_Return);
+        QVERIFY(QFile::exists(m_root + "/Format.csv"));
+        QVERIFY(!QFile::exists(m_root + "/Format.xlsx"));
+        QVERIFY(QFile::exists(m_root + "/.trash/Format.xlsx")); // Not lost.
+        QCOMPARE(readFile("Format.csv"), "Price\n");
+        QFile csv(m_root + "/Format.csv");
+        QVERIFY(csv.open(QIODevice::ReadOnly));
+        QVERIFY(csv.readAll().startsWith("\xEF\xBB\xBF")); // So that Excel reads å.
+        QVERIFY(!cellHas("cell-A1", "bold").toBool());
+        QVERIFY(!find("cellBold")->property("enabled").toBool());
+        QVERIFY(text("cellHint").startsWith("CSV"));
+
+        chooseFileType(Qt::Key_Up);
+        QVERIFY(QFile::exists(m_root + "/Format.xlsx"));
+        QVERIFY(!QFile::exists(m_root + "/Format.csv"));
+        QVERIFY(find("cellBold")->property("enabled").toBool());
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    void theFunctionWindowClosesAtOnce()
+    {
+        newSheetFromHome();
+        clickItem("functionsButton");
+        QVERIFY(visible("functionClose"));
+        screenshot("function-close");
+        clickItem("functionClose");
+        QVERIFY(!visible("functionWindow"));
+        QCOMPARE(focused(), "cellGrid");
+
+        // Tab stays in the window.
+        clickItem("functionsButton");
+        for (int i = 0; i < 30; ++i) {
+            press(Qt::Key_Tab);
+            QVERIFY(focused() != "cellGrid" && focused() != "cellsHomeButton");
+        }
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("functionWindow"));
+
+        // Also from a field, and holding Esc closes no more than the window.
+        clickItem("functionsButton");
+        clickItem("fn-ROUND");
+        clickItem("field-value");
+        QTest::keyPress(m_window, Qt::Key_Escape);
+        QVERIFY(!visible("functionWindow"));
+        QTest::qWait(1600);
+        QTest::keyRelease(m_window, Qt::Key_Escape);
+        QCOMPARE(opened(), "Cells");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    void docxKeepsWhatInksCanMake()
+    {
+        QTextDocument made;
+        made.setDefaultFont(QFont("Arial", 14));
+        QImage image(40, 20, QImage::Format_RGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(m_root + "/Pictures/red.png"));
+        QFile picture(m_root + "/Pictures/red.png");
+        QVERIFY(picture.open(QIODevice::ReadOnly));
+        const QString data = "data:image/png;base64," + picture.readAll().toBase64();
+        made.setHtml("<p align=\"center\"><b>Bold</b> <i>italic</i> <u>under</u> "
+                     "<span style=\"font-family:'Courier New'; font-size:24pt\">big å</span></p>"
+                     "<ul><li>one</li><li>two</li></ul><ol><li>first</li></ol>"
+                     "<p><a href=\"https://example.com\">site</a></p>"
+                     "<p><img src=\"" + data + "\" /></p><p align=\"right\">end</p>");
+
+        const QByteArray bytes = Docx::write(made);
+        QVERIFY(Docx::madeByAlbatross(bytes));
+        QTextDocument read;
+        read.setDefaultFont(made.defaultFont());
+        QVERIFY(Docx::read(bytes, &read));
+        QCOMPARE(read.toPlainText(), made.toPlainText());
+
+        auto format = [&read](const QString &part) {
+            QTextCursor cursor = read.find(part);
+            cursor.setPosition(cursor.selectionStart() + 1);
+            return cursor.charFormat();
+        };
+        QVERIFY(format("Bold").fontWeight() >= QFont::Bold);
+        QVERIFY(format("italic").fontItalic());
+        QVERIFY(format("under").fontUnderline());
+        QCOMPARE(format("big").fontFamilies().toStringList().value(0), "Courier New");
+        QCOMPARE(format("big").fontPointSize(), 24);
+        QCOMPARE(format("site").anchorHref(), "https://example.com");
+        QCOMPARE(read.find("Bold").blockFormat().alignment(), Qt::AlignHCenter);
+        QCOMPARE(read.find("end").blockFormat().alignment(), Qt::AlignRight);
+        QVERIFY(read.find("two").currentList());
+        QCOMPARE(read.find("two").currentList(), read.find("one").currentList());
+        QCOMPARE(read.find("one").currentList()->format().style(), QTextListFormat::ListDisc);
+        QCOMPARE(read.find("first").currentList()->format().style(), QTextListFormat::ListDecimal);
+        QVERIFY(read.toHtml().contains(data));
+    }
+
+    // A file from another program is read, but never written over.
+    void otherPeoplesDocxIsNotSpoiled()
+    {
+        const QByteArray original = Zip::write({
+            {"word/document.xml",
+             "<w:document xmlns:w=\"w\" xmlns:r=\"r\"><w:body>"
+             "<w:p><w:pPr><w:pStyle w:val=\"Title\"/></w:pPr><w:r><w:t>Heading</w:t></w:r></w:p>"
+             "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>in a table</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+             "<w:p><w:del><w:r><w:delText>removed</w:delText></w:r></w:del>"
+             "<w:hyperlink r:id=\"bad\"><w:r><w:t>click</w:t></w:r></w:hyperlink>"
+             "<w:r><w:drawing><blip r:embed=\"far\"/></w:drawing></w:r></w:p>"
+             "</w:body></w:document>"},
+            {"word/styles.xml",
+             "<w:styles xmlns:w=\"w\"><w:style w:type=\"paragraph\" w:styleId=\"Title\">"
+             "<w:rPr><w:b/><w:sz w:val=\"56\"/></w:rPr></w:style></w:styles>"},
+            {"word/_rels/document.xml.rels",
+             "<Relationships><Relationship Id=\"s\" Type=\"a/styles\" Target=\"styles.xml\"/>"
+             "<Relationship Id=\"bad\" Type=\"a/hyperlink\" Target=\"file:///etc/passwd\" "
+             "TargetMode=\"External\"/>"
+             "<Relationship Id=\"far\" Type=\"a/image\" Target=\"http://example.invalid/a.png\" "
+             "TargetMode=\"External\"/></Relationships>"}});
+        writeFile("From Word.docx", original);
+        writeFile("broken.docx", "PK\x03\x04 not really");
+
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
+                                          Q_ARG(QVariant, m_root + "/From Word.docx"),
+                                          Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "editorText");
+        const QString shownText = textDocument()->toPlainText();
+        QVERIFY(shownText.contains("Heading") && shownText.contains("in a table"));
+        QVERIFY(!shownText.contains("removed"));
+        QVERIFY(isBold("Heading"));
+        QCOMPARE(formatOf("Heading").fontPointSize(), 28);
+        QVERIFY(formatOf("click").anchorHref().isEmpty());
+        QVERIFY(!textDocument()->toHtml().contains("example.invalid"));
+        QCOMPARE(text("documentName"), "From Word copy");
+        QVERIFY(text("documentInfo").contains("copy"));
+        QVERIFY(!QFile::exists(m_root + "/From Word copy.docx")); // Not before a change.
+
+        type("new ");
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
+        QVERIFY(savedText("From Word copy.docx").contains("new"));
+        QFile file(m_root + "/From Word.docx");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original);
+
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
+                                          Q_ARG(QVariant, m_root + "/broken.docx"),
+                                          Q_ARG(QVariant, false)));
+        QTRY_VERIFY(text("saveStatus").contains("cannot open"));
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
+        QCOMPARE(readFile("broken.docx"), "PK\x03\x04 not really");
+        closeWithEscape(); // Leave Files.
+        QCOMPARE(opened(), "");
+    }
+
+    void otherPeoplesXlsxIsNotSpoiled()
+    {
+        const QByteArray original = Zip::write({
+            {"xl/workbook.xml",
+             "<workbook xmlns:r=\"r\"><sheets><sheet name=\"A\" r:id=\"one\"/>"
+             "<sheet name=\"B\" r:id=\"two\"/></sheets></workbook>"},
+            {"xl/_rels/workbook.xml.rels",
+             "<Relationships><Relationship Id=\"one\" Type=\"a/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+             "<Relationship Id=\"t\" Type=\"a/sharedStrings\" Target=\"sharedStrings.xml\"/>"
+             "<Relationship Id=\"s\" Type=\"a/styles\" Target=\"styles.xml\"/></Relationships>"},
+            {"xl/sharedStrings.xml",
+             "<sst><si><t>name</t></si><si><r><t>Å</t></r><r><t>sa</t></r></si><si><t>=1+1</t></si></sst>"},
+            {"xl/styles.xml",
+             "<styleSheet><fonts><font><sz val=\"11\"/><name val=\"Calibri\"/></font>"
+             "<font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts>"
+             "<cellXfs><xf fontId=\"0\" numFmtId=\"0\"/><xf fontId=\"1\" numFmtId=\"0\"/>"
+             "<xf fontId=\"0\" numFmtId=\"14\"/></cellXfs></styleSheet>"},
+            {"xl/worksheets/sheet1.xml",
+             "<worksheet><sheetData>"
+             "<row r=\"1\"><c r=\"A1\" t=\"s\" s=\"1\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c>"
+             "<c r=\"C1\" t=\"s\"><v>2</v></c></row>"
+             "<row r=\"2\"><c r=\"A2\"><v>2</v></c><c r=\"B2\"><f t=\"shared\" si=\"0\" ref=\"B2:B3\">A2*$A$2</f></c>"
+             "<c r=\"C2\" s=\"2\"><v>45000</v></c></row>"
+             "<row r=\"3\"><c r=\"A3\"><v>0.1000000000000000056</v></c><c r=\"B3\"><f t=\"shared\" si=\"0\"/></c></row>"
+             "</sheetData></worksheet>"}});
+        writeFile("From Excel.xlsx", original);
+
+        QScopedPointer<QObject> sheet(newSpreadsheet());
+        QString error;
+        QVERIFY(QMetaObject::invokeMethod(sheet.data(), "load", Q_RETURN_ARG(QString, error),
+                                          Q_ARG(QString, m_root + "/From Excel.xlsx")));
+        QCOMPARE(error, "");
+        QCOMPARE(shownIn(sheet.data(), 0, 0), "name");
+        QCOMPARE(shownIn(sheet.data(), 0, 1), "Åsa");
+        QCOMPARE(shownIn(sheet.data(), 0, 2), "=1+1"); // Text stays text.
+        QCOMPARE(shownIn(sheet.data(), 1, 1), "4");
+        QCOMPARE(shownIn(sheet.data(), 2, 1), "0.2");
+        QCOMPARE(shownIn(sheet.data(), 1, 2), "2023-03-15");
+        QVERIFY(sheet->property("notice").toString().contains("first sheet"));
+        QCOMPARE(sheet->property("name").toString(), "From Excel copy");
+
+        call(sheet.data(), 3, 0, "more");
+        QVERIFY(QMetaObject::invokeMethod(sheet.data(), "save", Q_RETURN_ARG(QString, error),
+                                          Q_ARG(QString, "From Excel copy")));
+        QCOMPARE(error, "");
+        QCOMPARE(savedCell("From Excel copy.xlsx", 0, 2), "'=1+1");
+        QCOMPARE(savedCell("From Excel copy.xlsx", 2, 1), "=A3*$A$2");
+        QFile file(m_root + "/From Excel.xlsx");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), original);
+    }
+
+    void aFolderIsDeletedFromTheTree()
+    {
+        QVERIFY(QDir(m_root).mkpath("Old stuff/Deeper"));
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        QTRY_VERIFY(find("row-Old stuff"));
+        QTest::qWait(300);
+        QVERIFY(!find("more-Old stuff"));
+        clickItem("row-Old stuff"); // A folder opens at once.
+        QObject *view = find("files");
+        QCOMPARE(view->property("currentPath").toString(), m_root + "/Old stuff");
+        QTRY_VERIFY(find("folderMenu-Old stuff"));
+        QTest::qWait(300);
+        screenshot("tree-dots");
+        clickItem("folderMenu-Old stuff");
+        QTRY_COMPARE(focused(), "menuRename");
+        clickItem("menuDelete");
+        press(Qt::Key_Tab);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!QFile::exists(m_root + "/Old stuff"));
+        QVERIFY(QFile::exists(m_root + "/.trash/Old stuff/Deeper"));
+        QCOMPARE(view->property("currentPath").toString(), m_root);
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    // What is deleted goes to the trash, is no longer among the recent ones, and
+    // can be put back or deleted for good.
+    void theTrashKeepsRestoresAndDeletes()
+    {
+        QVERIFY(QDir(m_root).mkpath("Bin test"));
+        QTest::qWait(1100);
+        QVERIFY(QFile::copy(m_root + "/Letter.docx", m_root + "/Bin test/Gone.docx"));
+        QFile copy(m_root + "/Bin test/Gone.docx");
+        QVERIFY(copy.open(QIODevice::ReadWrite));
+        QVERIFY(copy.setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime));
+        copy.close();
+
+        openFan();
+        QCOMPARE(find("fan-0")->property("modelData").toMap().value("name").toString(), "Gone");
+        press(Qt::Key_Escape);
+        QTest::qWait(400);
+
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        QObject *view = find("files");
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, m_root + "/Bin test")));
+        QTRY_VERIFY(find("row-Gone.docx"));
+        QTest::qWait(300);
+        clickItem("row-Gone.docx");
+        clickItem("deleteButton");
+        press(Qt::Key_Tab);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!QFile::exists(m_root + "/Bin test/Gone.docx"));
+        closeWithEscape();
+
+        openFan();
+        for (int i = 0; i < 4; ++i) {
+            QObject *icon = find(qPrintable(QString("fan-%1").arg(i)));
+            QVERIFY(!icon || icon->property("modelData").toMap().value("name").toString() != "Gone");
+        }
+        press(Qt::Key_Escape);
+        QTest::qWait(400);
+
+        // Put back where it was, also when the folder is gone.
+        QVERIFY(QDir(m_root + "/Bin test").removeRecursively());
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        view = find("files"); // Diggy was opened anew.
+        clickItem("trash");
+        QTRY_VERIFY(find("trashed-Gone.docx"));
+        QTest::qWait(300);
+        clickItem("trashed-Gone.docx");
+        screenshot("trash");
+        clickItem("restoreButton");
+        QTRY_VERIFY(QFile::exists(m_root + "/Bin test/Gone.docx"));
+        QVERIFY(!find("trashed-Gone.docx"));
+
+        // For good only after asking.
+        const int before = trashed().size();
+        QVERIFY(before >= 2);
+        clickItem("trashed-Old stuff");
+        clickItem("purgeButton");
+        QTRY_COMPARE(focused(), "keepTrashButton");
+        press(Qt::Key_Return);
+        QVERIFY(QFile::exists(m_root + "/.trash/Old stuff"));
+        clickItem("purgeButton");
+        press(Qt::Key_Tab);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!QFile::exists(m_root + "/.trash/Old stuff"));
+        QCOMPARE(trashed().size(), before - 1);
+        clickItem("emptyButton");
+        screenshot("empty-trash");
+        clickItem("confirmPurgeButton");
+        QCOMPARE(trashed().size(), 0);
+        QVERIFY(QFile::exists(m_outside + "/secret.txt")); // Links are not followed.
+
+        // With the keyboard the trash is below the last folder.
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, m_root)));
+        QVERIFY(QMetaObject::invokeMethod(find("folderTree"), "forceActiveFocus"));
+        for (int i = 0; i < 40 && !view->property("inTrash").toBool(); ++i)
+            press(Qt::Key_Down);
+        QVERIFY(view->property("inTrash").toBool());
+        press(Qt::Key_Up);
+        QVERIFY(!view->property("inTrash").toBool());
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    void severalCellsAreMarked()
+    {
+        newSheetFromHome();
+        for (const char *entry : {"1", "2", "3"}) {
+            type(entry);
+            press(Qt::Key_Return);
+        }
+
+        // Dragging with the mouse.
+        dragBetween(centreOf("cell-A1"), centreOf("cell-B3"));
+        QCOMPARE(text("cellName"), "A1:B3");
+        screenshot("several-cells");
+        clickItem("cellBold");
+        for (const char *cell : {"cell-A1", "cell-A3", "cell-B2"})
+            QVERIFY2(cellHas(cell, "bold").toBool(), cell);
+        QVERIFY(!cellHas("cell-C1", "bold").toBool());
+        press(Qt::Key_Z, Qt::ControlModifier); // All of it in one step.
+        QVERIFY(!cellHas("cell-B2", "bold").toBool());
+
+        // Shift and a click, and Shift and the arrows.
+        clickItem("cell-A1");
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::ShiftModifier, centreOf("cell-C2"));
+        QTest::qWait(200);
+        QCOMPARE(text("cellName"), "A1:C2");
+        clickItem("cell-A1");
+        QCOMPARE(text("cellName"), "A1");
+        press(Qt::Key_Down, Qt::ShiftModifier);
+        press(Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(text("cellName"), "A1:A3");
+
+        // A function gets the marked cells, and its result goes below them.
+        clickItem("functionsButton");
+        press(Qt::Key_Return);
+        QCOMPARE(text("formulaPreview"), "=SUM(A1:A3)");
+        press(Qt::Key_Return);
+        QCOMPARE(shown(3, 0), "6");
+        QCOMPARE(shown(0, 0), "1");
+
+        // The dot in the corner, which is for fingers.
+        clickItem("cell-A1");
+        dragBetween(centreOf("selectionHandle"), centreOf("cell-A2"));
+        QCOMPARE(text("cellName"), "A1:A2");
+
+        press(Qt::Key_Delete);
+        QCOMPARE(shown(0, 0), "");
+        QCOMPARE(shown(1, 0), "");
+        QCOMPARE(shown(2, 0), "3");
+        press(Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(shown(1, 0), "2");
+
+        if (QGuiApplication::platformName() == "offscreen") {
+            press(Qt::Key_C, Qt::ControlModifier);
+            clickItem("cell-C1");
+            press(Qt::Key_V, Qt::ControlModifier);
+            QCOMPARE(shown(0, 2), "1");
+            QCOMPARE(shown(1, 2), "2");
+        }
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
     // --- Squid and Settings ---
 
     void squidStartsWithoutAnyChats()
@@ -893,7 +1383,8 @@ private slots:
     void plusAddsAndRemovesChats()
     {
         clickApp("app-Squid");
-        QTRY_COMPARE(focused(), "tab-whatsapp");
+        // Squid runs on unseen, so it is where one left it.
+        QTRY_COMPARE(focused(), "tab-messenger");
         clickItem("addChat");
         QTRY_COMPARE(focused(), "add-whatsapp");
         press(Qt::Key_Down);
@@ -959,13 +1450,14 @@ private slots:
         QVERIFY(QDir(m_root).mkpath("Later"));
         QVERIFY(!visible("deckBadge"));
 
-        // A folder, from the menu of the three dots.
+        // A folder, from the menu of the three dots in the tree.
         clickApp("app-Diggy");
         QTest::qWait(300);
         QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root)));
         QTRY_VERIFY(find("row-Later"));
         QTest::qWait(300);
-        clickItem("more-Later");
+        QTRY_VERIFY(find("folderMenu-Later"));
+        clickItem("folderMenu-Later");
         clickItem("menuDeck");
         QTRY_VERIFY(visible("onDeck-Later"));
         closeWithEscape();
@@ -975,19 +1467,19 @@ private slots:
         clickApp("app-Robin Email");
         QTRY_COMPARE(focused(), "openSettings");
         clickItem("addMail");
-        press(Qt::Key_Return); // Gmail.
+        clickItem("add-protonmail");
         press(Qt::Key_Escape);
-        QTRY_COMPARE(focused(), "tab-gmail");
+        QTRY_COMPARE(focused(), "tab-protonmail");
         clickItem("addToDeck");
         QTRY_COMPARE(focused(), "deckInput");
         for (const QChar letter : QString("answer Robin"))
             QTest::keyClick(m_window, letter.toLatin1());
         press(Qt::Key_Return);
-        QTRY_COMPARE(focused(), "tab-gmail");
+        QTRY_COMPARE(focused(), "tab-protonmail");
         closeWithEscape();
 
         // A note of one's own.
-        clickApp("app-On Deck");
+        openDeck();
         QTRY_VERIFY(find("deckList")->property("activeFocus").toBool());
         clickItem("deckNew");
         for (const QChar letter : QString("buy milk"))
@@ -1007,7 +1499,7 @@ private slots:
         // Mail opens where it is, and going back leads to the list.
         clickItem("deck-answer Robin");
         QTRY_COMPARE(opened(), "Robin Email");
-        QCOMPARE(find("robin")->property("current").toString(), "gmail");
+        QCOMPARE(find("robin")->property("current").toString(), "protonmail");
         closeWithEscape();
         QTRY_COMPARE(opened(), "On Deck");
 
@@ -1041,7 +1533,7 @@ private slots:
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         clickItem("topic-Robin Email");
-        clickItem("toggle-gmail");
+        clickItem("toggle-protonmail");
         press(Qt::Key_Left);
         closeWithEscape();
         QVERIFY(QDir(m_root + "/Sooner").removeRecursively());
@@ -1078,16 +1570,10 @@ private slots:
         QTRY_COMPARE(focused(), "tab-whatsapp");
         report("whatsapp", 1);
         closeWithEscape();
-        QVERIFY(!visible("unreadBadge")); // Off until chosen: Squid is gone.
-
-        switchNotices();
-        QVERIFY(settingsContain("notices=true"));
         QVERIFY(find("squid")); // Running unseen,
         const int before = currentIndex();
         press(Qt::Key_Tab);     // without taking the keyboard.
         QVERIFY(currentIndex() != before);
-        QVERIFY(!visible("unreadBadge"));
-        report("whatsapp", 1);
         QVERIFY(visible("unreadBadge"));
         QCOMPARE(find("unreadCount")->property("text").toString(), "1");
         report("messenger", 2);
@@ -1100,10 +1586,1015 @@ private slots:
         closeWithEscape();
         QCOMPARE(find("unreadCount")->property("text").toString(), "1");
 
+        // It can be turned off, which saves memory.
         switchNotices();
-        QVERIFY(settingsContain("notices=false"));
+        QVERIFY(settingsContain("showUnread=false"));
         QTRY_VERIFY(!find("squid"));
         QVERIFY(!visible("unreadBadge"));
+        switchNotices();
+        QVERIFY(settingsContain("showUnread=true"));
+        QVERIFY(find("squid"));
+        switchNotices();
+    }
+
+    // --- Albatross's own views ---
+
+    void mailIsReadAndWritten()
+    {
+        const auto words = [](const char *text) { return QByteArray(text).toBase64(); };
+        const QByteArray raw =
+                "From: =?utf-8?B?" + words("Anna Åberg") + "?= <anna@example.com>\r\n"
+                "To: me@example.com\r\n"
+                "Subject: =?utf-8?Q?Lunch_on_Friday?=\r\n"
+                "Date: Fri, 11 Dec 2026 11:30:00 +0100 (CET)\r\n"
+                "Message-ID: <lunch@example.com>\r\n"
+                "Content-Type: multipart/mixed; boundary=\"outer\"\r\n\r\n"
+                "--outer\r\n"
+                "Content-Type: multipart/alternative; boundary=inner\r\n\r\n"
+                "--inner\r\n"
+                "Content-Type: text/plain; charset=iso-8859-1\r\n"
+                "Content-Transfer-Encoding: quoted-printable\r\n\r\n"
+                "Hej! Ska vi =E4ta lunch?\r\n"
+                "--inner\r\n"
+                "Content-Type: text/html\r\n\r\n"
+                "<img src=\"https://tracker.example.com/x.png\">Hej!\r\n"
+                "--inner--\r\n"
+                "--outer\r\n"
+                "Content-Type: application/pdf\r\n"
+                "Content-Disposition: attachment; filename=\"menu.pdf\"\r\n\r\n"
+                "%PDF\r\n"
+                "--outer--\r\n";
+        QCOMPARE(Mime::body(raw), QString("Hej! Ska vi äta lunch?\n\nAttached: menu.pdf"));
+        QCOMPARE(Mime::text(Mime::headers(raw).value("subject")), QString("Lunch on Friday"));
+        QCOMPARE(Mime::body("Content-Type: text/html\r\n\r\n<p>One</p><p>Two <b>bold</b></p>"),
+                 QString("One\nTwo bold"));
+        QCOMPARE(Mime::addresses("\"Berg, Bo\" <bo@example.com>; c@example.com"),
+                 QStringList({"bo@example.com", "c@example.com"}));
+        QVERIFY(Mime::addresses("bo@example.com, nonsense").isEmpty());
+        QVERIFY(!Mime::compose("a@example.com", {"b@example.com"}, "Hi\r\nBcc: x@example.com",
+                               "text", "").contains("\r\nBcc:"));
+
+        FakeImap imap;
+        FakeSmtp smtp;
+        MailBox::setTestServer(imap.serverPort(), smtp.serverPort());
+        imap.inbox = {{11, true, "From: Bo <bo@example.com>\r\nSubject: Old news\r\n\r\nOld."},
+                      {12, false, raw}};
+
+        clickApp("app-Robin Email");
+        QTRY_COMPARE(focused(), "openSettings");
+        clickItem("addMail");
+        clickItem("add-gmail");
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "tab-gmail");
+        QVERIFY(!visible("addToDeck")); // Each mail is put there by itself.
+        clickItem("field-address");
+        type("me@example.com");
+        clickItem("field-password");
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("signInNotice"), "The address or the app password was not accepted.");
+        clickItem("field-password");
+        clearText("field-password");
+        type("abcd abcd abcd abcd");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("mail-Lunch on Friday"));
+        QVERIFY(find("mail-Old news"));
+        QVERIFY(QFile(m_outside + "/.config/albatross/accounts.json").permissions()
+                == (QFile::ReadOwner | QFile::WriteOwner | QFile::ReadUser | QFile::WriteUser));
+        QTest::qWait(200);
+
+        // With the keyboard: the newest is first, Enter reads it.
+        QTRY_VERIFY(find("mailList")->property("activeFocus").toBool());
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "replyMail");
+        QCOMPARE(text("mailSubject"), "Lunch on Friday");
+        QVERIFY(text("mailText").startsWith("Hej! Ska vi äta lunch?"));
+        QTRY_VERIFY(imap.inbox.at(1).seen);
+        screenshot("mail");
+
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "mailDeck");
+        press(Qt::Key_Return);
+        QCOMPARE(text("mailDeck"), "Take off deck");
+        press(Qt::Key_Left);
+
+        // Reply.
+        press(Qt::Key_Return);
+        QCOMPARE(focused(), "mailBody");
+        QCOMPARE(text("mailTo"), "Anna Åberg <anna@example.com>");
+        QCOMPARE(text("mailSubjectField"), "Re: Lunch on Friday");
+        type("Yes");
+        screenshot("reply");
+        clickItem("sendMail");
+        QTRY_VERIFY(!visible("sendMail"));
+        QVERIFY(smtp.commands.contains("RCPT TO:<anna@example.com>"));
+        QVERIFY(smtp.mail.contains("In-Reply-To: <lunch@example.com>"));
+        QVERIFY(QByteArray::fromBase64(smtp.mail.mid(smtp.mail.indexOf("\r\n\r\n")))
+                        .startsWith("Yes"));
+
+        // A new mail to nobody is not sent, and not lost.
+        clickItem("newMail");
+        QCOMPARE(focused(), "mailTo");
+        type("nobody");
+        clickItem("sendMail");
+        QVERIFY(visible("sendMail"));
+        press(Qt::Key_Escape);
+        clickItem("newMail");
+        QCOMPARE(text("mailTo"), "nobody");
+        clickItem("discardMail");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        // From On Deck straight to the mail.
+        openDeck();
+        QTRY_VERIFY(find("deck-Lunch on Friday"));
+        QTest::qWait(300);
+        clickItem("deck-Lunch on Friday");
+        QTRY_COMPARE(opened(), "Robin Email");
+        QTRY_COMPARE(text("mailSubject"), "Lunch on Friday");
+        closeWithEscape();
+        QTRY_COMPARE(opened(), "On Deck");
+        QTest::qWait(300);
+        clickItem("remove-Lunch on Friday");
+        closeWithEscape();
+
+        // Outlook signs in on Microsoft's page, and then to the mail with a token.
+        FakeHttp microsoft;
+        microsoft.handle = [](const FakeHttp::Request &request) -> FakeHttp::Reply {
+            if (request.target.contains("devicecode"))
+                return {200, "{\"device_code\":\"d\",\"user_code\":\"WXYZ-9\",\"interval\":1,\n                                 \"verification_uri\":\"https://microsoft.com/devicelogin\"}", {}};
+            const QByteArray who = QByteArray("{\"email\":\"me@outlook.com\"}").toBase64();
+            return {200, "{\"access_token\":\"mail-token\",\"refresh_token\":\"r\",\"expires_in\":3600,\n                             \"id_token\":\"x." + who + ".y\"}", {}};
+        };
+        Net::setTestServer(microsoft.url());
+        clickApp("app-Robin Email");
+        QTRY_COMPARE(opened(), "Robin Email");
+        clickItem("addMail");
+        clickItem("add-outlook");
+        clickItem("addDone");
+        QTRY_VERIFY(find("tab-outlook"));
+        QTest::qWait(200);
+        clickItem("tab-outlook");
+        clickItem("field-client");
+        type("app-id");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(isShown("signInCode", "WXYZ-9"));
+        screenshot("sign-in-code");
+        QTRY_VERIFY_WITH_TIMEOUT(isShown("mail-Old news"), 8000);
+        QVERIFY(imap.commands.join('\n').contains("AUTHENTICATE XOAUTH2 "
+                + QByteArray("user=me@outlook.com\x01" "auth=Bearer mail-token\x01\x01").toBase64()));
+        clickItem("signOutMail");
+        clickItem("tab-gmail");
+        clickItem("signOutMail");
+        QVERIFY(visible("field-address"));
+        clickItem("addMail");
+        clickItem("add-gmail");
+        clickItem("add-outlook");
+        clickItem("addDone");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        Net::setTestServer({});
+        MailBox::setTestServer(0, 0);
+    }
+
+    void aCloudDriveIsBrowsedAndItsFilesEdited()
+    {
+        QFile letter(m_root + "/Letter.docx");
+        QVERIFY(letter.open(QIODevice::ReadOnly));
+        const QByteArray document = letter.readAll();
+
+        FakeHttp cloud;
+        cloud.handle = [&](const FakeHttp::Request &request) -> FakeHttp::Reply {
+            const QByteArray &to = request.target;
+            if (to.contains("devicecode"))
+                return {200, "{\"device_code\":\"d\",\"user_code\":\"ABCD-1234\",\"interval\":1,\n                                 \"verification_uri\":\"https://microsoft.com/devicelogin\"}", {}};
+            if (to.endsWith("/token"))
+                return {200, "{\"access_token\":\"t\",\"refresh_token\":\"r\",\"expires_in\":3600}", {}};
+            if (to.contains("/root/children") && request.method == "GET")
+                return {200, "{\"value\":[\n                    {\"id\":\"f1\",\"name\":\"Report.docx\",\"size\":10,\"cTag\":\"v1\"},\n                    {\"id\":\"d1\",\"name\":\"Work\",\"folder\":{}}]}", {}};
+            if (to.contains("/items/d1/children"))
+                return {200, "{\"value\":[{\"id\":\"f2\",\"name\":\"Inside.csv\",\"size\":3}]}", {}};
+            if (to == "/content/f1")
+                return {200, document, {}};
+            if (to.endsWith("/items/f1") && request.method == "GET")
+                return {200, "{\"@microsoft.graph.downloadUrl\":\""
+                             + cloud.url().toString().toLatin1() + "/content/f1\"}", {}};
+            if (to.contains("$select=cTag"))
+                return {200, "{\"cTag\":\"v1\"}", {}};
+            return {200, "{}", {}};
+        };
+        Net::setTestServer(cloud.url());
+
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        clickItem("addDrive");
+        clickItem("drive-onedrive");
+        clickItem("driveDone");
+        QTRY_VERIFY(find("tab-onedrive"));
+        QTest::qWait(200);
+        clickItem("tab-onedrive");
+        clickItem("field-client");
+        clearText("field-client");
+        type("app-id");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("signInCode"), "ABCD-1234");
+        QTRY_VERIFY_WITH_TIMEOUT(find("cloud-Report.docx"), 8000);
+        QTest::qWait(300);
+        QCOMPARE(cloud.asked("GET", "/root/children").first().headers.value("authorization"),
+                 QByteArray("Bearer t"));
+
+        // A folder opens at once.
+        clickItem("cloud-Work");
+        QTRY_VERIFY(find("cloud-Inside.csv"));
+        clickItem("cloudCrumb-OneDrive");
+        QTRY_VERIFY(find("cloud-Report.docx"));
+        QTest::qWait(300);
+
+        // A file is chosen first, and then opened.
+        QVERIFY(!visible("cloudOpen"));
+        clickItem("cloud-Report.docx");
+        QVERIFY(!m_window->findChild<QObject *>("writer"));
+        QTRY_VERIFY(visible("cloudOpen"));
+        screenshot("cloud");
+        clickItem("cloudDeck");
+        QCOMPARE(text("cloudDeck"), "Take off deck");
+        clickItem("cloudOpen");
+        QTRY_COMPARE(focused(), "editorText");
+        moveToEnd();
+        type(" Changed");
+        screenshot("cloud-editing");
+        closeWithEscape();
+        QTRY_COMPARE(cloud.asked("PUT", "/items/f1/content").size(), 1);
+        const QByteArray sent = cloud.asked("PUT", "/items/f1/content").first().body;
+        QVERIFY(sent.startsWith("PK") && sent != document);
+        QTRY_COMPARE(text("cloudMessage"), "Saved to the drive.");
+        QVERIFY(QDir(m_root + "/.cloud/onedrive").isEmpty());
+
+        // To the hard drive, and from it.
+        clickItem("cloud-Report.docx");
+        clickItem("cloudCopy");
+        QTRY_VERIFY(QFile::exists(m_root + "/Report.docx"));
+        writeFile("Send me.txt", "from here");
+        clickItem("cloudAdd");
+        QTRY_VERIFY(find("upload-Send me.txt"));
+        QTest::qWait(300);
+        screenshot("cloud-add");
+        clickItem("upload-Send me.txt");
+        QTRY_COMPARE(cloud.asked("PUT", "/root:/Send%20me.txt:/content").size(), 1);
+        QCOMPARE(cloud.asked("PUT", "Send%20me").first().body, QByteArray("from here"));
+
+        // A folder is renamed through its three dots.
+        QTRY_VERIFY(find("cloudMenu-Work"));
+        QTest::qWait(300);
+        clickItem("cloudMenu-Work");
+        QVERIFY(!visible("cloudOpen"));
+        clickItem("cloudRename");
+        type("Job");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(cloud.asked("PATCH", "/items/d1").size(), 1);
+        QCOMPARE(cloud.asked("PATCH", "/items/d1").first().body, QByteArray("{\"name\":\"Job\"}"));
+
+        // Deleting asks first.
+        QTest::qWait(300);
+        clickItem("cloud-Report.docx");
+        clickItem("cloudDelete");
+        QCOMPARE(focused(), "cloudKeep");
+        press(Qt::Key_Return);
+        QVERIFY(cloud.asked("DELETE", "f1").isEmpty());
+        clickItem("cloud-Report.docx");
+        clickItem("cloudDelete");
+        press(Qt::Key_Tab);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(cloud.asked("DELETE", "/items/f1").size(), 1);
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        // From On Deck to the file on the drive.
+        openDeck();
+        QTRY_VERIFY(find("deck-Report.docx"));
+        QTest::qWait(300);
+        screenshot("on-deck-cloud");
+        clickItem("deck-Report.docx");
+        QTRY_COMPARE(opened(), "Diggy");
+        QCOMPARE(find("files")->property("drive").toString(), "onedrive");
+        QTRY_VERIFY(visible("cloudOpen"));
+        clickItem("cloudSignOut");
+        QVERIFY(visible("field-client"));
+        clickItem("tab-harddrive");
+        clickItem("addDrive");
+        clickItem("drive-onedrive");
+        clickItem("driveDone");
+        closeWithEscape();
+        QTRY_COMPARE(opened(), "On Deck");
+        QTest::qWait(300);
+        clickItem("remove-Report.docx");
+        closeWithEscape();
+        QVERIFY(QFile::remove(m_root + "/Report.docx"));
+        QVERIFY(QFile::remove(m_root + "/Send me.txt"));
+        Net::setTestServer({});
+    }
+
+    // The other two sign in in their own ways.
+    void dropboxAndGoogleDriveSignIn()
+    {
+        FakeHttp cloud;
+        cloud.handle = [](const FakeHttp::Request &request) -> FakeHttp::Reply {
+            if (request.target.endsWith("/token"))
+                return {200, "{\"access_token\":\"t\",\"refresh_token\":\"r\",\"expires_in\":3600}", {}};
+            if (request.target.contains("list_folder"))
+                return {200, "{\"entries\":[{\".tag\":\"file\",\"name\":\"Å.docx\",\n                                             \"path_display\":\"/Å.docx\",\"rev\":\"1\"}]}", {}};
+            if (request.target.startsWith("/drive/v3/files?"))
+                return {200, "{\"files\":[{\"id\":\"g1\",\"name\":\"Plan\",\n                        \"mimeType\":\"application/vnd.google-apps.document\"}]}", {}};
+            return {200, "{}", {}};
+        };
+        Net::setTestServer(cloud.url());
+
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        clickItem("addDrive");
+        clickItem("drive-dropbox");
+        clickItem("drive-googledrive");
+        clickItem("driveDone");
+        QTRY_VERIFY(find("tab-dropbox"));
+        QTest::qWait(200);
+        clickItem("tab-dropbox");
+        m_urls.clear();
+        clickItem("field-client");
+        type("key");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(m_urls.size(), 1);
+        QVERIFY(m_urls.first().startsWith("https://www.dropbox.com/oauth2/authorize?client_id=key"));
+        clickItem("field-code");
+        type("pasted");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("cloud-Å.docx"));
+        const QByteArray form = cloud.asked("POST", "/oauth2/token").first().body;
+        QVERIFY(form.contains("code=pasted") && form.contains("code_verifier="));
+
+        clickItem("tab-googledrive");
+        m_urls.clear();
+        clickItem("field-client");
+        type("id");
+        clickItem("field-secret");
+        type("hidden");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(m_urls.size(), 1);
+        const QUrl page(m_urls.first());
+        QCOMPARE(page.host(), "accounts.google.com");
+        const QUrlQuery asked(page);
+        const QUrl back(asked.queryItemValue("redirect_uri", QUrl::FullyDecoded));
+        QCOMPARE(back.host(), "127.0.0.1");
+        // The browser is sent back. A stranger without the right state is ignored.
+        const auto visit = [&back](const QByteArray &query) {
+            QTcpSocket socket;
+            socket.connectToHost(QHostAddress::LocalHost, quint16(back.port()));
+            if (!socket.waitForConnected(2000))
+                return;
+            socket.write("GET /?" + query + " HTTP/1.1\r\nHost: x\r\n\r\n");
+            QTest::qWait(300);
+        };
+        visit("code=bad&state=guess");
+        QCOMPARE(cloud.asked("POST", "/token").size(), 1); // Only Dropbox's.
+        visit("code=good&state=" + asked.queryItemValue("state").toLatin1());
+        QTRY_VERIFY(find("cloud-Plan"));
+        QVERIFY(cloud.asked("POST", "/token").last().body.contains("client_secret=hidden"));
+        screenshot("google-drive");
+
+        clickItem("cloudSignOut");
+        clickItem("tab-dropbox");
+        clickItem("cloudSignOut");
+        clickItem("tab-harddrive");
+        clickItem("addDrive");
+        clickItem("drive-dropbox");
+        clickItem("drive-googledrive");
+        clickItem("driveDone");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        Net::setTestServer({});
+    }
+
+    // The real helper, as far as it goes without a phone and without the net.
+    void theWhatsAppHelperAnswers()
+    {
+        const QString helper = QCoreApplication::applicationDirPath() + "/albatross-courier";
+        if (!QFileInfo(helper).isExecutable())
+            QSKIP("The WhatsApp helper was not built");
+        qputenv("ALBATROSS_COURIER", helper.toLocal8Bit());
+        Courier courier;
+        qputenv("ALBATROSS_COURIER", "none");
+        QVERIFY(courier.available());
+
+        QSignalSpy events(&courier, &Courier::received);
+        courier.send({{"cmd", "start"}});
+        QTRY_VERIFY_WITH_TIMEOUT(!events.isEmpty(), 20000);
+        const QVariantMap event = events.first().first().toMap();
+        QCOMPARE(event.value("event").toString(), "state");
+        QCOMPARE(event.value("state").toString(), "unlinked");
+
+        // What it keeps is for the user alone.
+        const QString store = m_outside + "/.local/share/albatross/";
+        for (const char *name : {"whatsapp.db", "messages.db"}) {
+            QVERIFY(QFile::exists(store + name));
+            QVERIFY(!(QFile::permissions(store + name)
+                      & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup
+                         | QFile::WriteOther)));
+        }
+    }
+
+    // The test stands in for the helper here.
+    void chatsHaveAViewOfTheirOwn()
+    {
+        QObject *state = m_engine.singletonInstance<QObject *>("Albatross", "WhatsApp");
+        auto *courier = qobject_cast<Courier *>(state->property("courier").value<QObject *>());
+        QVERIFY(courier);
+        QSignalSpy commands(courier, &Courier::sending);
+        const auto last = [&commands] {
+            return commands.isEmpty() ? QVariantMap() : commands.last().first().toMap();
+        };
+
+        QVERIFY(settingsContain("whatsapp=true"));
+        QObject *prefs = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
+        const bool showUnread = prefs->property("showUnread").toBool();
+        // Without new messages on the home screen it connects only for Squid.
+        prefs->setProperty("showUnread", false);
+        courier->pretend(true);
+        QTest::qWait(100);
+        QVERIFY(commands.isEmpty());
+        clickApp("app-Squid");
+        QTRY_COMPARE(last().value("cmd").toString(), "start");
+        closeWithEscape();
+        QTRY_COMPARE(last().value("cmd").toString(), "stop");
+        // With them, from the start.
+        prefs->setProperty("showUnread", true);
+        QTRY_COMPARE(last().value("cmd").toString(), "start");
+        courier->deliver("{\"event\":\"state\",\"state\":\"unlinked\"}");
+
+        clickApp("app-Squid");
+        QTRY_VERIFY(find("linkChat") && visible("linkChat"));
+        QVERIFY(!visible("addToDeck"));
+        screenshot("link-whatsapp");
+        clickItem("linkChat");
+        QCOMPARE(last().value("cmd").toString(), "link");
+        courier->deliver("{\"event\":\"state\",\"state\":\"linking\",\"qr\":\"https://example.com/x.png\"}");
+        QCOMPARE(find("linkCode")->property("source").toUrl(), QUrl()); // Nothing from the net.
+
+        courier->deliver("{\"event\":\"state\",\"state\":\"connected\"}");
+        const QByteArray chats = "{\"event\":\"chats\",\"chats\":[\n            {\"id\":\"anna\",\"name\":\"Anna\",\"last\":\"See you\",\"time\":1797000000,\"unread\":2},\n            {\"id\":\"club\",\"name\":\"Club\",\"last\":\"Hi\",\"time\":1796000000,\"unread\":5,\"muted\":true}]}";
+        courier->deliver(QByteArray(chats).replace('\n', ' '));
+        closeWithEscape();
+        // The number on the home screen, without the muted chat.
+        QTRY_VERIFY(visible("unreadBadge"));
+        QCOMPARE(find("unreadCount")->property("text").toString(), "2");
+        screenshot("chat-badge");
+
+        clickApp("app-Squid");
+        QTRY_VERIFY(find("chat-Anna") && visible("chat-Anna"));
+        QTest::qWait(300);
+        clickItem("chat-Anna");
+        QCOMPARE(last().value("cmd").toString(), "open");
+        QCOMPARE(last().value("chat").toString(), "anna");
+        QCOMPARE(focused(), "chatInput");
+        courier->deliver("{\"event\":\"messages\",\"chat\":\"anna\",\"messages\":["
+                         "{\"id\":\"m1\",\"text\":\"Can you buy bread?\",\"time\":1797000000},"
+                         "{\"id\":\"m2\",\"text\":\"<img src=x> On my way\",\"time\":1797000100,\"mine\":true}]}");
+        QTRY_VERIFY(find("message-m2"));
+        QTest::qWait(300);
+
+        type("Yes");
+        press(Qt::Key_Return);
+        QCOMPARE(last().value("cmd").toString(), "send");
+        QCOMPARE(last().value("text").toString(), "Yes");
+        QCOMPARE(text("chatInput"), "");
+
+        // One message on deck, with the keyboard: up to it, and Enter.
+        press(Qt::Key_Up);
+        QCOMPARE(find("messageList")->property("activeFocus").toBool(), true);
+        press(Qt::Key_Up);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("messageDeck-m1"));
+        QCOMPARE(text("messageDeck-m1"), "Take off deck");
+        screenshot("chat");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QCOMPARE(last().value("cmd").toString(), "close"); // What comes now is unread.
+
+        openDeck();
+        QTRY_VERIFY(find("deck-Anna: Can you buy bread?"));
+        QTest::qWait(300);
+        clickItem("deck-Anna: Can you buy bread?");
+        QTRY_COMPARE(opened(), "Squid");
+        QTRY_COMPARE(last().value("cmd").toString(), "open");
+        bool around = false;
+        for (const QList<QVariant> &command : std::as_const(commands))
+            around = around || command.first().toMap().value("around") == "m1";
+        QVERIFY(around);
+        closeWithEscape();
+        QTRY_COMPARE(opened(), "On Deck");
+        QTest::qWait(300);
+        clickItem("remove-Anna: Can you buy bread?");
+        closeWithEscape();
+
+        courier->pretend(false);
+        QTRY_COMPARE(last().value("cmd").toString(), "stop");
+        QVERIFY(!visible("unreadBadge"));
+        prefs->setProperty("showUnread", showUnread);
+    }
+
+    // Each profile has a password and a home folder of its own.
+    void anIconThatIsHeldCanBeMoved()
+    {
+        QObject *prefs = singleton("Prefs");
+        const QPoint from = centreOf("app-Music");
+        const QPoint other = centreOf("app-Video");
+        const QPoint free = from + QPoint(160, -60);
+
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::qWait(800);
+        QTest::mouseMove(m_window, from + QPoint(40, -20));
+        QTest::mouseMove(m_window, free);
+        QTest::qWait(100);
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, free);
+        QTest::qWait(200);
+        QCOMPARE(opened(), ""); // Moving it does not open it.
+        QVERIFY((centreOf("app-Music") - free).manhattanLength() <= 2);
+        QVERIFY(prefs->property("iconPlaces").toString().contains("Music"));
+
+        // Put on another icon, the two change places.
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, free);
+        QTest::qWait(800);
+        QTest::mouseMove(m_window, other);
+        QTest::qWait(100);
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, other);
+        QTest::qWait(200);
+        QVERIFY((centreOf("app-Music") - other).manhattanLength() <= 2);
+        QVERIFY((centreOf("app-Video") - free).manhattanLength() <= 2);
+        screenshot("home-arranged");
+
+        // With the keyboard: hold Enter, push with the arrows, Enter again.
+        prefs->setProperty("iconPlaces", "{}");
+        QTest::qWait(100);
+        goTo("app-Terminal");
+        const QPoint before = centreOf("app-Terminal");
+        QTest::keyPress(m_window, Qt::Key_Return);
+        QTest::qWait(800);
+        QTest::keyRelease(m_window, Qt::Key_Return);
+        press(Qt::Key_Left);
+        press(Qt::Key_Up);
+        press(Qt::Key_Return);
+        QCOMPARE(opened(), "");
+        QVERIFY((centreOf("app-Terminal") - before - QPoint(-40, -40)).manhattanLength() <= 2);
+        // Esc puts it back where it was.
+        QTest::keyPress(m_window, Qt::Key_Return);
+        QTest::qWait(800);
+        QTest::keyRelease(m_window, Qt::Key_Return);
+        press(Qt::Key_Right);
+        press(Qt::Key_Escape);
+        QVERIFY((centreOf("app-Terminal") - before - QPoint(-40, -40)).manhattanLength() <= 2);
+        prefs->setProperty("iconPlaces", "{}");
+        QTest::qWait(100);
+        goTo("app-Web");
+    }
+
+    void thePowerButtonUnfoldsAndLogsOutWhenHeld()
+    {
+        QObject *machine = m_window->findChild<QObject *>("power");
+        QVERIFY(machine);
+        QSignalSpy asked(machine, SIGNAL(asked(QString)));
+        // Asking to be started again would end the tests.
+        QObject::disconnect(&m_engine, &QQmlEngine::exit, QCoreApplication::instance(), nullptr);
+        QSignalSpy restarts(&m_engine, &QQmlEngine::exit);
+
+        // A short press unfolds, and nothing happens yet.
+        QVERIFY(!visible("power-shutdown"));
+        clickItem("powerButton");
+        QTRY_VERIFY(visible("power-shutdown") && visible("power-restart") && visible("power-logout"));
+        QVERIFY(!find("app-Web")->property("selected").toBool()); // One highlight.
+        QCOMPARE(focused(), "powerButton"); // The pointer rests on it.
+        QVERIFY(!find("power-logout")->property("selected").toBool());
+        screenshot("power-menu");
+        clickItem("power-shutdown");
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.last().first().toString(), "poweroff");
+        QVERIFY(!visible("power-shutdown"));
+
+        // With the keyboard: past the last icon and Settings, Enter, and right.
+        press(Qt::Key_Escape);
+        for (int i = 0; i < 20 && focused() != "powerButton"; ++i)
+            press(Qt::Key_Tab);
+        QCOMPARE(focused(), "powerButton");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("power-restart"));
+        press(Qt::Key_Right); // From Log out, straight above, on around the button.
+        press(Qt::Key_Return);
+        QCOMPARE(asked.size(), 2);
+        QCOMPARE(asked.last().first().toString(), "reboot");
+        QVERIFY(restarts.isEmpty());
+
+        // Held long enough it logs out; let go early it does not.
+        const QPoint button = centreOf("powerButton");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, button);
+        QTest::qWait(700);
+        QCOMPARE(find("appName")->property("text").toString(), "Log out");
+        screenshot("power-holding");
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, button);
+        QTest::qWait(1000);
+        QVERIFY(restarts.isEmpty());
+        QVERIFY(!visible("power-logout"));
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, button);
+        QTRY_COMPARE_WITH_TIMEOUT(restarts.size(), 1, 2500);
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, button);
+        QCOMPARE(restarts.first().first().toInt(), Profiles::restart);
+        press(Qt::Key_Left);
+        goTo("app-Web");
+    }
+
+    void settingsAndPowerHaveTheirPlacesByTheBird()
+    {
+        // Past the icon furthest to the left is Settings, and below it power.
+        goTo("app-Cells");
+        for (int i = 0; i < 4 && focused() != "app-Settings"; ++i)
+            press(Qt::Key_Left);
+        QCOMPARE(focused(), "app-Settings");
+        QCOMPARE(find("appName")->property("text").toString(), "Settings");
+        QVERIFY(visible("settingsGlass") && visible("powerGlass"));
+        // The pointer may still rest on the power button from before.
+        QCOMPARE(find("powerButton")->property("sweep").toReal(), 0.0);
+        screenshot("settings-highlighted");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "powerButton");
+        press(Qt::Key_Up);
+        press(Qt::Key_Return);
+        QCOMPARE(opened(), "Settings");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        // Holding them moves nothing.
+        const QPoint place = centreOf("app-Settings");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, place);
+        QTest::qWait(800);
+        QTest::mouseMove(m_window, place + QPoint(200, -100));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, place + QPoint(200, -100));
+        QCOMPARE(centreOf("app-Settings"), place);
+        QCOMPARE(opened(), "");
+        goTo("app-Web");
+    }
+
+    void onDeckShowsTheLatestFirst()
+    {
+        QObject *deck = singleton("Deck");
+        const QVariant kept = deck->property("items");
+        const auto put = [deck](const QVariantList &items) {
+            QVERIFY(QMetaObject::invokeMethod(deck, "write", Q_ARG(QVariant, QVariant(items))));
+        };
+        writeFile("latest.txt", "x");
+        QVariantList items;
+        items << QVariantMap{{"id", "f"}, {"done", false}, {"kind", "file"},
+                             {"path", m_root + "/latest.txt"}};
+        items << QVariantMap{{"id", "d"}, {"done", true}, {"kind", "note"}, {"title", "Done already"}};
+        for (int i = 0; i < 7; ++i) {
+            items << QVariantMap{{"id", QString::number(i)}, {"done", false}, {"kind", "note"},
+                                 {"title", QString("A rather long note about many things, %1").arg(i)}};
+        }
+        put(items);
+        QTest::qWait(100);
+
+        clickApp("app-On Deck");
+        QTRY_VERIFY(visible("fan-all"));
+        QTest::qWait(300);
+        const auto name = [this](const char *item) {
+            return find(item)->property("modelData").toMap().value("name").toString();
+        };
+        QCOMPARE(name("fan-0"), "latest.txt");
+        QCOMPARE(name("fan-1"), "A rather long note about many things, 0");
+        QVERIFY(find("fan-5") && !find("fan-6")); // Six, and none that is done.
+        // A long name rolls past by the bird.
+        press(Qt::Key_Tab);
+        press(Qt::Key_Tab);
+        QTRY_COMPARE(find("appName")->property("text").toString(),
+                     "A rather long note about many things, 0");
+        QVERIFY(find("appName")->property("rolls").toBool());
+        screenshot("deck-fan");
+        QTRY_VERIFY_WITH_TIMEOUT(find("appName")->property("rolled").toReal() > 5, 4000);
+
+        // Straight to the file, and going back leads home.
+        clickItem("fan-0");
+        QTRY_COMPARE(opened(), "Diggy");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        QVERIFY(QMetaObject::invokeMethod(deck, "write", Q_ARG(QVariant, kept)));
+        goTo("app-Web");
+    }
+
+    void profilesAreKeptApart()
+    {
+        const QString base = m_outside + "/profiles-test";
+        QVERIFY(QDir().mkpath(base));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+
+        Profiles profiles;
+        QVERIFY(profiles.list().isEmpty());
+        QVERIFY(!profiles.create(" ", "secret").isEmpty());
+        QVERIFY(!profiles.create("Ada", "abc").isEmpty());
+        QCOMPARE(profiles.create("Ada", "secret"), QString());
+        // Another one only with the first one's leave, and under its own name.
+        QVERIFY(!profiles.create("Ben", "hidden", "wrong").isEmpty());
+        QVERIFY(!profiles.create("ada", "hidden", "secret").isEmpty());
+        QCOMPARE(profiles.create("Ben", "hidden", "secret"), QString());
+
+        const QString ada = profiles.list().at(0).toMap().value("id").toString();
+        const QString ben = profiles.list().at(1).toMap().value("id").toString();
+        QCOMPARE(Profiles::homeOf(ada), base); // Takes over what was there.
+        QVERIFY(Profiles::homeOf(ben).startsWith(base + "/.local/share/albatross-profiles/"));
+
+        // No password is kept as it is, and the list is the user's alone.
+        QFile file(base + "/.config/albatross/profiles.json");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray kept = file.readAll();
+        QVERIFY(!kept.contains("secret") && !kept.contains("hidden"));
+        QVERIFY(!(file.permissions() & (QFile::ReadGroup | QFile::ReadOther)));
+        file.close();
+
+        QVERIFY(!profiles.logIn(ben, "secret"));
+        QCOMPARE(qgetenv("HOME"), home);
+        QVERIFY(profiles.logIn(ben, "hidden"));
+        QCOMPARE(QDir::homePath(), Profiles::homeOf(ben));
+        QCOMPARE(profiles.currentName(), "Ben");
+        QVERIFY(!profiles.owner());
+        QVERIFY(!profiles.changePassword("wrong", "changed").isEmpty());
+        QCOMPARE(profiles.changePassword("hidden", "changed"), QString());
+        profiles.logOut();
+        QCOMPARE(QDir::homePath(), base);
+        QCOMPARE(profiles.currentId(), QString());
+        QVERIFY(!profiles.logIn(ben, "hidden"));
+        QVERIFY(profiles.logIn(ben, "changed"));
+        profiles.logOut();
+
+        // A list that cannot be read is not taken for an empty one.
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write("broken");
+        file.close();
+        QVERIFY(!profiles.create("Eve", "secret").isEmpty());
+
+        qunsetenv("ALBATROSS_BASE_HOME");
+        qputenv("HOME", home);
+    }
+
+    void theLoginScreenCreatesAndOpensProfiles()
+    {
+        const QString base = m_outside + "/login-test";
+        QVERIFY(QDir().mkpath(base));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        // Asking to be started again would end the tests.
+        QObject::disconnect(&m_engine, &QQmlEngine::exit, nullptr, nullptr);
+        QSignalSpy restarts(&m_engine, &QQmlEngine::exit);
+
+        QQmlComponent component(&m_engine, "Albatross", "Login");
+        std::unique_ptr<QObject> login(component.create());
+        QVERIFY2(login, qPrintable(component.errorString()));
+        QQuickWindow *main = m_window;
+        m_window = qobject_cast<QQuickWindow *>(login.get());
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+
+        // The first time there is nobody, so a profile is made.
+        QTRY_COMPARE(focused(), "newName");
+        type("Ada");
+        press(Qt::Key_Down);
+        type("secret");
+        press(Qt::Key_Down);
+        type("secrte");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("loginProblem"));
+        QVERIFY(restarts.isEmpty());
+        screenshot("profile-create");
+        clearText("repeatedPassword");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(restarts.size(), 1);
+        QCOMPARE(restarts.first().first().toInt(), Profiles::restart);
+        QVERIFY(!qEnvironmentVariableIsEmpty("ALBATROSS_PROFILE"));
+        Profiles().logOut();
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        login.reset();
+
+        // Later the profiles are shown, and one needs its password.
+        login.reset(component.create());
+        QVERIFY(login);
+        m_window = qobject_cast<QQuickWindow *>(login.get());
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+        QTRY_VERIFY(find("profile-Ada"));
+        QCOMPARE(find("profileList")->property("activeFocus").toBool(), true);
+        QTest::qWait(300);
+        screenshot("profile-choose");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "loginPassword");
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("loginProblem"), "Wrong password.");
+        QCOMPARE(restarts.size(), 1);
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(restarts.size(), 2);
+
+        Profiles().logOut();
+        login.reset();
+        m_window = main;
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+        qunsetenv("ALBATROSS_BASE_HOME");
+        qputenv("HOME", home);
+    }
+
+    void settingsHaveAPageForTheProfile()
+    {
+        const QString base = m_outside + "/settings-profile-test";
+        QVERIFY(QDir().mkpath(base));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        Profiles profiles;
+        QCOMPARE(profiles.create("Ada", "secret"), QString());
+        QVERIFY(profiles.logIn(profiles.list().first().toMap().value("id").toString(), "secret"));
+        QSignalSpy restarts(&m_engine, &QQmlEngine::exit);
+        QObject::disconnect(&m_engine, &QQmlEngine::exit, QCoreApplication::instance(), nullptr);
+
+        clickApp("app-Settings");
+        QTRY_VERIFY(find("topic-Profile") && visible("logOut"));
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "logOut");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "presentPassword");
+        type("secret");
+        press(Qt::Key_Down);
+        type("changed");
+        press(Qt::Key_Down);
+        type("changed");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("passwordResult"), "The password is changed.");
+        screenshot("profile-settings");
+
+        clickItem("logOut");
+        QTRY_COMPARE(restarts.size(), 1);
+        QVERIFY(qEnvironmentVariableIsEmpty("ALBATROSS_PROFILE"));
+        closeWithEscape();
+        qunsetenv("ALBATROSS_BASE_HOME");
+        qputenv("HOME", home);
+    }
+
+    void picturesAndEmojisInChats()
+    {
+        QObject *state = m_engine.singletonInstance<QObject *>("Albatross", "WhatsApp");
+        auto *courier = qobject_cast<Courier *>(state->property("courier").value<QObject *>());
+        QVERIFY(courier);
+        QSignalSpy commands(courier, &Courier::sending);
+        const auto last = [&commands] {
+            return commands.isEmpty() ? QVariantMap() : commands.last().first().toMap();
+        };
+        const auto asked = [&commands](const char *cmd, const char *id) {
+            for (const QList<QVariant> &command : std::as_const(commands)) {
+                const QVariantMap map = command.first().toMap();
+                if (map.value("cmd") == cmd && map.value("id") == id)
+                    return true;
+            }
+            return false;
+        };
+
+        // A large picture that is to be sent, and one that has arrived.
+        QImage picture(2400, 1200, QImage::Format_ARGB32);
+        picture.fill(Qt::transparent);
+        {
+            QPainter paint(&picture);
+            paint.fillRect(600, 300, 1200, 600, QColor("#d9822b"));
+        }
+        picture.setText("Comment", "a secret note");
+        QVERIFY(picture.save(m_root + "/Pictures/holiday.png"));
+        QImage arrived(400, 300, QImage::Format_RGB32);
+        arrived.fill(QColor("#3a9d5d"));
+        QVERIFY(arrived.save(m_outside + "/arrived.jpg"));
+
+        QObject *prefs = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
+        // Whatever the tests before have chosen.
+        QVariantMap chosen;
+        for (const auto &[name, value] : {std::pair("whatsapp", true), std::pair("whatsappWeb", false),
+                                          std::pair("showUnread", true)}) {
+            chosen.insert(name, prefs->property(name));
+            prefs->setProperty(name, value);
+        }
+        courier->pretend(true);
+        courier->deliver("{\"event\":\"state\",\"state\":\"connected\"}");
+        courier->deliver("{\"event\":\"chats\",\"chats\":[{\"id\":\"anna\",\"name\":\"Anna\","
+                         "\"last\":\"[Photo]\",\"time\":1797000000}]}");
+        clickApp("app-Squid");
+        QTRY_VERIFY(find("tab-whatsapp"));
+        QTest::qWait(300);
+        clickItem("tab-whatsapp"); // Another chat may have been the last one shown.
+        QTRY_VERIFY(find("chat-Anna") && visible("chat-Anna"));
+        QTest::qWait(300);
+        clickItem("chat-Anna");
+        courier->deliver("{\"event\":\"messages\",\"chat\":\"anna\",\"messages\":["
+                         "{\"id\":\"g1\",\"text\":\"[GIF]\",\"kind\":\"gif\",\"time\":1797000000},"
+                         "{\"id\":\"p1\",\"text\":\"[Photo] Our garden\",\"caption\":\"Our garden\","
+                         "\"kind\":\"image\",\"width\":400,\"height\":300,\"time\":1797000100}]}");
+        QTRY_VERIFY(find("picture-p1") && visible("picture-p1"));
+        // Pictures are fetched as they come into view, GIFs only when opened.
+        QTRY_VERIFY(asked("fetch", "p1"));
+        QVERIFY(!asked("fetch", "g1"));
+        courier->deliver(QJsonDocument(QJsonObject{{"event", "media"}, {"chat", "anna"}, {"id", "p1"},
+                                                   {"file", m_outside + "/arrived.jpg"}})
+                                 .toJson(QJsonDocument::Compact));
+        QTest::qWait(300);
+        screenshot("chat-picture");
+
+        // With the keyboard: up to the picture, and Enter opens it.
+        press(Qt::Key_Up);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("viewedPicture"));
+        QCOMPARE(focused(), "viewerClose");
+        QVERIFY(!visible("mediaStatus"));
+        screenshot("chat-viewer");
+        press(Qt::Key_Left);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("viewerDeck"), "Take off deck");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("viewerDeck"), "+ On Deck");
+        press(Qt::Key_Right);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("mediaViewer"));
+        QCOMPARE(find("messageList")->property("activeFocus").toBool(), true);
+
+        // A GIF is asked for when opened; here it cannot be had.
+        clickItem("picture-g1");
+        QTRY_VERIFY(visible("mediaViewer"));
+        QVERIFY(asked("fetch", "g1"));
+        QCOMPARE(text("mediaStatus"), "Fetching...");
+        courier->deliver("{\"event\":\"media\",\"chat\":\"anna\",\"id\":\"g1\",\"failed\":true}");
+        QTRY_COMPARE(text("mediaStatus"), "It could not be fetched. Look on your phone.");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("mediaViewer"));
+
+        // Emojis: the second one, with the keyboard, where the writing was.
+        clickItem("chatInput");
+        QVERIFY(!visible("messageDeck-g1"));
+        // The arrows go from the writing to the buttons beside it and back.
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "emojiButton");
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "sendPictureButton");
+        press(Qt::Key_Right);
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "chatInput");
+        type("Hi ");
+        clickItem("emojiButton");
+        QTRY_VERIFY(visible("emojiSheet"));
+        QCOMPARE(find("emojiGrid")->property("activeFocus").toBool(), true);
+        screenshot("chat-emoji");
+        press(Qt::Key_Right);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("emojiSheet"));
+        QCOMPARE(text("chatInput"), QString("Hi ") + QString::fromUtf8("\xf0\x9f\x98\x83"));
+        QCOMPARE(focused(), "chatInput");
+
+        // Sending a picture: it is shown first, with what was written under it.
+        clickItem("sendPictureButton");
+        QTRY_VERIFY(visible("pictureList"));
+        // Into Pictures, and the file there.
+        const auto row = [this](const QString &name) {
+            QQuickItem *list = qobject_cast<QQuickItem *>(find("pictureList"));
+            return list ? findText(list, name) : nullptr;
+        };
+        const auto middle = [](QQuickItem *item) {
+            return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+        };
+        for (const char *name : {"Pictures", "holiday.png"}) {
+            QTRY_VERIFY(row(name));
+            QTest::qWait(300);
+            QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, middle(row(name)));
+        }
+        QTRY_VERIFY(visible("sendSheet"));
+        QCOMPARE(text("captionInput"), text("chatInput"));
+        QTest::qWait(300);
+        screenshot("chat-send-picture");
+        const int before = commands.size();
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("sendSheet"));
+        QCOMPARE(commands.size(), before + 1);
+        QCOMPARE(last().value("cmd").toString(), "sendPicture");
+        QCOMPARE(last().value("width").toInt(), 1600);
+        QCOMPARE(last().value("height").toInt(), 800);
+        QVERIFY(!last().value("thumb").toString().isEmpty());
+        const QImage ready(last().value("path").toString());
+        QCOMPARE(ready.size(), QSize(1600, 800));
+        QVERIFY(ready.textKeys().isEmpty());
+        QCOMPARE(ready.pixelColor(10, 10), QColor(Qt::white));
+        QCOMPARE(text("chatInput"), "");
+
+        closeWithEscape();
+        courier->pretend(false);
+        for (auto it = chosen.cbegin(); it != chosen.cend(); ++it)
+            prefs->setProperty(it.key().toLatin1().constData(), it.value());
     }
 
     void chatTitlesTellTheNumberOfMessages()
@@ -1240,6 +2731,18 @@ private:
     }
 
     // Moves the highlight on the home screen to an app.
+    // All of On Deck, past the small icons if there is anything on it.
+    void openDeck()
+    {
+        clickApp("app-On Deck");
+        if (find("fan-all") && visible("fan-all")) {
+            QTest::qWait(300);
+            clickItem("fan-all");
+        }
+    }
+
+    QObject *singleton(const char *name) { return m_engine.singletonInstance<QObject *>("Albatross", name); }
+
     void goTo(const char *objectName)
     {
         for (int i = 0; i < 20 && !find(objectName)->property("selected").toBool(); ++i)
@@ -1400,6 +2903,93 @@ private:
         QQmlComponent component(&m_engine);
         component.setData("import Albatross\nSpreadsheet {}", QUrl());
         return component.create();
+    }
+
+    // The text of a saved document, and with its formatting.
+    QString savedText(const QString &name) const { return savedDocument(name, false); }
+    QString savedHtml(const QString &name) const { return savedDocument(name, true); }
+    QString savedDocument(const QString &name, bool html) const
+    {
+        QFile file(m_root + '/' + name);
+        QTextDocument document;
+        document.setDefaultFont(QFont("Arial", 14));
+        if (!file.open(QIODevice::ReadOnly) || !Docx::read(file.readAll(), &document))
+            return QString();
+        return html ? document.toHtml() : document.toPlainText();
+    }
+
+    // What has been typed in a cell of a saved spreadsheet.
+    QString savedCell(const QString &name, int row, int column)
+    {
+        QScopedPointer<QObject> sheet(newSpreadsheet());
+        QString error, result;
+        QMetaObject::invokeMethod(sheet.data(), "load", Q_RETURN_ARG(QString, error),
+                                  Q_ARG(QString, m_root + '/' + name));
+        QMetaObject::invokeMethod(sheet.data(), "input", Q_RETURN_ARG(QString, result),
+                                  Q_ARG(int, row), Q_ARG(int, column));
+        return result;
+    }
+
+    QVariant cellHas(const char *cell, const char *property) const
+    {
+        return find(cell)->property(property);
+    }
+
+    void newSheetFromHome()
+    {
+        clickApp("app-Cells");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "cellGrid");
+    }
+
+    // Opens the list of file types and moves one step up or down in it.
+    void chooseFileType(Qt::Key step)
+    {
+        QVERIFY(QMetaObject::invokeMethod(find("fileType"), "forceActiveFocus"));
+        press(Qt::Key_Down);
+        press(step);
+        press(Qt::Key_Return);
+    }
+
+    QVariantList trashed() const
+    {
+        QVariantList result;
+        QObject *model = find("files")->property("folderModel").value<QObject *>();
+        QMetaObject::invokeMethod(model, "trashed", Q_RETURN_ARG(QVariantList, result));
+        return result;
+    }
+
+    void dragBetween(const QPoint &from, const QPoint &to)
+    {
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, from);
+        for (int step = 1; step <= 10; ++step) {
+            QTest::mouseMove(m_window, from + (to - from) * step / 10);
+            QTest::qWait(20);
+        }
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, to);
+        QTest::qWait(200);
+    }
+
+    // Whether some item of this name can be seen and says this. There is one
+    // sign-in form for each mail service.
+    bool isShown(const char *objectName, const QString &words = {}) const
+    {
+        QList<QQuickItem *> waiting{m_window->contentItem()};
+        while (!waiting.isEmpty()) {
+            QQuickItem *item = waiting.takeFirst();
+            if (item->objectName() == objectName && item->isVisible()
+                    && (words.isNull() || item->property("text").toString() == words))
+                return true;
+            waiting += item->childItems();
+        }
+        return false;
+    }
+
+    void clearText(const char *objectName)
+    {
+        QVERIFY2(find(objectName), objectName);
+        find(objectName)->setProperty("text", QString());
     }
 
     // Drags with the mouse from an item to a point, in several steps.

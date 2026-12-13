@@ -11,6 +11,8 @@ AppBar {
     property alias nameField: field
     // What the keyboard goes to after the name.
     property Item next: null
+    // What the app puts to the right of the name.
+    property alias trailing: extras.data
 
     signal folderChosen(string path)
     signal nameDone()
@@ -30,10 +32,12 @@ AppBar {
     }
 
     Rectangle {
+        id: nameBox
+
         anchors.left: path.right
         anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.min(380, parent.width - x - 4)
+        width: Math.min(380, parent.width - x - 4 - (extras.width > 0 ? extras.width + 12 : 0))
         height: 48
         radius: 8
         color: "white"
@@ -61,5 +65,13 @@ AppBar {
             onEditingFinished: bar.nameDone()
             onAccepted: bar.nameAccepted()
         }
+    }
+    Row {
+        id: extras
+
+        anchors.left: nameBox.right
+        anchors.leftMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 8
     }
 }

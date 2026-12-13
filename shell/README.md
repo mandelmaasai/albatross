@@ -4,10 +4,10 @@ The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype:
 
 ## Running on the Mac
 
-Qt is needed once:
+Qt is needed once, and Go for WhatsApp's own view:
 
 ```bash
-arch -arm64 /opt/homebrew/bin/brew install qt
+arch -arm64 /opt/homebrew/bin/brew install qt go
 ```
 
 Then, from the root of the repository:
@@ -19,23 +19,38 @@ Then, from the root of the repository:
 
 Quit with Cmd+Q.
 
+At the first start you create your profile: a name and a password. It takes over the documents, settings and linked services that are already there. Later you log in at the start, and log out under **Settings, Profile**. New profiles are made on the login screen, with the first profile's password. Each has its own documents, settings, accounts and chats.
+
+This is a stand-in for Linux users (see `docs/decisions.md`): the password closes Albatross, not the files. If you forget it, remove `~/.config/albatross/profiles.json` and the profiles are made anew. The first one gets the same files back; the files of the others stay in `~/.local/share/albatross-profiles` but have to be moved by hand.
+
 ## Documents
 
 Diggy and Inks only see the folder `~/Albatross`. It is created empty the first time. Put pictures there to insert them into a document.
 
+Inks saves **DOCX**. Cells saves **XLSX**, which keeps the formatting of cells, or **CSV**, chosen in its toolbar. A DOCX or XLSX made by another program is not written over: changes are saved in a copy. From such files, what Inks and Cells cannot show is left out of the copy, such as tables, charts and all sheets but the first. Older HTML documents stay HTML.
+
+Gmail, Outlook and the cloud drives need a sign-in that is set up once; see [docs/accounts.md](../docs/accounts.md). The tests use stand-in servers and have never met the real ones.
+
+What is deleted goes to the trash, `~/Albatross/.trash`, and is no longer among the recent documents. Diggy shows the trash below the folders: **Restore** puts a thing back where it was, **Delete forever** and **Empty trash** ask first.
+
 ## Controls
 
-In every app, hold Esc, or hold down the albatross button, until the circle around it is closed (1.3 seconds). Letting go earlier cancels. Dialogs and menus close at once with Esc.
+In every app, hold Esc, or hold down the albatross button, until the circle around it is closed (1.3 seconds). Letting go earlier cancels. Dialogs and menus close at once with Esc, and the function window of Cells also has a Close button.
 
 | Where | Keyboard | Mouse |
 |---|---|---|
-| Home screen | Arrows or Tab to move, Enter to open | Point and click |
+| Home screen | Arrows or Tab to move, Enter to open. Hold Enter until the icon lifts, move it with the arrows, Enter puts it down and Esc takes it back | Point and click. Hold an icon down, or drag it, to move it; **Settings, Appearance** puts them back in the ring |
+| Settings and power, by the bird | Left from the icon furthest left gives Settings, Down from the lowest the power button; Tab past the last icon gives both. Enter opens. On the power button Enter unfolds, arrows go around it; hold Enter to log out | Click. On the power button, click to unfold, then Log out, Restart or Shut down; hold it to log out |
 | Web | Cmd+L address bar, Enter to go | Back, address bar |
-| Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter to open; Backspace to go up; Space opens the menu of a file, F2 renames, Delete deletes | Click to open; the three dots for Rename, Move…, Delete and Select; drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives; Add to On Deck in the three dots |
-| Cells | Arrows to move, type or Enter to write in a cell, Tab to the right, Esc takes back, Cmd+Z, Cmd+C, Cmd+V | Click a cell, click again to write |
+| Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter on a folder opens it, on a file goes to **Open** and the buttons beside it; Backspace to go up; F2 renames, Delete deletes, Space opens the menu of a folder; the trash is below the last folder in the tree | Click a folder to open it. Click a file to choose it, then use Open, Rename, Move…, Delete or On Deck above the list; Select marks several. The three dots beside a folder in the tree rename, move or delete it. Drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives |
+| Cells | Arrows to move, Shift+arrows to mark several, type or Enter to write in a cell, Tab to the right, Esc takes back, Cmd+Z, Cmd+C, Cmd+V, Cmd+B, Cmd+I, Cmd+U; Shift+F3 for the functions; Shift+Tab from the first column to the toolbar | Click a cell, click again to write. Drag, Shift+click or pull the dot in the corner to mark several. The toolbar formats what is marked |
+| On Deck on the home screen | Enter shows the six latest things, arrows or Tab between them, Esc closes them | Click On Deck, then a thing to go to it, or All |
 | On Deck | Arrows, Enter opens, Space ticks off, Delete takes off the list | Click to open; the circle ticks off, ✕ takes off; + New writes a note |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
-| Squid and Robin Email | Tab between the tabs and +, Enter to show one; arrows in the list of services, Esc closes it | Click a tab or + |
+| Squid and Robin Email | Tab between the tabs and +, Enter to show one, Down into it; arrows in the list of services, Esc closes it | Click a tab or + |
+| Gmail and Outlook | Arrows in the inbox, Enter reads, Right and Left between Reply and On Deck, Down scrolls the mail | Click a mail, then Reply or + On Deck; New mail, Refresh, Sign out |
+| WhatsApp | Arrows in the chats, Enter opens; type and Enter to send; Left to the emojis and Picture; Up to the messages, Enter puts one on deck, or opens a picture or GIF | Click a chat; click a message for + On Deck, or a picture to see it; 🙂 for emojis, Picture to send one |
+| A cloud drive | Arrows, Enter opens a folder or goes to **Open**, Space chooses a folder, Backspace goes up | Click a folder to open it, a file to choose it; the three dots choose a folder |
 | Inks on the home screen | Enter shows the recent documents, arrows or Tab between them, Esc closes them | Click Inks, then a document or New |
 | Inks | Saves by itself; Cmd+B, Cmd+I, Cmd+U; Shift+Tab from the text to the toolbar | Toolbar |
 
@@ -46,14 +61,23 @@ There is no gamepad support yet, and touch is untried.
 ## Contents
 
 - `Main.qml` window, home screen and the opening of apps
-- `Ring.qml` the ring of apps, with clock, date and the small icons for recent documents
+- `Ring.qml` the ring of apps (listed in `apps.js`), the bird in the corner and the small icons for recent documents and things on deck
+- `ArcText.qml` the name, and the date, written in an arc inside the circle around the bird
+- `CornerButtons.qml` Settings and the power button by the bird, with `src/power.cpp` for restart and shut down. Only on Linux is the computer itself turned off or restarted; on the Mac, Shut down quits Albatross and Restart starts it again
 - `RecentDocuments.qml` asks for those documents
 - `Cells.qml` and `src/spreadsheet.cpp` the spreadsheet
+- `MailClient.qml`, `src/mailbox.cpp` and `src/mime.cpp` Gmail and Outlook
+- `CloudView.qml`, `Cloud.qml` and `src/clouddrive.cpp` OneDrive, Google Drive and Dropbox
+- `SignIn.qml`, `Field.qml` and `src/accounts.cpp` signing in; see `docs/accounts.md`
+- `ChatClient.qml`, `WhatsApp.qml` and `src/courier.cpp` WhatsApp
+- `Login.qml`, `ProfileSettings.qml` and `src/profiles.cpp` profiles
+- `courier/` the helper that speaks WhatsApp, written in Go. It is built if Go 1.26 or newer is installed; the first build downloads the libraries it uses
+- `src/docx.cpp`, `src/xlsx.cpp`, with `src/office.cpp` and `src/zip.cpp`, the DOCX and XLSX files
 - `AppBar.qml`, `DocumentBar.qml`, `Breadcrumb.qml` the top bar of Diggy, Inks and Cells
 - `OnDeck.qml` On Deck, with `Deck.qml` (the list, kept in `~/.config/albatross/ondeck.ini`) and `DeckSheet.qml`
 - `drives.js`, `chats.js`, `mail.js`, `ServiceIcon.qml`, `WebPage.qml` cloud drives, chats and mail
 - `ServiceTabs.qml` tabs of services on the web, shared by `Squid.qml` and `Robin.qml` (Robin Email)
-- `src/frost.cpp` the blurred background behind the logo
+- `Glass.qml` and `src/frost.cpp` the blurred circles around the bird, Settings and the power button
 - `HomeButton.qml` the albatross button and its circle
 - `Browser.qml` web page with address bar (prototype on Mac only)
 - `FileManager.qml` Diggy

@@ -6,8 +6,9 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
-// The document open in Writer. Documents are HTML files marked as made by
-// Albatross, so that other HTML files are never opened and rewritten.
+// The document open in Inks. Documents are DOCX files. Those made by another
+// program are never written over: changes are saved in a copy. HTML documents
+// from earlier versions of Albatross are still opened and kept as HTML.
 class Document : public QObject
 {
     Q_OBJECT
@@ -16,6 +17,8 @@ class Document : public QObject
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
     Q_PROPERTY(QString name READ name NOTIFY pathChanged)
     Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged)
+    // What the user should know about the file, or empty.
+    Q_PROPERTY(QString notice READ notice NOTIFY pathChanged)
     // A new document with nothing in it, which is not yet a file.
     Q_PROPERTY(bool blank READ blank NOTIFY contentChanged)
     Q_PROPERTY(int words READ words NOTIFY contentChanged)
@@ -38,6 +41,7 @@ public:
     QString path() const { return m_path; }
     QString name() const;
     bool modified() const;
+    QString notice() const { return m_notice; }
     bool blank() const;
     int words() const;
     int characters() const;
@@ -45,10 +49,10 @@ public:
 
     Q_INVOKABLE bool isDocument(const QString &path) const;
 
-    // The files with this ending changed last, newest first, as {path, name}.
+    // The files with these endings changed last, newest first, as {path, name}.
     // Looks through the whole document area, but does not follow links.
     // Of the HTML files only Albatross's own documents count.
-    Q_INVOKABLE QVariantList recent(int max, const QString &ending = QStringLiteral(".html")) const;
+    Q_INVOKABLE QVariantList recent(int max, const QStringList &endings) const;
 
     // Starts an empty document in a folder. Nothing is written until it is saved.
     Q_INVOKABLE void begin(const QString &folder);
@@ -87,6 +91,7 @@ private:
 
     QQuickTextDocument *m_textDocument = nullptr;
     QString m_path;
+    QString m_notice;
     bool m_onDisk = false;
     int m_revision = 0;
     QVariantMap m_pending;

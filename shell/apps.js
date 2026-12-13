@@ -1,6 +1,7 @@
 .pragma library
 
-// The apps in the ring, clockwise from the top.
+// The apps in the ring, clockwise from the top. Settings is not among them: it
+// has a place of its own by the bird.
 const list = [
     { name: "Web", icon: "duckduckgo.png", view: "web", url: "https://duckduckgo.com/" },
     // The bird has no disc of its own, so it is drawn a little larger.
@@ -12,10 +13,9 @@ const list = [
     { name: "Video", icon: "video.svg" },
     { name: "Diggy", icon: "diggy.svg", view: "files" },
     { name: "Terminal", icon: "terminal.svg" },
-    { name: "Inks", icon: "inks.svg", view: "inks", recent: true, ending: ".html",
+    { name: "Inks", icon: "inks.svg", view: "inks", recent: true, endings: [".docx", ".html"],
       fileIcon: "documents.svg", newLabel: "New document" },
-    { name: "Cells", icon: "cells.svg", view: "cells", recent: true, ending: ".csv",
+    { name: "Cells", icon: "cells.svg", view: "cells", recent: true, endings: [".xlsx", ".csv"],
       fileIcon: "cells.svg", newLabel: "New spreadsheet" },
-    { name: "Apps", icon: "software.svg" },
-    { name: "Settings", icon: "settings.svg", view: "settings" }
+    { name: "Apps", icon: "software.svg" }
 ]

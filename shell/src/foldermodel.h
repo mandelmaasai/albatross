@@ -44,9 +44,21 @@ public:
     Q_INVOKABLE QString rename(const QString &path, const QString &name);
     Q_INVOKABLE QString move(const QString &path, const QString &folderPath);
     // Moves into the hidden folder .trash in the document area.
-    Q_INVOKABLE QString trash(const QString &path);
+    Q_INVOKABLE QString trash(const QString &path) { return moveToTrash(path); }
+    static QString moveToTrash(const QString &path);
+    // What is in the trash, by name, as {path, name, folder, isFolder}.
+    // The folder is the one it was deleted from, as shown to the user.
+    Q_INVOKABLE QVariantList trashed() const;
+    // Puts something from the trash back where it was. Nothing is written over.
+    Q_INVOKABLE QString restore(const QString &path);
+    // These two delete for good.
+    Q_INVOKABLE QString deleteForever(const QString &path);
+    Q_INVOKABLE QString emptyTrash();
     // All folders, as {path, name, depth}, the document area first.
     Q_INVOKABLE QVariantList allFolders() const;
+    // All files, as {path, name, folder}, the last changed first. The folder is
+    // as shown to the user.
+    Q_INVOKABLE QVariantList allFiles() const;
 
     // Creates an empty, uniquely named document or spreadsheet. Returns its path,
     // or an empty string if it could not be created.
@@ -58,7 +70,11 @@ private:
     QString nameProblem(const QString &name) const;
     // Something the user can see in the document area, so not the area itself,
     // nothing hidden and no link.
-    bool isUsers(const QString &path) const;
+    static bool isUsers(const QString &path);
+    // The trash folder, or an empty string if it cannot be used.
+    static QString trashFolder();
+    // Something that lies directly in the trash.
+    static bool isTrashed(const QString &path);
 
     QString m_documents;
 };

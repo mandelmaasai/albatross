@@ -150,7 +150,7 @@ FocusScope {
             unreadable = problem !== ""
         }
         header.nameField.text = doc.name
-        if (filePath !== "" && problem === "" && !isNew)
+        if (filePath !== "" && problem === "" && !isNew && doc.notice === "")
             lastSaved = folderModel.modifiedAt(filePath)
         editor.cursorPosition = 0
         editor.forceActiveFocus()
@@ -495,9 +495,10 @@ FocusScope {
         height: 44
 
         Text {
+            objectName: "documentInfo"
             x: 24
             anchors.verticalCenter: parent.verticalCenter
-            text: doc.words + (doc.words === 1 ? " word" : " words") + " · "
+            text: (doc.notice === "" ? "" : doc.notice + " · ") + doc.words + (doc.words === 1 ? " word" : " words") + " · "
                   + doc.characters + (doc.characters === 1 ? " character" : " characters")
             color: "#4a5578"
             font.pixelSize: 15

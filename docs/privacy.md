@@ -20,7 +20,36 @@ Firefox's start page is DuckDuckGo, so the browser connects there when opened.
 
 Turning off telemetry in Firefox does not stop all background connections. Which ones remain must be measured.
 
-The chats in Squid are off until turned on. An opened chat connects to the company behind it, which can collect data about its users. Albatross does not control that.
+Chats, mail and cloud drives are all off until added. A service that is used connects to the company behind it, which can collect data about its users. Albatross does not control that.
+
+### Albatross's own views
+
+These speak directly with the company's servers, always encrypted, and fetch no advertisements or tracking scripts. Requests only name the program as "Albatross".
+
+| Service | Connects to | When |
+|---|---|---|
+| Gmail | imap.gmail.com, smtp.gmail.com | While Robin Email is open |
+| Outlook | outlook.office365.com, smtp-mail.outlook.com, login.microsoftonline.com | While Robin Email is open |
+| OneDrive | graph.microsoft.com, login.microsoftonline.com, and the download address Microsoft gives for a file | While Diggy shows it, and until a changed file has been sent |
+| Google Drive | www.googleapis.com, oauth2.googleapis.com | The same |
+| Dropbox | api.dropboxapi.com, content.dropboxapi.com | The same |
+
+Signing in to Outlook, the cloud drives and Google happens on the company's own page in the computer's browser. While signing in to Google Drive, Albatross also listens on this computer only (127.0.0.1) for the browser to come back.
+
+Mail is shown as text only. Pictures and other things that a mail points to are never fetched.
+
+### WhatsApp's view of its own
+
+A helper program, `albatross-courier`, connects for it as a device linked to the phone, encrypted all the way as WhatsApp's own programs are. It is only there if Albatross was built with Go; without it the web page is shown.
+
+| Connects to | When |
+|---|---|
+| web.whatsapp.com (Meta) | While linking. Once linked: from the start of Albatross if "Show new messages on the home screen" is on, otherwise while Squid is open |
+| Download and upload addresses that WhatsApp names, normally under whatsapp.net | When the phone sends the chat history, after linking; when a picture comes into view in an open chat; when a GIF is opened; when a picture is sent |
+
+Meta learns that a device called Albatross is linked, with the phone number, the network address and when it is connected. A chat that is opened here is marked as read, also for the sender unless read receipts are turned off in WhatsApp. Albatross does not say that the user is online or typing. Films, sound and other files in messages are not fetched, and nor are pictures to be seen only once. A picture that is sent is first redrawn, so that nothing the camera noted goes with it, such as where it was taken.
+
+### Web pages
 
 | Chat | Connects to |
 |---|---|
@@ -32,30 +61,41 @@ The chats in Squid are off until turned on. An opened chat connects to the compa
 | Google Messages | messages.google.com |
 | Element | app.element.io, and the Matrix server of the account |
 
-Mail in Robin Email is off until added, and connects only when opened:
+"Show new messages on the home screen" is **on** by default: the chats that are on then connect when Albatross starts and stay connected, so that the number on Squid is right. It can be turned off in Settings.
 
-| Mail | Connects to |
+Mail and cloud drives shown as web pages connect only when opened:
+
+| Service | Connects to |
 |---|---|
 | Gmail | accounts.google.com, mail.google.com |
 | Outlook | outlook.office.com, login.microsoftonline.com, outlook.live.com (Microsoft) |
 | Proton Mail | account.proton.me, mail.proton.me |
 | iCloud Mail | www.icloud.com (Apple) |
 | Yahoo Mail | mail.yahoo.com, login.yahoo.com |
-
-Cloud drives in Diggy are also off until added, and connect only when opened:
-
-| Drive | Connects to |
-|---|---|
 | OneDrive | onedrive.live.com (Microsoft) |
 | Google Drive | drive.google.com |
 | Dropbox | www.dropbox.com |
 | Proton Drive | account.proton.me |
 
-The pages themselves load further things from their companies and their suppliers. With "Show new messages on the home screen" turned on (off by default), the chats that are on connect when Albatross starts and stay connected.
+The pages themselves load further things from their companies and their suppliers.
 
 ## Kept on the computer
 
-On Deck keeps its list in `~/.config/albatross/ondeck.ini`, as plain text: the names and places of marked files, and for mail and chats the text you chose when adding, which may be a piece of a message, and the address of the page. Nothing of it is sent anywhere.
+None of this is encrypted by Albatross, and none of it is sent anywhere else.
+
+Each profile has these under its own home folder. In the prototype a profile's password keeps others from opening it in Albatross, but not from reading the files on the computer. What one signs in to on web pages inside Albatross is kept by macOS, not per profile, so only the first profile shows web pages inside Albatross; the others open them in the computer's browser.
+
+| Where | What |
+|---|---|
+| `~/.config/albatross/profiles.json` of the first profile | The names of the profiles, and a salted hash of each password. Never the password itself |
+| `~/.local/share/albatross-profiles` of the first profile | The home folders of the other profiles |
+| `~/.config/albatross/accounts.json` | The Gmail app password, sign-in tokens and the IDs of registered apps. Only the user can read the file |
+| `~/.local/share/albatross` | WhatsApp: the keys of the link (`whatsapp.db`), the chats with their messages (`messages.db`), and the pictures and GIFs that have been looked at or sent (`media`, at most about 300 MB). Anyone who gets these files can read the messages and use the link. Only the user can read them |
+| `~/.config/albatross/ondeck.ini` | On Deck: names and places of marked files; subjects of marked mail; the text of marked chat messages and whom the chat is with |
+| `~/Albatross/.cloud` | A file from a cloud drive while it is being worked on |
+| `~/Albatross/Not uploaded` | A changed file that could not be sent back |
+
+Signing out removes the password or the tokens. Mail itself is not stored. Unlinking WhatsApp removes the keys, the chats, the messages and their pictures. Disappearing messages are removed when their time is up.
 
 ## Verification
 

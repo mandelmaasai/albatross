@@ -1,13 +1,15 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 import Qt.labs.folderlistmodel
 import "drives.js" as Drives
 import "paths.js" as Paths
 
 // Diggy, the file manager: a tab for each drive at the top. On the hard drive the
-// folders are to the left and the contents of the current folder to the right.
-// Files are opened in Inks or Cells, on top of Diggy.
+// folders are to the left, with the trash below them, and the contents of the
+// current folder to the right. Choosing a file shows what can be done with it;
+// Inks and Cells open on top of Diggy.
 FocusScope {
     id: files
 
@@ -23,8 +25,19 @@ FocusScope {
     property string message: ""
     readonly property bool editing: writerLoader.active
 
-    // The files and folders that are marked for Rename, Move and Delete.
+    // The file that has been chosen, and the files marked to handle together.
+    property string selected: ""
     property var marked: []
+    // What the buttons above the list act on.
+    readonly property var targets: marked.length > 0 ? marked : selected !== "" ? [selected] : []
+    // Whether the chosen file opens in Inks or Cells.
+    readonly property bool openable: marked.length === 0 && selected !== ""
+            && (Paths.isSpreadsheet(selected) || reader.isDocument(selected))
+    // The trash is shown instead of a folder.
+    property bool inTrash: false
+    property var trashItems: []
+    // What is about to be deleted for good; empty for everything in the trash.
+    property string purging: ""
     // What is being dragged with the mouse.
     property var dragged: []
     // What the name dialog renames; empty when it makes a new folder.
@@ -39,13 +52,88 @@ FocusScope {
     readonly property var cloud: Drives.list.filter(drive => Prefs[drive.key])
     property string drive: ""
     readonly property var shownDrive: Drives.list.find(entry => entry.key === drive)
+    // Shown as its web page: there is no view of our own, or that one was asked for.
+    readonly property bool webDrive: drive !== ""
+            && (Cloud.drive(drive) === null || Prefs[drive + "Web"] === true)
+    // The file from a cloud drive that is open, to be sent back when it is closed.
+    property var borrowed: null
 
     signal homeClicked()
 
-    onCurrentPathChanged: marked = []
+    onCurrentPathChanged: clearSelection()
 
     function fileName(path) {
         return path.substring(path.lastIndexOf("/") + 1)
+    }
+
+    function clearSelection() {
+        selected = ""
+        marked = []
+    }
+
+    // Chooses a file; with an empty path nothing is chosen.
+    function choose(path) {
+        selected = path
+        message = path === "" || openable ? "" : "Albatross cannot open this kind of file yet."
+    }
+
+    // Keeps showing the current folder when it, or one above it, has a new path.
+    function relocate(from, to) {
+        if (currentPath === from || currentPath.startsWith(from + "/"))
+            show(to + currentPath.substring(from.length))
+    }
+
+    function trashPaths(paths) {
+        forEach(paths, path => {
+            const above = folders.parentOf(path)
+            const error = folders.trash(path)
+            if (error === "")
+                relocate(path, above)
+            return error
+        })
+    }
+
+    function openTrash() {
+        drive = ""
+        clearSelection()
+        message = ""
+        inTrash = true
+        refreshTrash()
+        trashList.currentIndex = 0
+    }
+
+    function refreshTrash() {
+        const at = trashList.currentIndex
+        trashItems = folders.trashed()
+        trashList.currentIndex = Math.max(0, Math.min(at, trashItems.length - 1))
+    }
+
+    function restoreCurrent() {
+        const item = trashItems[trashList.currentIndex]
+        if (!item)
+            return
+        const error = folders.restore(item.path)
+        refreshTrash()
+        message = error !== "" ? error : "“" + item.name + "” was put back in " + item.folder
+        trashList.forceActiveFocus()
+    }
+
+    function askToPurge(path) {
+        purging = path
+        purgeSheet.visible = true
+        keepTrash.forceActiveFocus()
+    }
+
+    function closePurge() {
+        purgeSheet.visible = false
+        trashList.forceActiveFocus()
+    }
+
+    function purge() {
+        const error = purging === "" ? folders.emptyTrash() : folders.deleteForever(purging)
+        closePurge()
+        refreshTrash()
+        message = error
     }
 
     function mark(path) {
@@ -61,7 +149,7 @@ FocusScope {
             const error = action(path)
             problem = problem || error
         }
-        marked = []
+        clearSelection()
         message = problem
     }
 
@@ -69,8 +157,8 @@ FocusScope {
         renaming = path
         const name = fileName(path)
         // The ending of a document is not part of what the user calls it.
-        nameInput.text = !folders.isFolder(path) && name.endsWith(".html")
-                ? name.slice(0, -5) : name
+        const ending = folders.isFolder(path) ? "" : Paths.documentEnding(name)
+        nameInput.text = name.slice(0, name.length - ending.length)
         showNameDialog()
     }
 
@@ -81,17 +169,18 @@ FocusScope {
         }
         const old = fileName(renaming)
         const name = nameInput.text.trim()
-        const ending = !folders.isFolder(renaming) && old.endsWith(".html") && name !== ""
-                ? ".html" : ""
+        const ending = !folders.isFolder(renaming) && name !== "" ? Paths.documentEnding(old) : ""
         const error = folders.rename(renaming, name + ending)
         if (error !== "") {
             errorText.text = error
             nameInput.forceActiveFocus()
             return
         }
-        Deck.moved(renaming, renaming.substring(0, renaming.lastIndexOf("/") + 1) + name + ending)
-        marked = []
+        const renamed = renaming.substring(0, renaming.lastIndexOf("/") + 1) + name + ending
+        Deck.moved(renaming, renamed)
+        clearSelection()
         closeDialog()
+        relocate(renaming, renamed)
     }
 
     function askWhereToMove(paths) {
@@ -109,17 +198,25 @@ FocusScope {
     function moveTo(paths, folderPath) {
         forEach(paths, path => {
             const error = folders.move(path, folderPath)
-            if (error === "")
+            if (error === "") {
                 Deck.moved(path, folderPath + "/" + fileName(path))
+                relocate(path, folderPath + "/" + fileName(path))
+            }
             return error
         })
     }
 
-    function addMarkedToDeck() {
-        for (const path of marked)
-            Deck.addFile(path, folders.isFolder(path))
+    // Puts what is chosen on On Deck, or takes a single one off again.
+    function toggleDeck() {
+        if (targets.length === 1 && Deck.has(targets[0])) {
+            Deck.removeFile(targets[0])
+            message = "Taken off On Deck"
+        } else {
+            for (const path of targets)
+                Deck.addFile(path, folders.isFolder(path))
+            message = "Added to On Deck"
+        }
         marked = []
-        message = "Added to On Deck"
         list.forceActiveFocus()
     }
 
@@ -129,8 +226,8 @@ FocusScope {
             message = "It has been moved or deleted."
         else if (folders.isFolder(path))
             show(path)
-        else if (path.endsWith(".csv") || reader.isDocument(path))
-            startEditor(path.endsWith(".csv") ? "cells" : "inks", path)
+        else if (Paths.isSpreadsheet(path) || reader.isDocument(path))
+            startEditor(Paths.isSpreadsheet(path) ? "cells" : "inks", path)
         else {
             show(folders.parentOf(path))
             message = "Albatross cannot open this kind of file yet."
@@ -159,7 +256,7 @@ FocusScope {
     }
 
     function openDocument(path, isNew) {
-        documentApp = path.endsWith(".csv") ? "cells" : "inks"
+        documentApp = Paths.isSpreadsheet(path) ? "cells" : "inks"
         documentIsNew = isNew
         documentPath = path
     }
@@ -182,7 +279,30 @@ FocusScope {
         // qmllint enable missing-property
     }
 
+    // Sends what was changed back to the cloud drive it came from.
+    function giveBack() {
+        if (!borrowed)
+            return
+        const file = borrowed
+        borrowed = null
+        file.drive.sync(file.path)
+    }
+
+    function editCloudFile(cloud, path) {
+        borrowed = { drive: cloud, path: path }
+        openDocument(path, false)
+    }
+
+    // Shows what On Deck points at on a cloud drive.
+    function showCloud(item) {
+        openDrive(item.service)
+        cloudView.show(item)
+    }
+
+    Component.onDestruction: giveBack()
+
     function documentClosed() {
+        giveBack()
         if (fromHome) {
             homeClicked()
             return
@@ -193,8 +313,15 @@ FocusScope {
 
     // Leaves the document for a folder chosen in its breadcrumb.
     function leaveFor(path) {
+        const cloud = borrowed !== null
+        giveBack()
         fromHome = false
         documentPath = ""
+        // A file from a cloud drive is left for the drive it came from.
+        if (cloud) {
+            cloudView.enter()
+            return
+        }
         show(path)
         list.forceActiveFocus()
     }
@@ -213,7 +340,8 @@ FocusScope {
     // Shows a drive; the empty key is the hard drive.
     function openDrive(key) {
         drive = key
-        marked = []
+        inTrash = false
+        clearSelection()
         message = ""
     }
 
@@ -234,11 +362,12 @@ FocusScope {
             drive = ""
     }
 
-    // The menu behind the three dots of a file or folder, next to the given item.
-    function openRowMenu(path, item) {
+    // The menu of a folder, next to the given item.
+    function openRowMenu(path, item, fromTree) {
         rowMenu.path = path
+        rowMenu.fromTree = fromTree
         const corner = item.mapToItem(rowMenu, item.width, 0)
-        rowPanel.x = corner.x - rowPanel.width - 4
+        rowPanel.x = fromTree ? corner.x + 4 : corner.x - rowPanel.width - 4
         rowPanel.y = Math.max(0, Math.min(corner.y, rowMenu.height - rowPanel.height - 8))
         rowMenu.visible = true
         menuRename.forceActiveFocus()
@@ -255,9 +384,24 @@ FocusScope {
         openDocument(path, true)
     }
 
+    // Opens a folder from the list, and unfolds it in the tree, where its own
+    // folders can then be handled.
+    function openFolder(path) {
+        show(path)
+        Qt.callLater(expandCurrent)
+    }
+
+    function expandCurrent() {
+        tree.forceLayout()
+        const row = tree.rowAtIndex(folders.indexOf(currentPath))
+        if (row >= 0 && !tree.isExpanded(row))
+            tree.expand(row)
+    }
+
     function show(path) {
         if (!folders.isFolder(path))
             return
+        inTrash = false
         drive = ""
         currentPath = path
         message = ""
@@ -336,8 +480,15 @@ FocusScope {
     Component.onCompleted: tree.forceActiveFocus()
 
     Keys.onEscapePressed: event => {
-        if (files.documentPath === "" && !event.isAutoRepeat)
+        if (files.documentPath === "" && !event.isAutoRepeat) {
+            // A short press also leaves nothing chosen.
+            if (files.targets.length > 0) {
+                list.forceActiveFocus()
+                files.clearSelection()
+                files.message = ""
+            }
             topBar.homeButton.startClosing()
+        }
     }
 
     FolderModel {
@@ -368,6 +519,8 @@ FocusScope {
     AppBar {
         id: topBar
 
+        // A tap on a document open on top must not reach what is under it.
+        enabled: !files.editing
         width: parent.width
         light: true
         title: "Diggy"
@@ -441,9 +594,18 @@ FocusScope {
                     y: 8
                     implicitWidth: 48
                     text: "+"
-                    KeyNavigation.tab: tree
+                    KeyNavigation.tab: files.drive === "" || files.webDrive ? tree : cloudView
                     onActiveFocusChanged: if (activeFocus) driveTabs.reveal(this)
                     onClicked: files.openDriveList()
+                    Keys.onDownPressed: if (cloudView.visible) cloudView.enter()
+                }
+                LightButton {
+                    objectName: "ownView"
+                    y: 8
+                    visible: files.webDrive && Cloud.drive(files.drive) !== null
+                    text: "Use Albatross's view"
+                    onActiveFocusChanged: if (activeFocus) driveTabs.reveal(this)
+                    onClicked: Prefs[files.drive + "Web"] = false
                 }
             }
         }
@@ -452,6 +614,7 @@ FocusScope {
     Rectangle {
         id: sidebar
 
+        enabled: !files.editing
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
         width: Math.min(280, parent.width * 0.4)
@@ -461,7 +624,7 @@ FocusScope {
         Rectangle {
             id: homeRow
 
-            readonly property bool current: files.drive === ""
+            readonly property bool current: files.drive === "" && !files.inTrash
                                             && files.currentPath === folders.documentsPath
 
             objectName: "hardDrive"
@@ -508,6 +671,7 @@ FocusScope {
             objectName: "folderTree"
             anchors.fill: parent
             anchors.topMargin: 56
+            anchors.bottomMargin: 60
             anchors.leftMargin: 4
             anchors.rightMargin: 4
             clip: true
@@ -521,18 +685,46 @@ FocusScope {
             columnWidthProvider: column => column === 0 ? tree.width : 0
             onWidthChanged: Qt.callLater(forceLayout)
 
-            KeyNavigation.tab: createButton
+            KeyNavigation.tab: files.inTrash ? restoreButton : openButton
             KeyNavigation.backtab: addDrive
 
             Keys.onPressed: event => {
                 const row = files.currentRow()
+                // The trash is below the last folder.
+                if (files.inTrash) {
+                    if (event.key === Qt.Key_Up)
+                        files.showRow(tree.rows - 1)
+                    else if (event.key === Qt.Key_Right || event.key === Qt.Key_Return
+                             || event.key === Qt.Key_Enter)
+                        trashList.forceActiveFocus()
+                    else if (event.key !== Qt.Key_Down)
+                        return
+                    event.accepted = true
+                    return
+                }
                 switch (event.key) {
                 case Qt.Key_Up:
                     if (row >= 0)
                         files.showRow(row - 1)
                     break
                 case Qt.Key_Down:
-                    files.showRow(row + 1)
+                    if (row >= tree.rows - 1)
+                        files.openTrash()
+                    else
+                        files.showRow(row + 1)
+                    break
+                case Qt.Key_Space:
+                case Qt.Key_Menu:
+                    if (row >= 0 && !event.isAutoRepeat)
+                        files.openRowMenu(files.currentPath, tree.itemAtCell(Qt.point(0, row)), true)
+                    break
+                case Qt.Key_F2:
+                    if (row >= 0)
+                        files.askForNewName(files.currentPath)
+                    break
+                case Qt.Key_Delete:
+                    if (row >= 0)
+                        files.askToDelete([files.currentPath])
                     break
                 case Qt.Key_Right:
                     if (row >= 0 && !tree.isExpanded(row))
@@ -569,7 +761,8 @@ FocusScope {
                 required property string fileName
                 required property string filePath
 
-                readonly property bool current: files.drive === "" && filePath === files.currentPath
+                readonly property bool current: files.drive === "" && !files.inTrash
+                                                && filePath === files.currentPath
 
                 implicitWidth: tree.width
                 implicitHeight: 44
@@ -591,7 +784,7 @@ FocusScope {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.leftMargin: 44 + node.depth * 18
-                    anchors.rightMargin: 8
+                    anchors.rightMargin: 46
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
                     text: node.fileName
@@ -603,7 +796,51 @@ FocusScope {
                     anchors.fill: parent
                     onClicked: {
                         tree.forceActiveFocus()
-                        files.show(node.filePath)
+                        files.openFolder(node.filePath)
+                    }
+                }
+
+                // Three dots, for Rename, Move, Delete and On Deck.
+                Item {
+                    id: folderDots
+
+                    objectName: "folderMenu-" + node.fileName
+                    anchors.right: parent.right
+                    width: 44
+                    height: 44
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 36
+                        height: width
+                        radius: width / 2
+                        color: dotsArea.containsMouse ? "#c6d3f2" : "transparent"
+
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 3
+
+                            Repeater {
+                                model: 3
+
+                                delegate: Rectangle {
+                                    width: 5
+                                    height: 5
+                                    radius: 2.5
+                                    color: "#4a5578"
+                                }
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: dotsArea
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            tree.forceActiveFocus()
+                            files.openRowMenu(node.filePath, folderDots, true)
+                        }
                     }
                 }
 
@@ -627,81 +864,167 @@ FocusScope {
                 }
             }
         }
+
+        Rectangle {
+            objectName: "trash"
+            x: 4
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 6
+            width: parent.width - 8
+            height: 48
+            radius: 8
+            color: trashDrop.containsDrag ? "#b3cbfb" : files.inTrash ? "#dbe6fd" : "transparent"
+            border.color: "#1a62e8"
+            border.width: files.inTrash && tree.activeFocus ? 3 : 0
+
+            DropArea {
+                id: trashDrop
+
+                anchors.fill: parent
+                onDropped: files.askToDelete(files.dragged)
+            }
+            Image {
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+                source: "images/trash.svg"
+                sourceSize: Qt.size(28, 28)
+            }
+            Text {
+                x: 48
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Trash"
+                color: "#14213d"
+                font.pixelSize: 18
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    tree.forceActiveFocus()
+                    files.openTrash()
+                }
+            }
+        }
     }
 
-    // Above the list: Create, and what can be done with what is marked.
+    // Above the list: what can be done with the chosen file, and Create.
     Item {
         id: actions
 
+        enabled: !files.editing
         anchors.top: topBar.bottom
         anchors.left: sidebar.right
         anchors.right: parent.right
-        height: 64
-        visible: files.drive === ""
+        height: buttons.height + crumbs.height + 16
+        visible: files.drive === "" && !files.inTrash
 
-        Row {
+        Flow {
             id: buttons
 
             x: 8
-            anchors.verticalCenter: parent.verticalCenter
+            y: 8
+            width: parent.width - 16
             spacing: 8
 
-            LightButton {
-                id: createButton
+            // The arrows move along the buttons, and down goes back to the list.
+            Keys.onPressed: event => {
+                const here = files.Window.activeFocusItem
+                if (event.key === Qt.Key_Left)
+                    here.nextItemInFocusChain(false).forceActiveFocus()
+                else if (event.key === Qt.Key_Right)
+                    here.nextItemInFocusChain(true).forceActiveFocus()
+                else if (event.key === Qt.Key_Down)
+                    list.forceActiveFocus()
+                else
+                    return
+                event.accepted = true
+            }
 
-                objectName: "createButton"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: files.drive === ""
-                text: "+ Create"
+            // Those about a file are shown when one is chosen. Keyboard focus
+            // passes over them while they are hidden.
+            LightButton {
+                id: openButton
+
+                readonly property bool sheet: Paths.isSpreadsheet(files.selected)
+
+                objectName: "openButton"
+                visible: files.openable
+                text: "Open"
+                picture: sheet ? "images/apps/cells.svg" : "images/apps/inks.svg"
+                checked: true
+                color: sheet ? "#2faa66" : "#3566d6"
+                border.color: "#0b1f4d"
                 KeyNavigation.tab: renameButton
                 KeyNavigation.backtab: tree
-                onClicked: menu.visible ? files.closeMenu() : files.openMenu()
+                onClicked: files.openDocument(files.selected, false)
             }
-            // Shown when something is marked. Keyboard focus passes over them
-            // while they are hidden.
             LightButton {
                 id: renameButton
 
                 objectName: "renameButton"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: files.marked.length === 1
+                visible: files.targets.length === 1
                 text: "Rename"
                 KeyNavigation.tab: moveButton
-                KeyNavigation.backtab: createButton
-                onClicked: files.askForNewName(files.marked[0])
+                KeyNavigation.backtab: openButton
+                onClicked: files.askForNewName(files.targets[0])
             }
             LightButton {
                 id: moveButton
 
                 objectName: "moveButton"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: files.marked.length > 0
+                visible: files.targets.length > 0
                 text: "Move…"
                 KeyNavigation.tab: deleteButton
                 KeyNavigation.backtab: renameButton
-                onClicked: files.askWhereToMove(files.marked)
+                onClicked: files.askWhereToMove(files.targets)
             }
             LightButton {
                 id: deleteButton
 
                 objectName: "deleteButton"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: files.marked.length > 0
+                visible: files.targets.length > 0
                 text: "Delete"
                 KeyNavigation.tab: deckButton
                 KeyNavigation.backtab: moveButton
-                onClicked: files.askToDelete(files.marked)
+                onClicked: files.askToDelete(files.targets)
             }
             LightButton {
                 id: deckButton
 
                 objectName: "deckButton"
-                anchors.verticalCenter: parent.verticalCenter
-                visible: files.marked.length > 0
-                text: "+ On Deck"
-                KeyNavigation.tab: crumbs
+                visible: files.targets.length > 0
+                text: files.targets.length === 1 && Deck.has(files.targets[0])
+                      ? "Take off deck" : "+ On Deck"
+                KeyNavigation.tab: selectButton
                 KeyNavigation.backtab: deleteButton
-                onClicked: files.addMarkedToDeck()
+                onClicked: files.toggleDeck()
+            }
+            // Marks the file, and then others that are clicked.
+            LightButton {
+                id: selectButton
+
+                objectName: "selectButton"
+                visible: files.targets.length > 0
+                text: files.marked.length > 0 ? "Done" : "Select"
+                KeyNavigation.tab: createButton
+                KeyNavigation.backtab: deckButton
+                onClicked: {
+                    list.forceActiveFocus()
+                    if (files.marked.length > 0) {
+                        files.clearSelection()
+                        return
+                    }
+                    files.mark(files.selected)
+                    files.selected = ""
+                }
+            }
+            LightButton {
+                id: createButton
+
+                objectName: "createButton"
+                text: "+ Create"
+                KeyNavigation.tab: crumbs
+                KeyNavigation.backtab: selectButton
+                onClicked: menu.visible ? files.closeMenu() : files.openMenu()
             }
         }
         Breadcrumb {
@@ -709,14 +1032,15 @@ FocusScope {
 
             objectName: "breadcrumb"
             light: true
-            anchors.left: buttons.right
-            anchors.leftMargin: 12
+            anchors.top: buttons.bottom
+            anchors.topMargin: 4
+            anchors.left: parent.left
+            anchors.leftMargin: 8
             anchors.right: parent.right
             anchors.rightMargin: 8
-            anchors.verticalCenter: parent.verticalCenter
             model: Paths.crumbs(folders.documentsPath, files.currentPath)
             KeyNavigation.tab: list
-            KeyNavigation.backtab: deckButton
+            KeyNavigation.backtab: createButton
             onChosen: path => files.show(path)
             onDropped: path => files.moveTo(files.dragged, path)
         }
@@ -725,6 +1049,7 @@ FocusScope {
     ListView {
         id: list
 
+        enabled: !files.editing
         objectName: "fileList"
         anchors.top: actions.bottom
         anchors.bottom: parent.bottom
@@ -734,22 +1059,61 @@ FocusScope {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
-        visible: files.drive === ""
+        visible: files.drive === "" && !files.inTrash
 
         KeyNavigation.tab: topBar.homeButton
         KeyNavigation.backtab: crumbs
 
-        function openCurrent() {
-            if (currentItem)
-                (currentItem as FileRow).open()
+        // Opens a folder. A file is chosen, and the keyboard goes to what can be
+        // done with it.
+        function activate() {
+            const row = currentItem as FileRow
+            if (!row)
+                return
+            if (row.fileIsDir) {
+                files.openFolder(row.filePath)
+            } else if (files.marked.length > 0) {
+                files.mark(row.filePath)
+            } else {
+                files.choose(row.filePath)
+                if (files.openable)
+                    openButton.forceActiveFocus()
+                else
+                    renameButton.forceActiveFocus()
+            }
+        }
+
+        // The arrows choose as they go.
+        function step(by) {
+            currentIndex = Math.max(0, Math.min(count - 1, currentIndex + by))
+            const row = currentItem as FileRow
+            if (row && files.marked.length === 0)
+                files.choose(row.fileIsDir ? "" : row.filePath)
+        }
+
+        // A tap beside the files chooses none.
+        TapHandler {
+            onTapped: eventPoint => {
+                if (list.indexAt(eventPoint.position.x + list.contentX,
+                                 eventPoint.position.y + list.contentY) < 0) {
+                    files.choose("")
+                    list.forceActiveFocus()
+                }
+            }
         }
 
         Keys.onPressed: event => {
             switch (event.key) {
+            case Qt.Key_Up:
+                step(-1)
+                break
+            case Qt.Key_Down:
+                step(1)
+                break
             case Qt.Key_Return:
             case Qt.Key_Enter:
                 if (!event.isAutoRepeat)
-                    openCurrent()
+                    activate()
                 break
             case Qt.Key_Backspace:
                 files.show(folders.parentOf(files.currentPath))
@@ -759,8 +1123,13 @@ FocusScope {
                 break
             case Qt.Key_Space:
             case Qt.Key_Menu:
-                if (currentItem && !event.isAutoRepeat)
-                    files.openRowMenu((currentItem as FileRow).filePath, currentItem)
+                if (currentItem && !event.isAutoRepeat) {
+                    const row = currentItem as FileRow
+                    if (row.fileIsDir)
+                        files.openRowMenu(row.filePath, row, false)
+                    else
+                        activate()
+                }
                 break
             case Qt.Key_F2:
                 if (currentItem)
@@ -799,39 +1168,27 @@ FocusScope {
         readonly property bool current: ListView.isCurrentItem
         readonly property bool marked: files.marked.includes(filePath)
 
-        // Folders and documents can be opened so far.
-        function open() {
-            if (fileIsDir)
-                files.show(filePath)
-            else if (filePath.endsWith(".csv") || reader.isDocument(filePath))
-                files.openDocument(filePath, false)
-            else
-                files.message = "Albatross cannot open this kind of file yet."
-        }
-
         objectName: "row-" + fileName
         width: ListView.view.width
         height: 48
         radius: 8
         color: rowDrop.containsDrag ? "#b3cbfb" : marked ? "#c9dafc"
-               : current ? "#eef2fb" : "transparent"
+               : filePath === files.selected ? "#dbe6fd"
+               : current && ListView.view.activeFocus ? "#eef2fb" : "transparent"
         border.color: "#1a62e8"
         border.width: current && ListView.view.activeFocus ? 3 : 0
 
         Image {
             x: 10
             anchors.verticalCenter: parent.verticalCenter
-            source: fileRow.fileIsDir ? "images/apps/files.svg"
-                    : fileRow.fileName.endsWith(".html") ? "images/apps/documents.svg"
-                    : fileRow.fileName.endsWith(".csv") ? "images/apps/cells.svg"
-                    : "images/file.svg"
+            source: fileRow.fileIsDir ? "images/apps/files.svg" : Paths.fileIcon(fileRow.fileName)
             sourceSize: Qt.size(32, 32)
         }
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: 54
-            anchors.rightMargin: 124
+            anchors.rightMargin: 80
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideMiddle
             text: fileRow.fileName
@@ -849,7 +1206,12 @@ FocusScope {
             onTapped: {
                 fileRow.ListView.view.currentIndex = fileRow.index
                 fileRow.ListView.view.forceActiveFocus()
-                fileRow.open()
+                if (fileRow.fileIsDir)
+                    files.openFolder(fileRow.filePath)
+                else if (files.marked.length > 0)
+                    files.mark(fileRow.filePath)
+                else
+                    files.choose(fileRow.filePath)
             }
         }
         // Dragging with a mouse. A finger scrolls the list instead.
@@ -875,8 +1237,8 @@ FocusScope {
             }
         }
         Text {
-            anchors.right: dots.left
-            anchors.rightMargin: 4
+            anchors.right: parent.right
+            anchors.rightMargin: 16
             anchors.verticalCenter: parent.verticalCenter
             visible: fileRow.marked
             text: "✓"
@@ -886,57 +1248,162 @@ FocusScope {
         }
         Image {
             objectName: "onDeck-" + fileRow.fileName
-            anchors.right: dots.left
-            anchors.rightMargin: 30
+            anchors.right: parent.right
+            anchors.rightMargin: 44
             anchors.verticalCenter: parent.verticalCenter
             visible: Deck.has(fileRow.filePath)
             source: "images/apps/ondeck.svg"
             sourceSize: Qt.size(24, 24)
         }
-        // Three dots, for Rename, Move and Delete.
-        Item {
-            id: dots
+    }
 
-            objectName: "more-" + fileRow.fileName
+    Item {
+        id: trashView
+
+        enabled: !files.editing
+        anchors.top: topBar.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: sidebar.right
+        anchors.right: parent.right
+        visible: files.drive === "" && files.inTrash
+
+        Flow {
+            id: trashButtons
+
+            x: 8
+            y: 8
+            width: parent.width - 16
+            spacing: 8
+
+            LightButton {
+                id: restoreButton
+
+                objectName: "restoreButton"
+                text: "Restore"
+                enabled: files.trashItems.length > 0
+                KeyNavigation.tab: purgeButton
+                KeyNavigation.backtab: tree
+                KeyNavigation.right: purgeButton
+                KeyNavigation.down: trashList
+                onClicked: files.restoreCurrent()
+            }
+            LightButton {
+                id: purgeButton
+
+                objectName: "purgeButton"
+                text: "Delete forever"
+                enabled: files.trashItems.length > 0
+                KeyNavigation.tab: emptyButton
+                KeyNavigation.backtab: restoreButton
+                KeyNavigation.left: restoreButton
+                KeyNavigation.right: emptyButton
+                KeyNavigation.down: trashList
+                onClicked: files.askToPurge(files.trashItems[trashList.currentIndex].path)
+            }
+            LightButton {
+                id: emptyButton
+
+                objectName: "emptyButton"
+                text: "Empty trash"
+                enabled: files.trashItems.length > 0
+                KeyNavigation.tab: trashList
+                KeyNavigation.backtab: purgeButton
+                KeyNavigation.left: purgeButton
+                KeyNavigation.down: trashList
+                onClicked: files.askToPurge("")
+            }
+        }
+
+        ListView {
+            id: trashList
+
+            objectName: "trashList"
+            anchors.top: trashButtons.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            width: 56
-            height: parent.height
+            anchors.margins: 8
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            activeFocusOnTab: true
+            model: files.trashItems
 
-            Rectangle {
-                anchors.centerIn: parent
-                width: 40
-                height: width
-                radius: width / 2
-                color: dotsArea.containsMouse ? "#d5ddf2" : "transparent"
+            KeyNavigation.tab: topBar.homeButton
+            KeyNavigation.backtab: emptyButton
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Left || event.key === Qt.Key_Backspace) {
+                    tree.forceActiveFocus()
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    if (count > 0)
+                        restoreButton.forceActiveFocus()
+                } else if (event.key === Qt.Key_Delete) {
+                    if (count > 0)
+                        files.askToPurge(files.trashItems[currentIndex].path)
+                } else {
+                    return
+                }
+                event.accepted = true
+            }
 
-                Row {
-                    anchors.centerIn: parent
-                    spacing: 4
+            delegate: Rectangle {
+                id: thrown
 
-                    Repeater {
-                        model: 3
+                required property var modelData
+                required property int index
 
-                        delegate: Rectangle {
-                            width: 5
-                            height: 5
-                            radius: 2.5
-                            color: "#4a5578"
-                        }
+                objectName: "trashed-" + modelData.name
+                width: ListView.view.width
+                height: 48
+                radius: 8
+                color: ListView.isCurrentItem ? "#dbe6fd" : "transparent"
+                border.color: "#1a62e8"
+                border.width: ListView.isCurrentItem && ListView.view.activeFocus ? 3 : 0
+
+                Image {
+                    x: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: thrown.modelData.isFolder ? "images/apps/files.svg"
+                                                      : Paths.fileIcon(thrown.modelData.name)
+                    sourceSize: Qt.size(32, 32)
+                }
+                Text {
+                    anchors.left: parent.left
+                    anchors.right: origin.left
+                    anchors.leftMargin: 54
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideMiddle
+                    text: thrown.modelData.name
+                    color: "#14213d"
+                    font.pixelSize: 18
+                }
+                Text {
+                    id: origin
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, parent.width * 0.4)
+                    elide: Text.ElideMiddle
+                    text: "from " + thrown.modelData.folder
+                    color: "#6b7693"
+                    font.pixelSize: 15
+                }
+                TapHandler {
+                    onTapped: {
+                        thrown.ListView.view.currentIndex = thrown.index
+                        thrown.ListView.view.forceActiveFocus()
                     }
                 }
             }
-            MouseArea {
-                id: dotsArea
+        }
 
-                anchors.fill: parent
-                hoverEnabled: true
-                onClicked: {
-                    fileRow.ListView.view.currentIndex = fileRow.index
-                    fileRow.ListView.view.forceActiveFocus()
-                    files.openRowMenu(fileRow.filePath, dots)
-                }
-            }
+        Text {
+            anchors.centerIn: trashList
+            visible: trashList.count === 0
+            text: "The trash is empty"
+            color: "#6b7693"
+            font.pixelSize: 18
         }
     }
 
@@ -977,14 +1444,14 @@ FocusScope {
 
     Text {
         anchors.centerIn: list
-        visible: files.drive === "" && list.count === 0
+        visible: list.visible && list.count === 0
         text: "This folder is empty"
         color: "#6b7693"
         font.pixelSize: 18
     }
 
     Rectangle {
-        anchors.horizontalCenter: list.horizontalCenter
+        anchors.horizontalCenter: actions.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 16
         width: note.implicitWidth + 32
@@ -1003,20 +1470,37 @@ FocusScope {
         }
     }
 
-    // A cloud drive, shown as its own web page. It steps aside for the list of
+    CloudView {
+        id: cloudView
+
+        enabled: !files.editing
+        anchors.top: topBar.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        visible: files.drive !== "" && !files.webDrive
+        service: visible ? files.drive : ""
+        drive: visible ? Cloud.drive(files.drive) : null
+        name: files.shownDrive?.name ?? ""
+        folderModel: folders
+        onEditRequested: (cloud, path) => files.editCloudFile(cloud, path)
+        onWebChosen: Prefs[files.drive + "Web"] = true
+    }
+
+    // A cloud drive shown as its own web page. It steps aside for the list of
     // drives, as a web page is drawn on top of everything.
     Item {
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        visible: files.drive !== "" && !driveAdder.visible
+        visible: files.webDrive && !driveAdder.visible
 
         Loader {
             id: drivePage
 
             anchors.fill: parent
-            active: files.embedded && files.drive !== ""
+            active: files.embedded && files.webDrive
             source: "WebPage.qml"
             // The type is unknown here, so that Diggy does not depend on QtWebView.
             // qmllint disable missing-property
@@ -1208,12 +1692,16 @@ FocusScope {
     Item {
         id: rowMenu
 
-        // The file or folder the menu is for.
+        // The folder the menu is for, and where it was opened.
         property string path
+        property bool fromTree
 
         function close() {
             visible = false
-            list.forceActiveFocus()
+            if (fromTree)
+                tree.forceActiveFocus()
+            else
+                list.forceActiveFocus()
         }
 
         objectName: "rowMenu"
@@ -1235,7 +1723,7 @@ FocusScope {
             id: rowPanel
 
             width: 200
-            height: 5 * 48 + 6 * 8
+            height: 4 * 48 + 5 * 8
             radius: 12
             color: "white"
             border.color: "#b9c5e0"
@@ -1284,29 +1772,13 @@ FocusScope {
                     objectName: "menuDelete"
                     width: 184
                     text: "Delete"
-                    KeyNavigation.tab: menuSelect
-                    KeyNavigation.down: menuSelect
+                    KeyNavigation.tab: menuDeck
+                    KeyNavigation.down: menuDeck
                     KeyNavigation.backtab: menuMove
                     KeyNavigation.up: menuMove
                     onClicked: {
                         rowMenu.visible = false
                         files.askToDelete([rowMenu.path])
-                    }
-                }
-                // For doing the same with several, from the bar at the top.
-                LightButton {
-                    id: menuSelect
-
-                    objectName: "menuSelect"
-                    width: 184
-                    text: files.marked.includes(rowMenu.path) ? "Unselect" : "Select"
-                    KeyNavigation.tab: menuDeck
-                    KeyNavigation.down: menuDeck
-                    KeyNavigation.backtab: menuDelete
-                    KeyNavigation.up: menuDelete
-                    onClicked: {
-                        files.mark(rowMenu.path)
-                        rowMenu.close()
                     }
                 }
                 LightButton {
@@ -1316,13 +1788,13 @@ FocusScope {
                     width: 184
                     text: Deck.has(rowMenu.path) ? "Take off deck" : "Add to On Deck"
                     KeyNavigation.tab: menuRename
-                    KeyNavigation.backtab: menuSelect
-                    KeyNavigation.up: menuSelect
+                    KeyNavigation.backtab: menuDelete
+                    KeyNavigation.up: menuDelete
                     onClicked: {
                         if (Deck.has(rowMenu.path))
                             Deck.removeFile(rowMenu.path)
                         else
-                            Deck.addFile(rowMenu.path, folders.isFolder(rowMenu.path))
+                            Deck.addFile(rowMenu.path, true)
                         rowMenu.close()
                     }
                 }
@@ -1447,7 +1919,7 @@ FocusScope {
             wrapMode: Text.Wrap
             text: (files.chosen.length === 1 ? "“" + files.fileName(files.chosen[0]) + "” is"
                                              : files.chosen.length + " items are")
-                  + " moved to the trash."
+                  + " moved to the trash, where it can be restored."
             color: "#4a5578"
             font.pixelSize: 16
         }
@@ -1476,8 +1948,54 @@ FocusScope {
                 KeyNavigation.left: keepFiles
                 onClicked: {
                     files.closeOverlay(deleteSheet)
-                    files.forEach(files.chosen, path => folders.trash(path))
+                    files.trashPaths(files.chosen)
                 }
+            }
+        }
+    }
+
+    Sheet {
+        id: purgeSheet
+
+        objectName: "purgeSheet"
+        light: true
+        title: "Delete for good?"
+        panelHeight: 210
+        onDismissed: files.closePurge()
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: (files.purging === "" ? "Everything in the trash is deleted."
+                                        : "“" + files.fileName(files.purging) + "” is deleted.")
+                  + " It cannot be brought back."
+            color: "#4a5578"
+            font.pixelSize: 16
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            LightButton {
+                id: keepTrash
+
+                objectName: "keepTrashButton"
+                text: "Cancel"
+                KeyNavigation.tab: confirmPurge
+                KeyNavigation.backtab: confirmPurge
+                KeyNavigation.right: confirmPurge
+                onClicked: files.closePurge()
+            }
+            LightButton {
+                id: confirmPurge
+
+                objectName: "confirmPurgeButton"
+                text: "Delete forever"
+                KeyNavigation.tab: keepTrash
+                KeyNavigation.backtab: keepTrash
+                KeyNavigation.left: keepTrash
+                onClicked: files.purge()
             }
         }
     }

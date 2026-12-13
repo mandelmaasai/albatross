@@ -19,6 +19,7 @@ In this order: the developer, then family, then the public if it turns out well.
 - Base: Debian stable, 64-bit x86 only
 - Window management: labwc (Wayland)
 - Interface: Qt 6 / QML, with C++ for what QML cannot do
+- WhatsApp: a helper program in Go (`shell/courier/`), because the library only exists there
 - Gamepad: SDL
 - Browser: Firefox ESR with DuckDuckGo, configured in `distro/`
 - ISO build: live-build in GitHub Actions

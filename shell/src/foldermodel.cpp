@@ -1,11 +1,42 @@
 #include "foldermodel.h"
 #include "document.h"
+#include "spreadsheet.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
 
 #include <functional>
+
+namespace {
+
+// Where the things in the trash came from, by their name in the trash. The name
+// starts with a dot, which nothing of the user's does.
+QString originsFile(const QString &bin)
+{
+    return bin + QStringLiteral("/.origins.json");
+}
+
+QJsonObject readOrigins(const QString &bin)
+{
+    QFile file(originsFile(bin));
+    return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object()
+                                          : QJsonObject();
+}
+
+void writeOrigins(const QString &bin, const QJsonObject &origins)
+{
+    QSaveFile file(originsFile(bin));
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(QJsonDocument(origins).toJson());
+        file.commit();
+    }
+}
+
+} // namespace
 
 QString FolderModel::documentArea()
 {
@@ -58,13 +89,15 @@ QString FolderModel::nameProblem(const QString &name) const
     return QString();
 }
 
-bool FolderModel::isUsers(const QString &path) const
+bool FolderModel::isUsers(const QString &path)
 {
     const QFileInfo info(path);
-    if (info.isSymLink() || !info.exists() || !isInside(path))
+    if (info.isSymLink() || !info.exists())
         return false;
-    const QString below = info.canonicalFilePath().mid(m_documents.size());
-    return !below.isEmpty() && !below.contains(QStringLiteral("/."));
+    const QString area = documentArea();
+    const QString real = info.canonicalFilePath();
+    return real.startsWith(area + QLatin1Char('/'))
+            && !real.mid(area.size()).contains(QStringLiteral("/."));
 }
 
 QString FolderModel::rename(const QString &path, const QString &name)
@@ -115,12 +148,30 @@ QString FolderModel::move(const QString &path, const QString &folderPath)
     return QString();
 }
 
-QString FolderModel::trash(const QString &path)
+QString FolderModel::trashFolder()
 {
+    const QString area = documentArea();
+    const QString bin = area + QStringLiteral("/.trash");
+    // The trash must not be a link that leads elsewhere.
+    if (!QDir().mkpath(bin) || QFileInfo(bin).isSymLink()
+            || !QFileInfo(bin).canonicalFilePath().startsWith(area + QLatin1Char('/')))
+        return QString();
+    return bin;
+}
+
+QString FolderModel::moveToTrash(const QString &path)
+{
+    // A copy fetched from a cloud drive is just removed. The drive has the
+    // original, and its own trash.
+    const QString fetched = documentArea() + QLatin1String("/.cloud/");
+    if (QFileInfo(path).isFile() && QFileInfo(path).canonicalFilePath().startsWith(fetched))
+        return QFile::remove(path) ? QString() : tr("“%1” could not be moved.")
+                                                         .arg(QFileInfo(path).fileName());
+
     if (!isUsers(path))
         return tr("That cannot be deleted.");
-    const QString bin = m_documents + QStringLiteral("/.trash");
-    if (!QDir().mkpath(bin) || !isInside(bin))
+    const QString bin = trashFolder();
+    if (bin.isEmpty())
         return tr("The trash is not available.");
 
     // Numbered, so that nothing already in the trash is written over.
@@ -131,9 +182,116 @@ QString FolderModel::trash(const QString &path)
     QString target = bin + QLatin1Char('/') + source.fileName();
     for (int number = 2; QFileInfo::exists(target); ++number)
         target = bin + QLatin1Char('/') + base + QStringLiteral(" %1").arg(number) + ending;
+    const QString from = QDir(documentArea()).relativeFilePath(source.canonicalFilePath());
     if (!QDir().rename(source.filePath(), target))
         return tr("“%1” could not be deleted.").arg(source.fileName());
+
+    QJsonObject origins = readOrigins(bin);
+    origins.insert(QFileInfo(target).fileName(), from);
+    writeOrigins(bin, origins);
     return QString();
+}
+
+bool FolderModel::isTrashed(const QString &path)
+{
+    const QString bin = trashFolder();
+    const QFileInfo info(path);
+    return !bin.isEmpty() && !info.fileName().startsWith(QLatin1Char('.'))
+            && info.absolutePath() == bin && (info.exists() || info.isSymLink());
+}
+
+QVariantList FolderModel::trashed() const
+{
+    const QString bin = trashFolder();
+    if (bin.isEmpty())
+        return QVariantList();
+    const QJsonObject origins = readOrigins(bin);
+    const QFileInfoList found = QDir(bin).entryInfoList(
+            QDir::AllEntries | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+
+    QVariantList result;
+    for (const QFileInfo &file : found) {
+        const QString from = origins.value(file.fileName()).toString();
+        const qsizetype slash = from.lastIndexOf(QLatin1Char('/'));
+        const QString folder = slash < 0 ? tr("Hard drive") : from.left(slash);
+        result << QVariantMap{{QStringLiteral("path"), file.filePath()},
+                              {QStringLiteral("name"), file.fileName()},
+                              {QStringLiteral("folder"), folder},
+                              {QStringLiteral("isFolder"), file.isDir() && !file.isSymLink()}};
+    }
+    return result;
+}
+
+QString FolderModel::restore(const QString &path)
+{
+    if (!isTrashed(path))
+        return tr("That cannot be restored.");
+    const QString bin = trashFolder();
+    const QString area = documentArea();
+    const QString inTrash = QFileInfo(path).fileName();
+    QJsonObject origins = readOrigins(bin);
+    QString from = QDir::cleanPath(origins.value(inTrash).toString());
+    // Without a known place, or with one that leads elsewhere, to the top.
+    if (from.isEmpty() || from == QLatin1String(".") || QDir::isAbsolutePath(from)
+            || from.startsWith(QLatin1Char('.')) || from.contains(QLatin1String("/.")))
+        from = inTrash;
+
+    // The folder it was in is made again if it is gone, but never through a link.
+    QString folder = area;
+    QStringList parts = from.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    const QString name = parts.takeLast();
+    for (const QString &part : std::as_const(parts)) {
+        const QString next = folder + QLatin1Char('/') + part;
+        const QFileInfo info(next);
+        if (info.isSymLink() || (info.exists() && !info.isDir())
+                || (!info.exists() && !QDir(folder).mkdir(part)))
+            return tr("The folder it was in cannot be made again.");
+        folder = next;
+    }
+
+    const QFileInfo source(path);
+    const QString suffix = QFileInfo(name).suffix();
+    const bool numberLast = source.isDir() || suffix.isEmpty();
+    const QString base = numberLast ? name : QFileInfo(name).completeBaseName();
+    const QString ending = numberLast ? QString() : QLatin1Char('.') + suffix;
+    QString target = folder + QLatin1Char('/') + name;
+    for (int number = 2; QFileInfo::exists(target) || QFileInfo(target).isSymLink(); ++number)
+        target = folder + QLatin1Char('/') + base + QStringLiteral(" %1").arg(number) + ending;
+    if (!QDir().rename(path, target))
+        return tr("“%1” could not be restored.").arg(inTrash);
+
+    origins.remove(inTrash);
+    writeOrigins(bin, origins);
+    return QString();
+}
+
+QString FolderModel::deleteForever(const QString &path)
+{
+    if (!isTrashed(path))
+        return tr("That cannot be deleted.");
+    const QFileInfo info(path);
+    // Links are removed themselves, and never followed.
+    const bool removed = info.isDir() && !info.isSymLink() ? QDir(path).removeRecursively()
+                                                           : QFile::remove(path);
+    if (!removed)
+        return tr("“%1” could not be deleted.").arg(info.fileName());
+    const QString bin = trashFolder();
+    QJsonObject origins = readOrigins(bin);
+    origins.remove(info.fileName());
+    writeOrigins(bin, origins);
+    return QString();
+}
+
+QString FolderModel::emptyTrash()
+{
+    QString problem;
+    const QVariantList all = trashed();
+    for (const QVariant &entry : all) {
+        const QString error = deleteForever(entry.toMap().value(QStringLiteral("path")).toString());
+        if (problem.isEmpty())
+            problem = error;
+    }
+    return problem;
 }
 
 QVariantList FolderModel::allFolders() const
@@ -150,6 +308,29 @@ QVariantList FolderModel::allFolders() const
             add(folder.filePath(), folder.fileName(), depth + 1);
     };
     add(m_documents, tr("Hard drive"), 0);
+    return result;
+}
+
+QVariantList FolderModel::allFiles() const
+{
+    QList<QFileInfo> found;
+    // Hidden folders, such as the trash, are not gone into.
+    const QVariantList folders = allFolders();
+    for (const QVariant &folder : folders) {
+        const QString path = folder.toMap().value(QStringLiteral("path")).toString();
+        found += QDir(path).entryInfoList(QDir::Files | QDir::NoSymLinks);
+    }
+    std::sort(found.begin(), found.end(), [](const QFileInfo &a, const QFileInfo &b) {
+        return a.lastModified() > b.lastModified();
+    });
+    QVariantList result;
+    for (const QFileInfo &file : std::as_const(found).mid(0, 500)) {
+        const QString below = QDir(m_documents).relativeFilePath(file.path());
+        result << QVariantMap{{QStringLiteral("path"), file.filePath()},
+                              {QStringLiteral("name"), file.fileName()},
+                              {QStringLiteral("folder"),
+                               below == QLatin1String(".") ? tr("Hard drive") : below}};
+    }
     return result;
 }
 
@@ -175,9 +356,9 @@ QString FolderModel::createDocument(const QString &parentPath)
     if (!isInside(parentPath) || !QDir(parentPath).exists())
         return QString();
     const QString base = parentPath + QStringLiteral("/Untitled document");
-    QString path = base + QStringLiteral(".html");
+    QString path = base + QStringLiteral(".docx");
     for (int number = 2; QFile::exists(path); ++number)
-        path = base + QStringLiteral(" %1.html").arg(number);
+        path = base + QStringLiteral(" %1.docx").arg(number);
     return Document::writeEmpty(path) ? path : QString();
 }
 
@@ -186,9 +367,8 @@ QString FolderModel::createSpreadsheet(const QString &parentPath)
     if (!isInside(parentPath) || !QDir(parentPath).exists())
         return QString();
     const QString base = parentPath + QStringLiteral("/Untitled spreadsheet");
-    QString path = base + QStringLiteral(".csv");
+    QString path = base + QStringLiteral(".xlsx");
     for (int number = 2; QFile::exists(path); ++number)
-        path = base + QStringLiteral(" %1.csv").arg(number);
-    QFile file(path);
-    return file.open(QIODevice::WriteOnly | QIODevice::NewOnly) ? path : QString();
+        path = base + QStringLiteral(" %1.xlsx").arg(number);
+    return Spreadsheet::writeEmpty(path) ? path : QString();
 }

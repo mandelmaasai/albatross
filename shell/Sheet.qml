@@ -9,6 +9,9 @@ FocusScope {
     property real panelHeight: 220
     default property alias content: body.data
     property bool light: false
+    // Shows a button in the corner that closes the dialog.
+    property bool closable: false
+    property alias closeName: closeButton.objectName
 
     signal dismissed()
 
@@ -42,10 +45,24 @@ FocusScope {
         Text {
             id: heading
 
+            textFormat: Text.PlainText
             x: 24
             y: 20
+            width: parent.width - x - (sheet.closable ? closeButton.width + 24 : 24)
+            elide: Text.ElideRight
             color: sheet.light ? "#14213d" : "white"
             font.pixelSize: 22
+        }
+        BarButton {
+            id: closeButton
+
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: 12
+            visible: sheet.closable
+            light: sheet.light
+            text: "✕  Close"
+            onClicked: sheet.dismissed()
         }
         Item {
             id: body

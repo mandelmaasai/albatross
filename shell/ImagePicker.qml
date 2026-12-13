@@ -9,6 +9,7 @@ Sheet {
 
     required property FolderModel folderModel
     property string folderPath: folderModel.documentsPath
+    property var filters: ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"]
 
     signal picked(string path)
 
@@ -64,7 +65,7 @@ Sheet {
             folder: picker.folderModel.urlOf(picker.folderPath)
             showDirsFirst: true
             showDotAndDotDot: false
-            nameFilters: ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp"]
+            nameFilters: picker.filters
             caseSensitive: false
         }
 

@@ -1,4 +1,5 @@
 #include "document.h"
+#include "docx.h"
 #include "foldermodel.h"
 
 #include <QBuffer>
@@ -23,14 +24,17 @@
 namespace {
 
 const QByteArray marker = R"(<meta name="generator" content="Albatross" />)";
-const QString suffix = QStringLiteral(".html");
+const QString suffix = QStringLiteral(".docx");
+const QString oldSuffix = QStringLiteral(".html");
+// Larger files are refused. Pictures are stored inside, so this is generous.
+constexpr qint64 largestFile = 24 * 1024 * 1024;
 // No fonts here: an empty QTextDocument would write the system's small default
 // into the file, and everything typed would get it.
 const QString emptyHtml = QStringLiteral("<!DOCTYPE html><html><head><meta charset=\"utf-8\" />"
                                          "</head><body></body></html>");
 constexpr int maxImageWidth = 600;
 
-bool writeFile(const QString &path, QString html)
+bool writeHtml(const QString &path, QString html)
 {
     html.replace(QStringLiteral("<head>"),
                  QStringLiteral("<head>") + QString::fromLatin1(marker));
@@ -88,11 +92,25 @@ QTextCharFormat charFormat(const QString &name, const QVariant &value)
     return format;
 }
 
+bool isHtml(const QString &path)
+{
+    return path.endsWith(oldSuffix, Qt::CaseInsensitive);
+}
+
+bool writeDocx(const QString &path, const QTextDocument &document)
+{
+    const QByteArray bytes = Docx::write(document);
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+}
+
 } // namespace
 
 bool Document::writeEmpty(const QString &path)
 {
-    return writeFile(path, emptyHtml);
+    QTextDocument empty;
+    empty.setDefaultFont(QFont(QStringLiteral("Arial"), 14));
+    return writeDocx(path, empty);
 }
 
 void Document::setTextDocument(QQuickTextDocument *textDocument)
@@ -152,19 +170,27 @@ int Document::characters() const
 
 bool Document::isDocument(const QString &path) const
 {
-    if (!path.endsWith(suffix, Qt::CaseInsensitive))
-        return false;
     QFile file(path);
-    return file.open(QIODevice::ReadOnly) && file.read(1024).contains(marker);
+    if (path.endsWith(suffix, Qt::CaseInsensitive))
+        return file.open(QIODevice::ReadOnly) && file.read(4) == QByteArray("PK\x03\x04");
+    return isHtml(path) && file.open(QIODevice::ReadOnly) && file.read(1024).contains(marker);
 }
 
-QVariantList Document::recent(int max, const QString &ending) const
+QVariantList Document::recent(int max, const QStringList &endings) const
 {
+    QStringList patterns;
+    for (const QString &ending : endings)
+        patterns << QLatin1Char('*') + ending;
     QFileInfoList found;
-    QDirIterator files(FolderModel::documentArea(), {QLatin1Char('*') + ending},
+    QDirIterator files(FolderModel::documentArea(), patterns,
                        QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
-    while (files.hasNext())
-        found << files.nextFileInfo();
+    const QString area = FolderModel::documentArea();
+    while (files.hasNext()) {
+        const QFileInfo file = files.nextFileInfo();
+        // Nothing hidden, so nothing in the trash.
+        if (!file.filePath().mid(area.size()).contains(QLatin1String("/.")))
+            found << file;
+    }
     std::sort(found.begin(), found.end(), [](const QFileInfo &a, const QFileInfo &b) {
         return a.lastModified() > b.lastModified();
     });
@@ -173,7 +199,7 @@ QVariantList Document::recent(int max, const QString &ending) const
     for (const QFileInfo &file : std::as_const(found)) {
         if (result.size() >= max)
             break;
-        if (ending != suffix || isDocument(file.filePath())) {
+        if (!isHtml(file.filePath()) || isDocument(file.filePath())) {
             result << QVariantMap{{QStringLiteral("path"), file.filePath()},
                                   {QStringLiteral("name"), file.completeBaseName()}};
         }
@@ -190,6 +216,7 @@ void Document::begin(const QString &folder)
     for (int number = 2; QFile::exists(m_path); ++number)
         m_path = base + QStringLiteral(" %1").arg(number) + suffix;
     m_onDisk = false;
+    m_notice.clear();
     document()->setHtml(withoutExternalContent(emptyHtml, document()->defaultFont()));
     document()->clearUndoRedoStacks();
     document()->setModified(false);
@@ -201,15 +228,40 @@ QString Document::load(const QString &path)
     if (!document() || !isDocument(path))
         return tr("Albatross cannot open this file.");
     QFile file(path);
+    if (file.size() > largestFile)
+        return tr("This file is too big for Inks.");
     if (!file.open(QIODevice::ReadOnly))
         return tr("The file could not be read.");
+    const QByteArray bytes = file.readAll();
 
-    document()->setHtml(withoutExternalContent(QString::fromUtf8(file.readAll()),
-                                               document()->defaultFont()));
+    QString html;
+    if (isHtml(path)) {
+        html = QString::fromUtf8(bytes);
+    } else {
+        QTextDocument read;
+        read.setDefaultFont(document()->defaultFont());
+        if (!Docx::read(bytes, &read))
+            return tr("Albatross cannot open this file.");
+        html = read.toHtml();
+    }
+    document()->setHtml(withoutExternalContent(html, document()->defaultFont()));
     document()->clearUndoRedoStacks();
     document()->setModified(false);
     m_path = path;
     m_onDisk = true;
+    m_notice.clear();
+    // A file from another program may hold more than Inks can keep, so it is
+    // left as it is, and changes are saved in a copy.
+    if (!isHtml(path) && !Docx::madeByAlbatross(bytes)) {
+        const QFileInfo info(path);
+        const QString base = info.path() + QLatin1Char('/') + info.completeBaseName()
+                + QStringLiteral(" copy");
+        m_path = base + suffix;
+        for (int number = 2; QFile::exists(m_path); ++number)
+            m_path = base + QStringLiteral(" %1").arg(number) + suffix;
+        m_onDisk = false;
+        m_notice = tr("From another program: changes are saved in a copy");
+    }
     emit pathChanged();
     return QString();
 }
@@ -225,7 +277,8 @@ QString Document::save(const QString &title)
     if (name.contains(QLatin1Char('/')) || name.startsWith(QLatin1Char('.')))
         return tr("The name cannot contain / or start with a dot.");
 
-    const QString target = QFileInfo(m_path).path() + QLatin1Char('/') + name + suffix;
+    const QString target = QFileInfo(m_path).path() + QLatin1Char('/') + name
+            + (isHtml(m_path) ? oldSuffix : suffix);
     if (name != this->name()) {
         // A change of upper and lower case only is the same file on a Mac.
         const bool sameFile = target.compare(m_path, Qt::CaseInsensitive) == 0;
@@ -239,7 +292,8 @@ QString Document::save(const QString &title)
     // Another document may have taken the name since this one was started.
     if (!m_onDisk && QFile::exists(m_path))
         return tr("Another file already has that name.");
-    if (!writeFile(m_path, document()->toHtml()))
+    if (!(isHtml(m_path) ? writeHtml(m_path, document()->toHtml())
+                         : writeDocx(m_path, *document())))
         return tr("The document could not be saved.");
     m_onDisk = true;
     document()->setModified(false);
