@@ -1,0 +1,5 @@
+albatross 1
+version 0.4
+note Wi-Fi, battery status and volume
+file 7feed7230aece722294ea88d5881cbddcc42072961f046848fe9caf928f13b93 albatross_0.4_amd64.deb
+file d8261d39b8efeaeb3451e7fa51b7dfe4d9cedb6d8396a711bf44462da41f1942 albatross_0.4_arm64.deb
