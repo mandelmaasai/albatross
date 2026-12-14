@@ -95,7 +95,7 @@ Sheet {
         horizontalAlignment: Text.AlignHCenter
         text: (viewer.message?.caption ?? "").replace(/\s+/g, " ")
         textFormat: Text.PlainText
-        color: "white"
+        color: Theme.text
         font.pixelSize: 16
     }
 

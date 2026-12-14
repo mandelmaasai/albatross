@@ -208,7 +208,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#f3f6fe"
+        color: Theme.page
 
         MouseArea {
             anchors.fill: parent
@@ -245,7 +245,7 @@ FocusScope {
             y: 4
             width: 1
             height: 36
-            color: "#ccd5ea"
+            color: Theme.line
         }
     }
 
@@ -424,8 +424,8 @@ FocusScope {
         anchors.margins: 12
         anchors.bottomMargin: 0
         radius: 12
-        color: "white"
-        border.color: "#dbe2f3"
+        color: Theme.panel
+        border.color: Theme.line
 
         Flickable {
             id: page
@@ -456,9 +456,9 @@ FocusScope {
                 wrapMode: TextEdit.Wrap
                 persistentSelection: true
                 selectByMouse: true
-                color: "#10182e"
-                selectionColor: "#b9d0fb"
-                selectedTextColor: "#10182e"
+                color: Theme.text
+                selectionColor: Theme.selection
+                selectedTextColor: Theme.text
                 font.family: "Arial"
                 font.pointSize: 14
                 activeFocusOnTab: true
@@ -480,7 +480,7 @@ FocusScope {
                 y: editor.y
                 visible: editor.length === 0
                 text: "Start writing…"
-                color: "#8b96b3"
+                color: Theme.muted
                 font.family: editor.font.family
                 font.pointSize: editor.font.pointSize
             }
@@ -500,7 +500,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             text: (doc.notice === "" ? "" : doc.notice + " · ") + doc.words + (doc.words === 1 ? " word" : " words") + " · "
                   + doc.characters + (doc.characters === 1 ? " character" : " characters")
-            color: "#4a5578"
+            color: Theme.label
             font.pixelSize: 15
         }
         Text {
@@ -512,7 +512,7 @@ FocusScope {
                   : writer.unwritten ? "Saving…"
                   : writer.lastSaved ? "Saved " + writer.lastSaved.toLocaleString(Qt.locale("en_GB"), "d MMM HH:mm")
                                      : "Saved automatically"
-            color: writer.problem !== "" ? "#b3261e" : "#4a5578"
+            color: writer.problem !== "" ? Theme.danger : Theme.label
             font.pixelSize: 15
         }
     }
@@ -529,7 +529,7 @@ FocusScope {
             width: parent.width
             wrapMode: Text.Wrap
             text: writer.problem
-            color: "#c8d3ea"
+            color: Theme.muted
             font.pixelSize: 16
         }
         Row {
@@ -569,8 +569,8 @@ FocusScope {
             width: parent.width
             height: 48
             radius: 8
-            color: "#1b2742"
-            border.color: "#9cc8ff"
+            color: Theme.panel
+            border.color: Theme.focus
             border.width: linkField.activeFocus ? 3 : 0
 
             TextInput {
@@ -581,7 +581,7 @@ FocusScope {
                 anchors.margins: 12
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
-                color: "white"
+                color: Theme.text
                 selectByMouse: true
                 font.pixelSize: 17
                 inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
@@ -594,7 +594,7 @@ FocusScope {
             id: linkError
 
             y: 56
-            color: "#ffb4a8"
+            color: Theme.danger
             font.pixelSize: 15
         }
         Row {

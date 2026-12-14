@@ -10,7 +10,6 @@ Rectangle {
     property alias homeButton: home
     property alias homeObjectName: home.objectName
     default property alias content: slot.data
-    property bool light: false
 
     // What the keyboard goes to after and before the albatross.
     property Item following: null
@@ -19,7 +18,14 @@ Rectangle {
     signal homeClicked()
 
     implicitHeight: 64
-    color: light ? "#dde5f6" : "#1b2742"
+    color: Theme.panel
+
+    Rectangle {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 2
+        color: Theme.line
+    }
 
     Row {
         id: heading
@@ -45,7 +51,7 @@ Rectangle {
             // Makes room in a narrow window.
             visible: bar.width > 760
             text: bar.title
-            color: bar.light ? "#14213d" : "white"
+            color: Theme.text
             font.pixelSize: 22
             font.bold: true
         }

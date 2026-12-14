@@ -119,8 +119,8 @@ Item {
         anchors.fill: parent
         anchors.margins: 4
         radius: width / 2
-        color: button.bare ? "transparent" : button.pointedOut ? "#3a4d7d" : "#26365c"
-        border.color: "#9cc8ff"
+        color: button.bare ? "transparent" : button.pointedOut ? Theme.text : Theme.button
+        border.color: Theme.focus
         border.width: button.activeFocus && !button.closing && !button.bare ? 3 : 0
 
         Image {

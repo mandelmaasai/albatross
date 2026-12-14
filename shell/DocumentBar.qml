@@ -40,9 +40,9 @@ AppBar {
         width: Math.min(380, parent.width - x - 4 - (extras.width > 0 ? extras.width + 12 : 0))
         height: 48
         radius: 8
-        color: "white"
-        border.color: "#1a62e8"
-        border.width: field.activeFocus ? 3 : 0
+        color: Theme.panel
+        border.color: field.activeFocus ? Theme.focus : Theme.edge
+        border.width: field.activeFocus ? 3 : 2
 
         TextInput {
             id: field
@@ -53,9 +53,9 @@ AppBar {
             anchors.rightMargin: 14
             verticalAlignment: TextInput.AlignVCenter
             clip: true
-            color: "#10182e"
-            selectionColor: "#b9d0fb"
-            selectedTextColor: "#10182e"
+            color: Theme.text
+            selectionColor: Theme.selection
+            selectedTextColor: Theme.text
             selectByMouse: true
             font.pixelSize: 17
             activeFocusOnTab: true

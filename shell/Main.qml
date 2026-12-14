@@ -115,6 +115,20 @@ Window {
         backToDeck = false
     }
 
+    // Other programs have no albatross button, so a strip with one lies above them.
+    WindowStrip {}
+
+    // A web page opened from the home screen is in the computer's browser. When
+    // that is no longer in front, one is back, and so goes home.
+    Connections {
+        target: OtherWindows
+
+        function onInFrontChanged() {
+            if (!OtherWindows.inFront && window.openedUrl !== "" && !window.embeddedBrowser)
+                window.goHome()
+        }
+    }
+
     Loader {
         id: recentLoader
 
@@ -366,7 +380,7 @@ Window {
             width: warning.implicitWidth + 40
             height: 40
             radius: 20
-            color: "#b3261e"
+            color: Theme.danger
             visible: window.withoutProgram
 
             Text {
@@ -385,7 +399,7 @@ Window {
             anchors.centerIn: parent
             width: parent.width * 2
             height: parent.height * 2
-            color: "#d0182238"
+            color: "#f2f5f5f4"
             visible: window.openedApp !== ""
 
             MouseArea {
@@ -400,7 +414,7 @@ Window {
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: window.openedApp
-                    color: "white"
+                    color: Theme.text
                     font.pixelSize: 40
                 }
                 Text {
@@ -410,7 +424,7 @@ Window {
                             : window.openedUrl !== ""
                               ? "DuckDuckGo opens in the computer's browser."
                               : "This app will start here later."
-                    color: "#c8d3ea"
+                    color: Theme.muted
                     font.pixelSize: 18
                 }
             }

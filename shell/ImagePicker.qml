@@ -32,7 +32,7 @@ Sheet {
         width: parent.width
         elide: Text.ElideLeft
         text: "Hard drive" + picker.folderPath.substring(picker.folderModel.documentsPath.length)
-        color: "#c8d3ea"
+        color: Theme.muted
         font.pixelSize: 15
     }
 
@@ -92,8 +92,8 @@ Sheet {
         width: ListView.view.width
         height: 44
         radius: 8
-        color: ListView.isCurrentItem ? "#22ffffff" : "transparent"
-        border.color: "#9cc8ff"
+        color: ListView.isCurrentItem ? Theme.accentSoft : "transparent"
+        border.color: Theme.focus
         border.width: ListView.isCurrentItem && ListView.view.activeFocus ? 3 : 0
 
         Image {
@@ -110,7 +110,7 @@ Sheet {
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideMiddle
             text: row.fileName
-            color: "white"
+            color: Theme.text
             font.pixelSize: 17
         }
         MouseArea {

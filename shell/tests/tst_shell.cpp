@@ -9,8 +9,10 @@
 #include "accounts.h"
 #include "courier.h"
 #include "fakes.h"
+#include "fonts.h"
 #include "mailbox.h"
 #include "mime.h"
+#include "otherwindows.h"
 #include "profiles.h"
 #include "terminal.h"
 
@@ -54,6 +56,7 @@ public slots:
 private slots:
     void initTestCase()
     {
+        useInterfaceFont();
         QVERIFY(m_home.isValid());
         m_root = QFileInfo(m_home.path()).canonicalFilePath();
         qputenv("HOME", m_root.toLocal8Bit());
@@ -2546,6 +2549,66 @@ private slots:
         qunsetenv("ALBATROSS_VOLUME");
     }
 
+    // The windows are made up: elsewhere than on Linux there are none to see.
+    void theStripClosesAnotherProgramsWindow()
+    {
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        auto *strip = m_window->findChild<QQuickWindow *>("strip");
+        QVERIFY(others && strip);
+        QSignalSpy closing(others, &OtherWindows::closeAsked);
+        // From home, whatever was left open before.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(200);
+
+        // Albatross's own window is no reason for a strip.
+        others->update(1, "albatross", "Albatross", true);
+        QTest::qWait(300);
+        QVERIFY(!strip->isVisible());
+        others->close();
+        QCOMPARE(closing.count(), 0);
+
+        clickApp("app-Web");
+        QCOMPARE(opened(), "Web");
+        others->update(1, "albatross", "Albatross", false);
+        others->update(2, "firefox-esr", "<b>DuckDuckGo</b>", true);
+        QTRY_VERIFY(strip->isVisible());
+        QVERIFY(strip->height() >= 76);
+        auto *title = strip->findChild<QObject *>("stripTitle");
+        QCOMPARE(title->property("text").toString(), "<b>DuckDuckGo</b>");
+
+        auto *button = strip->findChild<QQuickItem *>("stripButton");
+        const QPoint middle
+                = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+        QVERIFY(button->width() >= 64);
+        QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, middle);
+        QTest::qWait(1700);
+        QCOMPARE(closing.count(), 0); // A short press is not enough.
+
+        QTest::mousePress(strip, Qt::LeftButton, Qt::NoModifier, middle);
+        QTest::qWait(700);
+        screenshot("strip", strip);
+        QTRY_COMPARE_WITH_TIMEOUT(closing.count(), 1, 3000);
+        QTest::mouseRelease(strip, Qt::LeftButton, Qt::NoModifier, middle);
+        QCOMPARE(closing.first().first().toULongLong(), 2u);
+
+        // A dialog that closes leaves its window in front, without leaving.
+        others->update(3, "firefox-esr", "Save as", true);
+        others->remove(3);
+        others->update(2, "firefox-esr", "DuckDuckGo", true);
+        QTest::qWait(300);
+        QVERIFY(strip->isVisible());
+        QCOMPARE(opened(), "Web");
+
+        // With the browser gone one is home, without holding anything more.
+        others->remove(2);
+        others->update(1, "albatross", "Albatross", true);
+        QTRY_VERIFY(!strip->isVisible());
+        QCOMPARE(opened(), "");
+        others->remove(1);
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+    }
+
     void onDeckShowsTheLatestFirst()
     {
         QObject *deck = singleton("Deck");
@@ -3622,11 +3685,11 @@ private:
     }
 
     // Saves pictures when ALBATROSS_SCREENSHOTS names a folder.
-    void screenshot(const char *name)
+    void screenshot(const char *name, QQuickWindow *window = nullptr)
     {
         const QString folder = qEnvironmentVariable("ALBATROSS_SCREENSHOTS");
         if (!folder.isEmpty())
-            m_window->grabWindow().save(folder + '/' + name + ".png");
+            (window ? window : m_window)->grabWindow().save(folder + '/' + name + ".png");
     }
 
     QTemporaryDir m_home;

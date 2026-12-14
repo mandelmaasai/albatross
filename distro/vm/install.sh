@@ -16,6 +16,9 @@ fi
 "$root/distro/vm/setup.sh" -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr
 
 rm -f "$root"/build/albatross_*.deb
+# An installation with sudo straight from the build folder leaves a list of the
+# files behind that is root's, and cpack cannot write it anew.
+rm -f "$root"/build/install_manifest*.txt
 (cd "$root/build" && cpack)
 # A marked version counts as newer than what is built here.
 sudo apt-get install -y --reinstall --allow-downgrades "$root"/build/albatross_*.deb

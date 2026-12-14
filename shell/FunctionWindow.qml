@@ -79,16 +79,16 @@ Sheet {
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideRight
             text: input.label
-            color: "white"
+            color: Theme.text
             font.pixelSize: 17
         }
         Rectangle {
             width: input.width - 180 - 120 - 2 * input.spacing
             height: 48
             radius: 8
-            color: "#1b2742"
-            border.color: "#9cc8ff"
-            border.width: field.activeFocus ? 3 : 0
+            color: Theme.panel
+            border.color: field.activeFocus ? Theme.focus : Theme.edge
+            border.width: field.activeFocus ? 3 : 2
 
             TextInput {
                 id: field
@@ -99,7 +99,7 @@ Sheet {
                 anchors.rightMargin: 12
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
-                color: "white"
+                color: Theme.text
                 selectByMouse: true
                 font.pixelSize: 17
                 activeFocusOnTab: true
@@ -136,7 +136,7 @@ Sheet {
             width: 180
             anchors.verticalCenter: parent.verticalCenter
             text: choice.label
-            color: "white"
+            color: Theme.text
             font.pixelSize: 17
         }
         Repeater {
@@ -194,9 +194,9 @@ Sheet {
                     width: (grid.width - 3 * grid.spacing) / 4
                     height: 80
                     radius: 12
-                    color: area.containsMouse ? "#55ffffff" : "#26ffffff"
-                    border.color: "#9cc8ff"
-                    border.width: activeFocus ? 3 : 0
+                    color: area.containsMouse ? Theme.hover : Theme.panel
+                    border.color: activeFocus ? Theme.focus : Theme.edge
+                    border.width: activeFocus ? 3 : 2
                     activeFocusOnTab: true
 
                     Keys.onLeftPressed: go(index - 1)
@@ -216,7 +216,7 @@ Sheet {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             text: tile.modelData.name
-                            color: "white"
+                            color: Theme.text
                             font.pixelSize: 18
                             font.bold: true
                         }
@@ -225,7 +225,7 @@ Sheet {
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             text: tile.modelData.help
-                            color: "#c8d3ea"
+                            color: Theme.muted
                             font.pixelSize: 13
                         }
                     }
@@ -311,7 +311,7 @@ Sheet {
                                 width: 180
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: entry.modelData.label
-                                color: "white"
+                                color: Theme.text
                                 font.pixelSize: 17
                             }
                             BarButton {
@@ -326,7 +326,7 @@ Sheet {
                                 anchors.verticalCenter: parent.verticalCenter
                                 horizontalAlignment: Text.AlignHCenter
                                 text: window.values[entry.modelData.key] ?? ""
-                                color: "white"
+                                color: Theme.text
                                 font.pixelSize: 19
                             }
                             BarButton {
@@ -349,7 +349,7 @@ Sheet {
             elide: Text.ElideMiddle
             objectName: "formulaPreview"
             text: window.formula
-            color: "#c8d3ea"
+            color: Theme.muted
             font.pixelSize: 16
         }
         Row {

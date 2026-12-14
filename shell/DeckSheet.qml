@@ -40,9 +40,9 @@ Sheet {
             width: parent.width
             height: 48
             radius: 8
-            color: "#1b2742"
-            border.color: "#9cc8ff"
-            border.width: input.activeFocus ? 3 : 0
+            color: Theme.panel
+            border.color: input.activeFocus ? Theme.focus : Theme.edge
+            border.width: input.activeFocus ? 3 : 2
 
             TextInput {
                 id: input
@@ -52,8 +52,8 @@ Sheet {
                 anchors.margins: 12
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
-                color: "white"
-                selectionColor: "#3f7fd8"
+                color: Theme.text
+                selectionColor: Theme.selection
                 selectByMouse: true
                 font.pixelSize: 18
                 KeyNavigation.tab: cancelButton

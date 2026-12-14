@@ -24,3 +24,5 @@ curl
 openssh-client
 # The terminal.
 libvterm0
+# The strip over other programs' windows.
+liblayershellqtinterface6

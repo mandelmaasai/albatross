@@ -8,15 +8,14 @@ Rectangle {
     // The icon of a service, shown before the text.
     property string icon: ""
     property bool checked: false
-    property bool light: false
 
     signal toggled()
 
     implicitHeight: 56
     radius: 12
-    color: area.containsMouse ? (light ? "#dbe4f8" : "#33ffffff") : (light ? "#eef2fb" : "#1affffff")
-    border.color: light ? "#1a62e8" : "#9cc8ff"
-    border.width: activeFocus ? 3 : 0
+    color: area.containsMouse ? Theme.hover : Theme.panel
+    border.color: activeFocus ? Theme.focus : Theme.line
+    border.width: activeFocus ? 4 : 2
     activeFocusOnTab: true
 
     Keys.onPressed: event => {
@@ -41,7 +40,7 @@ Rectangle {
 
         x: toggle.icon !== "" ? 56 : 18
         anchors.verticalCenter: parent.verticalCenter
-        color: toggle.light ? "#14213d" : "white"
+        color: Theme.text
         font.pixelSize: 18
     }
 
@@ -52,7 +51,7 @@ Rectangle {
         width: 56
         height: 30
         radius: 15
-        color: toggle.checked ? "#3f8cff" : toggle.light ? "#aab4cf" : "#4a5578"
+        color: toggle.checked ? Theme.accent : Theme.edge
 
         Rectangle {
             x: toggle.checked ? parent.width - width - 3 : 3
@@ -60,7 +59,7 @@ Rectangle {
             width: 24
             height: 24
             radius: 12
-            color: "white"
+            color: Theme.panel
         }
     }
 

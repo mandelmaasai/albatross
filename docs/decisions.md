@@ -20,7 +20,7 @@ These are the starting point and may be reconsidered if measurements or tests sp
 | Firefox ESR with DuckDuckGo as search engine and start page, telemetry off | DuckDuckGo's own browser does not exist for Linux |
 | Search suggestions off | Otherwise what you type is sent before you press Enter |
 
-The prototype on Mac shows web pages inside its own window with Apple's web engine, with an address bar of its own. That is only for trying out the flow. On Linux, Albatross starts Firefox as a separate window instead of carrying a web engine itself. How to get home from Firefox with keyboard and gamepad is not solved yet.
+The prototype on Mac shows web pages inside its own window with Apple's web engine, with an address bar of its own. That is only for trying out the flow. On Linux, Albatross starts Firefox as a separate window instead of carrying a web engine itself. The way home from Firefox is the strip described under 2026-12-14.
 
 ## 2026-12-12: Language and Files
 
@@ -181,6 +181,30 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 - Sound is **PipeWire** with WirePlumber. Debian without a desktop has no sound server, and Firefox needs one.
 - The volume keys are bound in the window manager, so that they also work over the browser. The bar that shows the volume is Albatross's own and is therefore not seen over another program.
 - What NetworkManager and PipeWire cost in memory has **not been measured**, and it counts against the 500 MB.
+
+## 2026-12-14: Apps to download, and other programs' windows
+
+| Decision | Reason |
+|---|---|
+| Apps to download come from Flathub (not built yet). Snapcraft is left out | Snapcraft does not meet the principles: its service always runs, updates by itself and tells the store which computer it is and what is installed |
+| Downloaded apps do not have to work with touch or a gamepad. Albatross's own interface does | Albatross cannot decide how other programs are made |
+| Above another program's window lies a strip, high enough for a thumb, with the albatross button. Holding it closes the window | A way back from Firefox and downloaded apps, held like everywhere else |
+| The strip is part of Albatross itself: a second surface through the layer shell (LayerShellQt), and the windows are seen through wlroots' protocol for taskbars | No second program in memory. Both are what panels and taskbars use |
+| Other programs' windows are maximized below the strip. A window that fills the screen, such as a film, covers it | The strip is always in the same place, but not in the middle of a film |
+| Alt+F4 closes another program's window, never Albatross | The way from the keyboard, since the keys go to the other program |
+
+Holding Esc does not work inside other programs. Neither the memory nor the strip on a real screen has been tried.
+
+## 2026-12-14: A light interface
+
+| Decision | Reason |
+|---|---|
+| Albatross has the colours and typeface of Moleant Discover: light greys, white bars and cards, and Poppins | The developer's choice. Replaces the dark theme, and Diggy's light one |
+| A button is round with a dark grey outline and fills under the pointer; the chosen one is soft blue; what the keyboard or gamepad is on has a thick blue ring | Buttons are seen to be buttons, and the three states cannot be taken for each other |
+| The colours are named in one place, `shell/Theme.qml` | A colour is changed once |
+| The glass on the home screen is tinted light grey, and its icons and writing are dark. The wallpapers are kept | They can be read on every picture |
+| Poppins is built into the program (`shell/fonts`, SIL Open Font License), not fetched | No network connection, and it looks the same everywhere. About 0.5 MB |
+| Documents and spreadsheets keep their own fonts, and the terminal stays dark | What is written is not part of the interface |
 
 ## Open questions
 

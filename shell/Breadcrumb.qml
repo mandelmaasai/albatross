@@ -10,7 +10,6 @@ Item {
     // {name, path}, the outermost first.
     property var model: []
     property int current: model.length - 1
-    property bool light: false
 
     signal chosen(string path)
     signal dropped(string path)
@@ -67,7 +66,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: step.index > 0
                         text: "›"
-                        color: crumbs.light ? "#6b7693" : "#8fa0c4"
+                        color: Theme.muted
                         font.pixelSize: 22
                     }
                     Rectangle {
@@ -76,10 +75,10 @@ Item {
                         width: label.width + 20
                         height: 44
                         radius: 8
-                        color: drop.containsDrag ? (crumbs.light ? "#b3cbfb" : "#665c9bf0")
-                               : area.containsMouse ? (crumbs.light ? "#e3eafb" : "#33ffffff")
+                        color: drop.containsDrag ? Theme.selection
+                               : area.containsMouse ? Theme.hover
                                                     : "transparent"
-                        border.color: crumbs.light ? "#1a62e8" : "#9cc8ff"
+                        border.color: Theme.focus
                         border.width: crumbs.activeFocus && crumbs.current === step.index ? 3 : 0
 
                         Text {
@@ -89,8 +88,7 @@ Item {
                             width: Math.min(implicitWidth, 220)
                             elide: Text.ElideMiddle
                             text: step.modelData.name
-                            color: crumbs.light ? (step.last ? "#14213d" : "#4a5578")
-                                                : (step.last ? "white" : "#c8d3ea")
+                            color: step.last ? Theme.text : Theme.label
                             font.pixelSize: 18
                             font.bold: step.last
                         }

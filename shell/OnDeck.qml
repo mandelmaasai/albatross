@@ -69,7 +69,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#26344f"
+        color: Theme.page
 
         MouseArea {
             anchors.fill: parent
@@ -162,9 +162,9 @@ FocusScope {
             width: ListView.view.width
             height: 68
             radius: 12
-            color: ListView.isCurrentItem ? "#33ffffff" : "#14ffffff"
-            border.color: "#9cc8ff"
-            border.width: ListView.isCurrentItem && list.activeFocus ? 3 : 0
+            color: ListView.isCurrentItem ? Theme.accentSoft : Theme.panel
+            border.color: ListView.isCurrentItem && list.activeFocus ? Theme.focus : Theme.line
+            border.width: ListView.isCurrentItem && list.activeFocus ? 3 : 2
 
             MouseArea {
                 anchors.fill: parent
@@ -188,15 +188,15 @@ FocusScope {
                     width: 30
                     height: width
                     radius: width / 2
-                    color: row.modelData.done ? "#3f8cff" : "transparent"
-                    border.color: row.modelData.done ? "#3f8cff" : "#c8d3ea"
+                    color: row.modelData.done ? Theme.accent : "transparent"
+                    border.color: row.modelData.done ? Theme.accent : Theme.button
                     border.width: 2
 
                     Text {
                         anchors.centerIn: parent
                         visible: row.modelData.done
                         text: "✓"
-                        color: "white"
+                        color: Theme.onDark
                         font.pixelSize: 19
                         font.bold: true
                     }
@@ -244,7 +244,7 @@ FocusScope {
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                     text: row.name
-                    color: row.modelData.done ? "#8fa0c4" : "white"
+                    color: row.modelData.done ? Theme.muted : Theme.text
                     font.pixelSize: 18
                     font.strikeout: row.modelData.done
                 }
@@ -253,7 +253,7 @@ FocusScope {
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                     text: onDeck.place(row.modelData)
-                    color: "#9fb0d6"
+                    color: Theme.muted
                     font.pixelSize: 14
                 }
             }
@@ -270,7 +270,7 @@ FocusScope {
                 Text {
                     anchors.centerIn: parent
                     text: "✕"
-                    color: removeMouse.containsMouse ? "white" : "#8fa0c4"
+                    color: removeMouse.containsMouse ? Theme.danger : Theme.muted
                     font.pixelSize: 18
                 }
                 MouseArea {
@@ -291,7 +291,7 @@ FocusScope {
         wrapMode: Text.Wrap
         visible: list.count === 0
         text: "Nothing on deck.\nAdd files from Diggy, or mail and messages with + On Deck."
-        color: "#c8d3ea"
+        color: Theme.muted
         font.pixelSize: 18
     }
 

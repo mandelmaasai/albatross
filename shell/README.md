@@ -63,6 +63,7 @@ There is no gamepad support yet, and touch is untried.
 ## Contents
 
 - `Main.qml` window, home screen and the opening of apps
+- `Theme.qml` the colours of the interface; `fonts/` and `src/fonts.cpp` its typeface, Poppins
 - `Ring.qml` the ring of apps (listed in `apps.js`), the bird in the corner and the small icons for recent documents and things on deck
 - `ArcText.qml` the name, and the date, written in an arc at the top of the circle around the bird
 - `CornerButtons.qml` Settings, network, battery and the power button by the bird, with `src/power.cpp` for restart and shut down. Only on Linux is the computer itself turned off or restarted; on the Mac, Shut down quits Albatross and Restart starts it again

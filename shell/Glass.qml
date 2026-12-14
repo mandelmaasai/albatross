@@ -1,6 +1,6 @@
 import QtQuick
 
-// A round window of frosted glass, with no colour of its own and a thin rim:
+// A round window of frosted glass, tinted light grey, with a thin rim:
 // what the bird, Settings and the power button sit in.
 Frost {
     id: glass
@@ -21,8 +21,8 @@ Frost {
     Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: "transparent"
-        border.color: glass.highlighted ? "#8fc4ff" : "#8cb4d2ff"
-        border.width: glass.highlighted ? 4 : 1
+        color: "#d9f5f5f4"
+        border.color: glass.highlighted ? Theme.focus : Theme.edge
+        border.width: glass.highlighted ? 4 : 2
     }
 }

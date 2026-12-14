@@ -8,7 +8,7 @@ Rectangle {
 
     signal homeClicked()
 
-    color: "#0f1626"
+    color: "#141516"
 
     AppBar {
         id: bar

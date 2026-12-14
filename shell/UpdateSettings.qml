@@ -44,7 +44,7 @@ Column {
               : page.step === "installed"
                 ? "Version " + Updater.version + " is installed. Log in again to use it."
               : ""
-        color: "white"
+        color: Theme.text
         font.pixelSize: 18
     }
 
@@ -55,7 +55,7 @@ Column {
         visible: page.step === "found" && Updater.notes.length > 0
         textFormat: Text.PlainText
         text: Updater.notes.join("\n")
-        color: "#c8d3ea"
+        color: Theme.muted
         font.pixelSize: 16
     }
 
@@ -64,7 +64,7 @@ Column {
         wrapMode: Text.Wrap
         visible: page.step === "found" && !page.allowed
         text: "Only the owner of the computer can install it."
-        color: "#c8d3ea"
+        color: Theme.muted
         font.pixelSize: 15
     }
 
@@ -97,7 +97,7 @@ Column {
         visible: Updater.problem !== ""
         textFormat: Text.PlainText
         text: Updater.problem
-        color: "#ffd7d2"
+        color: Theme.danger
         font.pixelSize: 15
     }
 

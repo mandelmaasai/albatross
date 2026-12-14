@@ -17,7 +17,7 @@ Column {
     Text {
         id: heading
 
-        color: "#c8d3ea"
+        color: Theme.muted
         font.pixelSize: 16
     }
     Flow {

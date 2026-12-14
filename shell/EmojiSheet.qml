@@ -63,8 +63,8 @@ Sheet {
             width: sheet.cellSize - 4
             height: sheet.cellSize - 4
             radius: 10
-            color: GridView.isCurrentItem ? "#33ffffff" : "transparent"
-            border.color: "#9cc8ff"
+            color: GridView.isCurrentItem ? Theme.accentSoft : "transparent"
+            border.color: Theme.focus
             border.width: GridView.isCurrentItem && grid.activeFocus ? 3 : 0
 
             Text {

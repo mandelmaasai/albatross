@@ -30,7 +30,7 @@ Column {
         elide: Text.ElideRight
         text: "Logged in as " + page.profiles.currentName
         textFormat: Text.PlainText
-        color: "white"
+        color: Theme.text
         font.pixelSize: 22
     }
     BarButton {
@@ -48,7 +48,7 @@ Column {
     Text {
         topPadding: 20
         text: "Change password"
-        color: "white"
+        color: Theme.text
         font.pixelSize: 18
         font.bold: true
     }
@@ -88,7 +88,7 @@ Column {
         wrapMode: Text.Wrap
         visible: text !== ""
         text: page.problem !== "" ? page.problem : page.changed ? "The password is changed." : ""
-        color: page.problem !== "" ? "#ffd7d2" : "#c8d3ea"
+        color: page.problem !== "" ? Theme.danger : Theme.muted
         font.pixelSize: 15
     }
     BarButton {
@@ -111,7 +111,7 @@ Column {
                    + "its files. An administrator, or anyone who takes the disk, still can."
                  : "In this prototype the password closes Albatross, not the files: they can still "
                    + "be read on the computer.")
-        color: "#c8d3ea"
+        color: Theme.muted
         font.pixelSize: 15
     }
 }

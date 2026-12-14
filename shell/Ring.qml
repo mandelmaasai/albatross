@@ -357,8 +357,8 @@ Item {
             width: 84
             height: width
             radius: width / 2
-            color: selected ? "#66ffffff" : "#33ffffff"
-            border.color: selected ? "#8fc4ff" : "#40ffffff"
+            color: selected ? Theme.panel : "#d9f5f5f4"
+            border.color: selected ? Theme.focus : Theme.edge
             border.width: selected ? 4 : 1
             scale: lifted ? 1.35 : selected ? 1.18 : 1
             z: lifted ? 1 : 0
@@ -383,7 +383,7 @@ Item {
                 width: 70
                 height: width
                 radius: width / 2
-                color: "#454b66"
+                color: Theme.button
 
                 Column {
                     anchors.centerIn: parent
@@ -423,7 +423,7 @@ Item {
                 width: Math.max(30, count.implicitWidth + 14)
                 height: 30
                 radius: 15
-                color: "#1877f2"
+                color: Theme.accent
                 border.color: "white"
                 border.width: 2
 
@@ -510,8 +510,8 @@ Item {
             visible: ring.spread > 0
             enabled: ring.fanOpen
             opacity: ring.spread
-            color: selected ? "#e65c74ad" : "#e6445a8c"
-            border.color: selected ? "#8fc4ff" : "#80ffffff"
+            color: selected ? Theme.panel : "#e6f5f5f4"
+            border.color: selected ? Theme.focus : Theme.edge
             border.width: selected ? 4 : 1
             scale: selected ? 1.18 : 1
 
@@ -522,7 +522,7 @@ Item {
                 anchors.verticalCenterOffset: -2
                 visible: small.isNew
                 text: "+"
-                color: "white"
+                color: Theme.label
                 font.pixelSize: 36
             }
             Image {

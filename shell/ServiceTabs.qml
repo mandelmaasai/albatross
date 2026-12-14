@@ -182,11 +182,25 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#1b2742"
+        color: Theme.page
 
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
+        }
+    }
+
+    // The white bar, as AppBar has.
+    Rectangle {
+        width: parent.width
+        height: 64
+        color: Theme.panel
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 2
+            color: Theme.line
         }
     }
 
@@ -212,7 +226,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             rightPadding: 16
             text: tabbed.title
-            color: "white"
+            color: Theme.text
             font.pixelSize: 22
             font.bold: true
         }
@@ -401,7 +415,7 @@ FocusScope {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: service.modelData.name + " opens in the computer's browser."
-                        color: "#c8d3ea"
+                        color: Theme.muted
                         font.pixelSize: 18
                     }
                     BarButton {
@@ -421,7 +435,7 @@ FocusScope {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: tabbed.emptyText
-                color: "#c8d3ea"
+                color: Theme.muted
                 font.pixelSize: 20
             }
             BarButton {

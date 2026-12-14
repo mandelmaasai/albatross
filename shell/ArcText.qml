@@ -85,10 +85,8 @@ Item {
             rotation: angle
             text: arc.letters[index] ?? ""
             textFormat: Text.PlainText
-            color: "white"
+            color: Theme.text
             font.pixelSize: arc.pixelSize
-            style: Text.Outline
-            styleColor: "#90101828"
         }
     }
 }

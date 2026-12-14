@@ -38,11 +38,25 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#1b2742"
+        color: Theme.page
 
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
+        }
+    }
+
+    // The white bar, as AppBar has.
+    Rectangle {
+        width: parent.width
+        height: 64
+        color: Theme.panel
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 2
+            color: Theme.line
         }
     }
 
@@ -80,9 +94,9 @@ FocusScope {
         y: 8
         height: 48
         radius: 24
-        color: "#2a3a5e"
-        border.color: "#9cc8ff"
-        border.width: address.activeFocus ? 3 : 0
+        color: Theme.panel
+        border.color: address.activeFocus ? Theme.focus : Theme.edge
+        border.width: address.activeFocus ? 3 : 2
 
         TextInput {
             id: address
@@ -96,8 +110,8 @@ FocusScope {
             anchors.rightMargin: 20
             verticalAlignment: TextInput.AlignVCenter
             clip: true
-            color: "white"
-            selectionColor: "#3f7fd8"
+            color: Theme.text
+            selectionColor: Theme.selection
             selectByMouse: true
             font.pixelSize: 17
             activeFocusOnTab: true

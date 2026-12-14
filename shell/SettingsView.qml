@@ -52,7 +52,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#26344f"
+        color: Theme.page
 
         MouseArea {
             anchors.fill: parent
@@ -65,7 +65,14 @@ FocusScope {
 
         width: parent.width
         height: 64
-        color: "#1b2742"
+        color: Theme.panel
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 2
+            color: Theme.line
+        }
 
         Row {
             x: 8
@@ -81,7 +88,7 @@ FocusScope {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Settings"
-                color: "white"
+                color: Theme.text
                 font.pixelSize: 22
                 font.bold: true
             }
@@ -95,7 +102,7 @@ FocusScope {
         anchors.bottom: parent.bottom
         // A fifth of the window, but wide enough for the words.
         width: Math.max(170, parent.width * 0.2)
-        color: "#202d4a"
+        color: Theme.panel
 
         Column {
             id: topicList
@@ -133,8 +140,8 @@ FocusScope {
                     width: topicList.width
                     height: 48
                     radius: 8
-                    color: current ? "#33ffffff" : "transparent"
-                    border.color: "#9cc8ff"
+                    color: current ? Theme.accentSoft : "transparent"
+                    border.color: Theme.focus
                     border.width: current && topicList.activeFocus ? 3 : 0
 
                     Image {
@@ -149,7 +156,7 @@ FocusScope {
                         x: 52
                         anchors.verticalCenter: parent.verticalCenter
                         text: row.modelData
-                        color: "white"
+                        color: row.current ? Theme.accent : Theme.label
                         font.pixelSize: 18
                     }
                     MouseArea {
@@ -281,7 +288,7 @@ FocusScope {
                     wrapMode: Text.Wrap
                     text: "A drive that is on appears in Diggy, where it shows the service's own web "
                           + "page. Nothing is contacted until you open it there."
-                    color: "#c8d3ea"
+                    color: Theme.muted
                     font.pixelSize: 15
                 }
             }
@@ -310,7 +317,7 @@ FocusScope {
                     wrapMode: Text.Wrap
                     text: "A service that is on appears in Robin Email, where it shows its own web "
                           + "mail. You sign in there. Nothing is contacted until you open it."
-                    color: "#c8d3ea"
+                    color: Theme.muted
                     font.pixelSize: 15
                 }
             }
@@ -350,7 +357,7 @@ FocusScope {
                              ? "The chats that are on connect as soon as Albatross starts, and stay "
                                + "connected to count new messages. This uses more memory."
                              : "A chat is not contacted until Squid is opened.")
-                    color: "#c8d3ea"
+                    color: Theme.muted
                     font.pixelSize: 15
                 }
             }
@@ -363,7 +370,7 @@ FocusScope {
                       + "Web pages, mail and chats that you open connect to the companies behind them.\n\n"
                       + "Under About, Check for updates connects to GitHub, and installing also to "
                       + "Debian. Nothing is looked for until you ask."
-                color: "white"
+                color: Theme.text
                 font.pixelSize: 18
             }
 
@@ -378,7 +385,7 @@ FocusScope {
                     text: "Albatross, an early prototype.\n"
                           + "Version " + (Qt.application.version || "unknown") + "\n\n"
                           + "Your documents are in the folder Albatross in your home folder."
-                    color: "white"
+                    color: Theme.text
                     font.pixelSize: 18
                 }
                 UpdateSettings {

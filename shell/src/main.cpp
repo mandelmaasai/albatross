@@ -1,3 +1,5 @@
+#include "fonts.h"
+#include "otherwindows.h"
 #include "profiles.h"
 
 #include <QFile>
@@ -17,6 +19,8 @@ int main(int argc, char *argv[])
     {
         QGuiApplication app(argc, argv);
         app.setApplicationName(QStringLiteral("Albatross"));
+        // Tells its window apart from other programs'.
+        app.setDesktopFileName(QString::fromLatin1(OtherWindows::own));
         app.setApplicationVersion(QString::fromLatin1(ALBATROSS_VERSION));
         // Without the profile's link, if started through one.
         const QString real = QFileInfo(app.applicationFilePath()).canonicalFilePath();
@@ -31,6 +35,8 @@ int main(int argc, char *argv[])
             return 1;
         }
 #endif
+
+        useInterfaceFont();
 
         QQmlApplicationEngine engine;
         QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,

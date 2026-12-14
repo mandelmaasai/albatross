@@ -26,9 +26,9 @@ Rectangle {
     implicitWidth: 90
     implicitHeight: 44
     radius: 8
-    color: "white"
-    border.color: activeFocus ? "#1a62e8" : "#ccd5ea"
-    border.width: activeFocus ? 3 : 1
+    color: Theme.panel
+    border.color: activeFocus ? Theme.focus : Theme.edge
+    border.width: activeFocus ? 3 : 2
     activeFocusOnTab: true
     opacity: enabled ? 1 : 0.35
     z: list.visible ? 10 : 0
@@ -66,7 +66,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         elide: Text.ElideRight
         text: choice.value ?? ""
-        color: "#1b2742"
+        color: Theme.text
         font.pixelSize: 16
     }
     Text {
@@ -76,7 +76,7 @@ Rectangle {
         anchors.rightMargin: 12
         anchors.verticalCenter: parent.verticalCenter
         text: "▾"
-        color: "#1b2742"
+        color: Theme.text
         font.pixelSize: 16
     }
 
@@ -92,8 +92,8 @@ Rectangle {
         width: Math.max(choice.width, 120)
         height: column.height + 8
         radius: 8
-        color: "white"
-        border.color: "#ccd5ea"
+        color: Theme.panel
+        border.color: Theme.edge
         visible: false
 
         Column {
@@ -115,13 +115,13 @@ Rectangle {
                     width: column.width
                     height: 40
                     radius: 6
-                    color: index === choice.highlighted ? "#d3e2fd" : "transparent"
+                    color: index === choice.highlighted ? Theme.accentSoft : "transparent"
 
                     Text {
                         x: 10
                         anchors.verticalCenter: parent.verticalCenter
                         text: option.modelData
-                        color: "#1b2742"
+                        color: Theme.text
                         font.pixelSize: 16
                     }
                     MouseArea {

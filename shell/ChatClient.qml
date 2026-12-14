@@ -130,7 +130,7 @@ FocusScope {
         Text {
             width: parent.width
             text: "Link WhatsApp"
-            color: "white"
+            color: Theme.text
             font.pixelSize: 24
             font.bold: true
         }
@@ -140,7 +140,7 @@ FocusScope {
             text: "WhatsApp does not allow other apps than its own, and can suspend an account "
                   + "that uses one. Your phone stays the main device. Messages are kept on this "
                   + "computer, not encrypted."
-            color: "#c8d3ea"
+            color: Theme.muted
             font.pixelSize: 16
             wrapMode: Text.Wrap
         }
@@ -150,7 +150,7 @@ FocusScope {
             width: 280
             height: 280
             radius: 12
-            color: "white"
+            color: Theme.panel
 
             Image {
                 objectName: "linkCode"
@@ -167,7 +167,7 @@ FocusScope {
             visible: WhatsApp.state === "linking"
             text: "On your phone, open WhatsApp, then Settings, Linked devices and Link a device. "
                   + "Point the camera at the square."
-            color: "#c8d3ea"
+            color: Theme.muted
             font.pixelSize: 16
             wrapMode: Text.Wrap
         }
@@ -176,7 +176,7 @@ FocusScope {
             visible: WhatsApp.error !== ""
             text: WhatsApp.error
             textFormat: Text.PlainText
-            color: "#ffd7d2"
+            color: Theme.danger
             font.pixelSize: 16
             wrapMode: Text.Wrap
         }
@@ -259,9 +259,9 @@ FocusScope {
                 width: ListView.view.width
                 height: 62
                 radius: 10
-                color: WhatsApp.openChat === modelData.id ? "#3a5a96"
-                       : ListView.isCurrentItem && chats.activeFocus ? "#33ffffff" : "#14ffffff"
-                border.color: "#9cc8ff"
+                color: WhatsApp.openChat === modelData.id ? Theme.accentSoft
+                       : ListView.isCurrentItem && chats.activeFocus ? Theme.hover : Theme.panel
+                border.color: Theme.focus
                 border.width: ListView.isCurrentItem && chats.activeFocus ? 3 : 0
 
                 Text {
@@ -271,7 +271,7 @@ FocusScope {
                     elide: Text.ElideRight
                     text: row.modelData.name
                     textFormat: Text.PlainText
-                    color: "white"
+                    color: Theme.text
                     font.pixelSize: 16
                     font.bold: row.modelData.unread > 0
                 }
@@ -282,7 +282,7 @@ FocusScope {
                     anchors.rightMargin: 10
                     y: 12
                     text: client.when(row.modelData.time)
-                    color: "#9fb0d6"
+                    color: Theme.muted
                     font.pixelSize: 13
                 }
                 Text {
@@ -292,7 +292,7 @@ FocusScope {
                     elide: Text.ElideRight
                     text: (row.modelData.last ?? "").replace(/\s+/g, " ")
                     textFormat: Text.PlainText
-                    color: "#c8d3ea"
+                    color: Theme.label
                     font.pixelSize: 15
                 }
                 Rectangle {
@@ -306,14 +306,14 @@ FocusScope {
                     width: Math.max(22, number.implicitWidth + 12)
                     height: 22
                     radius: 11
-                    color: "#1877f2"
+                    color: Theme.accent
 
                     Text {
                         id: number
 
                         anchors.centerIn: parent
                         text: row.modelData.unread ?? 0
-                        color: "white"
+                        color: Theme.onDark
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -346,7 +346,7 @@ FocusScope {
             text: WhatsApp.error !== "" ? WhatsApp.error
                   : WhatsApp.state === "connected" ? "" : "Connecting..."
             textFormat: Text.PlainText
-            color: "#c8d3ea"
+            color: Theme.muted
             font.pixelSize: 14
         }
 
@@ -362,13 +362,13 @@ FocusScope {
             anchors.right: parent.right
             anchors.rightMargin: 8
             radius: 12
-            color: "#e9eefb"
+            color: Theme.page
 
             Text {
                 anchors.centerIn: parent
                 visible: WhatsApp.openChat === ""
                 text: chats.count === 0 ? "No chats have arrived yet." : "Choose a chat."
-                color: "#6c7794"
+                color: Theme.muted
                 font.pixelSize: 18
             }
             Text {
@@ -381,7 +381,7 @@ FocusScope {
                 elide: Text.ElideRight
                 text: client.chatName(WhatsApp.openChat)
                 textFormat: Text.PlainText
-                color: "#14213d"
+                color: Theme.text
                 font.pixelSize: 19
                 font.bold: true
             }
@@ -491,8 +491,8 @@ FocusScope {
                                                          sender.visible ? sender.implicitWidth : 0) + 24)
                         height: content.height + 16
                         radius: 14
-                        color: line.modelData.mine ? "#d3f2dc" : "white"
-                        border.color: "#1a62e8"
+                        color: line.modelData.mine ? Theme.okSoft : Theme.panel
+                        border.color: Theme.focus
                         border.width: line.pointed ? 3 : 0
 
                         Column {
@@ -511,7 +511,7 @@ FocusScope {
                                 elide: Text.ElideRight
                                 text: line.modelData.name ?? ""
                                 textFormat: Text.PlainText
-                                color: "#1a62e8"
+                                color: Theme.accent
                                 font.pixelSize: 13
                                 font.bold: true
                             }
@@ -532,7 +532,7 @@ FocusScope {
                                 wrapMode: Text.Wrap
                                 text: line.said
                                 textFormat: Text.PlainText
-                                color: "#14213d"
+                                color: Theme.text
                                 font.pixelSize: 17
                             }
                             Text {
@@ -541,7 +541,7 @@ FocusScope {
                                 anchors.right: parent.right
                                 text: (line.onDeck ? "✓ On Deck   " : "")
                                       + client.when(line.modelData.time)
-                                color: "#6c7794"
+                                color: Theme.muted
                                 font.pixelSize: 12
                             }
                         }
@@ -566,7 +566,7 @@ FocusScope {
                             height: line.kind !== "" ? width / Math.max(0.4, line.shape) : 0
                             visible: line.kind !== ""
                             radius: 8
-                            color: "#c3cde6"
+                            color: Theme.line
                             clip: true
 
                             // Pictures are fetched when they come into view, GIFs
@@ -628,7 +628,6 @@ FocusScope {
                         y: bubble.height + 6
                         visible: line.pointed
                         activeFocusOnTab: false
-                        light: true
                         implicitHeight: 40
                         text: line.onDeck ? "Take off deck" : "+ On Deck"
                         onClicked: {
@@ -655,7 +654,6 @@ FocusScope {
                     objectName: "sendPictureButton"
                     anchors.left: parent.left
                     implicitWidth: 100
-                    light: true
                     text: "Picture"
                     Keys.onRightPressed: emojiButton.forceActiveFocus()
                     onClicked: pictureSheet.openAt(folder.documentsPath)
@@ -667,7 +665,6 @@ FocusScope {
                     anchors.left: pictureButton.right
                     anchors.leftMargin: 6
                     implicitWidth: 56
-                    light: true
                     text: "🙂"
                     Keys.onLeftPressed: pictureButton.forceActiveFocus()
                     Keys.onRightPressed: input.forceActiveFocus()
@@ -701,7 +698,6 @@ FocusScope {
 
                     objectName: "sendChat"
                     anchors.right: parent.right
-                    light: true
                     checked: true
                     enabled: input.text.trim() !== ""
                     text: "Send"
@@ -770,7 +766,7 @@ FocusScope {
             anchors.bottom: caption.top
             anchors.bottomMargin: 4
             text: sendSheet.problem
-            color: "#ffd7d2"
+            color: Theme.danger
             font.pixelSize: 14
         }
         Field {
@@ -835,7 +831,7 @@ FocusScope {
             width: parent.width
             wrapMode: Text.Wrap
             text: "The messages kept on this computer are removed. They stay on your phone."
-            color: "white"
+            color: Theme.text
             font.pixelSize: 16
         }
         Row {

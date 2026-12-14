@@ -12,6 +12,9 @@ install(FILES ${files}/greetd-service.conf
 install(FILES ${files}/../config/includes.chroot/etc/firefox/policies/policies.json
         DESTINATION share/albatross RENAME firefox-policies.json)
 install(FILES ${files}/release-signers DESTINATION share/albatross)
+# The licence of the typeface built into the program, which has to go with it.
+install(FILES ${files}/../../shell/fonts/OFL.txt
+        DESTINATION share/albatross RENAME poppins-OFL.txt)
 install(FILES ${files}/network.rules DESTINATION share/polkit-1/rules.d RENAME 50-albatross.rules)
 install(FILES ${files}/rc.xml DESTINATION /etc/albatross/labwc)
 install(FILES ${files}/greetd.toml DESTINATION /etc/albatross)

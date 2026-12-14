@@ -11,8 +11,8 @@ Rectangle {
     property string picture: ""
     // Filled in when it is the chosen one of several.
     property bool checked: false
-    // For an app with a light theme.
-    property bool light: false
+    // The one thing to do here: filled in from the start.
+    property bool primary: false
 
     signal clicked()
 
@@ -20,12 +20,13 @@ Rectangle {
             + (picture !== "" ? 76 : icon !== "" ? 70 : 40))
     implicitHeight: 48
     radius: 24
-    color: checked ? (light ? "#2f66d0" : "#3f6fc8")
-                   : area.containsMouse ? (light ? "#e3eafb" : "#55ffffff")
-                                        : (light ? "white" : "#26ffffff")
-    // A light button has an outline, so that it stands out from a light page.
-    border.color: !light ? "#9cc8ff" : activeFocus ? "#0b2f75" : "#b9c5e0"
-    border.width: activeFocus ? 3 : light && !checked ? 1 : 0
+    // A dark outline says that it can be pressed. It fills under the pointer,
+    // turns blue when it is the chosen one, and gets a thick blue ring when
+    // the keyboard or gamepad is on it.
+    color: area.containsMouse || primary ? Theme.button
+           : checked ? Theme.accentSoft : Theme.panel
+    border.color: activeFocus ? Theme.focus : checked ? Theme.accent : Theme.button
+    border.width: activeFocus ? 4 : 2
     opacity: enabled ? 1 : 0.4
     activeFocusOnTab: true
 
@@ -55,7 +56,7 @@ Rectangle {
         width: 36
         height: 36
         radius: 18
-        color: "white"
+        color: Theme.panel
 
         Image {
             anchors.centerIn: parent
@@ -70,7 +71,9 @@ Rectangle {
         textFormat: Text.PlainText
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: button.picture !== "" ? 20 : button.icon !== "" ? 17 : 0
-        color: button.light && !button.checked ? "#14213d" : "white"
+        color: area.containsMouse || button.primary ? Theme.onDark
+               : button.checked ? Theme.accent : Theme.button
+        font.weight: Font.Medium
         font.pixelSize: 18
     }
 

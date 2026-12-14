@@ -1,6 +1,6 @@
 import QtQuick
 
-// A button in Writer's light theme: an icon or a letter. A mouse click does not
+// A button in a toolbar: an icon or a letter. A mouse click does not
 // move the keyboard focus, so the selection in the text stays.
 Rectangle {
     id: button
@@ -16,12 +16,13 @@ Rectangle {
 
     implicitWidth: primary ? content.implicitWidth + 40 : 44
     implicitHeight: 44
-    radius: 8
-    color: primary ? "#1a62e8"
-           : checked ? "#d3e2fd"
-           : area.containsMouse ? "#e8eefb" : "transparent"
-    border.color: primary ? "#0b1f4d" : "#1a62e8"
-    border.width: activeFocus ? 3 : 0
+    radius: height / 2
+    color: primary ? (area.containsMouse ? Theme.text : Theme.button)
+           : checked ? Theme.accentSoft
+           : area.containsMouse ? Theme.hover : Theme.panel
+    border.color: activeFocus ? Theme.focus : checked ? Theme.accent
+                  : primary ? Theme.button : Theme.edge
+    border.width: activeFocus ? 4 : 2
     opacity: enabled ? 1 : 0.35
     activeFocusOnTab: true
 
@@ -52,8 +53,9 @@ Rectangle {
 
             anchors.verticalCenter: parent.verticalCenter
             visible: text !== ""
-            color: button.primary ? "white" : button.checked ? "#1a62e8" : "#1b2742"
+            color: button.primary ? Theme.onDark : button.checked ? Theme.accent : Theme.button
             font.pixelSize: 18
+            font.weight: Font.Medium
         }
     }
 

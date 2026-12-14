@@ -384,7 +384,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#f3f6fe"
+        color: Theme.page
 
         MouseArea {
             anchors.fill: parent
@@ -439,7 +439,7 @@ FocusScope {
             y: 4
             width: 1
             height: 36
-            color: "#ccd5ea"
+            color: Theme.line
         }
     }
 
@@ -620,7 +620,7 @@ FocusScope {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: sheet.revision >= 0 ? cells.rangeName(cells.selection) : ""
-            color: "#10182e"
+            color: Theme.text
             font.pixelSize: 16
             font.bold: true
         }
@@ -629,8 +629,8 @@ FocusScope {
             width: parent.width - x - 12
             height: parent.height
             radius: 8
-            color: "white"
-            border.color: formula.activeFocus ? "#1a62e8" : "#ccd5ea"
+            color: Theme.panel
+            border.color: formula.activeFocus ? Theme.focus : Theme.edge
             border.width: formula.activeFocus ? 3 : 1
 
             TextInput {
@@ -642,9 +642,9 @@ FocusScope {
                 anchors.rightMargin: 12
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
-                color: "#10182e"
-                selectionColor: "#b9d0fb"
-                selectedTextColor: "#10182e"
+                color: Theme.text
+                selectionColor: Theme.selection
+                selectedTextColor: Theme.text
                 selectByMouse: true
                 font.pixelSize: 17
                 activeFocusOnTab: true
@@ -668,7 +668,7 @@ FocusScope {
         anchors.leftMargin: 12
         anchors.rightMargin: 12
         radius: 8
-        color: "#ffe3a3"
+        color: Theme.mark
         visible: cells.picking
 
         Text {
@@ -680,7 +680,7 @@ FocusScope {
             elide: Text.ElideRight
             text: cells.pickTaps === 0 ? "Tap the first cell, then the last one"
                                        : "Marked: " + cells.pickedName
-            color: "#10182e"
+            color: Theme.text
             font.pixelSize: 17
             font.bold: cells.pickTaps > 0
         }
@@ -799,7 +799,7 @@ FocusScope {
         Rectangle {
             width: grid.numberWidth
             height: cells.cellHeight
-            color: "#e4e9f6"
+            color: Theme.hover
         }
 
         // The letters above the columns.
@@ -819,13 +819,13 @@ FocusScope {
                 width: cells.cellWidth
                 height: cells.cellHeight
                 color: index >= cells.selection.x && index <= cells.selection.x + cells.selection.width
-                       ? "#cbd9fb" : "#e4e9f6"
-                border.color: "#ccd5ea"
+                       ? Theme.selection : Theme.hover
+                border.color: Theme.line
 
                 Text {
                     anchors.centerIn: parent
                     text: sheet.columnName(parent.index)
-                    color: "#4a5578"
+                    color: Theme.label
                     font.pixelSize: 15
                 }
             }
@@ -847,13 +847,13 @@ FocusScope {
                 width: grid.numberWidth
                 height: cells.cellHeight
                 color: index >= cells.selection.y && index <= cells.selection.y + cells.selection.height
-                       ? "#cbd9fb" : "#e4e9f6"
-                border.color: "#ccd5ea"
+                       ? Theme.selection : Theme.hover
+                border.color: Theme.line
 
                 Text {
                     anchors.centerIn: parent
                     text: parent.index + 1
-                    color: "#4a5578"
+                    color: Theme.label
                     font.pixelSize: 15
                 }
             }
@@ -897,8 +897,8 @@ FocusScope {
                 objectName: "cell-" + sheet.columnName(column) + (row + 1)
                 implicitWidth: cells.cellWidth
                 implicitHeight: cells.cellHeight
-                color: marked ? "#ffe3a3" : inSelection ? "#d9e6fd" : chosen ? "#e8effe" : "white"
-                border.color: "#dbe2f3"
+                color: marked ? Theme.mark : inSelection || chosen ? Theme.accentSoft : Theme.panel
+                border.color: Theme.line
 
                 Text {
                     anchors.fill: parent
@@ -909,7 +909,7 @@ FocusScope {
                             : cell.isNumber ? Text.AlignRight : Text.AlignLeft
                     elide: Text.ElideRight
                     text: cell.display
-                    color: cell.isError ? "#b3261e" : "#10182e"
+                    color: cell.isError ? Theme.danger : Theme.text
                     font.family: cell.family
                     font.pixelSize: Math.round(cell.pointSize * 4 / 3)
                     font.bold: cell.bold
@@ -920,7 +920,7 @@ FocusScope {
                     anchors.fill: parent
                     visible: cell.chosen
                     color: "transparent"
-                    border.color: "#1a62e8"
+                    border.color: Theme.focus
                     border.width: grid.activeFocus || cells.editing ? 3 : 1
                 }
                 // Choose with one tap, type after another.
@@ -981,7 +981,7 @@ FocusScope {
                 height: (cells.selection.height + 1) * cells.cellHeight
                 visible: cells.multiple && !cells.picking
                 color: "transparent"
-                border.color: "#1a62e8"
+                border.color: Theme.focus
                 border.width: 2
             }
 
@@ -1000,8 +1000,8 @@ FocusScope {
                     width: 14
                     height: 14
                     radius: 7
-                    color: "#1a62e8"
-                    border.color: "white"
+                    color: Theme.focus
+                    border.color: Theme.panel
                     border.width: 2
                 }
                 MouseArea {
@@ -1028,8 +1028,8 @@ FocusScope {
                 width: Math.max(cells.cellWidth, editor.contentWidth + 24)
                 height: cells.cellHeight
                 visible: cells.editing
-                color: "white"
-                border.color: "#1a62e8"
+                color: Theme.panel
+                border.color: Theme.focus
                 border.width: 3
 
                 TextInput {
@@ -1041,9 +1041,9 @@ FocusScope {
                     anchors.rightMargin: 8
                     verticalAlignment: TextInput.AlignVCenter
                     clip: true
-                    color: "#10182e"
-                    selectionColor: "#b9d0fb"
-                    selectedTextColor: "#10182e"
+                    color: Theme.text
+                    selectionColor: Theme.selection
+                    selectedTextColor: Theme.text
                     selectByMouse: true
                     font.family: cells.look.family
                     font.pixelSize: Math.round(cells.look.pointSize * 4 / 3)
@@ -1096,7 +1096,7 @@ FocusScope {
             text: sheet.notice !== "" ? sheet.notice
                   : sheet.fileType === "csv" ? "CSV keeps no formatting. Choose XLSX to format cells"
                   : "Press fx for a function, or start a cell with = as in =A1+A2"
-            color: "#4a5578"
+            color: Theme.label
             font.pixelSize: 15
         }
         Text {
@@ -1108,7 +1108,7 @@ FocusScope {
                   : cells.unwritten ? "Saving…"
                   : cells.lastSaved ? "Saved " + cells.lastSaved.toLocaleString(Qt.locale("en_GB"), "d MMM HH:mm")
                                     : "Saved automatically"
-            color: cells.problem !== "" ? "#b3261e" : "#4a5578"
+            color: cells.problem !== "" ? Theme.danger : Theme.label
             font.pixelSize: 15
         }
     }
@@ -1141,7 +1141,7 @@ FocusScope {
             wrapMode: Text.Wrap
             text: "Fonts, bold, italic, underline and alignment are removed. "
                   + "The XLSX file is kept in Diggy's trash."
-            color: "#c8d3ea"
+            color: Theme.muted
             font.pixelSize: 16
         }
         Row {
@@ -1188,7 +1188,7 @@ FocusScope {
             width: parent.width
             wrapMode: Text.Wrap
             text: cells.problem
-            color: "#c8d3ea"
+            color: Theme.muted
             font.pixelSize: 16
         }
         Row {

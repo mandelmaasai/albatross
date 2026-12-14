@@ -502,7 +502,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "white"
+        color: Theme.panel
 
         // Keeps the home screen underneath from reacting to the mouse.
         MouseArea {
@@ -511,18 +511,12 @@ FocusScope {
         }
     }
 
-    // Diggy is light, so its buttons are too.
-    component LightButton: BarButton {
-        light: true
-    }
-
     AppBar {
         id: topBar
 
         // A tap on a document open on top must not reach what is under it.
         enabled: !files.editing
         width: parent.width
-        light: true
         title: "Diggy"
         icon: "images/apps/diggy.svg"
         homeObjectName: "homeButton"
@@ -554,7 +548,7 @@ FocusScope {
                 height: parent.height
                 spacing: 10
 
-                LightButton {
+                BarButton {
                     id: hardDriveTab
 
                     objectName: "tab-harddrive"
@@ -572,7 +566,7 @@ FocusScope {
                 Repeater {
                     model: files.cloud
 
-                    delegate: LightButton {
+                    delegate: BarButton {
                         required property var modelData
 
                         objectName: "tab-" + modelData.key
@@ -587,7 +581,7 @@ FocusScope {
                         }
                     }
                 }
-                LightButton {
+                BarButton {
                     id: addDrive
 
                     objectName: "addDrive"
@@ -599,7 +593,7 @@ FocusScope {
                     onClicked: files.openDriveList()
                     Keys.onDownPressed: if (cloudView.visible) cloudView.enter()
                 }
-                LightButton {
+                BarButton {
                     objectName: "ownView"
                     y: 8
                     visible: files.webDrive && Cloud.drive(files.drive) !== null
@@ -618,7 +612,7 @@ FocusScope {
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
         width: Math.min(280, parent.width * 0.4)
-        color: "#eef2fb"
+        color: Theme.page
         visible: files.drive === ""
 
         Rectangle {
@@ -633,8 +627,8 @@ FocusScope {
             width: parent.width - 8
             height: 48
             radius: 8
-            color: homeDrop.containsDrag ? "#b3cbfb" : current ? "#dbe6fd" : "transparent"
-            border.color: "#1a62e8"
+            color: homeDrop.containsDrag ? Theme.selection : current ? Theme.accentSoft : "transparent"
+            border.color: Theme.focus
             border.width: current && tree.activeFocus ? 3 : 0
 
             DropArea {
@@ -653,7 +647,7 @@ FocusScope {
                 x: 48
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Hard drive"
-                color: "#14213d"
+                color: Theme.text
                 font.pixelSize: 18
                 font.bold: true
             }
@@ -767,8 +761,8 @@ FocusScope {
                 implicitWidth: tree.width
                 implicitHeight: 44
                 radius: 8
-                color: nodeDrop.containsDrag ? "#b3cbfb" : current ? "#dbe6fd" : "transparent"
-                border.color: "#1a62e8"
+                color: nodeDrop.containsDrag ? Theme.selection : current ? Theme.accentSoft : "transparent"
+                border.color: Theme.focus
                 border.width: current && tree.activeFocus ? 3 : 0
 
                 DropArea {
@@ -788,7 +782,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
                     text: node.fileName
-                    color: "#14213d"
+                    color: Theme.text
                     font.pixelSize: 17
                 }
 
@@ -814,7 +808,7 @@ FocusScope {
                         width: 36
                         height: width
                         radius: width / 2
-                        color: dotsArea.containsMouse ? "#c6d3f2" : "transparent"
+                        color: dotsArea.containsMouse ? Theme.selection : "transparent"
 
                         Row {
                             anchors.centerIn: parent
@@ -827,7 +821,7 @@ FocusScope {
                                     width: 5
                                     height: 5
                                     radius: 2.5
-                                    color: "#4a5578"
+                                    color: Theme.label
                                 }
                             }
                         }
@@ -854,7 +848,7 @@ FocusScope {
                     Text {
                         anchors.centerIn: parent
                         text: node.expanded ? "▾" : "▸"
-                        color: "#4a5578"
+                        color: Theme.label
                         font.pixelSize: 18
                     }
                     MouseArea {
@@ -873,8 +867,8 @@ FocusScope {
             width: parent.width - 8
             height: 48
             radius: 8
-            color: trashDrop.containsDrag ? "#b3cbfb" : files.inTrash ? "#dbe6fd" : "transparent"
-            border.color: "#1a62e8"
+            color: trashDrop.containsDrag ? Theme.selection : files.inTrash ? Theme.accentSoft : "transparent"
+            border.color: Theme.focus
             border.width: files.inTrash && tree.activeFocus ? 3 : 0
 
             DropArea {
@@ -893,7 +887,7 @@ FocusScope {
                 x: 48
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Trash"
-                color: "#14213d"
+                color: Theme.text
                 font.pixelSize: 18
             }
             MouseArea {
@@ -941,7 +935,7 @@ FocusScope {
 
             // Those about a file are shown when one is chosen. Keyboard focus
             // passes over them while they are hidden.
-            LightButton {
+            BarButton {
                 id: openButton
 
                 readonly property bool sheet: Paths.isSpreadsheet(files.selected)
@@ -950,14 +944,12 @@ FocusScope {
                 visible: files.openable
                 text: "Open"
                 picture: sheet ? "images/apps/cells.svg" : "images/apps/inks.svg"
-                checked: true
-                color: sheet ? "#2faa66" : "#3566d6"
-                border.color: "#0b1f4d"
+                primary: true
                 KeyNavigation.tab: renameButton
                 KeyNavigation.backtab: tree
                 onClicked: files.openDocument(files.selected, false)
             }
-            LightButton {
+            BarButton {
                 id: renameButton
 
                 objectName: "renameButton"
@@ -967,7 +959,7 @@ FocusScope {
                 KeyNavigation.backtab: openButton
                 onClicked: files.askForNewName(files.targets[0])
             }
-            LightButton {
+            BarButton {
                 id: moveButton
 
                 objectName: "moveButton"
@@ -977,7 +969,7 @@ FocusScope {
                 KeyNavigation.backtab: renameButton
                 onClicked: files.askWhereToMove(files.targets)
             }
-            LightButton {
+            BarButton {
                 id: deleteButton
 
                 objectName: "deleteButton"
@@ -987,7 +979,7 @@ FocusScope {
                 KeyNavigation.backtab: moveButton
                 onClicked: files.askToDelete(files.targets)
             }
-            LightButton {
+            BarButton {
                 id: deckButton
 
                 objectName: "deckButton"
@@ -999,7 +991,7 @@ FocusScope {
                 onClicked: files.toggleDeck()
             }
             // Marks the file, and then others that are clicked.
-            LightButton {
+            BarButton {
                 id: selectButton
 
                 objectName: "selectButton"
@@ -1017,7 +1009,7 @@ FocusScope {
                     files.selected = ""
                 }
             }
-            LightButton {
+            BarButton {
                 id: createButton
 
                 objectName: "createButton"
@@ -1031,7 +1023,6 @@ FocusScope {
             id: crumbs
 
             objectName: "breadcrumb"
-            light: true
             anchors.top: buttons.bottom
             anchors.topMargin: 4
             anchors.left: parent.left
@@ -1172,10 +1163,10 @@ FocusScope {
         width: ListView.view.width
         height: 48
         radius: 8
-        color: rowDrop.containsDrag ? "#b3cbfb" : marked ? "#c9dafc"
-               : filePath === files.selected ? "#dbe6fd"
-               : current && ListView.view.activeFocus ? "#eef2fb" : "transparent"
-        border.color: "#1a62e8"
+        color: rowDrop.containsDrag ? Theme.selection : marked ? Theme.selection
+               : filePath === files.selected ? Theme.accentSoft
+               : current && ListView.view.activeFocus ? Theme.hover : "transparent"
+        border.color: Theme.focus
         border.width: current && ListView.view.activeFocus ? 3 : 0
 
         Image {
@@ -1192,7 +1183,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideMiddle
             text: fileRow.fileName
-            color: "#14213d"
+            color: Theme.text
             font.pixelSize: 18
         }
         DropArea {
@@ -1242,7 +1233,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             visible: fileRow.marked
             text: "✓"
-            color: "#1a62e8"
+            color: Theme.accent
             font.pixelSize: 20
             font.bold: true
         }
@@ -1275,7 +1266,7 @@ FocusScope {
             width: parent.width - 16
             spacing: 8
 
-            LightButton {
+            BarButton {
                 id: restoreButton
 
                 objectName: "restoreButton"
@@ -1287,7 +1278,7 @@ FocusScope {
                 KeyNavigation.down: trashList
                 onClicked: files.restoreCurrent()
             }
-            LightButton {
+            BarButton {
                 id: purgeButton
 
                 objectName: "purgeButton"
@@ -1300,7 +1291,7 @@ FocusScope {
                 KeyNavigation.down: trashList
                 onClicked: files.askToPurge(files.trashItems[trashList.currentIndex].path)
             }
-            LightButton {
+            BarButton {
                 id: emptyButton
 
                 objectName: "emptyButton"
@@ -1355,8 +1346,8 @@ FocusScope {
                 width: ListView.view.width
                 height: 48
                 radius: 8
-                color: ListView.isCurrentItem ? "#dbe6fd" : "transparent"
-                border.color: "#1a62e8"
+                color: ListView.isCurrentItem ? Theme.accentSoft : "transparent"
+                border.color: Theme.focus
                 border.width: ListView.isCurrentItem && ListView.view.activeFocus ? 3 : 0
 
                 Image {
@@ -1374,7 +1365,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideMiddle
                     text: thrown.modelData.name
-                    color: "#14213d"
+                    color: Theme.text
                     font.pixelSize: 18
                 }
                 Text {
@@ -1386,7 +1377,7 @@ FocusScope {
                     width: Math.min(implicitWidth, parent.width * 0.4)
                     elide: Text.ElideMiddle
                     text: "from " + thrown.modelData.folder
-                    color: "#6b7693"
+                    color: Theme.muted
                     font.pixelSize: 15
                 }
                 TapHandler {
@@ -1402,7 +1393,7 @@ FocusScope {
             anchors.centerIn: trashList
             visible: trashList.count === 0
             text: "The trash is empty"
-            color: "#6b7693"
+            color: Theme.muted
             font.pixelSize: 18
         }
     }
@@ -1422,7 +1413,7 @@ FocusScope {
         width: Math.min(320, ghostText.implicitWidth + 32)
         height: 40
         radius: 20
-        color: "#2f66d0"
+        color: Theme.button
         opacity: 0.92
         // The pointer itself decides where something is dropped.
         Drag.hotSpot: Qt.point(width / 2, height / 2)
@@ -1437,7 +1428,7 @@ FocusScope {
             elide: Text.ElideMiddle
             text: files.dragged.length === 1 ? files.fileName(files.dragged[0])
                                              : files.dragged.length + " items"
-            color: "white"
+            color: Theme.onDark
             font.pixelSize: 16
         }
     }
@@ -1446,7 +1437,7 @@ FocusScope {
         anchors.centerIn: list
         visible: list.visible && list.count === 0
         text: "This folder is empty"
-        color: "#6b7693"
+        color: Theme.muted
         font.pixelSize: 18
     }
 
@@ -1457,7 +1448,7 @@ FocusScope {
         width: note.implicitWidth + 32
         height: 40
         radius: 20
-        color: "#1b2742"
+        color: Theme.button
         visible: files.message !== ""
 
         Text {
@@ -1465,7 +1456,7 @@ FocusScope {
 
             anchors.centerIn: parent
             text: files.message
-            color: "white"
+            color: Theme.onDark
             font.pixelSize: 16
         }
     }
@@ -1515,10 +1506,10 @@ FocusScope {
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: files.shownDrive ? files.shownDrive.name + " opens in the computer's browser." : ""
-                color: "#4a5578"
+                color: Theme.label
                 font.pixelSize: 18
             }
-            LightButton {
+            BarButton {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Open"
                 onClicked: Qt.openUrlExternally(files.shownDrive.url)
@@ -1550,15 +1541,15 @@ FocusScope {
             width: 200
             height: 176
             radius: 12
-            color: "white"
-            border.color: "#b9c5e0"
+            color: Theme.panel
+            border.color: Theme.edge
 
             Column {
                 x: 8
                 y: 8
                 spacing: 8
 
-                LightButton {
+                BarButton {
                     id: folderItem
 
                     objectName: "folderItem"
@@ -1569,7 +1560,7 @@ FocusScope {
                     KeyNavigation.down: documentItem
                     onClicked: files.askForFolderName()
                 }
-                LightButton {
+                BarButton {
                     id: documentItem
 
                     objectName: "documentItem"
@@ -1581,7 +1572,7 @@ FocusScope {
                     KeyNavigation.down: spreadsheetItem
                     onClicked: files.createDocument()
                 }
-                LightButton {
+                BarButton {
                     id: spreadsheetItem
 
                     objectName: "spreadsheetItem"
@@ -1600,7 +1591,7 @@ FocusScope {
         id: dialog
 
         anchors.fill: parent
-        color: "#800e1730"
+        color: Theme.scrim
         visible: false
 
         Keys.onEscapePressed: event => {
@@ -1618,7 +1609,7 @@ FocusScope {
             width: Math.min(440, parent.width - 32)
             height: 220
             radius: 16
-            color: "white"
+            color: Theme.panel
 
             Column {
                 anchors.fill: parent
@@ -1627,15 +1618,15 @@ FocusScope {
 
                 Text {
                     text: files.renaming === "" ? "New folder" : "Rename"
-                    color: "#14213d"
+                    color: Theme.text
                     font.pixelSize: 22
                 }
                 Rectangle {
                     width: parent.width
                     height: 48
                     radius: 8
-                    color: "#eef2fb"
-                    border.color: "#1a62e8"
+                    color: Theme.page
+                    border.color: Theme.focus
                     border.width: nameInput.activeFocus ? 3 : 0
 
                     TextInput {
@@ -1646,9 +1637,9 @@ FocusScope {
                         anchors.margins: 12
                         verticalAlignment: TextInput.AlignVCenter
                         clip: true
-                        color: "#14213d"
-                        selectionColor: "#2f66d0"
-                        selectedTextColor: "white"
+                        color: Theme.text
+                        selectionColor: Theme.selection
+                        selectedTextColor: Theme.text
                         selectByMouse: true
                         font.pixelSize: 18
                         KeyNavigation.tab: cancelButton
@@ -1661,14 +1652,14 @@ FocusScope {
 
                     objectName: "errorText"
                     height: 22
-                    color: "#b3261e"
+                    color: Theme.danger
                     font.pixelSize: 15
                 }
                 Row {
                     anchors.right: parent.right
                     spacing: 8
 
-                    LightButton {
+                    BarButton {
                         id: cancelButton
 
                         text: "Cancel"
@@ -1676,7 +1667,7 @@ FocusScope {
                         KeyNavigation.backtab: nameInput
                         onClicked: files.closeDialog()
                     }
-                    LightButton {
+                    BarButton {
                         id: confirmButton
 
                         text: files.renaming === "" ? "Create" : "Rename"
@@ -1725,8 +1716,8 @@ FocusScope {
             width: 200
             height: 4 * 48 + 5 * 8
             radius: 12
-            color: "white"
-            border.color: "#b9c5e0"
+            color: Theme.panel
+            border.color: Theme.edge
 
             MouseArea {
                 anchors.fill: parent
@@ -1737,7 +1728,7 @@ FocusScope {
                 y: 8
                 spacing: 8
 
-                LightButton {
+                BarButton {
                     id: menuRename
 
                     objectName: "menuRename"
@@ -1751,7 +1742,7 @@ FocusScope {
                         files.askForNewName(rowMenu.path)
                     }
                 }
-                LightButton {
+                BarButton {
                     id: menuMove
 
                     objectName: "menuMove"
@@ -1766,7 +1757,7 @@ FocusScope {
                         files.askWhereToMove([rowMenu.path])
                     }
                 }
-                LightButton {
+                BarButton {
                     id: menuDelete
 
                     objectName: "menuDelete"
@@ -1781,7 +1772,7 @@ FocusScope {
                         files.askToDelete([rowMenu.path])
                     }
                 }
-                LightButton {
+                BarButton {
                     id: menuDeck
 
                     objectName: "menuDeck"
@@ -1806,7 +1797,6 @@ FocusScope {
         id: driveAdder
 
         objectName: "driveAdder"
-        light: true
         title: "Add or remove drives"
         panelHeight: 420
         onDismissed: files.closeDriveList()
@@ -1824,7 +1814,6 @@ FocusScope {
                     required property var modelData
 
                     objectName: "drive-" + modelData.key
-                    light: true
                     icon: modelData.icon
                     width: parent.width
                     text: modelData.name
@@ -1832,7 +1821,7 @@ FocusScope {
                     onToggled: files.toggleDrive(modelData.key)
                 }
             }
-            LightButton {
+            BarButton {
                 objectName: "driveDone"
                 anchors.right: parent.right
                 text: "Done"
@@ -1845,7 +1834,6 @@ FocusScope {
         id: movePicker
 
         objectName: "movePicker"
-        light: true
         title: "Move to"
         panelHeight: 440
         onDismissed: files.closeOverlay(movePicker)
@@ -1879,8 +1867,8 @@ FocusScope {
                 width: ListView.view.width
                 height: 44
                 radius: 8
-                color: ListView.isCurrentItem ? "#dbe6fd" : "transparent"
-                border.color: "#1a62e8"
+                color: ListView.isCurrentItem ? Theme.accentSoft : "transparent"
+                border.color: Theme.focus
                 border.width: ListView.isCurrentItem ? 3 : 0
 
                 Text {
@@ -1892,7 +1880,7 @@ FocusScope {
                     readonly property bool here: target.modelData.path === files.currentPath
 
                     text: target.modelData.name + (here ? " (here)" : "")
-                    color: here ? "#6b7693" : "#14213d"
+                    color: here ? Theme.muted : Theme.text
                     font.pixelSize: 17
                 }
                 MouseArea {
@@ -1909,7 +1897,6 @@ FocusScope {
     Sheet {
         id: deleteSheet
 
-        light: true
         title: "Delete?"
         panelHeight: 210
         onDismissed: files.closeOverlay(deleteSheet)
@@ -1920,7 +1907,7 @@ FocusScope {
             text: (files.chosen.length === 1 ? "“" + files.fileName(files.chosen[0]) + "” is"
                                              : files.chosen.length + " items are")
                   + " moved to the trash, where it can be restored."
-            color: "#4a5578"
+            color: Theme.label
             font.pixelSize: 16
         }
         Row {
@@ -1928,7 +1915,7 @@ FocusScope {
             anchors.bottom: parent.bottom
             spacing: 8
 
-            LightButton {
+            BarButton {
                 id: keepFiles
 
                 objectName: "keepFilesButton"
@@ -1938,7 +1925,7 @@ FocusScope {
                 KeyNavigation.right: confirmDelete
                 onClicked: files.closeOverlay(deleteSheet)
             }
-            LightButton {
+            BarButton {
                 id: confirmDelete
 
                 objectName: "confirmDeleteButton"
@@ -1958,7 +1945,6 @@ FocusScope {
         id: purgeSheet
 
         objectName: "purgeSheet"
-        light: true
         title: "Delete for good?"
         panelHeight: 210
         onDismissed: files.closePurge()
@@ -1969,7 +1955,7 @@ FocusScope {
             text: (files.purging === "" ? "Everything in the trash is deleted."
                                         : "“" + files.fileName(files.purging) + "” is deleted.")
                   + " It cannot be brought back."
-            color: "#4a5578"
+            color: Theme.label
             font.pixelSize: 16
         }
         Row {
@@ -1977,7 +1963,7 @@ FocusScope {
             anchors.bottom: parent.bottom
             spacing: 8
 
-            LightButton {
+            BarButton {
                 id: keepTrash
 
                 objectName: "keepTrashButton"
@@ -1987,7 +1973,7 @@ FocusScope {
                 KeyNavigation.right: confirmPurge
                 onClicked: files.closePurge()
             }
-            LightButton {
+            BarButton {
                 id: confirmPurge
 
                 objectName: "confirmPurgeButton"

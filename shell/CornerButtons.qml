@@ -398,7 +398,7 @@ FocusScope {
                     height: parent.height
                     radius: 4
                     color: "transparent"
-                    border.color: "white"
+                    border.color: Theme.button
                     border.width: 2
 
                     Rectangle {
@@ -407,7 +407,7 @@ FocusScope {
                         width: Math.max(1, (parent.width - 8) * Status.charge / 100)
                         height: parent.height - 8
                         radius: 1
-                        color: Status.charge <= 15 ? "#ff8da6" : "white"
+                        color: Status.charge <= 15 ? Theme.danger : Theme.button
                     }
                 }
                 Rectangle {
@@ -416,14 +416,14 @@ FocusScope {
                     width: 3
                     height: 7
                     radius: 1
-                    color: "white"
+                    color: Theme.button
                 }
             }
             Text {
                 objectName: "charge"
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: Status.charge + "%"
-                color: "white"
+                color: Theme.text
                 font.pixelSize: 14
                 font.bold: true
             }

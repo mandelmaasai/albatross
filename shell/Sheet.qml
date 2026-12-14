@@ -8,7 +8,6 @@ FocusScope {
     property real panelWidth: 520
     property real panelHeight: 220
     default property alias content: body.data
-    property bool light: false
     // Shows a button in the corner that closes the dialog.
     property bool closable: false
     property alias closeName: closeButton.objectName
@@ -27,7 +26,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: sheet.light ? "#800e1730" : "#c0101828"
+        color: Theme.scrim
 
         MouseArea {
             anchors.fill: parent
@@ -40,7 +39,9 @@ FocusScope {
         width: Math.min(sheet.panelWidth, parent.width - 32)
         height: Math.min(sheet.panelHeight, parent.height - 32)
         radius: 16
-        color: sheet.light ? "white" : "#2a3a5e"
+        color: Theme.panel
+        border.color: Theme.line
+        border.width: 2
 
         Text {
             id: heading
@@ -50,7 +51,7 @@ FocusScope {
             y: 20
             width: parent.width - x - (sheet.closable ? closeButton.width + 24 : 24)
             elide: Text.ElideRight
-            color: sheet.light ? "#14213d" : "white"
+            color: Theme.text
             font.pixelSize: 22
         }
         BarButton {
@@ -60,7 +61,6 @@ FocusScope {
             anchors.top: parent.top
             anchors.margins: 12
             visible: sheet.closable
-            light: sheet.light
             text: "✕  Close"
             onClicked: sheet.dismissed()
         }

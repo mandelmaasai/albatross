@@ -100,7 +100,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "white"
+        color: Theme.panel
     }
 
     SignIn {
@@ -109,7 +109,6 @@ FocusScope {
         anchors.fill: parent
         visible: !view.ready
         focus: visible
-        light: true
         heading: "Sign in to " + view.name
         explanation: view.service === "onedrive"
                 ? "Microsoft only lets in apps that are registered. Register one as described in "
@@ -158,12 +157,10 @@ FocusScope {
 
                 objectName: "cloudOpen"
                 visible: view.openable
-                light: true
-                checked: true
+                primary: true
                 readonly property bool sheet: view.openable
                                               && Paths.isSpreadsheet(view.selected.fileName)
                 picture: sheet ? "images/apps/cells.svg" : "images/apps/inks.svg"
-                color: sheet ? "#2faa66" : "#3566d6"
                 text: "Open"
                 onClicked: view.drive.openFile(view.selected)
             }
@@ -172,53 +169,45 @@ FocusScope {
 
                 objectName: "cloudCopy"
                 visible: view.selected !== null && !view.selected.folder
-                light: true
                 text: "Copy to Hard drive"
                 onClicked: view.drive.copyToHardDrive(view.selected)
             }
             BarButton {
                 objectName: "cloudRename"
                 visible: view.selected !== null
-                light: true
                 text: "Rename"
                 onClicked: nameSheet.ask(view.selected)
             }
             BarButton {
                 objectName: "cloudDelete"
                 visible: view.selected !== null
-                light: true
                 text: "Delete"
                 onClicked: deleteSheet.ask(view.selected)
             }
             BarButton {
                 objectName: "cloudDeck"
                 visible: view.selected !== null
-                light: true
                 text: view.selected !== null && Deck.entry("cloud", view.service, view.selected.id)
                       ? "Take off deck" : "+ On Deck"
                 onClicked: Deck.toggle(view.deckItem(view.selected))
             }
             BarButton {
                 objectName: "cloudAdd"
-                light: true
                 text: "+ Add file"
                 onClicked: fileSheet.ask()
             }
             BarButton {
                 objectName: "cloudFolder"
-                light: true
                 text: "+ Folder"
                 onClicked: nameSheet.ask(null)
             }
             BarButton {
                 objectName: "cloudRefresh"
-                light: true
                 text: "Refresh"
                 onClicked: view.drive.refresh()
             }
             BarButton {
                 objectName: "cloudSignOut"
-                light: true
                 text: "Sign out"
                 onClicked: {
                     view.selected = null
@@ -258,8 +247,8 @@ FocusScope {
                     width: label.implicitWidth + 20
                     height: 40
                     radius: 8
-                    color: mouse.containsMouse ? "#e3eafb" : "transparent"
-                    border.color: "#1a62e8"
+                    color: mouse.containsMouse ? Theme.hover : "transparent"
+                    border.color: Theme.focus
                     border.width: activeFocus ? 3 : 0
                     activeFocusOnTab: true
 
@@ -272,7 +261,7 @@ FocusScope {
                         anchors.centerIn: parent
                         text: (crumb.index > 0 ? "›  " : "") + crumb.modelData.name
                         textFormat: Text.PlainText
-                        color: crumb.last ? "#14213d" : "#4a5578"
+                        color: crumb.last ? Theme.text : Theme.label
                         font.pixelSize: 17
                         font.bold: crumb.last
                     }
@@ -338,9 +327,9 @@ FocusScope {
                 width: ListView.view.width
                 height: 48
                 radius: 8
-                color: view.selected?.id === modelData.id ? "#dbe6fd"
-                       : ListView.isCurrentItem && list.activeFocus ? "#eef2fb" : "transparent"
-                border.color: "#1a62e8"
+                color: view.selected?.id === modelData.id ? Theme.accentSoft
+                       : ListView.isCurrentItem && list.activeFocus ? Theme.hover : "transparent"
+                border.color: Theme.focus
                 border.width: ListView.isCurrentItem && list.activeFocus ? 3 : 0
 
                 Image {
@@ -359,7 +348,7 @@ FocusScope {
                     elide: Text.ElideMiddle
                     text: row.modelData.name
                     textFormat: Text.PlainText
-                    color: "#14213d"
+                    color: Theme.text
                     font.pixelSize: 18
                 }
                 Text {
@@ -368,7 +357,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: !!Deck.entry("cloud", view.service, row.modelData.id)
                     text: "✓ On Deck"
-                    color: "#4a5578"
+                    color: Theme.label
                     font.pixelSize: 13
                 }
                 MouseArea {
@@ -393,7 +382,7 @@ FocusScope {
                     Text {
                         anchors.centerIn: parent
                         text: "•••"
-                        color: "#4a5578"
+                        color: Theme.label
                         font.pixelSize: 16
                     }
                     MouseArea {
@@ -412,7 +401,7 @@ FocusScope {
             anchors.centerIn: list
             visible: list.count === 0 && !(view.drive?.busy ?? false)
             text: "This folder is empty."
-            color: "#6c7794"
+            color: Theme.muted
             font.pixelSize: 18
         }
         Text {
@@ -427,7 +416,7 @@ FocusScope {
             elide: Text.ElideRight
             text: view.drive?.message || (view.drive?.busy ? "Working..." : "")
             textFormat: Text.PlainText
-            color: "#4a5578"
+            color: Theme.label
             font.pixelSize: 16
         }
     }
@@ -462,7 +451,6 @@ FocusScope {
             list.forceActiveFocus()
         }
 
-        light: true
         title: entry ? "Rename" : "New folder"
         panelHeight: 200
         onDismissed: close()
@@ -480,13 +468,11 @@ FocusScope {
             spacing: 8
 
             BarButton {
-                light: true
                 text: "Cancel"
                 onClicked: nameSheet.close()
             }
             BarButton {
                 objectName: "cloudNameDone"
-                light: true
                 checked: true
                 text: "OK"
                 onClicked: nameSheet.finish()
@@ -510,7 +496,6 @@ FocusScope {
             list.forceActiveFocus()
         }
 
-        light: true
         title: "Delete?"
         panelHeight: 220
         onDismissed: close()
@@ -522,7 +507,7 @@ FocusScope {
             maximumLineCount: 3
             text: "“" + (deleteSheet.entry?.name ?? "") + "” is moved to the trash of " + view.name + "."
             textFormat: Text.PlainText
-            color: "#14213d"
+            color: Theme.text
             font.pixelSize: 17
         }
         Row {
@@ -534,7 +519,6 @@ FocusScope {
                 id: keep
 
                 objectName: "cloudKeep"
-                light: true
                 text: "Cancel"
                 KeyNavigation.tab: confirm
                 Keys.onRightPressed: confirm.forceActiveFocus()
@@ -544,7 +528,6 @@ FocusScope {
                 id: confirm
 
                 objectName: "cloudConfirmDelete"
-                light: true
                 checked: true
                 text: "Delete"
                 KeyNavigation.tab: keep
@@ -579,7 +562,6 @@ FocusScope {
             view.drive.upload(path)
         }
 
-        light: true
         closable: true
         title: "Add a file from the hard drive"
         panelWidth: 640
@@ -608,8 +590,8 @@ FocusScope {
                 width: ListView.view.width
                 height: 48
                 radius: 8
-                color: ListView.isCurrentItem ? "#dbe6fd" : "transparent"
-                border.color: "#1a62e8"
+                color: ListView.isCurrentItem ? Theme.accentSoft : "transparent"
+                border.color: Theme.focus
                 border.width: ListView.isCurrentItem && files.activeFocus ? 3 : 0
 
                 Image {
@@ -625,7 +607,7 @@ FocusScope {
                     elide: Text.ElideMiddle
                     text: choice.modelData.name
                     textFormat: Text.PlainText
-                    color: "#14213d"
+                    color: Theme.text
                     font.pixelSize: 17
                 }
                 Text {
@@ -636,7 +618,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     text: choice.modelData.folder
                     textFormat: Text.PlainText
-                    color: "#6c7794"
+                    color: Theme.muted
                     font.pixelSize: 14
                 }
                 MouseArea {

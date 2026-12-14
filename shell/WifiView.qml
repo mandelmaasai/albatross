@@ -69,7 +69,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: "#26344f"
+        color: Theme.page
 
         MouseArea {
             anchors.fill: parent
@@ -117,7 +117,7 @@ FocusScope {
             visible: text !== ""
             textFormat: Text.PlainText
             text: Wifi.problem
-            color: "#ffd7d2"
+            color: Theme.danger
             font.pixelSize: 17
         }
         Text {
@@ -127,7 +127,7 @@ FocusScope {
             visible: text !== ""
             text: !Wifi.present ? "This computer has no wireless network card, or it is turned off."
                   : list.count > 0 ? "" : Wifi.busy ? "Looking for networks…" : "No networks found."
-            color: "#c8d3ea"
+            color: Theme.muted
             font.pixelSize: 18
         }
     }
@@ -190,9 +190,9 @@ FocusScope {
                 width: parent.width
                 height: 56
                 radius: 12
-                color: entry.network.active ? "#3f6fc8" : area.containsMouse ? "#33ffffff" : "#1affffff"
-                border.color: "#9cc8ff"
-                border.width: list.activeFocus && list.currentIndex === entry.index ? 3 : 0
+                color: entry.network.active ? Theme.accentSoft : area.containsMouse ? Theme.hover : Theme.panel
+                border.color: list.activeFocus && list.currentIndex === entry.index ? Theme.focus : Theme.line
+                border.width: list.activeFocus && list.currentIndex === entry.index ? 3 : 2
 
                 Image {
                     x: 16
@@ -208,7 +208,7 @@ FocusScope {
                     // A name is what somebody else has made up.
                     textFormat: Text.PlainText
                     text: entry.network.name ?? ""
-                    color: "white"
+                    color: Theme.text
                     font.pixelSize: 18
                 }
                 Text {
@@ -217,7 +217,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     text: entry.network.active ? "Connected · choose to disconnect"
                           : entry.network.known ? "Saved" : ""
-                    color: "#dbe6ff"
+                    color: Theme.muted
                     font.pixelSize: 15
                 }
                 Image {

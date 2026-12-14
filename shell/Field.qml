@@ -28,9 +28,9 @@ FocusScope {
     Rectangle {
         anchors.fill: parent
         radius: 8
-        color: "white"
-        border.color: input.activeFocus ? "#1a62e8" : "#b9c5e0"
-        border.width: input.activeFocus ? 3 : 1
+        color: Theme.panel
+        border.color: input.activeFocus ? Theme.focus : Theme.edge
+        border.width: input.activeFocus ? 3 : 2
     }
     Text {
         anchors.fill: input
@@ -38,7 +38,7 @@ FocusScope {
         visible: input.text === ""
         text: field.placeholder
         elide: Text.ElideRight
-        color: "#7a86a8"
+        color: Theme.muted
         font: input.font
     }
     TextInput {
@@ -51,9 +51,9 @@ FocusScope {
         focus: true
         activeFocusOnTab: true
         clip: true
-        color: "#10182e"
-        selectionColor: "#b9d0fb"
-        selectedTextColor: "#10182e"
+        color: Theme.text
+        selectionColor: Theme.selection
+        selectedTextColor: Theme.text
         selectByMouse: true
         echoMode: field.secret ? TextInput.Password : TextInput.Normal
         inputMethodHints: field.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone

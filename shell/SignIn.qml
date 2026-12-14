@@ -18,10 +18,8 @@ FocusScope {
     property url codePage
     property bool asksForCode: false
     property string notice
-    // For an app with a light theme.
-    property bool light: false
-    readonly property color words: light ? "#14213d" : "white"
-    readonly property color faint: light ? "#4a5578" : "#c8d3ea"
+    readonly property color words: Theme.text
+    readonly property color faint: Theme.label
 
     signal submitted(var values)
     signal codeSubmitted(string code)
@@ -147,7 +145,7 @@ FocusScope {
                 visible: form.notice !== ""
                 text: form.notice
                 textFormat: Text.PlainText
-                color: form.light ? "#b3261e" : "#ffd7d2"
+                color: Theme.danger
                 font.pixelSize: 16
                 wrapMode: Text.Wrap
             }
@@ -160,7 +158,6 @@ FocusScope {
 
                     objectName: "signInButton"
                     visible: !form.waiting
-                    light: form.light
                     checked: true
                     text: form.action
                     onClicked: form.send()
@@ -168,7 +165,6 @@ FocusScope {
                 BarButton {
                     objectName: "codeButton"
                     visible: form.waiting && form.asksForCode
-                    light: form.light
                     checked: true
                     text: "Continue"
                     onClicked: form.codeSubmitted(codeField.text.trim())
@@ -176,7 +172,6 @@ FocusScope {
                 BarButton {
                     objectName: "openPage"
                     visible: form.waiting && form.codePage.toString() !== ""
-                    light: form.light
                     text: "Open the page"
                     onClicked: Qt.openUrlExternally(form.codePage)
                 }
@@ -185,14 +180,12 @@ FocusScope {
 
                     objectName: "cancelSignIn"
                     visible: form.waiting
-                    light: form.light
                     text: "Cancel"
                     onClicked: form.cancelled()
                 }
                 BarButton {
                     objectName: "useWeb"
                     visible: !form.waiting
-                    light: form.light
                     text: "Use the web page instead"
                     onClicked: form.webChosen()
                 }

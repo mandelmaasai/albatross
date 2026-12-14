@@ -19,8 +19,11 @@ find_package(ZLIB REQUIRED)
 
 file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png images/*.jpg)
 
-set_source_files_properties(Prefs.qml Deck.qml Cloud.qml WhatsApp.qml
+set_source_files_properties(Theme.qml Prefs.qml Deck.qml Cloud.qml WhatsApp.qml
                             PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+# Poppins, the typeface of the interface, under the licence in fonts/OFL.txt.
+set(fonts fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf)
 
 # For the terminal. Without it Albatross is built without a terminal.
 find_path(VTERM_INCLUDE vterm.h HINTS /opt/homebrew/include)
@@ -36,6 +39,7 @@ qt_add_qml_module(albatross_ui
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml/Albatross
     QML_FILES
         Main.qml
+        Theme.qml
         Login.qml
         ProfileSettings.qml
         Ring.qml
@@ -47,6 +51,7 @@ qt_add_qml_module(albatross_ui
         FileManager.qml
         BarButton.qml
         HomeButton.qml
+        WindowStrip.qml
         Editor.qml
         ToolButton.qml
         Choice.qml
@@ -133,7 +138,11 @@ qt_add_qml_module(albatross_ui
         src/wifi.cpp
         src/sound.h
         src/sound.cpp
-    RESOURCES ${images}
+        src/otherwindows.h
+        src/otherwindows.cpp
+        src/fonts.h
+        src/fonts.cpp
+    RESOURCES ${images} ${fonts}
 )
 target_include_directories(albatross_ui PUBLIC src)
 target_link_libraries(albatross_ui PUBLIC Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick
@@ -148,6 +157,29 @@ if(VTERM_INCLUDE AND VTERM_LIBRARY)
     endif()
 else()
     message(STATUS "libvterm not found: building without the terminal")
+endif()
+
+# The strip over other programs' windows, on Linux: the layer shell puts it
+# there, and a Wayland protocol tells which windows there are.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    enable_language(C)
+    find_package(LayerShellQt REQUIRED)
+    find_library(WAYLAND_CLIENT_LIBRARY wayland-client REQUIRED)
+    find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
+    set(protocol wlr-foreign-toplevel-management-unstable-v1)
+    set(protocol_xml ${CMAKE_CURRENT_SOURCE_DIR}/protocols/${protocol}.xml)
+    set(protocol_header ${CMAKE_CURRENT_BINARY_DIR}/${protocol}-client-protocol.h)
+    set(protocol_code ${CMAKE_CURRENT_BINARY_DIR}/${protocol}-protocol.c)
+    add_custom_command(
+        OUTPUT ${protocol_header} ${protocol_code}
+        COMMAND ${WAYLAND_SCANNER} client-header ${protocol_xml} ${protocol_header}
+        COMMAND ${WAYLAND_SCANNER} private-code ${protocol_xml} ${protocol_code}
+        DEPENDS ${protocol_xml}
+        VERBATIM)
+    target_sources(albatross_ui PRIVATE src/waylandwindows.cpp ${protocol_header} ${protocol_code})
+    target_include_directories(albatross_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+    target_link_libraries(albatross_ui PRIVATE LayerShellQt::Interface ${WAYLAND_CLIENT_LIBRARY})
+    target_compile_definitions(albatross_ui PRIVATE ALBATROSS_WAYLAND)
 endif()
 
 qt_add_executable(albatross src/main.cpp)

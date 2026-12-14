@@ -11,8 +11,8 @@ Rectangle {
     width: 280
     height: 56
     radius: 28
-    color: "#e61b2742"
-    border.color: "#8cb4d2ff"
+    color: "#f2ffffff"
+    border.color: Theme.edge
     visible: opacity > 0
     opacity: hide.running ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 150 } }
@@ -48,14 +48,14 @@ Rectangle {
         width: 146
         height: 8
         radius: 4
-        color: "#40ffffff"
+        color: Theme.line
         visible: bar.level >= 0
 
         Rectangle {
             width: parent.width * Math.min(100, Math.max(0, bar.level)) / 100
             height: parent.height
             radius: 4
-            color: bar.muted ? "#8892ad" : "white"
+            color: bar.muted ? Theme.edge : Theme.button
         }
     }
 
@@ -65,7 +65,7 @@ Rectangle {
         anchors.rightMargin: 18
         anchors.verticalCenter: parent.verticalCenter
         text: bar.level < 0 ? "No sound device" : bar.muted ? "Off" : bar.level + "%"
-        color: "white"
+        color: Theme.text
         font.pixelSize: 17
         font.bold: true
     }

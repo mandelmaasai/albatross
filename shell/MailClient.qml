@@ -166,7 +166,7 @@ FocusScope {
             elide: Text.ElideRight
             text: box.busy && box.notice === "" ? "Fetching..." : box.notice || box.address
             textFormat: Text.PlainText
-            color: "#c8d3ea"
+            color: Theme.muted
             font.pixelSize: 15
         }
 
@@ -212,9 +212,9 @@ FocusScope {
                 width: ListView.view.width
                 height: 62
                 radius: 10
-                color: box.message.ref === modelData.ref ? "#3a5a96"
-                       : ListView.isCurrentItem && list.activeFocus ? "#33ffffff" : "#14ffffff"
-                border.color: "#9cc8ff"
+                color: box.message.ref === modelData.ref ? Theme.accentSoft
+                       : ListView.isCurrentItem && list.activeFocus ? Theme.hover : Theme.panel
+                border.color: Theme.focus
                 border.width: ListView.isCurrentItem && list.activeFocus ? 3 : 0
 
                 Rectangle {
@@ -224,7 +224,7 @@ FocusScope {
                     width: 10
                     height: 10
                     radius: 5
-                    color: "#3f8cff"
+                    color: Theme.accent
                 }
                 Text {
                     x: 26
@@ -233,7 +233,7 @@ FocusScope {
                     elide: Text.ElideRight
                     text: row.modelData.from
                     textFormat: Text.PlainText
-                    color: "white"
+                    color: Theme.text
                     font.pixelSize: 16
                     font.bold: row.modelData.unread
                 }
@@ -245,7 +245,7 @@ FocusScope {
                     y: 12
                     text: (Deck.entry("mail", client.service, row.modelData.ref) ? "✓  " : "")
                           + client.when(row.modelData.date)
-                    color: "#9fb0d6"
+                    color: Theme.muted
                     font.pixelSize: 13
                 }
                 Text {
@@ -255,7 +255,7 @@ FocusScope {
                     elide: Text.ElideRight
                     text: row.modelData.subject || "(no subject)"
                     textFormat: Text.PlainText
-                    color: "#c8d3ea"
+                    color: Theme.label
                     font.pixelSize: 15
                 }
                 MouseArea {
@@ -276,13 +276,13 @@ FocusScope {
             anchors.right: parent.right
             anchors.margins: 8
             radius: 12
-            color: "#f4f6fd"
+            color: Theme.panel
 
             Text {
                 anchors.centerIn: parent
                 visible: !client.opened
                 text: list.count === 0 && !box.busy ? "The inbox is empty." : "Choose a mail."
-                color: "#6c7794"
+                color: Theme.muted
                 font.pixelSize: 18
             }
 
@@ -303,7 +303,7 @@ FocusScope {
                     wrapMode: Text.Wrap
                     text: box.message.subject || "(no subject)"
                     textFormat: Text.PlainText
-                    color: "#14213d"
+                    color: Theme.text
                     font.pixelSize: 21
                     font.bold: true
                 }
@@ -312,7 +312,7 @@ FocusScope {
                     elide: Text.ElideRight
                     text: (box.message.from ?? "") + "   " + client.when(box.message.date)
                     textFormat: Text.PlainText
-                    color: "#4a5578"
+                    color: Theme.label
                     font.pixelSize: 15
                 }
                 Row {
@@ -324,7 +324,6 @@ FocusScope {
                         property bool wanted: false
 
                         objectName: "replyMail"
-                        light: true
                         text: "Reply"
                         onClicked: client.reply()
                         Keys.onLeftPressed: list.forceActiveFocus()
@@ -335,7 +334,6 @@ FocusScope {
                         id: deckButton
 
                         objectName: "mailDeck"
-                        light: true
                         text: client.opened && Deck.entry("mail", client.service, box.message.ref)
                               ? "Take off deck" : "+ On Deck"
                         onClicked: Deck.toggle({ kind: "mail", service: client.service,
@@ -381,7 +379,7 @@ FocusScope {
                     text: box.message.text ?? ""
                     // Never as a page: nothing may be fetched to show a mail.
                     textFormat: Text.PlainText
-                    color: "#14213d"
+                    color: Theme.text
                     font.pixelSize: 17
                 }
             }
@@ -389,7 +387,7 @@ FocusScope {
                 anchors.fill: parent
                 radius: parent.radius
                 color: "transparent"
-                border.color: "#1a62e8"
+                border.color: Theme.focus
                 border.width: body.activeFocus ? 3 : 0
             }
         }
@@ -455,9 +453,9 @@ FocusScope {
             width: parent.width
             height: parent.height - y - 58
             radius: 8
-            color: "white"
-            border.color: "#1a62e8"
-            border.width: textArea.activeFocus ? 3 : 0
+            color: Theme.panel
+            border.color: textArea.activeFocus ? Theme.focus : Theme.edge
+            border.width: textArea.activeFocus ? 3 : 2
 
             Flickable {
                 id: scroll
@@ -478,7 +476,7 @@ FocusScope {
                     textFormat: TextEdit.PlainText
                     selectByMouse: true
                     activeFocusOnTab: true
-                    color: "#10182e"
+                    color: Theme.text
                     font.pixelSize: 17
                     KeyNavigation.priority: KeyNavigation.BeforeItem
                     KeyNavigation.tab: sendButton
@@ -501,7 +499,7 @@ FocusScope {
             elide: Text.ElideRight
             text: box.notice
             textFormat: Text.PlainText
-            color: "white"
+            color: Theme.text
             font.pixelSize: 15
         }
         Row {

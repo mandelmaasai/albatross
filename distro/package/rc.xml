@@ -6,6 +6,16 @@
     <keybind key="A-Tab">
       <action name="NextWindow" />
     </keybind>
+    <!-- Closes another program's window from the keyboard, but never Albatross,
+         which would log out. -->
+    <keybind key="A-F4">
+      <action name="If">
+        <query identifier="albatross" />
+        <else>
+          <action name="Close" />
+        </else>
+      </action>
+    </keybind>
     <!-- Here, so that they work also over the browser. -->
     <keybind key="XF86AudioRaiseVolume">
       <action name="Execute" command="/usr/libexec/albatross/volume up" />

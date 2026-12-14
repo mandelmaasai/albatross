@@ -103,6 +103,18 @@ Window {
         anchors.centerIn: parent
         scale: Math.min(window.width / width, window.height / height)
 
+        // The logo's writing is dark, so it lies on light glass, as at home.
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 19
+            width: 140
+            height: width
+            radius: width / 2
+            color: "#d9f5f5f4"
+            border.color: Theme.edge
+            border.width: 2
+        }
+
         Image {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 24
@@ -116,7 +128,7 @@ Window {
             width: window.step === "choose" ? 760 : 480
             height: content.height + 56
             radius: 20
-            color: "#e61b2742"
+            color: "#f2f5f5f4"
 
             Keys.onEscapePressed: {
                 if (window.step !== "choose" && !window.first)
@@ -139,7 +151,7 @@ Window {
                           : window.step === "password" ? window.profile?.name ?? ""
                           : window.first ? "Create your profile" : "New profile"
                     textFormat: Text.PlainText
-                    color: "white"
+                    color: Theme.text
                     font.pixelSize: 26
                     font.bold: true
                 }
@@ -186,9 +198,9 @@ Window {
                         width: tiles.cellWidth - 10
                         height: tiles.cellHeight - 10
                         radius: 14
-                        color: GridView.isCurrentItem && tiles.activeFocus ? "#33ffffff" : "#14ffffff"
-                        border.color: "#9cc8ff"
-                        border.width: GridView.isCurrentItem && tiles.activeFocus ? 3 : 0
+                        color: GridView.isCurrentItem && tiles.activeFocus ? Theme.accentSoft : Theme.panel
+                        border.color: GridView.isCurrentItem && tiles.activeFocus ? Theme.focus : Theme.button
+                        border.width: GridView.isCurrentItem && tiles.activeFocus ? 4 : 2
 
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -196,13 +208,13 @@ Window {
                             width: 68
                             height: 68
                             radius: 34
-                            color: "#3f6fc8"
+                            color: Theme.button
 
                             Text {
                                 anchors.centerIn: parent
                                 text: tile.modelData.name.substring(0, 1).toUpperCase()
                                 textFormat: Text.PlainText
-                                color: "white"
+                                color: Theme.onDark
                                 font.pixelSize: 32
                                 font.bold: true
                             }
@@ -215,7 +227,7 @@ Window {
                             elide: Text.ElideRight
                             text: tile.modelData.name
                             textFormat: Text.PlainText
-                            color: "white"
+                            color: Theme.text
                             font.pixelSize: 17
                         }
                         MouseArea {
@@ -255,7 +267,7 @@ Window {
                     width: parent.width
                     wrapMode: Text.Wrap
                     text: "What Albatross already keeps on this computer goes with this profile."
-                    color: "#c8d3ea"
+                    color: Theme.muted
                     font.pixelSize: 15
                 }
                 Field {
@@ -312,7 +324,7 @@ Window {
                     wrapMode: Text.Wrap
                     text: window.problem
                     textFormat: Text.PlainText
-                    color: "#ffd7d2"
+                    color: Theme.danger
                     font.pixelSize: 16
                 }
 
