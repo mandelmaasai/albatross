@@ -1,5 +1,5 @@
 albatross 1
-version 0.4
-note Wi-Fi, battery status and volume
-file 7feed7230aece722294ea88d5881cbddcc42072961f046848fe9caf928f13b93 albatross_0.4_amd64.deb
-file d8261d39b8efeaeb3451e7fa51b7dfe4d9cedb6d8396a711bf44462da41f1942 albatross_0.4_arm64.deb
+version 0.4.6
+note Light theme, and a way back from Firefox
+file d47e35b4732e55eda46fa68d297e4ca0e76e08702b7ea16df37e301a0f47993b albatross_0.4.6_amd64.deb
+file 6665d63eed16bab2bc006f85ced02f28025a7c472826bdad4c5571c07a3980d8 albatross_0.4.6_arm64.deb
