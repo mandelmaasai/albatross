@@ -1,5 +1,5 @@
 # The keys that a new version of Albatross may be signed with: the developer's
 # everyday key and one in reserve. Written by distro/release/keys.sh. Without any,
 # Albatross installs no updates.
-albatross namespaces="albatross-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC6weL+6hcPIvnrPebTsjLNc1gxcKLl5VODz86NBL2+y albatross-release
-albatross namespaces="albatross-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFeK8KGJUl7gGVxGKebuWDsxsu7lzITGpZbB0cWP7UIJ albatross-reserve
+albatross namespaces="albatross-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGNlV6AiDvvpBik9SEJzSSaHU2+8dVYuDc9IxC3WEKhz albatross-release
+albatross namespaces="albatross-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPNgLDO9sYQXgtAWcb1QUB8XpGtT+oCfAtT3o9zxGvKS albatross-reserve
