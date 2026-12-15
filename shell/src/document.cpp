@@ -1,4 +1,5 @@
 #include "document.h"
+#include "created.h"
 #include "docx.h"
 #include "foldermodel.h"
 
@@ -38,11 +39,15 @@ bool writeHtml(const QString &path, QString html)
 {
     html.replace(QStringLiteral("<head>"),
                  QStringLiteral("<head>") + QString::fromLatin1(marker));
+    const QDateTime made = Created::of(path);
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return false;
     file.write(html.toUtf8());
-    return file.commit();
+    if (!file.commit())
+        return false;
+    Created::keep(path, made);
+    return true;
 }
 
 // Returns the HTML with only embedded images left. A document or the clipboard
@@ -100,8 +105,12 @@ bool isHtml(const QString &path)
 bool writeDocx(const QString &path, const QTextDocument &document)
 {
     const QByteArray bytes = Docx::write(document);
+    const QDateTime made = Created::of(path);
     QSaveFile file(path);
-    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        return false;
+    Created::keep(path, made);
+    return true;
 }
 
 } // namespace

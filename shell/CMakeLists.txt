@@ -52,6 +52,7 @@ qt_add_qml_module(albatross_ui
         BarButton.qml
         HomeButton.qml
         WindowStrip.qml
+        Software.qml
         Editor.qml
         ToolButton.qml
         Choice.qml
@@ -140,6 +141,10 @@ qt_add_qml_module(albatross_ui
         src/sound.cpp
         src/otherwindows.h
         src/otherwindows.cpp
+        src/flathub.h
+        src/flathub.cpp
+        src/created.h
+        src/created.cpp
         src/fonts.h
         src/fonts.cpp
     RESOURCES ${images} ${fonts}

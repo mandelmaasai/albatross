@@ -5,4 +5,7 @@
 # How Albatross knows which profile this is.
 USER=$(id -un)
 export USER
+# Where apps from Flathub tell of themselves.
+XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export XDG_DATA_DIRS
 exec systemd-cat -t albatross labwc -C /etc/albatross/labwc -S /usr/libexec/albatross/albatross

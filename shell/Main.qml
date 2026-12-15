@@ -14,6 +14,9 @@ Window {
     title: "Albatross"
     color: "#5d7fb8"
 
+    // The apps in the ring now.
+    readonly property var apps: Apps.list.filter(app => !app.needs || Prefs[app.needs])
+
     // The name of the opened app. Empty means the home screen is shown.
     property string openedApp: ""
     property string openedView: ""
@@ -94,13 +97,13 @@ Window {
     }
 
     function showRecent(index) {
-        if (Apps.list[index].view === "ondeck") {
+        if (apps[index].view === "ondeck") {
             ring.openFan(index, Deck.latest(6))
             return
         }
         // qmllint disable missing-property
         ring.openFan(index, recentLoader.item
-                     ? recentLoader.item.recent(4, Apps.list[index].endings) : [])
+                     ? recentLoader.item.recent(4, apps[index].endings) : [])
         // qmllint enable missing-property
     }
 
@@ -339,7 +342,7 @@ Window {
             id: ring
 
             anchors.fill: parent
-            apps: Apps.list
+            apps: window.apps
             backdrop: wallpaper
             corner: Qt.point(-stage.edge.width, stage.height + stage.edge.height)
             onDeck: Deck.count
@@ -491,6 +494,15 @@ Window {
             if (window.openedTopic !== "")
                 item.topic = window.openedTopic
         }
+        // qmllint enable missing-property
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: window.openedView === "apps"
+        source: "Software.qml"
+        // qmllint disable missing-property
+        onLoaded: item.homeClicked.connect(window.goHome)
         // qmllint enable missing-property
     }
 

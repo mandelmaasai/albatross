@@ -52,6 +52,8 @@ set(needs
     passwd sudo polkitd systemd dbus-user-session libpam-systemd
     # The wireless networks, and sound.
     network-manager wpasupplicant pipewire pipewire-pulse pipewire-alsa wireplumber
+    # Apps from Flathub.
+    flatpak
     # For updates: fetching them and checking their signature.
     curl openssh-client)
 list(JOIN needs ", " CPACK_DEBIAN_PACKAGE_DEPENDS)

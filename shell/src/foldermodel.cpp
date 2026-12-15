@@ -1,4 +1,5 @@
 #include "foldermodel.h"
+#include "created.h"
 #include "document.h"
 #include "spreadsheet.h"
 
@@ -45,6 +46,35 @@ QString FolderModel::documentArea()
     return QFileInfo(path).canonicalFilePath();
 }
 
+// The file that programs on Linux read to know where the user's folders are.
+void FolderModel::pointAppsHere()
+{
+    documentArea();
+    const QString config = QDir::homePath() + QStringLiteral("/.config");
+    QDir().mkpath(config);
+    const QString path = config + QStringLiteral("/user-dirs.dirs");
+
+    // What else is in it stays.
+    QByteArrayList lines;
+    QFile old(path);
+    if (old.open(QIODevice::ReadOnly)) {
+        const QByteArrayList found = old.readAll().split('\n');
+        for (const QByteArray &line : found) {
+            if (!line.isEmpty() && !line.startsWith("XDG_DOWNLOAD_DIR=")
+                    && !line.startsWith("XDG_DOCUMENTS_DIR="))
+                lines.append(line);
+        }
+    }
+    lines.append("XDG_DOWNLOAD_DIR=\"$HOME/Albatross\"");
+    lines.append("XDG_DOCUMENTS_DIR=\"$HOME/Albatross\"");
+
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(lines.join('\n') + '\n');
+        file.commit();
+    }
+}
+
 FolderModel::FolderModel(QObject *parent)
     : QFileSystemModel(parent)
     , m_documents(documentArea())
@@ -76,6 +106,11 @@ bool FolderModel::isFolder(const QString &path) const
 QDateTime FolderModel::modifiedAt(const QString &path) const
 {
     return QFileInfo(path).lastModified();
+}
+
+QDateTime FolderModel::createdAt(const QString &path) const
+{
+    return Created::of(path);
 }
 
 QString FolderModel::nameProblem(const QString &name) const

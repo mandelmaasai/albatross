@@ -35,6 +35,12 @@ public:
     // False for anything outside the document area, also through a link.
     Q_INVOKABLE bool isInside(const QString &path) const;
     Q_INVOKABLE QDateTime modifiedAt(const QString &path) const;
+    // Invalid if the disk does not tell.
+    Q_INVOKABLE QDateTime createdAt(const QString &path) const;
+
+    // Tells Firefox and other programs that what they download and write goes
+    // to the document area, so that it is seen in Diggy.
+    static void pointAppsHere();
 
     // Returns an empty string on success, otherwise a message to show the user.
     Q_INVOKABLE QString createFolder(const QString &parentPath, const QString &name);

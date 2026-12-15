@@ -31,6 +31,8 @@ Settings {
     property bool googledrive: false
     property bool dropbox: false
     property bool protondrive: false
+    // Apps from Flathub, off until the user turns it on.
+    property bool flathub: false
     // Set when the service's web page is wanted instead of Albatross's own view.
     property bool whatsappWeb: false
     property bool gmailWeb: false

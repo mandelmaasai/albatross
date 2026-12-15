@@ -3,6 +3,7 @@
     "SearchEngines": { "Default": "DuckDuckGo" },
     "SearchSuggestEnabled": false,
     "Homepage": { "URL": "https://duckduckgo.com/", "StartPage": "homepage" },
+    "DownloadDirectory": "${home}/Albatross",
     "DisableTelemetry": true,
     "DisableFirefoxStudies": true,
     "DontCheckDefaultBrowser": true,

@@ -17,5 +17,6 @@ const list = [
       fileIcon: "documents.svg", newLabel: "New document" },
     { name: "Cells", icon: "cells.svg", view: "cells", recent: true, endings: [".xlsx", ".csv"],
       fileIcon: "cells.svg", newLabel: "New spreadsheet" },
-    { name: "Apps", icon: "software.svg" }
+    // Only there when "needs" is turned on in Settings.
+    { name: "Apps", icon: "software.svg", view: "apps", needs: "flathub" }
 ]

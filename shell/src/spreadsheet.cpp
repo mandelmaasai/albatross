@@ -1,4 +1,5 @@
 #include "spreadsheet.h"
+#include "created.h"
 #include "foldermodel.h"
 
 #include <QClipboard>
@@ -1156,8 +1157,12 @@ bool Spreadsheet::write(const QString &path) const
 {
     const QByteArray bytes = path.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive) ? toCsv()
                                                                                         : toXlsx();
+    const QDateTime made = Created::of(path);
     QSaveFile file(path);
-    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        return false;
+    Created::keep(path, made);
+    return true;
 }
 
 bool Spreadsheet::writeEmpty(const QString &path)

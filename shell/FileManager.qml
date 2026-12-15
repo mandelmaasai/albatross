@@ -62,6 +62,13 @@ FocusScope {
 
     onCurrentPathChanged: clearSelection()
 
+    // When it was made, or nothing if the disk does not tell.
+    function createdText(path) {
+        const made = folders.createdAt(path)
+        return isNaN(made.getTime()) ? ""
+                : Qt.formatDate(made, "yyyy-MM-dd")
+    }
+
     function fileName(path) {
         return path.substring(path.lastIndexOf("/") + 1)
     }
@@ -1037,12 +1044,48 @@ FocusScope {
         }
     }
 
+    // What the columns of the list are.
+    Item {
+        id: columns
+
+        objectName: "columns"
+        anchors.top: actions.bottom
+        anchors.left: list.left
+        anchors.right: list.right
+        height: 28
+        visible: list.visible
+
+        Text {
+            x: 54
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Name"
+            color: Theme.muted
+            font.pixelSize: 14
+        }
+        Text {
+            objectName: "createdHeading"
+            anchors.right: parent.right
+            anchors.rightMargin: 16
+            anchors.verticalCenter: parent.verticalCenter
+            width: 110
+            text: "Creation date"
+            color: Theme.muted
+            font.pixelSize: 14
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 2
+            color: Theme.line
+        }
+    }
+
     ListView {
         id: list
 
         enabled: !files.editing
         objectName: "fileList"
-        anchors.top: actions.bottom
+        anchors.top: columns.bottom
         anchors.bottom: parent.bottom
         anchors.left: sidebar.right
         anchors.right: parent.right
@@ -1179,7 +1222,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: 54
-            anchors.rightMargin: 80
+            anchors.rightMargin: 206
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideMiddle
             text: fileRow.fileName
@@ -1228,8 +1271,18 @@ FocusScope {
             }
         }
         Text {
+            objectName: "created-" + fileRow.fileName
             anchors.right: parent.right
             anchors.rightMargin: 16
+            anchors.verticalCenter: parent.verticalCenter
+            width: 110
+            text: files.createdText(fileRow.filePath)
+            color: Theme.muted
+            font.pixelSize: 15
+        }
+        Text {
+            anchors.right: parent.right
+            anchors.rightMargin: 142
             anchors.verticalCenter: parent.verticalCenter
             visible: fileRow.marked
             text: "✓"
@@ -1240,7 +1293,7 @@ FocusScope {
         Image {
             objectName: "onDeck-" + fileRow.fileName
             anchors.right: parent.right
-            anchors.rightMargin: 44
+            anchors.rightMargin: 170
             anchors.verticalCenter: parent.verticalCenter
             visible: Deck.has(fileRow.filePath)
             source: "images/apps/ondeck.svg"

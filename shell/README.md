@@ -1,6 +1,6 @@
 # shell
 
-The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype: **Web**, **Diggy** (files), **Inks** (the word processor), **Cells** (a simple spreadsheet), **Robin Email**, **On Deck** (what there is to do), **Squid** (chats) and **Settings** work, **Tick Tock** shows the time in its icon, and the other apps only show a placeholder.
+The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype: **Web**, **Diggy** (files), **Inks** (the word processor), **Cells** (a simple spreadsheet), **Robin Email**, **On Deck** (what there is to do), **Squid** (chats), **Apps** (from Flathub, turned on in Settings, Linux only) and **Settings** work, **Tick Tock** shows the time in its icon, and the other apps only show a placeholder.
 
 ## Running on the Mac
 
@@ -46,6 +46,7 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | Web | Cmd+L address bar, Enter to go | Back, address bar |
 | Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter on a folder opens it, on a file goes to **Open** and the buttons beside it; Backspace to go up; F2 renames, Delete deletes, Space opens the menu of a folder; the trash is below the last folder in the tree | Click a folder to open it. Click a file to choose it, then use Open, Rename, Move…, Delete or On Deck above the list; Select marks several. The three dots beside a folder in the tree rename, move or delete it. Drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives |
 | Cells | Arrows to move, Shift+arrows to mark several, type or Enter to write in a cell, Tab to the right, Esc takes back, Cmd+Z, Cmd+C, Cmd+V, Cmd+B, Cmd+I, Cmd+U; Shift+F3 for the functions; Shift+Tab from the first column to the toolbar | Click a cell, click again to write. Drag, Shift+click or pull the dot in the corner to mark several. The toolbar formats what is marked |
+| Apps | Arrows between the tabs, the search, the rows and their buttons; Enter presses | Click Open, Remove or Install |
 | On Deck on the home screen | Enter shows the six latest things, arrows or Tab between them, Esc closes them | Click On Deck, then a thing to go to it, or All |
 | On Deck | Arrows, Enter opens, Space ticks off, Delete takes off the list | Click to open; the circle ticks off, ✕ takes off; + New writes a note |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
@@ -92,6 +93,8 @@ There is no gamepad support yet, and touch is untried.
 - `FileManager.qml` Diggy
 - `Editor.qml` Inks, with `ToolButton.qml`, `Choice.qml`, `Sheet.qml` and `ImagePicker.qml`
 - `BarButton.qml` button for bars and dialogs
+- `Software.qml` Apps, with `src/flathub.cpp`, which runs `flatpak` and limits what the apps reach
+- `src/created.cpp` when a file was made
 - `SettingsView.qml` Settings, with `Toggle.qml` and `Options.qml`; `Prefs.qml` what is chosen
 - `apps.js` which apps are shown, `address.js` what the address bar does with text
 - `src/` C++: startup, folders and documents

@@ -14,7 +14,8 @@ FocusScope {
 
     // "Profile" is there when somebody has logged in.
     readonly property var topics: (account.currentId !== "" ? ["Profile"] : [])
-            .concat(["Appearance", "Controls", "Drives", "Robin Email", "Squid", "Privacy", "About"])
+            .concat(["Appearance", "Controls", "Diggy", "Robin Email", "Squid", "App stores",
+                     "Privacy", "About"])
     property string topic: topics[0]
 
     signal homeClicked()
@@ -149,6 +150,8 @@ FocusScope {
                         anchors.verticalCenter: parent.verticalCenter
                         source: row.modelData === "Squid" ? "images/apps/squid.svg"
                                 : row.modelData === "Robin Email" ? "images/apps/robin.png"
+                                : row.modelData === "Diggy" ? "images/apps/diggy.svg"
+                                : row.modelData === "App stores" ? "images/apps/software.svg"
                                 : "images/settings/" + row.modelData.toLowerCase() + ".svg"
                         sourceSize: Qt.size(32, 32)
                     }
@@ -267,7 +270,7 @@ FocusScope {
             Column {
                 width: parent.width
                 spacing: 12
-                visible: settings.topic === "Drives"
+                visible: settings.topic === "Diggy"
 
                 Repeater {
                     model: Drives.list
@@ -362,12 +365,37 @@ FocusScope {
                 }
             }
 
+            Column {
+                width: parent.width
+                spacing: 12
+                visible: settings.topic === "App stores"
+
+                Toggle {
+                    objectName: "toggle-flathub"
+                    width: parent.width
+                    text: "Flathub"
+                    checked: Prefs.flathub
+                    onToggled: Prefs.flathub = !Prefs.flathub
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: "Turning on Flathub adds Apps to the home screen. The apps there are made "
+                          + "by others, and only reach the files in Diggy. Flathub sees your network "
+                          + "address and what you fetch. Nothing is contacted until you search or "
+                          + "install. Apps you have installed stay when it is turned off."
+                    color: Theme.muted
+                    font.pixelSize: 15
+                }
+            }
+
             Text {
                 width: parent.width
                 wrapMode: Text.Wrap
                 visible: settings.topic === "Privacy"
                 text: "Albatross sends no telemetry and no usage statistics.\n\n"
-                      + "Web pages, mail and chats that you open connect to the companies behind them.\n\n"
+                      + "Web pages, mail, chats and apps that you open connect to the companies behind them.\n\n"
+                      + "Flathub, if turned on, is contacted when you search or install.\n\n"
                       + "Under About, Check for updates connects to GitHub, and installing also to "
                       + "Debian. Nothing is looked for until you ask."
                 color: Theme.text

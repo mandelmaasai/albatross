@@ -1,4 +1,5 @@
 #include "fonts.h"
+#include "foldermodel.h"
 #include "otherwindows.h"
 #include "profiles.h"
 
@@ -42,7 +43,11 @@ int main(int argc, char *argv[])
         QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                          [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
         // Whoever has logged in gets Albatross; otherwise one logs in first.
-        engine.loadFromModule("Albatross", Profiles().currentId().isEmpty() ? "Login" : "Main");
+        const bool loggedIn = !Profiles().currentId().isEmpty();
+        // Installed, the home folder is the profile's own.
+        if (loggedIn && Profiles::system())
+            FolderModel::pointAppsHere();
+        engine.loadFromModule("Albatross", loggedIn ? "Main" : "Login");
         code = app.exec();
     }
     // Started again from the beginning, so that nothing of one profile is left

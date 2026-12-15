@@ -24,5 +24,7 @@ curl
 openssh-client
 # The terminal.
 libvterm0
+# Apps from Flathub.
+flatpak
 # The strip over other programs' windows.
 liblayershellqtinterface6

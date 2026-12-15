@@ -1,0 +1,291 @@
+#include "flathub.h"
+#include "foldermodel.h"
+
+#include <QDir>
+#include <QFile>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QUrl>
+
+namespace {
+
+// The tests name a program of their own.
+QString program()
+{
+    const QString own = qEnvironmentVariable("ALBATROSS_FLATPAK");
+    return own.isEmpty() ? QStandardPaths::findExecutable(QStringLiteral("flatpak")) : own;
+}
+
+// Such as org.gnome.TextEditor. Anything else is not passed on to a program.
+bool isId(const QString &text)
+{
+    static const QRegularExpression form(
+        QStringLiteral("^[A-Za-z0-9_][A-Za-z0-9_-]*(\\.[A-Za-z0-9_-]+)+$"));
+    return form.match(text).hasMatch();
+}
+
+// The picture that comes with Flathub's catalogue, if it has been fetched.
+QString iconOf(const QString &id)
+{
+    const QDir catalogue(QDir::homePath()
+                         + QStringLiteral("/.local/share/flatpak/appstream/flathub"));
+    const QStringList architectures = catalogue.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &architecture : architectures) {
+        const QString file = catalogue.filePath(architecture)
+                + QStringLiteral("/active/icons/64x64/") + id + QStringLiteral(".png");
+        if (QFile::exists(file))
+            return QUrl::fromLocalFile(file).toString();
+    }
+    return QString();
+}
+
+// The lines of a table that flatpak has written, with their columns. Lines
+// without an app first, such as "No matches found", are left out.
+QList<QStringList> rows(const QString &output, int columns)
+{
+    QList<QStringList> result;
+    const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        QStringList fields = line.split(u'\t');
+        if (fields.size() < 2 || !isId(fields.first()))
+            continue;
+        while (fields.size() < columns)
+            fields.append(QString());
+        result.append(fields);
+    }
+    return result;
+}
+
+} // namespace
+
+bool Flathub::available() const { return !program().isEmpty(); }
+
+void Flathub::setProblem(const QString &problem)
+{
+    if (m_problem == problem)
+        return;
+    m_problem = problem;
+    emit problemChanged();
+}
+
+void Flathub::setWorking(const QString &id)
+{
+    m_working = id;
+    emit workingChanged();
+}
+
+void Flathub::setSearching(bool searching)
+{
+    m_searching = searching;
+    emit searchingChanged();
+}
+
+void Flathub::run(const QStringList &arguments, const Done &done)
+{
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this,
+            [this, process, done](int code, QProcess::ExitStatus status) {
+                const bool ok = status == QProcess::NormalExit && code == 0;
+                const QString output = QString::fromUtf8(process->readAllStandardOutput());
+                if (!ok) {
+                    const QStringList lines = QString::fromUtf8(process->readAllStandardError())
+                                                      .split(u'\n', Qt::SkipEmptyParts);
+                    // What is wrong comes last.
+                    setProblem(lines.isEmpty() ? QStringLiteral("That did not work.")
+                                               : lines.last());
+                }
+                process->deleteLater();
+                done(ok, output);
+            });
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process, done](QProcess::ProcessError error) {
+                if (error != QProcess::FailedToStart)
+                    return;
+                setProblem(QStringLiteral("Flatpak could not be started."));
+                process->deleteLater();
+                done(false, {});
+            });
+    process->start(program(), arguments);
+}
+
+void Flathub::shutIn(const std::function<void()> &then, const std::function<void()> &otherwise)
+{
+    // The folder has to be there to be let in to.
+    FolderModel::documentArea();
+    run({QStringLiteral("override"), QStringLiteral("--user"),
+         // Forgets every file and folder the app has asked for.
+         QStringLiteral("--nofilesystem=host:reset"), QStringLiteral("--filesystem=~/Albatross"),
+         // The ways out: talking to anything on the user's bus or the
+         // system's, and having programs run outside.
+         QStringLiteral("--nosocket=session-bus"), QStringLiteral("--nosocket=system-bus"),
+         QStringLiteral("--no-talk-name=org.freedesktop.Flatpak"),
+         QStringLiteral("--no-talk-name=org.freedesktop.systemd1")},
+        [then, otherwise](bool ok, const QString &) {
+            if (ok)
+                then();
+            else if (otherwise)
+                otherwise();
+        });
+}
+
+void Flathub::connectFirst(const std::function<void()> &then,
+                           const std::function<void()> &otherwise)
+{
+    if (m_connected) {
+        shutIn(then, otherwise);
+        return;
+    }
+    run({QStringLiteral("remote-add"), QStringLiteral("--user"), QStringLiteral("--if-not-exists"),
+         QStringLiteral("flathub"),
+         QStringLiteral("https://dl.flathub.org/repo/flathub.flatpakrepo")},
+        [this, then, otherwise](bool ok, const QString &) {
+            if (ok) {
+                m_connected = true;
+                shutIn(then, otherwise);
+            } else {
+                otherwise();
+            }
+        });
+}
+
+bool Flathub::isInstalled(const QString &id) const
+{
+    for (const QVariant &app : m_installed) {
+        if (app.toMap().value(QStringLiteral("id")).toString() == id)
+            return true;
+    }
+    return false;
+}
+
+QVariantList Flathub::results() const
+{
+    QVariantList list;
+    for (const QVariant &found : m_results) {
+        QVariantMap app = found.toMap();
+        app.insert(QStringLiteral("installed"),
+                   isInstalled(app.value(QStringLiteral("id")).toString()));
+        list.append(app);
+    }
+    return list;
+}
+
+void Flathub::refresh()
+{
+    if (!available())
+        return;
+    run({QStringLiteral("list"), QStringLiteral("--user"), QStringLiteral("--app"),
+         QStringLiteral("--columns=application,name,version,size")},
+        [this](bool ok, const QString &output) {
+            if (!ok)
+                return;
+            QVariantList list;
+            const QList<QStringList> found = rows(output, 4);
+            for (const QStringList &fields : found) {
+                list.append(QVariantMap{{QStringLiteral("id"), fields.at(0)},
+                                        {QStringLiteral("name"), fields.at(1)},
+                                        {QStringLiteral("icon"), iconOf(fields.at(0))},
+                                        {QStringLiteral("version"), fields.at(2)},
+                                        {QStringLiteral("size"), fields.at(3)}});
+            }
+            m_installed = list;
+            emit installedChanged();
+            emit resultsChanged();
+        });
+}
+
+void Flathub::search(const QString &text)
+{
+    // flatpak would read a leading - as one of its own options.
+    QString wanted = text.trimmed();
+    while (wanted.startsWith(u'-'))
+        wanted.remove(0, 1);
+    if (wanted.isEmpty() || !available())
+        return;
+
+    const int number = ++m_search;
+    setProblem({});
+    setSearching(true);
+    const auto failed = [this, number] {
+        if (number == m_search)
+            setSearching(false);
+    };
+    connectFirst([this, wanted, number, failed] {
+        run({QStringLiteral("search"), QStringLiteral("--user"),
+             QStringLiteral("--columns=application,name,description"), wanted},
+            [this, wanted, number, failed](bool ok, const QString &output) {
+                if (number != m_search)
+                    return;
+                if (!ok) {
+                    failed();
+                    return;
+                }
+                QVariantList list;
+                QStringList seen;
+                const QList<QStringList> found = rows(output, 3);
+                for (const QStringList &fields : found) {
+                    // An app can be listed once for each of its branches.
+                    if (seen.contains(fields.at(0)) || list.size() >= 100)
+                        continue;
+                    seen.append(fields.at(0));
+                    list.append(QVariantMap{{QStringLiteral("id"), fields.at(0)},
+                                            {QStringLiteral("name"), fields.at(1)},
+                                            {QStringLiteral("icon"), iconOf(fields.at(0))},
+                                            {QStringLiteral("summary"), fields.at(2)}});
+                }
+                m_results = list;
+                m_searched = wanted;
+                setSearching(false);
+                emit resultsChanged();
+            });
+    }, failed);
+}
+
+void Flathub::install(const QString &id)
+{
+    if (!m_working.isEmpty() || !isId(id) || !available())
+        return;
+    setProblem({});
+    setWorking(id);
+    connectFirst([this, id] {
+        run({QStringLiteral("install"), QStringLiteral("--user"),
+             QStringLiteral("--noninteractive"), QStringLiteral("flathub"), id},
+            [this](bool, const QString &) {
+                setWorking({});
+                refresh();
+            });
+    }, [this] { setWorking({}); });
+}
+
+void Flathub::remove(const QString &id)
+{
+    if (!m_working.isEmpty() || !isId(id) || !available())
+        return;
+    setProblem({});
+    setWorking(id);
+    run({QStringLiteral("uninstall"), QStringLiteral("--user"), QStringLiteral("--noninteractive"),
+         id},
+        [this](bool ok, const QString &) {
+            if (!ok) {
+                setWorking({});
+                return;
+            }
+            // Also what only that app needed, which can be large.
+            run({QStringLiteral("uninstall"), QStringLiteral("--user"),
+                 QStringLiteral("--noninteractive"), QStringLiteral("--unused")},
+                [this](bool, const QString &) {
+                    setWorking({});
+                    refresh();
+                });
+        });
+}
+
+void Flathub::open(const QString &id)
+{
+    if (!isId(id) || !available())
+        return;
+    setProblem({});
+    shutIn([id] {
+        QProcess::startDetached(program(), {QStringLiteral("run"), QStringLiteral("--user"), id});
+    });
+}

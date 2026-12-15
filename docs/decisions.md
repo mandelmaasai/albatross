@@ -186,7 +186,7 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 
 | Decision | Reason |
 |---|---|
-| Apps to download come from Flathub (not built yet). Snapcraft is left out | Snapcraft does not meet the principles: its service always runs, updates by itself and tells the store which computer it is and what is installed |
+| Apps to download come from Flathub. Snapcraft is left out | Snapcraft does not meet the principles: its service always runs, updates by itself and tells the store which computer it is and what is installed |
 | Downloaded apps do not have to work with touch or a gamepad. Albatross's own interface does | Albatross cannot decide how other programs are made |
 | Above another program's window lies a strip, high enough for a thumb, with the albatross button. Holding it closes the window | A way back from Firefox and downloaded apps, held like everywhere else |
 | The strip is part of Albatross itself: a second surface through the layer shell (LayerShellQt), and the windows are seen through wlroots' protocol for taskbars | No second program in memory. Both are what panels and taskbars use |
@@ -205,6 +205,25 @@ Holding Esc does not work inside other programs. Neither the memory nor the stri
 | The glass on the home screen is tinted light grey, and its icons and writing are dark. The wallpapers are kept | They can be read on every picture |
 | Poppins is built into the program (`shell/fonts`, SIL Open Font License), not fetched | No network connection, and it looks the same everywhere. About 0.5 MB |
 | Documents and spreadsheets keep their own fonts, and the terminal stays dark | What is written is not part of the interface |
+
+## 2026-12-15: Apps from Flathub, downloads and dates
+
+| Decision | Reason |
+|---|---|
+| Flathub is off until turned on under Settings, App stores. Then **Apps** is on the home screen | Nothing is fetched or shown that was not asked for |
+| Apps are searched for, installed, opened and removed in Albatross's own view. They are not put in the ring | The ring stays as it is, and the view works with keyboard, mouse and touch |
+| `flatpak` does the work, installed for the profile that is logged in | No administrator's password. But each profile downloads and keeps its own copy |
+| An app only reaches `~/Albatross`, and neither of the message buses. Albatross sets this before every installation and start, and does neither if it cannot | Apps often ask for the whole disk, which would give them accounts and chats. `host:reset` forgets what the app asked for; denying only `host` leaves some of it |
+| Firefox downloads to `~/Albatross`, and it is told to other programs as the folder for downloads and documents | What is fetched is found at the top of Diggy |
+| Diggy shows when a file was made. Saving in Inks and Cells keeps the date, in an attribute of the file (`user.albatross.created`) | Saving replaces the file, which the disk sees as a new one |
+
+Measured in the ARM virtual machine:
+
+- One app, GNOME Text Editor, with what it needs takes **1.7 GB** of disk. Apps that share these parts take less. This weighs on an old computer with a small disk.
+- After Text Editor had run and been closed, 322 MB of 1966 MB were in use. That is not the measurement of idle memory in the goals.
+- Without the limit, Text Editor could list `~/.config/albatross`.
+
+Not tried on Linux: the limit, the choosing of files inside a limited app, the icons from the catalogue, and the folders for downloads. A file that another program saves by replacing it gets a new creation date.
 
 ## Open questions
 

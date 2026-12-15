@@ -16,7 +16,7 @@ Item {
     property int currentIndex: 0
     // Shown in the Tick Tock icon, and as a date when it is highlighted.
     property date now: new Date()
-    readonly property bool onClock: apps.length > 0 && apps[currentIndex].icon === "clock"
+    readonly property bool onClock: apps[currentIndex]?.icon === "clock"
 
     // The picture behind the home screen.
     property Image backdrop: null
@@ -70,6 +70,13 @@ Item {
     readonly property real fanRadius: fanItems.length > 5 ? 130 : 115
     // The free angle on each side of the app whose documents are shown.
     readonly property real fanGap: (fanItems.length > 5 ? 50 : 42) * Math.PI / 180
+
+    // An icon can come and go, as Apps does.
+    onAppsChanged: {
+        closeFan()
+        moved = -1
+        currentIndex = Math.max(0, Math.min(currentIndex, apps.length - 1))
+    }
 
     signal activated(var app)
     signal recentRequested(int index)
@@ -317,7 +324,7 @@ Item {
               ? (ring.fanItems[ring.fanCurrent].path === "" ? ring.apps[ring.fanIndex].newLabel
                  : ring.fanItems[ring.fanCurrent].all ? "All of On Deck"
                  : ring.fanItems[ring.fanCurrent].name)
-              : ring.apps.length ? ring.apps[ring.currentIndex].name : ""
+              : ring.apps[ring.currentIndex]?.name ?? ""
     }
 
     ArcText {

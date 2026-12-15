@@ -8,12 +8,16 @@
 #include <QDesktopServices>
 #include "accounts.h"
 #include "courier.h"
+#include "created.h"
+#include "document.h"
 #include "fakes.h"
+#include "foldermodel.h"
 #include "fonts.h"
 #include "mailbox.h"
 #include "mime.h"
 #include "otherwindows.h"
 #include "profiles.h"
+#include "spreadsheet.h"
 #include "terminal.h"
 
 #include <QDir>
@@ -139,7 +143,7 @@ private slots:
         QCOMPARE(currentIndex(), 1);
         press(Qt::Key_Left);
         press(Qt::Key_Left);
-        QCOMPARE(currentIndex(), 11);
+        QCOMPARE(currentIndex(), 10); // Apps is not there yet.
         press(Qt::Key_Right);
         QCOMPARE(currentIndex(), 0);
     }
@@ -698,7 +702,7 @@ private slots:
         // The same drives are handled in Settings.
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Drives");
+        clickItem("topic-Diggy");
         QVERIFY(find("toggle-onedrive")->property("checked").toBool());
         screenshot("settings-drives");
         clickItem("toggle-onedrive");
@@ -1187,6 +1191,158 @@ private slots:
         QFile file(m_root + "/From Excel.xlsx");
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), original);
+    }
+
+    // --- Downloads, dates and apps from Flathub ---
+
+    void downloadsAndDocumentsGoToDiggy()
+    {
+        QVERIFY(QDir(m_outside).mkpath(".config"));
+        const QString path = m_outside + "/.config/user-dirs.dirs";
+        QFile before(path);
+        QVERIFY(before.open(QIODevice::WriteOnly));
+        before.write("XDG_MUSIC_DIR=\"$HOME/Music\"\nXDG_DOWNLOAD_DIR=\"$HOME/Downloads\"\n");
+        before.close();
+
+        FolderModel::pointAppsHere();
+        FolderModel::pointAppsHere(); // At every start.
+
+        QFile after(path);
+        QVERIFY(after.open(QIODevice::ReadOnly));
+        QCOMPARE(after.readAll(), QByteArray("XDG_MUSIC_DIR=\"$HOME/Music\"\n"
+                                             "XDG_DOWNLOAD_DIR=\"$HOME/Albatross\"\n"
+                                             "XDG_DOCUMENTS_DIR=\"$HOME/Albatross\"\n"));
+    }
+
+    void savingKeepsTheCreationDate()
+    {
+        // Saving replaces the file, which would else make it new.
+        const QDateTime then = QDateTime::fromMSecsSinceEpoch(1600000000000);
+        const QString letter = m_root + "/Dated.docx";
+        const QString sums = m_root + "/Dated.xlsx";
+        QVERIFY(Document::writeEmpty(letter));
+        QVERIFY(Spreadsheet::writeEmpty(sums));
+        Created::keep(letter, then);
+        Created::keep(sums, then);
+        QCOMPARE(Created::of(letter), then); // The disk keeps it.
+        QVERIFY(Document::writeEmpty(letter));
+        QVERIFY(Spreadsheet::writeEmpty(sums));
+        QCOMPARE(Created::of(letter), then);
+        QCOMPARE(Created::of(sums), then);
+
+        // Diggy shows it in a column of its own.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root)));
+        QTRY_VERIFY(find("created-Dated.docx"));
+        QCOMPARE(text("created-Dated.docx"), "2020-09-13");
+        QCOMPARE(text("createdHeading"), "Creation date");
+        screenshot("files-dates");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QVERIFY(QFile::remove(letter));
+        QVERIFY(QFile::remove(sums));
+    }
+
+    void flathubAddsAppsAndRunsThem()
+    {
+        // A stand-in for flatpak, which writes down what it is asked.
+        const QString script = m_home.path() + "/flatpak";
+        const QString log = m_home.path() + "/flatpak.log";
+        QFile file(script);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("#!/bin/sh\n"
+                   "here=$(dirname \"$0\")\n"
+                   "echo \"$@\" >> \"$here/flatpak.log\"\n"
+                   "case $1 in\n"
+                   "list) [ -f \"$here/has\" ] && printf 'org.example.Paint\\tPaint\\t2.0\\t5 MB\\n' ;;\n"
+                   "search) printf 'org.example.Paint\\tPaint\\tDraw pictures\\n' ;;\n"
+                   "install) touch \"$here/has\" ;;\n"
+                   "uninstall) rm -f \"$here/has\" ;;\n"
+                   "esac\n"
+                   "exit 0\n");
+        file.close();
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_FLATPAK", script.toLocal8Bit());
+        const auto asked = [&log] {
+            QFile file(log);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        QVERIFY(!find("app-Apps"));
+        clickApp("app-Settings");
+        clickItem("topic-App stores");
+        screenshot("settings-app-stores");
+        clickItem("toggle-flathub");
+        QVERIFY(settingsContain("flathub=true"));
+        closeWithEscape();
+        QTRY_VERIFY(find("app-Apps"));
+        QTest::qWait(300);
+        screenshot("home-with-apps");
+
+        clickApp("app-Apps");
+        QTRY_COMPARE(focused(), "tab-installed");
+        // Nothing is contacted by looking.
+        QTRY_VERIFY(asked().contains("list --user"));
+        QVERIFY(!asked().contains("remote-add"));
+
+        clickItem("tab-flathub");
+        QTRY_COMPARE(focused(), "storeSearch");
+        type("paint");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("act-org.example.Paint"));
+        QTest::qWait(200);
+        screenshot("apps-search");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "act-org.example.Paint");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("act-org.example.Paint"), "Open");
+        QCOMPARE(focused(), "act-org.example.Paint");
+
+        // Shut in first, then installed.
+        const QString installing = asked();
+        const int shut = installing.indexOf("override --user --nofilesystem=host:reset "
+                                            "--filesystem=~/Albatross");
+        QVERIFY(shut >= 0);
+        QVERIFY(installing.indexOf("install --user --noninteractive flathub org.example.Paint") > shut);
+
+        QFile::remove(log);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(asked().contains("run --user org.example.Paint"));
+        QVERIFY(asked().indexOf("override --user") < asked().indexOf("run --user"));
+
+        press(Qt::Key_Up);
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "tab-flathub");
+        press(Qt::Key_Left);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("remove-org.example.Paint"));
+        QTest::qWait(200);
+        press(Qt::Key_Down);
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "remove-org.example.Paint");
+        screenshot("apps-installed");
+        press(Qt::Key_Return);
+        QCOMPARE(focused(), "keepApp"); // Removing asks first.
+        press(Qt::Key_Right);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(asked().contains("uninstall --user --noninteractive --unused"));
+        QTRY_VERIFY(!find("remove-org.example.Paint"));
+        QTRY_COMPARE(focused(), "tab-installed");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        // Turned off, the icon is gone.
+        clickApp("app-Settings");
+        clickItem("topic-App stores");
+        clickItem("toggle-flathub");
+        closeWithEscape();
+        QTRY_VERIFY(!find("app-Apps"));
+        QVERIFY(settingsContain("flathub=false"));
+        qunsetenv("ALBATROSS_FLATPAK");
     }
 
     void aFolderIsDeletedFromTheTree()

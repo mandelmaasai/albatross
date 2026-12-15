@@ -36,6 +36,19 @@ Only when **Check for updates** or **Install** is pressed under Settings, About.
 | github.com, and the download address it gives (under githubusercontent.com) | Install: the new version |
 | Debian package servers | Install: what the new version needs |
 
+### Apps from Flathub
+
+Off until Flathub is turned on under Settings, App stores. Turning it on contacts nothing, and nor does looking at what is installed, opening an app or removing one. The work is done by `flatpak`, installed for the profile that is logged in. Flathub and those who carry its downloads see the computer's network address and what is fetched.
+
+| Connects to | When |
+|---|---|
+| dl.flathub.org | The first search or installation: how to reach Flathub and check its signatures. A search, when the catalogue is more than a day old: the catalogue with icons, which is then searched on the computer, so the words are not sent. Install: the app and what it needs |
+| The maker's own download address | Install, for the few apps that Flathub may not hand out itself |
+
+An installed app is made by someone else and makes its own connections, which Albatross does not control. This list has not been checked against the traffic.
+
+Before an app is installed or opened, Albatross limits what it reaches: of the user's files only `~/Albatross`, and no talking to other programs on the computer's message buses. This keeps a well-behaved app away from accounts, chats and settings. It is not a promise against an app that is made to get out.
+
 ### Albatross's own views
 
 These speak directly with the company's servers, always encrypted, and fetch no advertisements or tracking scripts. Requests only name the program as "Albatross".
