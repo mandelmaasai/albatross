@@ -64,6 +64,11 @@ jobs:
               ctest --test-dir build --output-on-failure &&
               cd build && cpack"
 
+      # The tests print a lot. This is what failed, in a few lines.
+      - name: What failed
+        if: failure()
+        run: grep -h -B1 -A4 'FAIL!' build/Testing/Temporary/LastTest.log || true
+
       # What the package puts in place, and that it can be installed at all.
       - name: Install the package
         run: |
