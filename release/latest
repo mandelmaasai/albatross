@@ -1,5 +1,5 @@
 albatross 1
-version 0.4.6
-note Light theme, and a way back from Firefox
-file d47e35b4732e55eda46fa68d297e4ca0e76e08702b7ea16df37e301a0f47993b albatross_0.4.6_amd64.deb
-file 6665d63eed16bab2bc006f85ced02f28025a7c472826bdad4c5571c07a3980d8 albatross_0.4.6_arm64.deb
+version 0.5
+note Apps from Flathub
+file f3195a76022d674dfee7ab481a3f01352ca80fc3686adaeda01a8a0a06a2ea65 albatross_0.5_amd64.deb
+file 154d47b3b13c2f450310ce3ab98fb321dacc1cf13e45b62e2b32117feddc3820 albatross_0.5_arm64.deb
