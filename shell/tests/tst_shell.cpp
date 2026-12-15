@@ -2477,7 +2477,8 @@ private slots:
     void settingsAndPowerHaveTheirPlacesByTheBird()
     {
         // Past the icon furthest to the left is Settings, and below it power.
-        goTo("app-Inks");
+        // With eleven icons, as long as Apps is not there, that is Terminal.
+        goTo("app-Terminal");
         press(Qt::Key_Left);
         QCOMPARE(focused(), "app-Settings");
         QCOMPARE(find("appName")->property("text").toString(), "Settings");
@@ -2507,7 +2508,7 @@ private slots:
         press(Qt::Key_Down);
         QCOMPARE(focused(), "powerButton");
         press(Qt::Key_Right); // Back out to the ring,
-        goTo("app-Video");
+        goTo("app-Tick Tock");
         press(Qt::Key_Down);  // and in again from the lowest icon.
         QCOMPARE(focused(), "powerButton");
         press(Qt::Key_Up);
@@ -2543,7 +2544,7 @@ private slots:
         look();
         QCOMPARE(icon(), "wifi-3.svg");
         QVERIFY(visible("plugIcon") && !visible("charge"));
-        goTo("app-Inks");
+        goTo("app-Terminal");
         press(Qt::Key_Left);
         press(Qt::Key_Down);
         QCOMPARE(find("appName")->property("text").toString(), "Connected");

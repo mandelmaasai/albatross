@@ -225,6 +225,13 @@ Measured in the ARM virtual machine:
 
 Not tried on Linux: the limit, the choosing of files inside a limited app, the icons from the catalogue, and the folders for downloads. A file that another program saves by replacing it gets a new creation date.
 
+## 2026-12-15: One branch
+
+| Decision | Reason |
+|---|---|
+| Work happens on one branch, `main`, and not on a new branch for each thing. The `apps` branch is merged into `main` when its tests pass | Several sessions share one folder, so a branch switch or a commit in one changes the files of the others. One branch is simpler for one developer |
+| GitHub's build is the check that `main` builds, and a version is made only after a green build | Without branches, nothing else stops a broken commit |
+
 ## Open questions
 
 - Passwords and names have to be written with a keyboard. An on-screen keyboard is needed for touch and gamepad, above all on the login screen.

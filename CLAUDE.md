@@ -44,7 +44,8 @@ The reasons are in `docs/decisions.md`. Record new and changed decisions there.
 
 ## Ways of working
 
-- Small steps, one branch per thing.
-- `main` must always build.
+- Small steps. One branch for the work, not one per thing: no new branch is made unless the developer asks. Several sessions can share the folder, and a branch switch or a commit in one changes the files of the others.
+- Work on `main`. A version is made from `main`, and `main` must always build: wait for a green build in GitHub before making one.
+- Commit and push only when the developer asks.
 - Everything in the repository and the interface is in English. The developer writes in Swedish, so reply in Swedish.
 - Do not claim that a goal in `docs/goals.md` is met until it has been measured.
