@@ -1,5 +1,8 @@
 #include "otherwindows.h"
 
+#include <QDateTime>
+#include <algorithm>
+
 #ifdef ALBATROSS_WAYLAND
 #include <LayerShellQt/Window>
 #include <QGuiApplication>
@@ -19,6 +22,59 @@ void OtherWindows::close()
 {
     if (otherInFront())
         emit closeAsked(m_front);
+}
+
+void OtherWindows::closeWindow(quint64 id)
+{
+    if (m_windows.value(id).other)
+        emit closeAsked(id);
+}
+
+void OtherWindows::activate(quint64 id)
+{
+    if (m_windows.value(id).other)
+        emit activateAsked(id);
+}
+
+void OtherWindows::showAlbatross()
+{
+    emit albatrossAsked();
+}
+
+bool OtherWindows::activateBrowser()
+{
+    const QVariantList windows = list();
+    for (const QVariant &window : windows) {
+        const QVariantMap found = window.toMap();
+        if (found.value(QStringLiteral("appId")).toString().startsWith(QLatin1String("firefox"),
+                                                                       Qt::CaseInsensitive)) {
+            emit activateAsked(found.value(QStringLiteral("id")).toULongLong());
+            return true;
+        }
+    }
+    return false;
+}
+
+QVariantList OtherWindows::list() const
+{
+    QList<quint64> ids;
+    for (auto it = m_windows.cbegin(); it != m_windows.cend(); ++it) {
+        if (it->other && !it->child)
+            ids.append(it.key());
+    }
+    std::sort(ids.begin(), ids.end(), [this](quint64 a, quint64 b) {
+        return m_windows.value(a).used > m_windows.value(b).used;
+    });
+    QVariantList result;
+    for (const quint64 id : std::as_const(ids)) {
+        const Entry &entry = m_windows.value(id);
+        result.append(QVariantMap{{QStringLiteral("id"), id},
+                                  {QStringLiteral("appId"), entry.appId},
+                                  {QStringLiteral("title"), entry.title},
+                                  {QStringLiteral("used"), entry.used},
+                                  {QStringLiteral("front"), m_inFront && id == m_front}});
+    }
+    return result;
 }
 
 void OtherWindows::placeStrip(QQuickWindow *strip)
@@ -43,12 +99,21 @@ void OtherWindows::placeStrip(QQuickWindow *strip)
 #endif
 }
 
-void OtherWindows::update(quint64 id, const QString &appId, const QString &title, bool activated)
+void OtherWindows::update(quint64 id, const QString &appId, const QString &title, bool activated,
+                          bool child)
 {
-    m_windows.insert(id, {appId != QLatin1String(own), title});
-    if (activated)
+    // A window is in use when it appears, and each time it is the one in front.
+    const bool known = m_windows.contains(id);
+    Entry entry{appId != QLatin1String(own), child, appId, title,
+                known ? m_windows.value(id).used : QDateTime::currentMSecsSinceEpoch()};
+    if (activated) {
+        if (m_front != id)
+            entry.used = QDateTime::currentMSecsSinceEpoch();
         m_front = id;
+    }
+    m_windows.insert(id, entry);
     look();
+    emit listChanged();
 }
 
 void OtherWindows::remove(quint64 id)
@@ -57,6 +122,7 @@ void OtherWindows::remove(quint64 id)
     if (m_front == id)
         m_front = 0;
     look();
+    emit listChanged();
 }
 
 // Shows a new window at once, and waits a moment before saying there is none.

@@ -71,9 +71,17 @@ FocusScope {
             id: homeButton
 
             objectName: "homeButton"
-            KeyNavigation.tab: backButton
+            KeyNavigation.tab: switchButton
             KeyNavigation.backtab: address
             onClicked: browser.homeClicked()
+        }
+        SwitchButton {
+            id: switchButton
+
+            objectName: "switchButton"
+            KeyNavigation.tab: backButton
+            KeyNavigation.backtab: homeButton
+            onClicked: Switching.asked()
         }
         BarButton {
             id: backButton
@@ -82,7 +90,7 @@ FocusScope {
             text: "Back"
             enabled: view.canGoBack
             KeyNavigation.tab: address
-            KeyNavigation.backtab: homeButton
+            KeyNavigation.backtab: switchButton
             onClicked: view.goBack()
         }
     }
@@ -151,6 +159,7 @@ FocusScope {
 
     Shortcut {
         sequence: "Ctrl+L"  // Cmd+L on Mac
+        enabled: browser.visible
         onActivated: {
             address.forceActiveFocus()
             address.selectAll()

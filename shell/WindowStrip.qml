@@ -11,6 +11,9 @@ Window {
     readonly property real unit: Math.max(1, Math.min(Screen.width / 1280, Screen.height / 720))
     property bool placed: false
 
+    // The button beside the albatross was pressed.
+    signal switchAsked()
+
     objectName: "strip"
     title: "Albatross"
     width: Screen.width
@@ -49,9 +52,20 @@ Window {
             onClicked: OtherWindows.close()
         }
 
+        SwitchButton {
+            id: switcher
+
+            objectName: "stripSwitch"
+            x: 80
+            y: 6
+            width: 64
+            height: 64
+            onClicked: strip.switchAsked()
+        }
+
         Text {
             objectName: "stripTitle"
-            anchors.left: button.right
+            anchors.left: switcher.right
             anchors.right: parent.right
             anchors.margins: 16
             anchors.verticalCenter: parent.verticalCenter

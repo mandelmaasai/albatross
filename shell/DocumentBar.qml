@@ -29,7 +29,7 @@ AppBar {
         width: Math.min(implicitWidth, parent.width * 0.4)
         model: Paths.crumbs(bar.root, bar.folder)
         KeyNavigation.tab: pencil
-        KeyNavigation.backtab: bar.homeButton
+        KeyNavigation.backtab: bar.switchButton
         onChosen: folderPath => bar.folderChosen(folderPath)
     }
 

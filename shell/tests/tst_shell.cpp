@@ -685,7 +685,11 @@ private slots:
         press(Qt::Key_Backtab);
         QCOMPARE(focused(), "tab-harddrive");
         press(Qt::Key_Backtab);
+        QCOMPARE(focused(), "switchButton");
+        press(Qt::Key_Backtab);
         QCOMPARE(focused(), "homeButton");
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "switchButton");
         press(Qt::Key_Tab);
         QCOMPARE(focused(), "tab-harddrive");
         press(Qt::Key_Tab);

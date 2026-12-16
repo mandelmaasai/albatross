@@ -255,7 +255,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             text: "+ New"
             KeyNavigation.tab: onDeck.tab === "complete" ? clearButton : activeTab
-            KeyNavigation.backtab: topBar.homeButton
+            KeyNavigation.backtab: topBar.switchButton
             KeyNavigation.down: activeTab
             onClicked: newSheet.ask()
         }

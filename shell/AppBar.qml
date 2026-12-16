@@ -8,6 +8,7 @@ Rectangle {
     property string title
     property url icon
     property alias homeButton: home
+    property alias switchButton: switcher
     property alias homeObjectName: home.objectName
     default property alias content: slot.data
 
@@ -37,9 +38,17 @@ Rectangle {
         HomeButton {
             id: home
 
-            KeyNavigation.tab: bar.following
+            KeyNavigation.tab: switcher
             KeyNavigation.backtab: bar.previous
             onClicked: bar.homeClicked()
+        }
+        SwitchButton {
+            id: switcher
+
+            objectName: "switchButton"
+            KeyNavigation.tab: bar.following
+            KeyNavigation.backtab: home
+            onClicked: Switching.asked()
         }
         Image {
             anchors.verticalCenter: parent.verticalCenter

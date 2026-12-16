@@ -474,6 +474,8 @@ FocusScope {
 
     Shortcut {
         sequences: [StandardKey.Save]
+        // Not while another app is in front of this one.
+        enabled: writer.visible
         onActivated: writer.save()
     }
     // As in Word: Ctrl+Alt and a number.

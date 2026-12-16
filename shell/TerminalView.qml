@@ -62,6 +62,12 @@ Rectangle {
         font.pixelSize: 18
     }
 
+    // Back from another app, the keys go to the terminal again.
+    onVisibleChanged: {
+        if (visible)
+            terminal.forceActiveFocus()
+    }
+
     Component.onCompleted: {
         terminal.start(view.command)
         terminal.forceActiveFocus()

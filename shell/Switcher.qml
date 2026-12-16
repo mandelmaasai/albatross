@@ -1,0 +1,231 @@
+import QtQuick
+
+// The open apps, as a row of cards over the screen, to go from one to another:
+// the home screen first, then each app, the one used last first. A card shows
+// the app's icon and name and a small picture of how it was left. A window of
+// another program has no picture, since Albatross cannot see inside it.
+FocusScope {
+    id: switcher
+
+    // Each: kind ("home", "own" or "other"), name, picture (the icon), thumb (how
+    // it looked, or empty), current, and what is needed to go there (key for an
+    // app of Albatross's, id for a window).
+    property var entries: []
+    readonly property int count: entries.length
+    readonly property real gap: 16
+    readonly property real cardWidth: Math.max(120, Math.min(260,
+            (width - 64 - (count - 1) * gap) / Math.max(1, count)))
+    readonly property real thumbHeight: Math.round(cardWidth * 0.625)
+    readonly property real cardHeight: 52 + thumbHeight + 8
+
+    signal picked(var entry)
+    signal dismissed()
+
+    // Shows the cards, with the keyboard on the one most likely to be wanted:
+    // the one used before this.
+    function begin() {
+        visible = true
+        let index = entries.findIndex((entry, i) => i > 0 && !entry.current)
+        if (index < 0)
+            index = 0
+        cards.itemAt(index).forceActiveFocus()
+    }
+
+    objectName: "switcher"
+    anchors.fill: parent
+    visible: false
+    z: 20
+
+    // Esc closes, and no key goes through to what is underneath.
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_Escape && !event.isAutoRepeat)
+            switcher.dismissed()
+        event.accepted = true
+    }
+
+    // Touching beside the cards closes it, too.
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.scrim
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: switcher.dismissed()
+        }
+    }
+
+    Rectangle {
+        id: band
+
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width
+        height: switcher.cardHeight + 120
+        color: "#e6f5f5f4"
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: switcher.dismissed()
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 22
+            text: "Where do you want to go?"
+            color: Theme.text
+            font.pixelSize: 22
+            font.weight: Font.Medium
+        }
+
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 66
+            spacing: switcher.gap
+
+            Repeater {
+                id: cards
+
+                model: switcher.entries
+
+                delegate: Rectangle {
+                    id: card
+
+                    required property var modelData
+                    required property int index
+                    readonly property bool home: modelData.kind === "home"
+
+                    objectName: "switch-" + modelData.name
+                    width: switcher.cardWidth
+                    height: switcher.cardHeight
+                    radius: 14
+                    color: area.containsMouse ? Theme.hover : Theme.panel
+                    // The ring is where the keyboard or gamepad is, and only one has it.
+                    border.color: activeFocus ? Theme.focus : Theme.edge
+                    border.width: activeFocus ? 5 : 2
+                    activeFocusOnTab: true
+
+                    Keys.onPressed: event => {
+                        const key = event.key
+                        if (key === Qt.Key_Return || key === Qt.Key_Enter || key === Qt.Key_Space) {
+                            if (!event.isAutoRepeat)
+                                switcher.picked(card.modelData)
+                        } else if (key === Qt.Key_Right || key === Qt.Key_Left) {
+                            const next = cards.itemAt(card.index + (key === Qt.Key_Right ? 1 : -1))
+                            if (next)
+                                next.forceActiveFocus()
+                        } else if (key === Qt.Key_Down) {
+                            closeButton.forceActiveFocus()
+                        } else if (key !== Qt.Key_Tab && key !== Qt.Key_Backtab) {
+                            return
+                        }
+                        event.accepted = key !== Qt.Key_Tab && key !== Qt.Key_Backtab
+                    }
+
+                    Image {
+                        id: icon
+
+                        x: 14
+                        y: 10
+                        width: 32
+                        height: 32
+                        source: card.modelData.picture
+                        sourceSize: Qt.size(64, 64)
+                        fillMode: Image.PreserveAspectFit
+                        // The bird is white, for a dark disc.
+                        visible: !card.home
+                    }
+                    Rectangle {
+                        x: 14
+                        y: 10
+                        width: 32
+                        height: 32
+                        radius: 16
+                        color: Theme.button
+                        visible: card.home
+
+                        Image {
+                            anchors.centerIn: parent
+                            source: card.modelData.picture
+                            sourceSize: Qt.size(40, 20)
+                        }
+                    }
+                    Text {
+                        anchors.left: icon.right
+                        anchors.leftMargin: 10
+                        anchors.right: parent.right
+                        anchors.rightMargin: 14
+                        y: 10
+                        height: 32
+                        verticalAlignment: Text.AlignVCenter
+                        // The names of windows are chosen by their programs.
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        text: card.modelData.name
+                        color: Theme.text
+                        font.pixelSize: 17
+                        font.weight: Font.Medium
+                    }
+
+                    // How the app was left, or its icon where it cannot be seen.
+                    Rectangle {
+                        x: 8
+                        y: 52
+                        width: parent.width - 16
+                        height: switcher.thumbHeight
+                        radius: 8
+                        clip: true
+                        color: Theme.page
+                        border.color: Theme.line
+
+                        Image {
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            visible: card.modelData.thumb !== ""
+                            source: card.modelData.thumb
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            cache: false
+                        }
+                        Image {
+                            anchors.centerIn: parent
+                            visible: card.modelData.thumb === ""
+                            source: card.modelData.picture
+                            sourceSize: Qt.size(96, 96)
+                            width: Math.min(64, parent.height - 16)
+                            height: width
+                            fillMode: Image.PreserveAspectFit
+                        }
+                        Text {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.bottomMargin: 6
+                            visible: card.modelData.current
+                            text: "You are here"
+                            color: Theme.muted
+                            font.pixelSize: 12
+                        }
+                    }
+
+                    MouseArea {
+                        id: area
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: switcher.picked(card.modelData)
+                    }
+                }
+            }
+        }
+
+        BarButton {
+            id: closeButton
+
+            objectName: "closeSwitcher"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 12
+            text: "✕  Close"
+            Keys.onUpPressed: cards.itemAt(0).forceActiveFocus()
+            onClicked: switcher.dismissed()
+        }
+    }
+}

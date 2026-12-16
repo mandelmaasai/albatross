@@ -92,6 +92,10 @@ FocusScope {
                 objectName: "homeButton"
                 onClicked: settings.homeClicked()
             }
+            SwitchButton {
+                objectName: "switchButton"
+                onClicked: Switching.asked()
+            }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Settings"

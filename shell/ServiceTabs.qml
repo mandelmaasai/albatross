@@ -217,6 +217,10 @@ FocusScope {
             objectName: "homeButton"
             onClicked: tabbed.homeClicked()
         }
+        SwitchButton {
+            objectName: "switchButton"
+            onClicked: Switching.asked()
+        }
         Image {
             anchors.verticalCenter: parent.verticalCenter
             source: tabbed.icon

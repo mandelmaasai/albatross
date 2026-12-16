@@ -572,7 +572,7 @@ FocusScope {
                     text: "Computer"
                     icon: "harddrive.svg"
                     checked: files.drive === ""
-                    KeyNavigation.backtab: topBar.homeButton
+                    KeyNavigation.backtab: topBar.switchButton
                     onActiveFocusChanged: if (activeFocus) driveTabs.reveal(this)
                     onClicked: {
                         forceActiveFocus()

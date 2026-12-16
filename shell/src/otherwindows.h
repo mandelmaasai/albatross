@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QQuickWindow>
 #include <QTimer>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 // The windows of other programs, such as Firefox. Albatross cannot draw inside
@@ -22,6 +23,11 @@ class OtherWindows : public QObject
     Q_PROPERTY(bool inFront READ inFront NOTIFY inFrontChanged)
     // What that window calls itself.
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
+    // The windows of other programs, the one used last first. Each is an id, the
+    // program's name for itself (appId), its title, when it was last used (in
+    // milliseconds) and whether it is the one in front. Dialogs that belong to
+    // another window are not in it.
+    Q_PROPERTY(QVariantList list READ list NOTIFY listChanged)
 
 public:
     // The name Albatross's own window goes by, which main() gives it.
@@ -31,27 +37,45 @@ public:
 
     bool inFront() const { return m_inFront; }
     QString title() const { return m_title; }
+    QVariantList list() const;
 
     // Closes the window in front, if it is another program's.
     Q_INVOKABLE void close();
+    // Closes one of the windows in the list.
+    Q_INVOKABLE void closeWindow(quint64 id);
+    // Brings a window in the list to the front.
+    Q_INVOKABLE void activate(quint64 id);
+    // Brings Albatross's own window to the front, above the other programs'.
+    Q_INVOKABLE void showAlbatross();
+    // Brings the browser's window to the front, if it has one. False if not.
+    Q_INVOKABLE bool activateBrowser();
     // Puts a window along the top of the screen, above other programs' windows,
     // which get the room below it. To be called before it is first shown, and
     // again if its height changes.
     Q_INVOKABLE void placeStrip(QQuickWindow *strip);
 
     // A window has appeared or changed. "activated": it is the one typed in.
-    void update(quint64 id, const QString &appId, const QString &title, bool activated);
+    // "child": a dialog that belongs to another window.
+    void update(quint64 id, const QString &appId, const QString &title, bool activated,
+                bool child = false);
     void remove(quint64 id);
 
 signals:
     void inFrontChanged();
     void titleChanged();
+    void listChanged();
     void closeAsked(quint64 id);
+    void activateAsked(quint64 id);
+    void albatrossAsked();
 
 private:
     struct Entry {
         bool other = false;
+        bool child = false;
+        QString appId;
         QString title;
+        // When it was last in front, in milliseconds.
+        qint64 used = 0;
     };
 
     bool otherInFront() const { return m_windows.value(m_front).other; }

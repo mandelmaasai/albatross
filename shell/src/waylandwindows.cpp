@@ -37,7 +37,10 @@ public:
     void done(Toplevel *toplevel);
     void closed(Toplevel *toplevel);
     void close(quint64 id);
+    void activate(quint64 id);
+    void activateOwn();
     void bind(wl_registry *registry, uint32_t name, uint32_t version);
+    void bindSeat(wl_registry *registry, uint32_t name);
     void finished();
 
 private:
@@ -45,6 +48,8 @@ private:
     wl_display *m_display;
     wl_registry *m_registry = nullptr;
     zwlr_foreign_toplevel_manager_v1 *m_manager = nullptr;
+    // Asked for by the protocol when a window is brought to the front.
+    wl_seat *m_seat = nullptr;
     QHash<quint64, Toplevel *> m_toplevels;
     quint64 m_last = 0;
 };
@@ -110,6 +115,8 @@ const wl_registry_listener registryListener = {
     [](void *data, wl_registry *registry, uint32_t name, const char *interface, uint32_t version) {
         if (std::strcmp(interface, zwlr_foreign_toplevel_manager_v1_interface.name) == 0)
             static_cast<Watcher *>(data)->bind(registry, name, version);
+        else if (std::strcmp(interface, wl_seat_interface.name) == 0)
+            static_cast<Watcher *>(data)->bindSeat(registry, name);
     },
     // global_remove
     [](void *, wl_registry *, uint32_t) {},
@@ -119,6 +126,8 @@ Watcher::Watcher(OtherWindows *windows, wl_display *display)
     : QObject(windows), m_windows(windows), m_display(display)
 {
     connect(windows, &OtherWindows::closeAsked, this, &Watcher::close);
+    connect(windows, &OtherWindows::activateAsked, this, &Watcher::activate);
+    connect(windows, &OtherWindows::albatrossAsked, this, &Watcher::activateOwn);
     // The answers arrive with Qt's own events.
     m_registry = wl_display_get_registry(display);
     wl_registry_add_listener(m_registry, &registryListener, this);
@@ -131,6 +140,8 @@ Watcher::~Watcher()
         delete toplevel;
     }
     finished();
+    if (m_seat)
+        wl_seat_destroy(m_seat);
     wl_registry_destroy(m_registry);
 }
 
@@ -139,6 +150,13 @@ void Watcher::bind(wl_registry *registry, uint32_t name, uint32_t version)
     m_manager = static_cast<zwlr_foreign_toplevel_manager_v1 *>(wl_registry_bind(
         registry, name, &zwlr_foreign_toplevel_manager_v1_interface, qMin(version, 3u)));
     zwlr_foreign_toplevel_manager_v1_add_listener(m_manager, &managerListener, this);
+}
+
+void Watcher::bindSeat(wl_registry *registry, uint32_t name)
+{
+    // Only to name the seat when a window is activated, so the first is enough.
+    if (!m_seat)
+        m_seat = static_cast<wl_seat *>(wl_registry_bind(registry, name, &wl_seat_interface, 1));
 }
 
 void Watcher::finished()
@@ -167,7 +185,8 @@ void Watcher::done(Toplevel *toplevel)
         wl_display_flush(m_display);
     }
     toplevel->seen = true;
-    m_windows->update(toplevel->id, toplevel->appId, toplevel->title, toplevel->activated);
+    m_windows->update(toplevel->id, toplevel->appId, toplevel->title, toplevel->activated,
+                      toplevel->child);
 }
 
 void Watcher::closed(Toplevel *toplevel)
@@ -184,6 +203,28 @@ void Watcher::close(quint64 id)
     if (const Toplevel *toplevel = m_toplevels.value(id)) {
         zwlr_foreign_toplevel_handle_v1_close(toplevel->handle);
         wl_display_flush(m_display);
+    }
+}
+
+void Watcher::activate(quint64 id)
+{
+    const Toplevel *toplevel = m_toplevels.value(id);
+    if (!toplevel || !m_seat)
+        return;
+    // Without this a window that is hidden away stays so.
+    zwlr_foreign_toplevel_handle_v1_unset_minimized(toplevel->handle);
+    zwlr_foreign_toplevel_handle_v1_activate(toplevel->handle, m_seat);
+    wl_display_flush(m_display);
+}
+
+// Albatross's own window is among the windows too, under its own name.
+void Watcher::activateOwn()
+{
+    for (const Toplevel *toplevel : std::as_const(m_toplevels)) {
+        if (toplevel->appId == QLatin1String(OtherWindows::own) && !toplevel->child) {
+            activate(toplevel->id);
+            return;
+        }
     }
 }
 
