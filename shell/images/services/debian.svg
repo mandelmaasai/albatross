@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="64" height="64" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+  <!-- A package box. Drawn for Albatross; it is not Debian's logo. -->
+  <path d="M32 6 56 18v28L32 58 8 46V18z" fill="#c70036"/>
+  <path d="M32 6 56 18 32 30 8 18z" fill="#e8527a"/>
+  <path d="M32 30v28L8 46V18z" fill="#a8002d"/>
+  <path d="M20 12 44 24v8l-6 3v-8L14 15z" fill="#ffffff" opacity=".85"/>
+</svg>

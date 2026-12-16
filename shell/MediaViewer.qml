@@ -108,7 +108,8 @@ Sheet {
             id: deck
 
             objectName: "viewerDeck"
-            text: viewer.onDeck ? "Take off deck" : "+ On Deck"
+            picture: "images/apps/ondeck.svg"
+            text: viewer.onDeck ? "Take off deck" : "On Deck"
             KeyNavigation.tab: close
             KeyNavigation.backtab: close
             Keys.onRightPressed: close.forceActiveFocus()

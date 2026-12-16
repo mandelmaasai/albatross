@@ -103,7 +103,7 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | In Diggy a click on a file chooses it, and what can be done with it is shown as buttons, with Open first. Folders open at once | Nothing is opened by mistake, and everything can be reached without a small menu |
 | Gmail, Outlook, OneDrive, Google Drive and Dropbox have views of their own, written in C++ and QML on Qt Network. The web page remains as a choice | They work like the rest of Albatross and need no web engine. No new dependency |
 | Mail is shown as plain text, only the inbox, and a connection is made for each thing done | Simple, light, and nothing in a mail can report that it was read |
-| Sign-ins use OAuth, except Gmail, which uses an app password. Users register their own app with each company | Albatross never sees those passwords. A registration of Albatross's own is needed before others than the developer can use it easily |
+| Sign-ins use OAuth, except Gmail, which uses an app password. Users register their own app with each company | Albatross never sees those passwords. A registration of Albatross's own is needed before others than the developer can use it easily. Replaced below, 2026-12-16, for everything but Gmail |
 | A file from a cloud drive is fetched to be worked on and sent back when closed. If it was changed there meanwhile, it is saved as a copy | Nothing is written over |
 | "Show new messages on the home screen" is on by default | The number on Squid is expected. It costs memory, so it can be turned off |
 | Folders are renamed, moved and deleted from the three dots in the tree | A click on a folder opens it, so it cannot also choose it |
@@ -193,7 +193,7 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | Other programs' windows are maximized below the strip. A window that fills the screen, such as a film, covers it | The strip is always in the same place, but not in the middle of a film |
 | Alt+F4 closes another program's window, never Albatross | The way from the keyboard, since the keys go to the other program |
 
-Holding Esc does not work inside other programs. Neither the memory nor the strip on a real screen has been tried.
+Holding Esc does not work inside other programs. The keys go to the program in front, and Wayland gives no way to listen to them from outside. Alt+F4 and the strip close them. Neither the memory nor the strip on a real screen has been tried.
 
 ## 2026-12-14: A light interface
 
@@ -232,6 +232,40 @@ Not tried on Linux: the limit, the choosing of files inside a limited app, the i
 | Work happens on one branch, `main`, and not on a new branch for each thing. The `apps` branch is merged into `main` when its tests pass | Several sessions share one folder, so a branch switch or a commit in one changes the files of the others. One branch is simpler for one developer |
 | GitHub's build is the check that `main` builds, and a version is made only after a green build | Without branches, nothing else stops a broken commit |
 
+## 2026-12-15: Apps from Flathub on the home screen, and fewer apps
+
+| Decision | Reason |
+|---|---|
+| Each app installed from Flathub gets a round icon in the ring and opens in a window of its own, with the strip above it. The Apps view only searches, installs and removes | An app is one of the things on the home screen, and is not "inside" another app. The icon stays when Flathub is turned off |
+| The icon is the one the app itself put in `~/.local/share/flatpak/exports`, or else the catalogue's. Albatross asks `flatpak list` at every start | It is asked of the computer only, and nothing is fetched. This costs one short program run at the start, which has not been measured |
+| A second press within four seconds does not start the app again | An app takes a while to show |
+| The Flathub logo is Flathub's own file, unchanged, in `shell/images/services/flathub.svg`. It is licensed CC BY-SA 4.0 and is named in `shell/README.md` | The logo says what the switch and the tab connect to. The licence asks for a mention of the source, and nothing else is changed in it |
+| **Music** and **Video** are removed from the home screen | They were only placeholders. The ring has two icons fewer, which changes where the others lie: Terminal is the furthest to the left, and Tick Tock the lowest |
+
+## 2026-12-15: Inks gets headings and a table of content
+
+| Decision | Reason |
+|---|---|
+| Inks is for writing with pictures and tables, and for structure. Cells stays as it is for spreadsheets | The developer's choice. Tables with functions will come in Inks, using the same calculations as Cells |
+| Paragraphs are Normal or Title 1 to Title 4. They are chosen in the list first in the toolbar, or with Ctrl+Alt and 0 to 4 as in Word | A few levels are enough, and the keys are the ones people know |
+| A title is bold and larger than the text (1.85, 1.5, 1.25 and 1.1 times). Going back to Normal removes the size and the bold, also from what was made bold by hand | The look follows from the level and nothing else needs choosing |
+| In the file a title is Word's own style, `Heading1` to `Heading4`, with the size written in each run as well. Word's headings 1 to 4 are read as titles, and shown in the table of content too. Heading 5 and above are ordinary text | Word and others see the headings. Nothing in the format is Albatross's own |
+| The table of content is a list to the left of the page, "Table of content", with the title under the cursor marked. Click, or Tab and Enter, goes to it | One can see where one is, and go there, with keyboard, mouse and touch |
+| The page is a white sheet, at most 900 pixels wide, on grey | A document looks like a page |
+
+| A table is made with the table button in the toolbar, below the line of the cursor. Its cells work as in Cells (same calculations, same fx window and the same way of marking cells), and it is dragged by the handle in its buttons, or moved with the arrow keys when the handle has the keyboard (Shift for larger steps). It can get a row or a column more or less at the end, and is deleted after a yes | Cells and tables should be one thing to learn. Rows and columns in the middle, formatting of cells and moving by dragging the cells themselves are left out to keep it simple |
+| A table floats over the text. Its place is kept from the left edge of the sheet and the top of the text, not tied to a paragraph. Text does not flow around it | Free movement was asked for. Wrapping text around is much more work, and a table can be put in empty space |
+| In the DOCX file a table is written twice: as an ordinary Word table (named `AlbatrossTable`) with what the cells show, put before the first paragraph that lies below its top, so that Word shows it about right; and as `word/albatross-tables.json` with the exact place, size and what was typed, formulas included. Albatross reads only the second, and only from a file that Albatross made. At most 50 tables of 99 rows and 26 columns, and 4000 characters in a cell | Other programs see the numbers. A formula and a place that Word cannot keep are not lost. A file from another program is never trusted for this |
+| Old HTML documents cannot hold tables. The table button is off there | HTML has no place for it, and such a document is only kept as it is |
+
+| Chosen text becomes a task with "+ On Deck" in the toolbar (or Ctrl+Shift+D): a question first, with the text as the suggestion, then a note in On Deck that says which document it is from. The note holds the text, not a link into the document | The same dialog as in On Deck. A link into a document would break when the text changes |
+
+| A table is sized by its Size button (rows and columns written in a window) or by dragging its lower right corner, which adds and removes rows and columns as it goes; what is in cells that go away is kept until the corner is let go. A column is made wider or narrower by dragging the edge of its letter, or with Alt and the left and right arrows. The widths are saved in the file | Dragging is quick, and the window and the keys give the same for those who cannot drag |
+| The fx button is coloured when the chosen cell has a function. Pressing it then opens the window on that function, with the fields filled in, so that it can be changed. This holds in Cells too. A formula that the window could not have made is not opened there, but the list of functions | One can see where a function is, and change it without writing it again |
+| A picture added in Inks floats like a table: a click chooses it, a frame with a handle for moving appears, a corner makes it larger or smaller in the same shape, Delete or the cross removes it after a yes, and the arrow keys move it. In the DOCX it is also written as a picture paragraph of its own, named `AlbatrossImage`, for other programs, and `word/albatross-images.json` has the exact place and size. Pictures already in the text of older documents stay there, and cannot be moved. In old HTML documents pictures are still put in the text | The same way as for tables, and the file is still an ordinary DOCX |
+
+Not yet: space above a title.
+
 ## Open questions
 
 - Passwords and names have to be written with a keyboard. An on-screen keyboard is needed for touch and gamepad, above all on the login screen.
@@ -244,10 +278,111 @@ Not tried on Linux: the limit, the choosing of files inside a limited app, the i
 - On a computer where the first profile was made on the login screen, who is the administrator? The first Debian user of a virtual machine already is, but a profile made by Albatross is not.
 - GIFs can be received but not sent. A .gif file has to be made into an H.264 film first: the FFmpeg part of Qt Multimedia could do that on Linux, but Qt on the Mac does not have it.
 - WhatsApp turns away programs that are too old. The library then has to be updated, and Albatross built again. How does that reach an installed computer?
-- Should Albatross register its own app with Microsoft, Google and Dropbox?
+- Gmail still uses an app password. Signing in to it with OAuth needs Google's review of the restricted scope `https://mail.google.com/`. Is that worth it, or should the app password stay?
 
 - How should the web pages in Squid, Robin Email and Diggy work on Linux? The tabs on the Mac use Apple's web engine. Carrying an engine on Linux is heavy, and separate Firefox windows would not be tabs inside Squid.
 - How much memory do the chats need? WhatsApp in particular may be heavy on a 2 GB computer.
 
 - Which old computer will be used for testing?
 - Is there a gamepad to test with?
+
+## 2026-12-16: Settings and Diggy
+
+| Decision | Reason |
+|---|---|
+| In Settings, About comes right after Profile | Who and what this is, before the choices |
+| Under Diggy in Settings, below the drives, there is a pie of the disk: free, Albatross (the system and its settings, which is what is used and not counted elsewhere), Diggy (the folder `~/Albatross`) and Apps (what Flatpak keeps in `~/.local/share/flatpak` and `~/.var/app`, programs and what they need). Squid, Inks, Robin Email and On Deck are Albatross | One can see what takes room on an old, small disk. Measured in the background when Diggy is shown, files with several names counted once. Nothing leaves the computer |
+| In the folder tree of Diggy each folder has a picture: closed, or open when it is opened in the tree or when one is in it or below it. The folder one is in is blue and bold, and lines show what lies in what | One sees where one is |
+| The login screen has the aurora picture as background, the wordmark "albatross" in white and a line of text at the left, and a white card at the right with "Sign in" and a button for each profile, and last "New profile". The chosen profile is a little lighter. Up and down choose, Enter (or a click) opens the password field under the profile, Esc goes back, and up or down from the field goes to another profile. A new profile is made in the same card. No menu and no button in a header | The design the developer gave: a calm picture, and one card to act in. Everything works from the keyboard. The wordmark (`shell/images/wordmark.png`) is the developer's own picture, cut, made smaller and given a clear background |
+
+## 2026-12-16: Debian's own packages as an app store
+
+| Decision | Reason |
+|---|---|
+| Under Settings, App stores, **Debian packages** is a second store, off until turned on. Then **Apps** has a Debian tab beside Flathub (each shows only if it is on), and what is installed from either is under Installed | Debian's packages share the libraries the computer has, where Flathub brings runtimes of its own, which is heavy on a small disk. They are signed by Debian, whose servers are in the privacy list already |
+| Installing, removing and updating the lists is done by `/usr/libexec/albatross/packages` (`distro/package/packages`), run through sudo like `update`. Only the owner may, with their password on standard input, checked by `profiles confirm`. `sudoers` names the three commands without arguments, and the package name comes on standard input | Installing a Debian package runs its scripts as administrator, so this is the largest right Albatross gives. The same pattern as updates: a small program that checks for itself, and no administrator password for the profiles |
+| The program only installs an app that is in Debian's `main` (not contrib or non-free), whose candidate comes from a source that Debian's own `Release` files name as origin Debian (not backports), whose section is not libraries, languages, documentation, fonts and the like, that is not part of the computer already, and whose installation would not remove anything. It installs without recommended packages. It removes only what it installed itself, and the dependencies it brought along if nothing else uses them, nobody asked for them and removing them takes nothing else away | An app store should not be a way to change the system, take away Albatross itself, or pull in other sources. No other repository is ever added. Without recommended packages less room is used |
+| A Debian app is **not shut in** like a Flathub app: it can reach every file of the profile that runs it, and it is there for every profile. This is said where it is turned on and every time one is installed | The apps are not made for a sandbox, and Debian has none to give. The principle "an app only reaches ~/Albatross" holds for Flathub, and the owner chooses to leave it by installing from Debian |
+| Searching and the list of what is installed need no password and contact nothing: `apt-cache` reads the lists on the computer. **Update lists** and every installation connect to Debian's package servers (installation also updates the lists if they are more than 12 hours old) | Nothing is fetched that was not asked for |
+| An installed Debian app with a window (a `.desktop` file) gets a round icon in the ring like a Flathub app, and is started by its own command. One without a window is listed under Installed only, as "no window to open" | Debian also holds programs for the command line, and Albatross shows only what can be opened. Which packages have windows is not known before they are installed, unless AppStream's data is on the computer (see below) |
+| Debian's versions are older than Flathub's | Debian stable freezes its versions. That is the price of the light and signed alternative |
+
+## 2026-12-16: Groups on the home screen, and icons for apps without one
+
+| Decision | Reason |
+|---|---|
+| An icon held with the mouse or a finger comes loose after 0.25 s (it was 0.5 s), with the keyboard after 0.35 s (it was 0.6 s). From the first moment the icon shrinks a little, and when it is loose it jumps up | One could not tell when moving was possible, and had to hold too long. The little push in, then the jump, is the sign |
+| An app put on another asks "Make a group?" with a name, a colour (10) and a picture (12), and OK shows the group. Leaving the question changes nothing. An app put on a group joins it. Two icons no longer change places | The developer's design. A group is kept in `Prefs.groups`, and takes the place of the app it was put on |
+| A group holds at most 7 apps. Clicking it opens them in small icons, as large as the recent documents under Inks (60 px), with a last small icon to change the group: name, colour, picture, or **Ungroup**. A group with fewer than two apps left (one was removed from the computer) is not shown, and the app that is left is by itself | Small icons are what Albatross already uses for "more in here". Seven is what fits around an icon. The edit icon is there so that a group is not a trap |
+| When the small icons of a group, Inks or On Deck open, every other icon that would be nearer than 112 px to a small icon (138 px below it, where its name is written) is pushed straight away from it, also those that the user has put somewhere. They go back when the small ones close | The small icons lay over the others, mostly when the ring was arranged. This is done by the position of each icon being computed from where the small ones are, so it follows the opening and closing |
+| In Apps, an installed app that has no picture of its own has a **Change icon** button: a colour and a symbol, kept in `Prefs.appIcons` by `flatpak:id` or `debian:id`. **Default** takes it away. An app with a picture cannot be changed | The generic icon made apps look the same. The pictures that apps bring are the apps' own |
+| The colours and symbols are ours: `shell/images/glyphs/*.svg`, simple shapes drawn for Albatross | Nothing to credit, and a few hundred bytes each |
+| A Debian app made for the command line (`Terminal=true` in its `.desktop` file, or started through `x-terminal-emulator -e`) is opened in Albatross's own terminal, which runs the command and ends with it. Others are started by their own command, and a start that fails says so in Apps | A server such as mopidy was started with no window and nothing seemed to happen |
+
+## 2026-12-16: On Deck as a table, and the new logos
+
+| Decision | Reason |
+|---|---|
+| Each thing on deck has a name, where it comes from (a blue underlined link, such as "Note from …", in the table and in its window; it opens the file, mail, message or document), a due date, comments and a status. Notes made from text in Inks remember the document, so they have a link too | A thing to do is more than a line of text |
+| The status is a lever from 0 to 100 per cent in steps of ten, with the arrows (Left and Right), the mouse or a finger. 0 is Not started, 100 is Complete, and between is In progress. The tick in the list makes it complete at once, and the tick again takes it back to 0 | The developer's design. Complete is one click, and the lever is for work in between. Before this a thing only had "done", which is 100 |
+| Clicking a thing opens its window (name, source link, due date with Today, Tomorrow and No date, category, progress, comments), saved with **Save** and left with Cancel or Esc. Space still ticks the highlighted row, and Delete removes it. The window used to be opened by clicking only for notes; before this a click went to the source | Everything is worked on in one place, and the source is a link in it |
+| Two tabs: **Active** and **Complete**, with the number of things in each. What reaches 100 moves to Complete. **Clear complete** is there on that tab | Finished things should not be in the way |
+| The columns are Category, Name, Source, Due date and Status. A click on a heading sorts by it, a second click turns the order round, a third goes back to the newest first. A thing with nothing in the column (no due date) is last whichever way it goes. The choice is kept in `Prefs` | The developer's wish: sort by due date and the rest. Every heading can be reached with the keyboard and the arrows |
+| **+ New** asks for a Task or a Category (at most 8). A category has a name, a colour and a picture (the same as for groups on the home screen) and is changed or deleted from its heading (a task keeps living without a category). A task is put in a category from a drop-down list in its window, and a new task made with a category's row highlighted goes in that category | One way to tell things apart |
+| **Group by category**, a box that is ticked, shows the categories as headings with their things under them, and the things with no category last. Unticked, there is one list and each row has the icon of its category | The developer's design, kept in `Prefs` |
+| The circle by the bird on the home screen has the short logo (the bird alone, dark on the frosted glass), and the login screen the wordmark (white). Both are the developer's pictures, cut and made smaller. The old `shell/images/logo.svg` is no longer used | The developer gave the two logos for these two places |
+
+
+## 2026-12-16: Name and kind of file in Inks and Cells, and TXT
+
+| Decision | Reason |
+|---|---|
+| The top bar of Inks and Cells shows the breadcrumb, then the name of the document in bold, then a pencil (as in On Deck). The name is no longer a box to type in. The pencil opens a window with the name and the kind of file, and **Save** applies both. A long breadcrumb shows the nearest folders, and "…" in front where there are more above them | The developer's design. A box that looked like the other fields invited changes by accident, and the kind of file had a place of its own that was easy to miss |
+| What a change of kind would lose is written in the window, under the choice and before Save: formatting for CSV, and pictures, tables and all formatting for TXT. The old file is moved to the trash, as before | One should know before, not after. Nothing is deleted for good except what the new kind cannot hold |
+| Inks keeps a document as **DOCX** (the default) or **TXT**. A TXT file is plain text in UTF-8 (a file that is not UTF-8 is read as Latin-1), with no formatting, tables, pictures or table of content, and the buttons for them are not shown. Any `.txt` file in the document area opens in Inks. Old HTML documents can be changed to DOCX or TXT but not back | Many want a file that every program reads. A TXT file cannot hold more, so the interface does not offer more |
+| A document that is renamed or changes kind is followed by On Deck (`Deck.moved`) | A thing on deck that points to a file should survive the file being renamed |
+
+## 2026-12-16: Pictures for Debian apps in the search, and the bird as a window
+
+| Decision | Reason |
+|---|---|
+| The package `appstream` is installed with Albatross (a dependency of the package, and in the ISO). It makes `apt` fetch AppStream's data with its lists. The program for Debian packages reads it with `gzip` and `awk`, and gives each search result the picture of the package (128 pixels, otherwise 64) if there is one. Many packages have none, and those show the usual picture. **Change icon** stays for installed apps without a picture of their own | The developer asked for pictures in the search. Reading the files ourselves needs no new program and no daemon. The data is about 20 MB of lists and icons on the disk, which is measured when it is used |
+| The bird in the circle of the home screen is a window: where the bird is, the background picture shows through, sharp (the `mask` of `Frost`, with the short logo as the mask), and the circle round it is the frosted glass as before. No graphics effects are used | The developer's wish: the white of the logo is transparent, and the bird is seen through the picture. Done by painting once when the picture changes, as the frost is |
+
+## 2026-12-16: Albatross signs in with its own registered apps
+
+| Decision | Reason |
+|---|---|
+| Albatross has its own registered app with Microsoft (one, for Outlook and OneDrive), Google (Drive) and Dropbox. The user only presses **Sign in** and then signs in on the company's own page | The family and the public cannot be asked to open Azure, which wants a payment card, or Google Cloud Console. Signing in must be one press |
+| The apps' IDs are in `shell/registered-apps.json`, compiled into the program. An ID of a public client is not a secret, and Google's "secret" for a desktop app is not one either | Nothing has to be fetched or configured on the computer, and no new dependency. An empty ID means that no app is registered yet |
+| While no ID is filled in, the view asks for the user's own app as before (`docs/accounts.md`) | The developer can use it before the registrations are done |
+| **Use my own app** under the button lets a user type the ID of an app of their own. The own ID always goes before the built-in one, and a computer that has signed in with one keeps asking for it | A company can stop or limit Albatross's app, and a work account may need a registration of its own |
+| The account file remembers which ID the sign-in used, and that it was Albatross's own. A refresh token only works with the ID it was given to, so a later release with another ID does not sign anybody out. The built-in ID is not offered as the user's own, and is not kept after signing out | The ID can be changed in a new release without the user noticing |
+| Gmail keeps the app password for now | Signing in to Gmail with OAuth needs Google's review of the scope `https://mail.google.com/`, which is not decided. See the open questions |
+| No new network connection | The same companies' servers as in `docs/privacy.md` |
+
+## 2026-12-16: Pages and numbered titles in Inks, a picture for each profile, and a background of one's own
+
+| Decision | Reason |
+|---|---|
+| In Inks a DOCX (and an old HTML document) is shown in pages: A4 sheets, 794 pixels wide as 21 cm is at 96 dpi, with a margin of 2 cm as the file has, and a small space between them. TXT stays one long sheet | Where a page ends is clear. The size of the text is the size of the DOCX, so a page here holds what it holds in Word |
+| The layout itself keeps a line from crossing the end of a page (`QTextDocument::setPageSize` with a height, and the margins of the text as the margins of the page). The space between the sheets is drawn over the margins, where there is no text | No line is cut. Nothing is inserted in the document, so nothing changes in the file |
+| In a window narrower than a page the page is narrower, and the margins with it | The page counted here is then only near what Word would count. At full width it should be the same, which has not been measured against Word |
+| The number of the page is at the bottom right of every sheet and cannot be changed. The DOCX file has a footer with the number of the page in the same place (a `PAGE` field), which other programs show | The same wherever the document is opened, and nothing for the user to design |
+| The table of content has its name as a small label with a line below, and the titles under it, each with the page that it is on at the right. The status line below says the number of pages after the words and characters | The name must not look like a title, and a title says where it is |
+| A box **Numbering** at the end of the list of styles numbers the titles 1, 1.1, 1.1.1 and so on, in the table of content and in the margin beside each title. The numbers are not text in the document | Titles that move or change level are renumbered at once, and the text stays as written |
+| DOCX keeps the numbering as Word does: a list for the titles in `numbering.xml` that the styles Heading 1 to 4 point at. A file from Word with numbered titles in its styles is read as numbered. A title is then never a list item in the editor | Word numbers the same way, and the file is the same wherever it is opened. Old HTML documents cannot keep it, so they do not have the box |
+| The settings of the profile have **Change password**, which opens a window with the three fields, and **Change picture** | The page is shorter, and a password is typed when it is wanted |
+| A profile has a picture: a colour and a picture from the choice that groups have (IconChooser), or a file, which is made a round PNG of 160 pixels, the middle of it. It is shown at login and in Settings. Without one it is the first letter of the name | The login screen is the one place where profiles are seen. A small, round picture is light to keep and to show |
+| On a computer with the system's users the pictures are in `/var/lib/albatross/avatars`, written by the program that runs as administrator (`profiles avatar`) for the one who ran sudo, and read by the login screen, which is nobody. Only PNG of at most 256 KB, and a picture and a colour that are checked, are accepted | The login screen cannot read a profile's own folder. Nobody can set the picture of somebody else |
+| A picture of one's own as the background is chosen from Diggy under Settings, Appearance. It is copied to `~/.config/albatross/wallpaper.jpg`, at most 1920×1080, and **My picture** is then a choice beside the others. If the file is gone the background is Aurora again | It works when the original is moved, and a photograph of many megapixels does not fill the memory of an old computer. Each profile has its own, as it has its own settings |
+
+## 2026-12-17: Simple words, and Diggy's buttons
+
+| Decision | Reason |
+|---|---|
+| The interface always uses simple, non-technical language (a rule in `CLAUDE.md`). "Delete" is **Remove**, "Restore" is **Put back**, "Delete forever" is **Remove forever**, "Empty trash" is **Empty**, and "Hard drive" is **Computer**, in Diggy, On Deck, Inks and the messages | The developer's family and the public should not have to know what the words mean |
+| A button that takes something away is reddish (`danger` in `BarButton`): Remove, Remove forever, Empty, and the same for a table or a picture in Inks and for a file on a cloud drive | It is not pressed by mistake, and it is the same everywhere |
+| The **Select** button in Diggy is gone. With Ctrl held, a click marks more files, which can then be moved or removed together. Esc leaves nothing marked | The button was not understood, and a mouse user knows Ctrl and a click. A touch or gamepad user cannot mark several files for now |
+| **+ On Deck** is **On Deck**, with the icon of On Deck, in Diggy, on cloud drives, in mail, in chats and in the picture viewer | The button looks like the app that it sends things to |
+

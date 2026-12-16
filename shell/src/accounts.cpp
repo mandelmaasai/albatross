@@ -40,6 +40,19 @@ void writeAll(const QJsonObject &accounts)
 
 QUrl testServer;
 
+bool testApps = false;
+QJsonObject registeredApps;
+
+// Which company's app an account uses.
+QString companyOf(const QString &account)
+{
+    if (account == QLatin1String("outlook") || account == QLatin1String("onedrive"))
+        return QStringLiteral("microsoft");
+    if (account == QLatin1String("googledrive"))
+        return QStringLiteral("google");
+    return account;
+}
+
 QString randomText()
 {
     quint32 words[8];
@@ -67,6 +80,30 @@ void Accounts::remove(const QString &name)
     QJsonObject accounts = readAll();
     accounts.remove(name);
     writeAll(accounts);
+}
+
+QJsonObject Accounts::registered(const QString &account)
+{
+    if (!testApps && registeredApps.isEmpty()) {
+        QFile file(QStringLiteral(":/qt/qml/Albatross/registered-apps.json"));
+        if (file.open(QIODevice::ReadOnly))
+            registeredApps = QJsonDocument::fromJson(file.readAll()).object();
+    }
+    const QJsonObject app = registeredApps.value(companyOf(account)).toObject();
+    return app.value(QLatin1String("clientId")).toString().trimmed().isEmpty() ? QJsonObject() : app;
+}
+
+QString Accounts::ownClientId(const QString &account)
+{
+    const QJsonObject saved = load(account);
+    return saved.value(QLatin1String("registered")).toBool()
+            ? QString() : saved.value(QLatin1String("clientId")).toString();
+}
+
+void Accounts::setRegisteredForTest(const QJsonObject &apps)
+{
+    testApps = !apps.isEmpty();
+    registeredApps = apps;
 }
 
 void Net::setTestServer(const QUrl &server)
@@ -155,7 +192,12 @@ bool OAuth::signedIn() const
 
 QString OAuth::clientId() const
 {
-    return Accounts::load(m_account).value(QLatin1String("clientId")).toString();
+    return Accounts::ownClientId(m_account);
+}
+
+bool OAuth::hasRegistered() const
+{
+    return !Accounts::registered(m_account).isEmpty();
 }
 
 QString OAuth::address() const
@@ -168,6 +210,12 @@ void OAuth::start(const QString &clientId, const QString &clientSecret)
     cancel();
     m_clientId = clientId.trimmed();
     m_clientSecret = clientSecret.trimmed();
+    m_registered = m_clientId.isEmpty();
+    if (m_registered) {
+        const QJsonObject own = Accounts::registered(m_account);
+        m_clientId = own.value(QLatin1String("clientId")).toString().trimmed();
+        m_clientSecret = own.value(QLatin1String("clientSecret")).toString().trimmed();
+    }
     if (m_clientId.isEmpty()) {
         emit failed(tr("The app's ID is needed."));
         return;
@@ -362,6 +410,9 @@ bool OAuth::store(const QByteArray &answer)
     if (!m_clientId.isEmpty()) {
         account.insert(QLatin1String("clientId"), m_clientId);
         account.insert(QLatin1String("clientSecret"), m_clientSecret);
+        // The refresh token only works with this ID, so it is kept even if a later release
+        // has another one.
+        account.insert(QLatin1String("registered"), m_registered);
     }
     // Who it is, from the identity token. It came straight from the company
     // over an encrypted connection.
@@ -392,6 +443,7 @@ void OAuth::token(QObject *context, Token done)
     }
     m_clientId = account.value(QLatin1String("clientId")).toString();
     m_clientSecret = account.value(QLatin1String("clientSecret")).toString();
+    m_registered = account.value(QLatin1String("registered")).toBool();
 
     QUrlQuery form;
     form.addQueryItem(QStringLiteral("grant_type"), QStringLiteral("refresh_token"));
@@ -427,12 +479,14 @@ void OAuth::signOut()
 {
     cancel();
     m_access.clear();
-    // The app's ID is kept, so that it need not be typed again.
+    // The user's own app's ID is kept, so that it need not be typed again. Albatross's is not.
     const QJsonObject account = Accounts::load(m_account);
     QJsonObject left;
-    for (const auto &key : {QLatin1String("clientId"), QLatin1String("clientSecret")}) {
-        if (account.contains(key))
-            left.insert(key, account.value(key));
+    if (!account.value(QLatin1String("registered")).toBool()) {
+        for (const auto &key : {QLatin1String("clientId"), QLatin1String("clientSecret")}) {
+            if (account.contains(key))
+                left.insert(key, account.value(key));
+        }
     }
     Accounts::save(m_account, left);
 }

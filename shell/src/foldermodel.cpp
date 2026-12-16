@@ -204,7 +204,7 @@ QString FolderModel::moveToTrash(const QString &path)
                                                          .arg(QFileInfo(path).fileName());
 
     if (!isUsers(path))
-        return tr("That cannot be deleted.");
+        return tr("That cannot be removed.");
     const QString bin = trashFolder();
     if (bin.isEmpty())
         return tr("The trash is not available.");
@@ -219,7 +219,7 @@ QString FolderModel::moveToTrash(const QString &path)
         target = bin + QLatin1Char('/') + base + QStringLiteral(" %1").arg(number) + ending;
     const QString from = QDir(documentArea()).relativeFilePath(source.canonicalFilePath());
     if (!QDir().rename(source.filePath(), target))
-        return tr("“%1” could not be deleted.").arg(source.fileName());
+        return tr("“%1” could not be removed.").arg(source.fileName());
 
     QJsonObject origins = readOrigins(bin);
     origins.insert(QFileInfo(target).fileName(), from);
@@ -248,7 +248,7 @@ QVariantList FolderModel::trashed() const
     for (const QFileInfo &file : found) {
         const QString from = origins.value(file.fileName()).toString();
         const qsizetype slash = from.lastIndexOf(QLatin1Char('/'));
-        const QString folder = slash < 0 ? tr("Hard drive") : from.left(slash);
+        const QString folder = slash < 0 ? tr("Computer") : from.left(slash);
         result << QVariantMap{{QStringLiteral("path"), file.filePath()},
                               {QStringLiteral("name"), file.fileName()},
                               {QStringLiteral("folder"), folder},
@@ -260,7 +260,7 @@ QVariantList FolderModel::trashed() const
 QString FolderModel::restore(const QString &path)
 {
     if (!isTrashed(path))
-        return tr("That cannot be restored.");
+        return tr("That cannot be put back.");
     const QString bin = trashFolder();
     const QString area = documentArea();
     const QString inTrash = QFileInfo(path).fileName();
@@ -293,7 +293,7 @@ QString FolderModel::restore(const QString &path)
     for (int number = 2; QFileInfo::exists(target) || QFileInfo(target).isSymLink(); ++number)
         target = folder + QLatin1Char('/') + base + QStringLiteral(" %1").arg(number) + ending;
     if (!QDir().rename(path, target))
-        return tr("“%1” could not be restored.").arg(inTrash);
+        return tr("“%1” could not be put back.").arg(inTrash);
 
     origins.remove(inTrash);
     writeOrigins(bin, origins);
@@ -303,13 +303,13 @@ QString FolderModel::restore(const QString &path)
 QString FolderModel::deleteForever(const QString &path)
 {
     if (!isTrashed(path))
-        return tr("That cannot be deleted.");
+        return tr("That cannot be removed.");
     const QFileInfo info(path);
     // Links are removed themselves, and never followed.
     const bool removed = info.isDir() && !info.isSymLink() ? QDir(path).removeRecursively()
                                                            : QFile::remove(path);
     if (!removed)
-        return tr("“%1” could not be deleted.").arg(info.fileName());
+        return tr("“%1” could not be removed.").arg(info.fileName());
     const QString bin = trashFolder();
     QJsonObject origins = readOrigins(bin);
     origins.remove(info.fileName());
@@ -342,7 +342,7 @@ QVariantList FolderModel::allFolders() const
         for (const QFileInfo &folder : folders)
             add(folder.filePath(), folder.fileName(), depth + 1);
     };
-    add(m_documents, tr("Hard drive"), 0);
+    add(m_documents, tr("Computer"), 0);
     return result;
 }
 
@@ -364,7 +364,7 @@ QVariantList FolderModel::allFiles() const
         result << QVariantMap{{QStringLiteral("path"), file.filePath()},
                               {QStringLiteral("name"), file.fileName()},
                               {QStringLiteral("folder"),
-                               below == QLatin1String(".") ? tr("Hard drive") : below}};
+                               below == QLatin1String(".") ? tr("Computer") : below}};
     }
     return result;
 }

@@ -35,8 +35,24 @@ Item {
         event.accepted = true
     }
 
+    // The folders above the ones shown.
+    readonly property bool cut: row.width > width
+
+    Text {
+        objectName: "crumbsMore"
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        width: 28
+        horizontalAlignment: Text.AlignHCenter
+        visible: crumbs.cut
+        text: "…"
+        color: Theme.muted
+        font.pixelSize: 22
+    }
     Flickable {
-        anchors.fill: parent
+        x: crumbs.cut ? 28 : 0
+        width: parent.width - x
+        height: parent.height
         contentWidth: row.width
         // A long path shows its end, which is where one is.
         contentX: Math.max(0, row.width - width)

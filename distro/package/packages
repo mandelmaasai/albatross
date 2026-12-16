@@ -1,0 +1,296 @@
+#!/bin/sh
+# Debian's own packages as an app store. Installed as
+# /usr/libexec/albatross/packages.
+#
+#   packages search TEXT   as anybody: "name<tab>summary<tab>icon file" for the apps
+#                          that fit (the icon file is empty if there is none)
+#   packages pictures      as anybody: adds the icon column to "name<tab>summary"
+#                          lines on standard input (search does this itself)
+#   packages list          as anybody: "name<tab>version<tab>desktop file" for each
+#                          package that was installed from here
+#   packages update        through sudo: fetches Debian's lists of packages
+#   packages install       through sudo: the name of the package
+#   packages remove        through sudo: the name of the package
+#
+# For the three through sudo the owner's password comes first on standard
+# input, then the name, one value to a line. What is wrong is printed on the
+# last line, and it ends with 1.
+#
+# This is a larger right than the others in Albatross have: a Debian package
+# runs scripts as administrator when it is installed or removed, and the
+# program it brings is not shut in like an app from Flathub. So:
+#   - only the owner of the computer, who has to say who they are;
+#   - only packages from Debian's own archive, "main", never other sources;
+#   - only what is not part of the computer already, and never something that
+#     would take another package away;
+#   - only packages that were put here by this program can be removed.
+set -e
+umask 022
+# What apt prints is read, so it has to be in English.
+export LC_ALL=C
+
+state=/var/lib/albatross/packages
+stamp=/var/lib/albatross/packages-updated
+# For the tests. Not as administrator, who takes nothing from the outside.
+if [ "$(id -u)" != 0 ]; then
+    state=${ALBATROSS_PACKAGES_STATE:-$state}
+fi
+
+fail() {
+    echo "$1"
+    exit 1
+}
+
+# Such as gnome-calculator or g++. Nothing else is passed on to a program.
+valid_name() {
+    printf '%s' "$1" | grep -q -E '^[a-z0-9][a-z0-9.+-]+$'
+}
+
+# Reads what "apt-cache show" prints, and keeps the apps: "name<tab>summary".
+# Libraries, programming languages, documentation and the like are not apps, and
+# neither is anything that is not in Debian's free "main".
+only_apps() {
+    awk '
+    function flush() {
+        if (pkg != "" && sec !~ /\// \
+            && sec !~ /^(libs|libdevel|oldlibs|debug|doc|fonts|kernel|localization|metapackages|perl|python|ruby|php|java|javascript|rust|haskell|ocaml|lisp|golang|introspection|interpreters|cli-mono|gnu-r|zope|tex|httpd|database)$/ \
+            && pkg !~ /(-dev|-dbg|-dbgsym|-doc|-data|-common|-locales?|-l10n.*)$/ && !(pkg in seen)) {
+            print pkg "\t" desc
+            seen[pkg] = 1
+        }
+        pkg = ""; sec = ""; desc = ""
+    }
+    /^Package: / { pkg = $2 }
+    /^Section: / { sec = $2 }
+    /^Description(-[a-z]+)?: / { desc = $0; sub(/^[^:]*: /, "", desc) }
+    /^$/ { flush() }
+    END { flush() }'
+}
+
+# Adds a third column to "name<tab>summary" lines: the picture that AppStream
+# (the package "appstream", whose data apt fetches with the lists) has for the
+# package, or nothing. Reads only files on the computer.
+add_pictures() {
+    lines=$(cat)
+    yaml="/var/lib/swcatalog/yaml/*.yml.gz /var/lib/app-info/yaml/*.yml.gz"
+    icons="/var/lib/swcatalog/icons /var/cache/swcatalog/icons /usr/share/swcatalog/icons /var/lib/app-info/icons /var/cache/app-info/icons /usr/share/app-info/icons"
+    # For the tests.
+    if [ "$(id -u)" != 0 ] && [ -n "$ALBATROSS_CATALOG" ]; then
+        yaml="$ALBATROSS_CATALOG/yaml/*.yml.gz"
+        icons="$ALBATROSS_CATALOG/icons"
+    fi
+    # shellcheck disable=SC2086
+    files=$(ls $yaml 2> /dev/null) || true
+    if [ -z "$files" ]; then
+        printf '%s\n' "$lines" | awk -F '\t' '$0 != "" { print $1 "\t" $2 "\t" }'
+        return 0
+    fi
+    names=$(printf '%s\n' "$lines" | cut -f 1 | tr '\n' ' ')
+    # Each package that has a picture: "package<tab>file".
+    # shellcheck disable=SC2086
+    found=$(gzip -dc $files 2> /dev/null | awk -v names=" $names" -v where="$icons" '
+    BEGIN {
+        count = split(where, bases, " ")
+        split("128x128 64x64 64x64@2", sizes, " ")
+    }
+    function flush(   i, j, path, picture) {
+        if (pkg != "" && index(names, " " pkg " ") > 0 && !(pkg in done)) {
+            for (j = 1; j <= 3 && !(pkg in done); ++j) {
+                for (i = 1; i <= count && !(pkg in done); ++i) {
+                    picture = icon[sizes[j]]
+                    if (picture == "" || origin == "" || picture ~ /[^A-Za-z0-9._+-]/)
+                        continue
+                    path = bases[i] "/" origin "/" sizes[j] "/" picture
+                    if ((getline probe < path) >= 0) {
+                        print pkg "\t" path
+                        done[pkg] = 1
+                    }
+                    close(path)
+                }
+            }
+        }
+        pkg = ""; split("", icon)
+    }
+    /^---/ { flush(); incached = 0; next }
+    /^Origin: / { origin = $2; next }
+    /^Package: / { pkg = $2; next }
+    /^  cached:/ { incached = 1; next }
+    /^  [a-z]/ { incached = 0 }
+    incached && /^  - name: / { picture = $3; next }
+    incached && /^    width: / { size = $2 "x" $2; icon[size] = picture; next }
+    END { flush() }')
+    { printf '%s\n@@\n' "$found"; printf '%s\n' "$lines"; } | awk -F '\t' '
+    !listed { if ($0 == "@@") listed = 1; else picture[$1] = $2; next }
+    $0 != "" { print $1 "\t" $2 "\t" picture[$1] }'
+}
+
+search() {
+    words=$1
+    [ -n "$words" ] || fail "Type what you are looking for."
+    # Letters and numbers, and no word that apt-cache would read as an option.
+    if printf '%s' "$words" | grep -q -E '[^a-z0-9 -]|(^| )-'; then
+        fail "Search for words, in small letters and numbers."
+    fi
+    # shellcheck disable=SC2086
+    names=$(apt-cache search $words | cut -d ' ' -f 1 | head -n 300)
+    [ -n "$names" ] || exit 0
+    # shellcheck disable=SC2086
+    apt-cache show --no-all-versions $names 2> /dev/null | only_apps | head -n 60 | add_pictures
+}
+
+list() {
+    [ -r "$state" ] || exit 0
+    while read -r name _; do
+        valid_name "$name" || continue
+        status=$(dpkg-query --show --showformat='${db:Status-Abbrev} ${Version}' "$name" \
+            2> /dev/null) || continue
+        # "ii" and the version: installed.
+        set -- $status
+        [ "$1" = ii ] || continue
+        version=$2
+        desktop=$(dpkg -L "$name" 2> /dev/null |
+            grep -E '^/usr/share/applications/[^/]+\.desktop$' | head -n 1) || true
+        printf '%s\t%s\t%s\n' "$name" "$version" "$desktop"
+    done < "$state"
+}
+
+# The owner of the computer, who says so with the password.
+only_the_owner() {
+    [ "$(id -u)" = 0 ] || fail "This has to be run as administrator."
+    IFS= read -r password || fail "The password is missing."
+    printf '%s\n' "$password" | /usr/libexec/albatross/profiles confirm || exit 1
+    password=
+}
+
+# Whether Debian's own archive is where the candidate comes from. What the
+# program prints is read, so it has to be in English whatever the language is.
+#
+# "apt-cache policy" without a name says of each source whether its origin is
+# Debian ("release ...,o=Debian,..."), and with a name it lists the sources of
+# each version without that. So the first says which sources are Debian's, and
+# the second where the candidate is to come from. Backports are not taken: they
+# are newer and less tried.
+from_debian() {
+    policy=$(LC_ALL=C apt-cache policy "$1")
+    all=$(LC_ALL=C apt-cache policy)
+    # "|url suite/component architecture|" for each source of origin Debian.
+    trusted=$(printf '%s\n' "$all" | awk '
+        $1 ~ /^[0-9]+$/ && NF >= 4 { source = $2 " " $3 " " $4; next }
+        $1 == "release" && source != "" {
+            if (index("," $2 ",", ",o=Debian,") > 0)
+                printf "|%s", source
+            source = ""
+        }
+        END { print "|" }')
+    if printf '%s\n' "$policy" | awk -v trusted="$trusted" '
+        $1 == "Candidate:" { candidate = $2; next }
+        $1 == "***" { version = $2; next }
+        NF == 2 && $2 ~ /^[0-9]+$/ { version = $1; next }
+        $1 ~ /^[0-9]+$/ && NF >= 4 && version == candidate && $3 !~ /backports/ \
+            && index(trusted, "|" $2 " " $3 " " $4 "|") > 0 { found = 1 }
+        END { exit found ? 0 : 1 }'; then
+        return 0
+    fi
+    # For whoever looks in the journal.
+    printf '%s\n%s\n' "$policy" "$all" >&2
+    return 1
+}
+
+installed() {
+    [ "$(dpkg-query --show --showformat='${db:Status-Abbrev}' "$1" 2> /dev/null)" = "ii " ]
+}
+
+kept() {
+    [ -r "$state" ] && grep -q "^$1 " "$state"
+}
+
+forget() {
+    [ -r "$state" ] || return 0
+    grep -v "^$1 " "$state" > "$state.new" || true
+    mv "$state.new" "$state"
+}
+
+# Fetches the lists unless that was done within the last hours.
+lists() {
+    if [ "$1" != now ] && [ -n "$(find "$stamp" -mmin -720 2> /dev/null)" ]; then
+        return 0
+    fi
+    apt-get update >&2 || fail "Debian's lists of packages could not be fetched."
+    mkdir -p "$(dirname "$stamp")"
+    touch "$stamp"
+}
+
+# As a unit of its own, so that it is finished also if one logs out.
+apt_unit() {
+    systemd-run --quiet --wait --collect --pipe --unit=albatross-packages \
+        --setenv=DEBIAN_FRONTEND=noninteractive \
+        apt-get "$@" >&2
+}
+
+update_lists() {
+    only_the_owner
+    lists now
+    echo "updated"
+}
+
+install_package() {
+    only_the_owner
+    IFS= read -r name || fail "No package was named."
+    valid_name "$name" || fail "That is not the name of a package."
+    lists
+    [ "$(apt-cache show --no-all-versions "$name" 2> /dev/null | only_apps | cut -f 1)" = "$name" ] ||
+        fail "That is not an app in Debian's own archive."
+    from_debian "$name" || fail "That does not come from Debian's own archive."
+    if installed "$name" && ! kept "$name"; then
+        fail "That is part of this computer already."
+    fi
+    plan=$(apt-get --simulate --no-install-recommends install -- "$name") ||
+        fail "That cannot be installed here."
+    if printf '%s\n' "$plan" | grep -q '^Remv '; then
+        fail "Installing that would take something else away."
+    fi
+    # What comes along, which is taken away again with it if nothing else needs it.
+    needs=$(printf '%s\n' "$plan" | awk -v name="$name" '$1 == "Inst" && $2 != name { print $2 }' |
+        grep -E '^[a-z0-9][a-z0-9.+-]+$' | tr '\n' ' ') || true
+
+    apt_unit install --yes --no-install-recommends \
+        --option Dpkg::Options::=--force-confold -- "$name" ||
+        fail "The installation did not work. See journalctl -u albatross-packages."
+    mkdir -p "$(dirname "$state")"
+    forget "$name"
+    echo "$name $needs" >> "$state"
+    echo "installed $name"
+}
+
+remove_package() {
+    only_the_owner
+    IFS= read -r name || fail "No package was named."
+    valid_name "$name" || fail "That is not the name of a package."
+    kept "$name" || fail "That was not installed from here."
+    others=$(apt-get --simulate remove -- "$name" | awk -v name="$name" '$1 == "Remv" && $2 != name')
+    [ -z "$others" ] || fail "Removing that would take something else away."
+    needs=$(grep "^$name " "$state" | head -n 1 | cut -d ' ' -f 2-)
+
+    apt_unit purge --yes -- "$name" ||
+        fail "The removal did not work. See journalctl -u albatross-packages."
+    forget "$name"
+    # What came with it, if nothing else uses it and nobody asked for it.
+    for need in $needs; do
+        installed "$need" || continue
+        apt-mark showauto "$need" | grep -q -x "$need" || continue
+        left=$(apt-get --simulate remove -- "$need" | awk -v need="$need" '$1 == "Remv" && $2 != need')
+        [ -z "$left" ] || continue
+        apt_unit purge --yes -- "$need" || true
+    done
+    echo "removed $name"
+}
+
+case $1 in
+search) search "$2" ;;
+pictures) add_pictures ;;
+list) list ;;
+update) update_lists ;;
+install) install_package ;;
+remove) remove_package ;;
+*) fail "Use: packages search, list, update, install or remove." ;;
+esac

@@ -1,0 +1,343 @@
+#include "packages.h"
+
+#include "profiles.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QSettings>
+#include <QUrl>
+
+namespace {
+
+// The tests name a program of their own.
+QString own() { return qEnvironmentVariable("ALBATROSS_PACKAGES"); }
+
+QString program()
+{
+    return own().isEmpty() ? QStringLiteral("/usr/libexec/albatross/packages") : own();
+}
+
+// Such as gnome-calculator. Anything else is not passed on to a program.
+bool isName(const QString &text)
+{
+    static const QRegularExpression form(QStringLiteral("^[a-z0-9][a-z0-9.+-]+$"));
+    return form.match(text).hasMatch();
+}
+
+// What an app's .desktop file says about it, from its "Desktop Entry" part.
+struct Entry
+{
+    QString name;
+    QString exec;
+    QString icon;
+    bool hidden = false;
+    // A program for the command line, which the desktop starts in a terminal.
+    bool terminal = false;
+};
+
+// The command of an app, without what the menu would fill in (%f, %U and so on).
+QString plainCommand(const QString &exec)
+{
+    QString command = exec;
+    command.remove(QRegularExpression(QStringLiteral("%[a-zA-Z]")));
+    command.replace(QStringLiteral("%%"), QStringLiteral("%"));
+    return command.simplified();
+}
+
+Entry readEntry(const QString &path)
+{
+    Entry entry;
+    // Only where the system keeps them.
+    if (!path.startsWith(QLatin1String("/usr/share/applications/")) && own().isEmpty())
+        return entry;
+    QSettings file(path, QSettings::IniFormat);
+    file.beginGroup(QStringLiteral("Desktop Entry"));
+    entry.name = file.value(QStringLiteral("Name")).toString();
+    entry.exec = file.value(QStringLiteral("Exec")).toString();
+    entry.icon = file.value(QStringLiteral("Icon")).toString();
+    entry.hidden = file.value(QStringLiteral("NoDisplay")).toBool()
+            || file.value(QStringLiteral("Type")).toString() != u"Application";
+    entry.terminal = file.value(QStringLiteral("Terminal")).toBool();
+    // Written for a desktop that has a terminal program: the command is what follows.
+    static const QRegularExpression inTerminal(
+        QStringLiteral("^(x-terminal-emulator|xterm|gnome-terminal --|konsole|xfce4-terminal)\\s+(-e|-x)?\\s*"));
+    const QString command = plainCommand(entry.exec);
+    const QRegularExpressionMatch wrapped = inTerminal.match(command);
+    if (wrapped.hasMatch()) {
+        entry.exec = command.mid(wrapped.capturedLength());
+        entry.terminal = true;
+    }
+    return entry;
+}
+
+// The picture of an app, from the system's icons.
+QString iconFile(const QString &icon)
+{
+    if (icon.isEmpty())
+        return {};
+    if (icon.startsWith(u'/'))
+        return QFile::exists(icon) ? QUrl::fromLocalFile(icon).toString() : QString();
+    static const QStringList places = {
+        QStringLiteral("/usr/share/icons/hicolor/scalable/apps/%1.svg"),
+        QStringLiteral("/usr/share/icons/hicolor/256x256/apps/%1.png"),
+        QStringLiteral("/usr/share/icons/hicolor/128x128/apps/%1.png"),
+        QStringLiteral("/usr/share/icons/hicolor/64x64/apps/%1.png"),
+        QStringLiteral("/usr/share/icons/hicolor/48x48/apps/%1.png"),
+        QStringLiteral("/usr/share/pixmaps/%1.png"),
+        QStringLiteral("/usr/share/pixmaps/%1.svg"),
+        QStringLiteral("/usr/share/pixmaps/%1.xpm")};
+    // A name is a name, not a way to another folder.
+    if (icon.contains(u'/'))
+        return {};
+    for (const QString &place : places) {
+        const QString file = place.arg(icon);
+        if (QFile::exists(file))
+            return QUrl::fromLocalFile(file).toString();
+    }
+    // Other themes the computer has, such as Adwaita or the one of KDE: the
+    // scalable picture if there is one, and else the largest.
+    const QDir themes(QStringLiteral("/usr/share/icons"));
+    QString best;
+    int bestSize = 0;
+    const QStringList names = themes.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &theme : names) {
+        const QDir inTheme(themes.filePath(theme));
+        const QStringList sizes = inTheme.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        for (const QString &size : sizes) {
+            for (const char *kind : {"svg", "png"}) {
+                const QString file = inTheme.filePath(size) + QStringLiteral("/apps/") + icon
+                        + u'.' + QLatin1String(kind);
+                if (!QFile::exists(file))
+                    continue;
+                const int number = size == u"scalable" ? 100000 : size.section(u'x', 0, 0).toInt();
+                if (number > bestSize) {
+                    best = file;
+                    bestSize = number;
+                }
+            }
+        }
+    }
+    if (!best.isEmpty())
+        return QUrl::fromLocalFile(best).toString();
+    return {};
+}
+
+}
+
+bool Packages::available() const { return Profiles::system() || !own().isEmpty(); }
+
+void Packages::setProblem(const QString &problem)
+{
+    if (m_problem == problem)
+        return;
+    m_problem = problem;
+    emit problemChanged();
+}
+
+void Packages::setWorking(const QString &what)
+{
+    m_working = what;
+    emit workingChanged();
+}
+
+void Packages::run(const QStringList &arguments, const QByteArray &input, bool asAdministrator,
+                   const Done &done)
+{
+    QString command = program();
+    QStringList all = arguments;
+    // Installing is for the administrator, which sudo lets through for this alone.
+    if (asAdministrator && own().isEmpty()) {
+        all.prepend(command);
+        all.prepend(QStringLiteral("-n"));
+        command = QStringLiteral("sudo");
+    }
+    auto *process = new QProcess(this);
+    // What apt says goes on to the journal.
+    process->setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    connect(process, &QProcess::finished, this,
+            [process, done](int code, QProcess::ExitStatus status) {
+                const QString output = QString::fromUtf8(process->readAllStandardOutput());
+                process->deleteLater();
+                done(status == QProcess::NormalExit && code == 0, output);
+            });
+    connect(process, &QProcess::errorOccurred, this,
+            [process, done](QProcess::ProcessError error) {
+                if (error != QProcess::FailedToStart)
+                    return;
+                process->deleteLater();
+                done(false, {});
+            });
+    process->start(command, all);
+    if (!input.isEmpty())
+        process->write(input);
+    process->closeWriteChannel();
+}
+
+bool Packages::isInstalled(const QString &name) const
+{
+    for (const QVariant &app : m_installed) {
+        if (app.toMap().value(QStringLiteral("id")).toString() == name)
+            return true;
+    }
+    return false;
+}
+
+QVariantList Packages::results() const
+{
+    QVariantList list;
+    for (const QVariant &found : m_results) {
+        QVariantMap app = found.toMap();
+        app.insert(QStringLiteral("installed"),
+                   isInstalled(app.value(QStringLiteral("id")).toString()));
+        list.append(app);
+    }
+    return list;
+}
+
+void Packages::refresh()
+{
+    if (!available())
+        return;
+    run({QStringLiteral("list")}, {}, false, [this](bool ok, const QString &output) {
+        if (!ok)
+            return;
+        QVariantList list;
+        const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
+        for (const QString &line : lines) {
+            const QStringList fields = line.split(u'\t');
+            if (fields.size() < 2 || !isName(fields.at(0)))
+                continue;
+            const QString desktop = fields.size() > 2 ? fields.at(2) : QString();
+            const Entry entry = desktop.isEmpty() ? Entry() : readEntry(desktop);
+            list.append(QVariantMap{
+                {QStringLiteral("id"), fields.at(0)},
+                {QStringLiteral("name"), entry.name.isEmpty() ? fields.at(0) : entry.name},
+                {QStringLiteral("icon"), iconFile(entry.icon)},
+                {QStringLiteral("version"), fields.at(1)},
+                {QStringLiteral("size"), QString()},
+                {QStringLiteral("source"), QStringLiteral("debian")},
+                // An app that does not show itself cannot be opened from the ring.
+                {QStringLiteral("desktop"), entry.hidden || entry.exec.isEmpty() ? QString()
+                                                                                  : desktop},
+                // Opened in Albatross's terminal, with this to run.
+                {QStringLiteral("command"), entry.terminal ? plainCommand(entry.exec) : QString()}});
+        }
+        m_installed = list;
+        emit installedChanged();
+        emit resultsChanged();
+    });
+}
+
+void Packages::search(const QString &text)
+{
+    const QString wanted = text.trimmed().toLower().simplified();
+    if (wanted.isEmpty() || !available())
+        return;
+    const int number = ++m_search;
+    setProblem({});
+    m_searching = true;
+    emit searchingChanged();
+    run({QStringLiteral("search"), wanted}, {}, false,
+        [this, wanted, number](bool ok, const QString &output) {
+            if (number != m_search)
+                return;
+            m_searching = false;
+            emit searchingChanged();
+            if (!ok) {
+                // The program has said what is wrong, on its last line.
+                const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
+                setProblem(lines.isEmpty() ? QStringLiteral("The search did not work.")
+                                           : lines.last());
+                return;
+            }
+            QVariantList list;
+            const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
+            for (const QString &line : lines) {
+                const QStringList fields = line.split(u'\t');
+                if (!isName(fields.at(0)))
+                    continue;
+                // The third field is a picture from AppStream's data, if there is one.
+                const QString picture = fields.size() > 2 ? fields.at(2) : QString();
+                list.append(QVariantMap{{QStringLiteral("id"), fields.at(0)},
+                                        {QStringLiteral("name"), fields.at(0)},
+                                        {QStringLiteral("summary"),
+                                         fields.size() > 1 ? fields.at(1) : QString()},
+                                        {QStringLiteral("icon"),
+                                         picture.startsWith(u'/') && QFile::exists(picture)
+                                                 ? QUrl::fromLocalFile(picture).toString()
+                                                 : QString()}});
+            }
+            m_results = list;
+            m_searched = wanted;
+            emit resultsChanged();
+        });
+}
+
+void Packages::change(const QString &command, const QString &name, const QString &password)
+{
+    if (!m_working.isEmpty() || !available())
+        return;
+    if (command != u"update" && !isName(name))
+        return;
+    setProblem({});
+    setWorking(command == u"update" ? QStringLiteral("lists") : name);
+    QByteArray input = password.toUtf8() + '\n';
+    if (command != u"update")
+        input += name.toUtf8() + '\n';
+    run({command}, input, true, [this](bool ok, const QString &output) {
+        if (!ok) {
+            const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
+            // What is wrong comes last.
+            setProblem(lines.isEmpty() ? QStringLiteral("That did not work.") : lines.last());
+        }
+        setWorking({});
+        refresh();
+    });
+}
+
+void Packages::install(const QString &name, const QString &password)
+{
+    change(QStringLiteral("install"), name, password);
+}
+
+void Packages::remove(const QString &name, const QString &password)
+{
+    change(QStringLiteral("remove"), name, password);
+}
+
+void Packages::updateLists(const QString &password)
+{
+    change(QStringLiteral("update"), {}, password);
+}
+
+void Packages::open(const QString &name)
+{
+    if (!isName(name))
+        return;
+    // An app takes a while to show. A second press would start a second one.
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (name == m_opened && now - m_openedAt < 4000)
+        return;
+    for (const QVariant &found : std::as_const(m_installed)) {
+        const QVariantMap app = found.toMap();
+        if (app.value(QStringLiteral("id")).toString() != name)
+            continue;
+        const QString desktop = app.value(QStringLiteral("desktop")).toString();
+        if (desktop.isEmpty())
+            return;
+        const Entry entry = readEntry(desktop);
+        QStringList parts = QProcess::splitCommand(plainCommand(entry.exec));
+        if (parts.isEmpty())
+            return;
+        m_opened = name;
+        m_openedAt = now;
+        setProblem({});
+        const QString first = parts.takeFirst();
+        if (!QProcess::startDetached(first, parts))
+            setProblem(QStringLiteral("“%1” could not be started.").arg(first));
+        return;
+    }
+}

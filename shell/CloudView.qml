@@ -121,6 +121,11 @@ FocusScope {
                 : "Dropbox only lets in apps that are registered. Register one as described in "
                   + "docs/accounts.md and type its app key. The password is then typed on Dropbox's "
                   + "own page."
+        registered: view.drive?.registered ?? false
+        startWithOwn: (view.drive?.clientId ?? "") !== ""
+        registeredExplanation: "You sign in on " + (view.service === "onedrive" ? "Microsoft's"
+                                : view.service === "googledrive" ? "Google's" : "Dropbox's")
+                               + " own page, in the browser. Albatross never sees the password."
         fields: {
             const id = view.drive?.clientId ?? ""
             if (view.service === "googledrive")
@@ -134,7 +139,7 @@ FocusScope {
         codePage: view.drive?.codePage ?? ""
         asksForCode: view.service === "dropbox"
         notice: view.drive?.message ?? ""
-        onSubmitted: values => view.drive.signIn(values.client, values.secret ?? "")
+        onSubmitted: values => view.drive.signIn(values.client ?? "", values.secret ?? "")
         onCodeSubmitted: code => view.drive.submitCode(code)
         onCancelled: view.drive.cancelSignIn()
         onWebChosen: view.webChosen()
@@ -169,7 +174,7 @@ FocusScope {
 
                 objectName: "cloudCopy"
                 visible: view.selected !== null && !view.selected.folder
-                text: "Copy to Hard drive"
+                text: "Copy to this computer"
                 onClicked: view.drive.copyToHardDrive(view.selected)
             }
             BarButton {
@@ -179,16 +184,18 @@ FocusScope {
                 onClicked: nameSheet.ask(view.selected)
             }
             BarButton {
+                danger: true
                 objectName: "cloudDelete"
                 visible: view.selected !== null
-                text: "Delete"
+                text: "Remove"
                 onClicked: deleteSheet.ask(view.selected)
             }
             BarButton {
                 objectName: "cloudDeck"
+                picture: "images/apps/ondeck.svg"
                 visible: view.selected !== null
                 text: view.selected !== null && Deck.entry("cloud", view.service, view.selected.id)
-                      ? "Take off deck" : "+ On Deck"
+                      ? "Take off deck" : "On Deck"
                 onClicked: Deck.toggle(view.deckItem(view.selected))
             }
             BarButton {
@@ -496,7 +503,7 @@ FocusScope {
             list.forceActiveFocus()
         }
 
-        title: "Delete?"
+        title: "Remove?"
         panelHeight: 220
         onDismissed: close()
 
@@ -528,8 +535,8 @@ FocusScope {
                 id: confirm
 
                 objectName: "cloudConfirmDelete"
-                checked: true
-                text: "Delete"
+                danger: true
+                text: "Remove"
                 KeyNavigation.tab: keep
                 Keys.onLeftPressed: keep.forceActiveFocus()
                 onClicked: {

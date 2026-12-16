@@ -7,7 +7,10 @@ Settings {
     location: StandardPaths.writableLocation(StandardPaths.HomeLocation)
               + "/.config/albatross/settings.ini"
 
+    // "aurora" and the others that Albatross has, or "custom" for a picture of one's own,
+    // which is at wallpaperFile.
     property string wallpaper: "aurora"
+    property string wallpaperFile: ""
     property bool clock24: true
     property real holdSeconds: 1.3
     // Chat services are off until the user turns them on.
@@ -33,6 +36,16 @@ Settings {
     property bool protondrive: false
     // Apps from Flathub, off until the user turns it on.
     property bool flathub: false
+    // Apps from Debian's own archive, also off until the user turns it on.
+    property bool debian: false
+    // Groups of apps on the home screen, as [{name, glyph, tint, members: [names]}].
+    property string groups: "[]"
+    // The picture chosen for apps that have none of their own, as {key: {glyph, tint}}.
+    property string appIcons: "{}"
+    // How On Deck is shown: by section or in one list, and sorted by a column.
+    property bool deckGrouped: false
+    property string deckSort: ""
+    property bool deckTurned: false
     // Set when the service's web page is wanted instead of Albatross's own view.
     property bool whatsappWeb: false
     property bool gmailWeb: false

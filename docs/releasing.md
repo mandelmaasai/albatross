@@ -84,11 +84,13 @@ In Albatross:
 
 This builds the code as it is on the Mac and installs it in the virtual machine. Committing is not needed.
 
-On the Mac, in the project folder (`USER@ADDRESS` is your user and the machine's address, which `hostname -I` shows in the machine):
+On the Mac (`USER@ADDRESS` is your user and the machine's address, which `hostname -I` shows in the machine):
 
 ```bash
-rsync -az --exclude build --exclude .claude ./ USER@ADDRESS:albatross/
+distro/vm/sync.sh USER@ADDRESS
 ```
+
+Run it on the Mac, never in the machine. The script refuses to run anywhere else, because there it would copy the machine's home folder into itself until the disk is full. The machine needs about 3 GB free, which `df -h /` shows; `install.sh` checks it.
 
 In the SSH window:
 

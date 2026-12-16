@@ -1,8 +1,14 @@
 #include "docx.h"
+#include "headings.h"
 #include "office.h"
 
 #include <QBuffer>
+#include <QAbstractTextDocumentLayout>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -22,6 +28,22 @@ const auto typeBase = QStringLiteral("application/vnd.openxmlformats-officedocum
 constexpr int emu = 9525;
 constexpr int maxImageWidth = 600;
 constexpr int bulletList = 1;
+// What the tables of Albatross are called, so that they are not read as text.
+const char ownTable[] = "AlbatrossTable";
+const char tablesPart[] = "word/albatross-tables.json";
+// The paragraph that holds a picture which floats, for programs that do not know of that.
+const char ownPicture[] = "AlbatrossImage";
+const char imagesPart[] = "word/albatross-images.json";
+constexpr int mostImages = 50;
+constexpr int largestPicture = 4000;
+constexpr int mostTables = 50;
+constexpr int mostRows = 99;
+constexpr int mostColumns = 26;
+constexpr int usualColumn = 110;
+constexpr int narrowestColumn = 50;
+constexpr int widestColumn = 400;
+// Twips, the width unit of Word, in a pixel.
+constexpr int twips = 15;
 // Where a paragraph's place in a list is kept while reading.
 constexpr int numberProperty = QTextFormat::UserProperty + 1;
 constexpr int levelProperty = QTextFormat::UserProperty + 2;
@@ -127,6 +149,7 @@ void writeRun(QXmlStreamWriter &writer, const QString &text, const QTextCharForm
 struct Picture
 {
     QString relation;
+    QString file;
     int width = 0;
     int height = 0;
 };
@@ -183,9 +206,15 @@ void writePicture(QXmlStreamWriter &writer, const Picture &picture, int number)
         writer.writeEndElement();
 }
 
-QByteArray numbering(int numberedLists)
+// The list that numbers the headings 1, 1.1, 1.1.1 and so on.
+int headingList(int numberedLists)
 {
-    return Office::xml([numberedLists](QXmlStreamWriter &writer) {
+    return bulletList + numberedLists + 1;
+}
+
+QByteArray numbering(int numberedLists, bool headings)
+{
+    return Office::xml([numberedLists, headings](QXmlStreamWriter &writer) {
         writer.writeStartElement(QStringLiteral("w:numbering"));
         writer.writeAttribute(QStringLiteral("xmlns:w"), wordSpace);
         for (int kind = 0; kind < 2; ++kind) {
@@ -208,6 +237,28 @@ QByteArray numbering(int numberedLists)
             }
             writer.writeEndElement();
         }
+        if (headings) {
+            writer.writeStartElement(QStringLiteral("w:abstractNum"));
+            writer.writeAttribute(QStringLiteral("w:abstractNumId"), QStringLiteral("2"));
+            element(writer, "w:multiLevelType", QStringLiteral("multilevel"));
+            QString text;
+            for (int level = 0; level < Headings::highest; ++level) {
+                text += (level > 0 ? QStringLiteral(".%") : QStringLiteral("%")) + QString::number(level + 1);
+                writer.writeStartElement(QStringLiteral("w:lvl"));
+                writer.writeAttribute(QStringLiteral("w:ilvl"), QString::number(level));
+                element(writer, "w:start", QStringLiteral("1"));
+                element(writer, "w:numFmt", QStringLiteral("decimal"));
+                element(writer, "w:pStyle", QStringLiteral("Heading%1").arg(level + 1));
+                element(writer, "w:lvlText", text);
+                writer.writeStartElement(QStringLiteral("w:pPr"));
+                writer.writeEmptyElement(QStringLiteral("w:ind"));
+                writer.writeAttribute(QStringLiteral("w:left"), QString::number(432 + 144 * level));
+                writer.writeAttribute(QStringLiteral("w:hanging"), QString::number(432 + 144 * level));
+                writer.writeEndElement();
+                writer.writeEndElement();
+            }
+            writer.writeEndElement();
+        }
         // All bullets share one list. Each numbered list counts from 1.
         for (int id = bulletList; id <= bulletList + numberedLists; ++id) {
             writer.writeStartElement(QStringLiteral("w:num"));
@@ -222,6 +273,34 @@ QByteArray numbering(int numberedLists)
             }
             writer.writeEndElement();
         }
+        if (headings) {
+            writer.writeStartElement(QStringLiteral("w:num"));
+            writer.writeAttribute(QStringLiteral("w:numId"), QString::number(headingList(numberedLists)));
+            element(writer, "w:abstractNumId", QStringLiteral("2"));
+            writer.writeEndElement();
+        }
+        writer.writeEndElement();
+    });
+}
+
+// What every page has at the bottom: the number of the page, at the right. It is not
+// something to change, so that a document looks the same wherever it is opened.
+QByteArray footer()
+{
+    return Office::xml([](QXmlStreamWriter &writer) {
+        writer.writeStartElement(QStringLiteral("w:ftr"));
+        writer.writeAttribute(QStringLiteral("xmlns:w"), wordSpace);
+        writer.writeStartElement(QStringLiteral("w:p"));
+        writer.writeStartElement(QStringLiteral("w:pPr"));
+        element(writer, "w:jc", QStringLiteral("right"));
+        writer.writeEndElement();
+        writer.writeStartElement(QStringLiteral("w:fldSimple"));
+        writer.writeAttribute(QStringLiteral("w:instr"), QStringLiteral(" PAGE "));
+        writer.writeStartElement(QStringLiteral("w:r"));
+        element(writer, "w:t", QStringLiteral("1"));
+        writer.writeEndElement();
+        writer.writeEndElement();
+        writer.writeEndElement();
         writer.writeEndElement();
     });
 }
@@ -471,7 +550,9 @@ public:
         while (reader.readNextStartElement()) {
             if (is(reader, "p"))
                 paragraph(reader);
-            else if (depth < 40 && (is(reader, "tbl") || is(reader, "tr") || is(reader, "tc")
+            else if (is(reader, "tbl") && depth < 40)
+                table(reader, depth + 1);
+            else if (depth < 40 && (is(reader, "tr") || is(reader, "tc")
                                     || is(reader, "sdt") || is(reader, "sdtContent")
                                     || is(reader, "customXml") || is(reader, "ins")))
                 blocks(reader, depth + 1);
@@ -481,6 +562,27 @@ public:
     }
 
 private:
+    // The text in a table is read as paragraphs, but not in those that Albatross
+    // made, which are read from where it kept them exactly.
+    void table(QXmlStreamReader &reader, int depth)
+    {
+        bool ours = false;
+        while (reader.readNextStartElement()) {
+            if (is(reader, "tblPr")) {
+                while (reader.readNextStartElement()) {
+                    if (is(reader, "tblStyle")
+                            && Office::attribute(reader, "val") == QLatin1String(ownTable))
+                        ours = true;
+                    reader.skipCurrentElement();
+                }
+            } else if (!ours && is(reader, "tr")) {
+                blocks(reader, depth + 1);
+            } else {
+                reader.skipCurrentElement();
+            }
+        }
+    }
+
     void paragraph(QXmlStreamReader &reader)
     {
         m_started = false;
@@ -488,7 +590,8 @@ private:
         m_block = QTextBlockFormat();
         m_mark = QTextCharFormat();
         inside(reader, QString(), 0);
-        start();
+        if (m_style != QLatin1String(ownPicture))
+            start();
     }
 
     // Begins the paragraph in the document, once its properties are known.
@@ -502,11 +605,18 @@ private:
         m_text = m_styles.text;
         m_styles.apply(m_style.isEmpty() ? m_styles.standard : m_style, &block, &m_text);
         block.merge(m_block);
+        // Word names them Heading1 and so on. Only the first four are headings here.
+        static const QRegularExpression heading(QStringLiteral("^heading ?([1-4])$"),
+                                                QRegularExpression::CaseInsensitiveOption);
+        const QRegularExpressionMatch named = heading.match(m_style);
+        if (named.hasMatch())
+            block.setHeadingLevel(named.captured(1).toInt());
         const int number = block.intProperty(numberProperty);
         const int level = qBound(0, block.intProperty(levelProperty), 8);
         block.clearProperty(numberProperty);
         block.clearProperty(levelProperty);
-        const bool listed = number > 0 && m_numbering.contains({number, level});
+        // A heading is numbered by the document, not as a list.
+        const bool listed = number > 0 && !named.hasMatch() && m_numbering.contains({number, level});
         if (listed)
             block.clearProperty(QTextFormat::BlockIndent);
         QTextCharFormat mark = m_text;
@@ -538,6 +648,9 @@ private:
         while (reader.readNextStartElement()) {
             if (is(reader, "pPr")) {
                 m_block = paragraphProperties(reader, &m_style, &m_mark);
+            } else if (is(reader, "r") && m_style == QLatin1String(ownPicture)) {
+                // Albatross keeps this picture elsewhere.
+                reader.skipCurrentElement();
             } else if (is(reader, "r")) {
                 run(reader, link);
             } else if (is(reader, "hyperlink") && depth < 20) {
@@ -671,7 +784,94 @@ private:
 
 } // namespace
 
-QByteArray Docx::write(const QTextDocument &document)
+namespace {
+
+// A table of Albatross as an ordinary one, with what the cells show.
+void writeTable(QXmlStreamWriter &writer, const QVariantMap &table)
+{
+    const int rows = qBound(1, table.value(QStringLiteral("rows")).toInt(), mostRows);
+    const int columns = qBound(1, table.value(QStringLiteral("columns")).toInt(), mostColumns);
+    const QVariantList widths = table.value(QStringLiteral("widths")).toList();
+    const auto width = [&widths](int column) {
+        const int pixels = column < widths.size() ? widths.at(column).toInt() : usualColumn;
+        return qBound(narrowestColumn, pixels, widestColumn) * twips;
+    };
+    QHash<std::pair<int, int>, QString> shown;
+    const QVariantList cells = table.value(QStringLiteral("cells")).toList();
+    for (const QVariant &found : cells) {
+        const QVariantMap cell = found.toMap();
+        shown.insert({cell.value(QStringLiteral("row")).toInt(),
+                      cell.value(QStringLiteral("column")).toInt()},
+                     cell.value(QStringLiteral("shown")).toString());
+    }
+    writer.writeStartElement(QStringLiteral("w:tbl"));
+    writer.writeStartElement(QStringLiteral("w:tblPr"));
+    element(writer, "w:tblStyle", QLatin1String(ownTable));
+    writer.writeEmptyElement(QStringLiteral("w:tblW"));
+    writer.writeAttribute(QStringLiteral("w:w"), QStringLiteral("0"));
+    writer.writeAttribute(QStringLiteral("w:type"), QStringLiteral("auto"));
+    writer.writeStartElement(QStringLiteral("w:tblBorders"));
+    for (const char *side : {"w:top", "w:left", "w:bottom", "w:right", "w:insideH", "w:insideV"}) {
+        writer.writeEmptyElement(QLatin1String(side));
+        writer.writeAttribute(QStringLiteral("w:val"), QStringLiteral("single"));
+        writer.writeAttribute(QStringLiteral("w:sz"), QStringLiteral("4"));
+        writer.writeAttribute(QStringLiteral("w:space"), QStringLiteral("0"));
+        writer.writeAttribute(QStringLiteral("w:color"), QStringLiteral("888888"));
+    }
+    writer.writeEndElement();
+    writer.writeEndElement();
+    writer.writeStartElement(QStringLiteral("w:tblGrid"));
+    for (int c = 0; c < columns; ++c) {
+        writer.writeEmptyElement(QStringLiteral("w:gridCol"));
+        writer.writeAttribute(QStringLiteral("w:w"), QString::number(width(c)));
+    }
+    writer.writeEndElement();
+    for (int r = 0; r < rows; ++r) {
+        writer.writeStartElement(QStringLiteral("w:tr"));
+        for (int c = 0; c < columns; ++c) {
+            writer.writeStartElement(QStringLiteral("w:tc"));
+            writer.writeStartElement(QStringLiteral("w:tcPr"));
+            writer.writeEmptyElement(QStringLiteral("w:tcW"));
+            writer.writeAttribute(QStringLiteral("w:w"), QString::number(width(c)));
+            writer.writeAttribute(QStringLiteral("w:type"), QStringLiteral("dxa"));
+            writer.writeEndElement();
+            writer.writeStartElement(QStringLiteral("w:p"));
+            const QString text = Office::clean(shown.value({r, c}));
+            if (!text.isEmpty()) {
+                writer.writeStartElement(QStringLiteral("w:r"));
+                writer.writeStartElement(QStringLiteral("w:t"));
+                writer.writeAttribute(QStringLiteral("xml:space"), QStringLiteral("preserve"));
+                writer.writeCharacters(text);
+                writer.writeEndElement();
+                writer.writeEndElement();
+            }
+            writer.writeEndElement();
+            writer.writeEndElement();
+        }
+        writer.writeEndElement();
+    }
+    writer.writeEndElement();
+}
+
+// The number of the paragraph that a table is put before: the first that does
+// not lie wholly above it, or else the last, as a table must have one after it.
+int paragraphAfter(const QTextDocument &document, double y)
+{
+    QAbstractTextDocumentLayout *layout = document.documentLayout();
+    int number = 0;
+    for (QTextBlock block = document.begin(); block.isValid(); block = block.next(), ++number) {
+        const QRectF area = layout ? layout->blockBoundingRect(block) : QRectF();
+        // The places of the tables are measured from the top of the text.
+        if (!block.next().isValid() || area.bottom() - document.documentMargin() > y)
+            return number;
+    }
+    return 0;
+}
+
+} // namespace
+
+QByteArray Docx::write(const QTextDocument &document, const QVariantList &tables,
+                       const QVariantList &images, bool numberedHeadings)
 {
     const double standard = defaultSize(document);
     QTextCharFormat usual;
@@ -692,6 +892,28 @@ QByteArray Docx::write(const QTextDocument &document)
         return QStringLiteral("rId%1").arg(links.size());
     };
     QHash<QString, Picture> pictures;
+    // Puts a picture that is stored in the document in the file, once.
+    const auto keepPicture = [&](const QString &name) {
+        if (pictures.contains(name))
+            return true;
+        // Only pictures stored in the document itself.
+        if (!name.startsWith(QLatin1String("data:image/")))
+            return false;
+        const QByteArray data = QByteArray::fromBase64(
+                name.mid(name.indexOf(QLatin1Char(',')) + 1).toLatin1());
+        const QImage loaded = QImage::fromData(data);
+        if (loaded.isNull())
+            return false;
+        const QString ending = data.startsWith("\x89PNG") ? QStringLiteral("png")
+                : data.startsWith("GIF8") ? QStringLiteral("gif")
+                : data.startsWith("BM") ? QStringLiteral("bmp") : QStringLiteral("jpeg");
+        const QString file = QStringLiteral("media/image%1.%2").arg(media.size() + 1).arg(ending);
+        media << Zip::File{QStringLiteral("word/") + file, data};
+        pictures.insert(name, {link(QStringLiteral("image"), file, false), file,
+                               loaded.width(), loaded.height()});
+        return true;
+    };
+    QJsonArray floating;
     QHash<QString, QString> addresses;
     QHash<const QTextList *, int> numbered;
     int drawn = 0;
@@ -705,10 +927,56 @@ QByteArray Docx::write(const QTextDocument &document)
         writer.writeAttribute(QStringLiteral("xmlns:pic"), pictureSpace);
         writer.writeStartElement(QStringLiteral("w:body"));
 
-        for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
+        // The tables, in the order of the paragraphs that they come before.
+        QList<std::pair<int, QVariantMap>> placed;
+        for (const QVariant &found : tables.mid(0, mostTables)) {
+            const QVariantMap table = found.toMap();
+            placed.append({paragraphAfter(document, table.value(QStringLiteral("y")).toDouble()),
+                           table});
+        }
+        std::stable_sort(placed.begin(), placed.end(),
+                         [](const auto &a, const auto &b) { return a.first < b.first; });
+        // The pictures that float, in the same way.
+        QList<std::pair<int, QVariantMap>> afloat;
+        for (const QVariant &found : images.mid(0, mostImages)) {
+            const QVariantMap image = found.toMap();
+            afloat.append({paragraphAfter(document, image.value(QStringLiteral("y")).toDouble()),
+                           image});
+        }
+        std::stable_sort(afloat.begin(), afloat.end(),
+                         [](const auto &a, const auto &b) { return a.first < b.first; });
+        int number = 0;
+        for (QTextBlock block = document.begin(); block.isValid(); block = block.next(), ++number) {
+            for (const auto &[before, table] : std::as_const(placed)) {
+                if (before == number)
+                    writeTable(writer, table);
+            }
+            for (const auto &[before, image] : std::as_const(afloat)) {
+                if (before != number)
+                    continue;
+                const QString source = image.value(QStringLiteral("source")).toString();
+                if (!keepPicture(source))
+                    continue;
+                Picture picture = pictures.value(source);
+                picture.width = qBound(16, image.value(QStringLiteral("width")).toInt(), largestPicture);
+                picture.height = qBound(16, image.value(QStringLiteral("height")).toInt(), largestPicture);
+                writer.writeStartElement(QStringLiteral("w:p"));
+                writer.writeStartElement(QStringLiteral("w:pPr"));
+                element(writer, "w:pStyle", QLatin1String(ownPicture));
+                writer.writeEndElement();
+                writePicture(writer, picture, ++drawn);
+                writer.writeEndElement();
+                floating.append(QJsonObject{{QStringLiteral("x"), image.value(QStringLiteral("x")).toDouble()},
+                                            {QStringLiteral("y"), image.value(QStringLiteral("y")).toDouble()},
+                                            {QStringLiteral("width"), picture.width},
+                                            {QStringLiteral("height"), picture.height},
+                                            {QStringLiteral("media"), picture.file}});
+            }
             writer.writeStartElement(QStringLiteral("w:p"));
             writer.writeStartElement(QStringLiteral("w:pPr"));
             const QTextBlockFormat format = block.blockFormat();
+            if (format.headingLevel() >= 1 && format.headingLevel() <= Headings::highest)
+                element(writer, "w:pStyle", QStringLiteral("Heading%1").arg(format.headingLevel()));
             if (const QTextList *list = block.textList()) {
                 int id = bulletList;
                 if (list->format().style() <= QTextListFormat::ListDecimal) {
@@ -759,24 +1027,8 @@ QByteArray Docx::write(const QTextDocument &document)
                 }
                 const QTextImageFormat image = text.toImageFormat();
                 const QString name = image.name();
-                if (!pictures.contains(name)) {
-                    // Only pictures stored in the document itself.
-                    if (!name.startsWith(QLatin1String("data:image/")))
-                        continue;
-                    const QByteArray data = QByteArray::fromBase64(
-                            name.mid(name.indexOf(QLatin1Char(',')) + 1).toLatin1());
-                    const QImage loaded = QImage::fromData(data);
-                    if (loaded.isNull())
-                        continue;
-                    const QString ending = data.startsWith("\x89PNG") ? QStringLiteral("png")
-                            : data.startsWith("GIF8") ? QStringLiteral("gif")
-                            : data.startsWith("BM") ? QStringLiteral("bmp") : QStringLiteral("jpeg");
-                    const QString file = QStringLiteral("media/image%1.%2")
-                            .arg(media.size() + 1).arg(ending);
-                    media << Zip::File{QStringLiteral("word/") + file, data};
-                    pictures.insert(name, {link(QStringLiteral("image"), file, false),
-                                           loaded.width(), loaded.height()});
-                }
+                if (!keepPicture(name))
+                    continue;
                 Picture picture = pictures.value(name);
                 if (image.width() > 0)
                     picture.width = qRound(image.width());
@@ -792,6 +1044,10 @@ QByteArray Docx::write(const QTextDocument &document)
         }
 
         writer.writeStartElement(QStringLiteral("w:sectPr"));
+        writer.writeEmptyElement(QStringLiteral("w:footerReference"));
+        writer.writeAttribute(QStringLiteral("w:type"), QStringLiteral("default"));
+        writer.writeAttribute(QStringLiteral("r:id"),
+                              link(QStringLiteral("footer"), QStringLiteral("footer1.xml"), false));
         writer.writeEmptyElement(QStringLiteral("w:pgSz"));
         writer.writeAttribute(QStringLiteral("w:w"), QStringLiteral("11906"));
         writer.writeAttribute(QStringLiteral("w:h"), QStringLiteral("16838"));
@@ -839,6 +1095,28 @@ QByteArray Docx::write(const QTextDocument &document)
         writer.writeAttribute(QStringLiteral("w:styleId"), QStringLiteral("Normal"));
         element(writer, "w:name", QStringLiteral("Normal"));
         writer.writeEndElement();
+        for (int level = 1; level <= Headings::highest; ++level) {
+            writer.writeStartElement(QStringLiteral("w:style"));
+            writer.writeAttribute(QStringLiteral("w:type"), QStringLiteral("paragraph"));
+            writer.writeAttribute(QStringLiteral("w:styleId"), QStringLiteral("Heading%1").arg(level));
+            element(writer, "w:name", QStringLiteral("heading %1").arg(level));
+            element(writer, "w:basedOn", QStringLiteral("Normal"));
+            writer.writeStartElement(QStringLiteral("w:pPr"));
+            element(writer, "w:keepNext");
+            if (numberedHeadings) {
+                writer.writeStartElement(QStringLiteral("w:numPr"));
+                element(writer, "w:ilvl", QString::number(level - 1));
+                element(writer, "w:numId", QString::number(headingList(int(numbered.size()))));
+                writer.writeEndElement();
+            }
+            element(writer, "w:outlineLvl", QString::number(level - 1));
+            writer.writeEndElement();
+            writer.writeStartElement(QStringLiteral("w:rPr"));
+            element(writer, "w:b");
+            element(writer, "w:sz", QString::number(qRound(Headings::size(level, standard) * 2)));
+            writer.writeEndElement();
+            writer.writeEndElement();
+        }
         writer.writeEndElement();
     });
 
@@ -846,18 +1124,94 @@ QByteArray Docx::write(const QTextDocument &document)
         {QStringLiteral("word/document.xml"), body},
         {QStringLiteral("word/_rels/document.xml.rels"), relations},
         {QStringLiteral("word/styles.xml"), styles},
-        {QStringLiteral("word/numbering.xml"), numbering(int(numbered.size()))},
+        {QStringLiteral("word/numbering.xml"), numbering(int(numbered.size()), numberedHeadings)},
+        {QStringLiteral("word/footer1.xml"), footer()},
     };
     files += media;
+    if (!floating.isEmpty())
+        files.append({QString::fromLatin1(imagesPart), QJsonDocument(floating).toJson(QJsonDocument::Compact)});
+    // Exactly as they are, for Albatross to read again.
+    if (!tables.isEmpty()) {
+        QJsonArray all;
+        for (const QVariant &found : tables.mid(0, mostTables)) {
+            const QVariantMap table = found.toMap();
+            QJsonArray cells;
+            const QVariantList list = table.value(QStringLiteral("cells")).toList();
+            for (const QVariant &one : list) {
+                const QVariantMap cell = one.toMap();
+                cells.append(QJsonObject{{QStringLiteral("row"), cell.value(QStringLiteral("row")).toInt()},
+                                         {QStringLiteral("column"), cell.value(QStringLiteral("column")).toInt()},
+                                         {QStringLiteral("text"), cell.value(QStringLiteral("text")).toString()}});
+            }
+            QJsonArray widths;
+            for (const QVariant &width : table.value(QStringLiteral("widths")).toList())
+                widths.append(width.toInt());
+            all.append(QJsonObject{{QStringLiteral("x"), table.value(QStringLiteral("x")).toDouble()},
+                                   {QStringLiteral("widths"), widths},
+                                   {QStringLiteral("y"), table.value(QStringLiteral("y")).toDouble()},
+                                   {QStringLiteral("rows"), table.value(QStringLiteral("rows")).toInt()},
+                                   {QStringLiteral("columns"), table.value(QStringLiteral("columns")).toInt()},
+                                   {QStringLiteral("cells"), cells}});
+        }
+        files.append({QString::fromLatin1(tablesPart), QJsonDocument(all).toJson(QJsonDocument::Compact)});
+    }
 
     return Office::package(files, QStringLiteral("word/document.xml"),
             {{QStringLiteral("/word/document.xml"), typeBase + QStringLiteral("document.main+xml")},
              {QStringLiteral("/word/styles.xml"), typeBase + QStringLiteral("styles+xml")},
-             {QStringLiteral("/word/numbering.xml"), typeBase + QStringLiteral("numbering+xml")}},
+             {QStringLiteral("/word/numbering.xml"), typeBase + QStringLiteral("numbering+xml")},
+             {QStringLiteral("/word/footer1.xml"), typeBase + QStringLiteral("footer+xml")}},
             {{QStringLiteral("png"), QStringLiteral("image/png")},
              {QStringLiteral("jpeg"), QStringLiteral("image/jpeg")},
              {QStringLiteral("gif"), QStringLiteral("image/gif")},
-             {QStringLiteral("bmp"), QStringLiteral("image/bmp")}});
+             {QStringLiteral("bmp"), QStringLiteral("image/bmp")},
+             {QStringLiteral("json"), QStringLiteral("application/json")}});
+}
+
+QVariantList Docx::tables(const QByteArray &bytes)
+{
+    const Zip::Reader zip(bytes);
+    // What another program has put in the file is never trusted.
+    if (!Office::madeByAlbatross(zip))
+        return {};
+    const QByteArray data = zip.read(QString::fromLatin1(tablesPart));
+    if (data.isEmpty() || data.size() > 4'000'000)
+        return {};
+    const QJsonDocument found = QJsonDocument::fromJson(data);
+    if (!found.isArray())
+        return {};
+
+    const auto position = [](double value) { return qIsFinite(value) ? qBound(0.0, value, 100000.0) : 0.0; };
+    QVariantList result;
+    const QJsonArray all = found.array();
+    for (int found = 0; found < all.size() && found < mostTables; ++found) {
+        const QJsonObject table = all.at(found).toObject();
+        const int rows = qBound(1, table.value(QLatin1String("rows")).toInt(1), mostRows);
+        const int columns = qBound(1, table.value(QLatin1String("columns")).toInt(1), mostColumns);
+        QVariantList cells;
+        const QJsonArray list = table.value(QLatin1String("cells")).toArray();
+        for (int at = 0; at < list.size() && at < rows * columns; ++at) {
+            const QJsonObject cell = list.at(at).toObject();
+            const int row = cell.value(QLatin1String("row")).toInt(-1);
+            const int column = cell.value(QLatin1String("column")).toInt(-1);
+            const QString text = cell.value(QLatin1String("text")).toString().left(4000);
+            if (row >= 0 && row < rows && column >= 0 && column < columns && !text.isEmpty())
+                cells.append(QVariantMap{{QStringLiteral("row"), row},
+                                         {QStringLiteral("column"), column},
+                                         {QStringLiteral("text"), text}});
+        }
+        QVariantList widths;
+        const QJsonArray sizes = table.value(QLatin1String("widths")).toArray();
+        for (int at = 0; at < sizes.size() && at < columns; ++at)
+            widths.append(qBound(narrowestColumn, sizes.at(at).toInt(usualColumn), widestColumn));
+        result.append(QVariantMap{{QStringLiteral("x"), position(table.value(QLatin1String("x")).toDouble())},
+                                  {QStringLiteral("widths"), widths},
+                                  {QStringLiteral("y"), position(table.value(QLatin1String("y")).toDouble())},
+                                  {QStringLiteral("rows"), rows},
+                                  {QStringLiteral("columns"), columns},
+                                  {QStringLiteral("cells"), cells}});
+    }
+    return result;
 }
 
 bool Docx::read(const QByteArray &bytes, QTextDocument *document)
@@ -880,7 +1234,74 @@ bool Docx::read(const QByteArray &bytes, QTextDocument *document)
     return !reader.hasError();
 }
 
+bool Docx::numberedHeadings(const QByteArray &bytes)
+{
+    const Zip::Reader zip(bytes);
+    const QString part = Office::mainPart(zip, QStringLiteral("word/document.xml"));
+    for (const Office::Relation &relation : Office::relations(zip, part)) {
+        if (relation.external || relation.type != QLatin1String("styles"))
+            continue;
+        // Word numbers headings through their styles.
+        static const QRegularExpression heading(QStringLiteral("^heading ?[1-4]$"),
+                                                QRegularExpression::CaseInsensitiveOption);
+        QXmlStreamReader reader(zip.read(relation.target));
+        bool inHeading = false;
+        while (!reader.atEnd()) {
+            const auto token = reader.readNext();
+            if (token == QXmlStreamReader::EndElement && is(reader, "style")) {
+                inHeading = false;
+            } else if (token != QXmlStreamReader::StartElement) {
+                continue;
+            } else if (is(reader, "style")) {
+                inHeading = heading.match(Office::attribute(reader, "styleId")).hasMatch();
+            } else if (inHeading && is(reader, "numPr")) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool Docx::madeByAlbatross(const QByteArray &bytes)
 {
     return Office::madeByAlbatross(Zip::Reader(bytes));
+}
+
+QVariantList Docx::images(const QByteArray &bytes)
+{
+    const Zip::Reader zip(bytes);
+    if (!Office::madeByAlbatross(zip))
+        return {};
+    const QByteArray data = zip.read(QString::fromLatin1(imagesPart));
+    if (data.isEmpty() || data.size() > 1'000'000)
+        return {};
+    const QJsonDocument found = QJsonDocument::fromJson(data);
+    if (!found.isArray())
+        return {};
+
+    const auto position = [](double value) { return qIsFinite(value) ? qBound(0.0, value, 100000.0) : 0.0; };
+    static const QRegularExpression name(QStringLiteral("^media/[A-Za-z0-9_.-]+$"));
+    QVariantList result;
+    const QJsonArray all = found.array();
+    for (int at = 0; at < all.size() && at < mostImages; ++at) {
+        const QJsonObject one = all.at(at).toObject();
+        const QString media = one.value(QLatin1String("media")).toString();
+        if (!name.match(media).hasMatch())
+            continue;
+        const QByteArray picture = zip.read(QStringLiteral("word/") + media);
+        const char *type = picture.startsWith("\x89PNG") ? "png"
+                : picture.startsWith("\xff\xd8") ? "jpeg"
+                : picture.startsWith("GIF8") ? "gif"
+                : picture.startsWith("BM") ? "bmp" : nullptr;
+        if (!type || QImage::fromData(picture).isNull())
+            continue;
+        result.append(QVariantMap{
+            {QStringLiteral("x"), position(one.value(QLatin1String("x")).toDouble())},
+            {QStringLiteral("y"), position(one.value(QLatin1String("y")).toDouble())},
+            {QStringLiteral("width"), qBound(16, one.value(QLatin1String("width")).toInt(100), largestPicture)},
+            {QStringLiteral("height"), qBound(16, one.value(QLatin1String("height")).toInt(100), largestPicture)},
+            {QStringLiteral("source"), QStringLiteral("data:image/%1;base64,").arg(QLatin1String(type))
+                    + QString::fromLatin1(picture.toBase64())}});
+    }
+    return result;
 }

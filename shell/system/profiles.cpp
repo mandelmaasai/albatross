@@ -7,7 +7,11 @@
 // which others on the computer can see. What is wrong is written to standard
 // output.
 //
-//   profiles list       prints "user<tab>name" for each, the owner first
+//   profiles list       prints "user<tab>name<tab>kind<tab>picture<tab>colour" for each,
+//                       the owner first. The kind is "icon", "image" or empty
+//   profiles avatar     the picture of the one who ran sudo, for the login screen:
+//                       "icon", a picture and a colour, each on a line; or "image" and
+//                       then a PNG; or "none"
 //   profiles create     user, name, password, the owner's password
 //   profiles password   present password, new password; for the one who ran sudo
 //   profiles confirm    the password of the one who ran sudo; succeeds only if
@@ -17,15 +21,19 @@
 #include <grp.h>
 #include <pwd.h>
 #include <shadow.h>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -35,6 +43,10 @@ const char *const group = "albatross";
 constexpr size_t shortestPassword = 4;
 // People's accounts start here in Debian; system accounts lie below.
 constexpr uid_t firstPerson = 1000;
+// The pictures of the profiles, which the login screen reads. Nobody but this program writes there.
+const char *const avatars = "/var/lib/albatross/avatars";
+// A picture is made small by Albatross, so this is a lot.
+constexpr size_t largestPicture = 256 * 1024;
 
 struct Profile
 {
@@ -201,6 +213,98 @@ int changePassword()
     return setPassword(user, next) ? 0 : fail("The password could not be saved.");
 }
 
+std::string avatarPath(const std::string &user, const char *ending)
+{
+    return std::string(avatars) + "/" + user + ending;
+}
+
+// What the picture of a profile is, as it is listed: kind, picture and colour.
+std::string avatarOf(const std::string &user)
+{
+    if (access(avatarPath(user, ".png").c_str(), R_OK) == 0)
+        return "image\t\t";
+    std::ifstream spec(avatarPath(user, ".txt"));
+    std::string kind, glyph, tint;
+    if (spec && std::getline(spec, kind) && std::getline(spec, glyph) && std::getline(spec, tint)
+        && kind == "icon") {
+        return kind + "\t" + glyph + "\t" + tint;
+    }
+    return "\t\t";
+}
+
+bool onlyLetters(const std::string &text)
+{
+    return !text.empty() && text.size() <= 16
+           && std::all_of(text.begin(), text.end(), [](char c) { return c >= 'a' && c <= 'z'; });
+}
+
+bool colour(const std::string &text)
+{
+    return text.size() == 7 && text[0] == '#'
+           && std::all_of(text.begin() + 1, text.end(), [](char c) { return std::isxdigit(static_cast<unsigned char>(c)); });
+}
+
+// Written whole or not at all, and readable by the login screen.
+bool keep(const std::string &path, const std::string &content)
+{
+    const std::string temporary = path + ".new";
+    const int file = open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
+    if (file < 0)
+        return false;
+    const bool written = write(file, content.data(), content.size()) == static_cast<ssize_t>(content.size());
+    close(file);
+    if (!written || chmod(temporary.c_str(), 0644) != 0 || rename(temporary.c_str(), path.c_str()) != 0) {
+        unlink(temporary.c_str());
+        return false;
+    }
+    return true;
+}
+
+int changeAvatar()
+{
+    // Set by sudo. Only one's own picture can be changed.
+    const char *caller = std::getenv("SUDO_UID");
+    const passwd *entry = caller ? getpwuid(static_cast<uid_t>(std::strtoul(caller, nullptr, 10)))
+                                 : nullptr;
+    if (!entry)
+        return fail("No profile is logged in.");
+    const std::string user = entry->pw_name;
+    const std::vector<Profile> all = profiles();
+    if (std::none_of(all.begin(), all.end(), [&](const Profile &p) { return p.user == user; }))
+        return fail("No profile is logged in.");
+
+    std::string kind;
+    if (!line(&kind))
+        return fail("The picture could not be saved.");
+    mkdir("/var/lib/albatross", 0755);
+    mkdir(avatars, 0755);
+
+    if (kind == "none") {
+        unlink(avatarPath(user, ".png").c_str());
+        unlink(avatarPath(user, ".txt").c_str());
+        return 0;
+    }
+    if (kind == "icon") {
+        std::string glyph, tint;
+        if (!line(&glyph) || !line(&tint) || !onlyLetters(glyph) || !colour(tint))
+            return fail("That picture cannot be used.");
+        if (!keep(avatarPath(user, ".txt"), "icon\n" + glyph + "\n" + tint + "\n"))
+            return fail("The picture could not be saved.");
+        unlink(avatarPath(user, ".png").c_str());
+        return 0;
+    }
+    if (kind == "image") {
+        const std::string picture((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
+        if (picture.size() > largestPicture || picture.compare(0, 8, "\x89PNG\r\n\x1a\n") != 0)
+            return fail("That picture cannot be used.");
+        if (!keep(avatarPath(user, ".png"), picture))
+            return fail("The picture could not be saved.");
+        unlink(avatarPath(user, ".txt").c_str());
+        return 0;
+    }
+    return fail("That picture cannot be used.");
+}
+
 // What concerns the whole computer is the owner's to decide.
 int confirmOwner()
 {
@@ -226,14 +330,17 @@ int main(int argc, char *argv[])
     const std::string command = argc == 2 ? argv[1] : "";
     if (command == "list") {
         for (const Profile &profile : profiles())
-            std::printf("%s\t%s\n", profile.user.c_str(), profile.name.c_str());
+            std::printf("%s\t%s\t%s\n", profile.user.c_str(), profile.name.c_str(),
+                        avatarOf(profile.user).c_str());
         return 0;
     }
-    if (command != "create" && command != "password" && command != "confirm")
-        return fail("Use: profiles list, create, password or confirm.");
+    if (command != "create" && command != "password" && command != "confirm" && command != "avatar")
+        return fail("Use: profiles list, create, password, avatar or confirm.");
     if (geteuid() != 0)
         return fail("This has to be run as administrator.");
     if (command == "confirm")
         return confirmOwner();
+    if (command == "avatar")
+        return changeAvatar();
     return command == "create" ? create() : changePassword();
 }

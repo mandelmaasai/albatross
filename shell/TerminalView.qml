@@ -6,6 +6,9 @@ import QtQuick
 Rectangle {
     id: view
 
+    // What to run instead of a shell. Empty is a shell.
+    property string command: ""
+
     signal homeClicked()
 
     color: "#141516"
@@ -60,7 +63,7 @@ Rectangle {
     }
 
     Component.onCompleted: {
-        terminal.start()
+        terminal.start(view.command)
         terminal.forceActiveFocus()
     }
 }

@@ -19,6 +19,8 @@ class MailBox : public QObject
     Q_PROPERTY(QString code READ code NOTIFY stateChanged)
     Q_PROPERTY(QUrl codePage READ codePage NOTIFY stateChanged)
     Q_PROPERTY(QString clientId READ clientId NOTIFY stateChanged)
+    // Albatross has an app of its own registered, so that only "Sign in" need be pressed.
+    Q_PROPERTY(bool registered READ registered NOTIFY stateChanged)
     // The newest mail in the inbox, as {ref, from, subject, date, unread}.
     Q_PROPERTY(QVariantList messages READ messages NOTIFY messagesChanged)
     // The open one, as {ref, from, to, replyTo, subject, date, text, messageId}.
@@ -39,6 +41,7 @@ public:
     QString code() const { return m_code; }
     QUrl codePage() const { return m_codePage; }
     QString clientId() const;
+    bool registered() const;
     QVariantList messages() const { return m_messages; }
     QVariantMap message() const { return m_message; }
     bool busy() const { return m_busy > 0; }

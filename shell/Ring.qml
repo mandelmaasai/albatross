@@ -30,8 +30,8 @@ Item {
     // the window, and the name under the bird is at the very bottom. Settings
     // and the power button are around it.
     property point corner: Qt.point(0, height)
-    readonly property point hubCentre: Qt.point(corner.x + 86, corner.y - 58)
-    readonly property real hubRadius: 100
+    readonly property point hubCentre: Qt.point(corner.x + 86, corner.y - 43)
+    readonly property real hubRadius: 85
 
     // Set when the highlight is on something else than the icons; what that
     // calls itself is then written above the bird.
@@ -43,6 +43,10 @@ Item {
     // The icon that is being moved, or -1, and where it is now.
     property int moved: -1
     property point movedTo
+
+    // How long an icon is held before it comes loose, with the mouse or a finger.
+    // The icon shrinks a little at once, and then jumps up when it is loose.
+    readonly property int holdTime: 250
 
     // The pointer is on an icon.
     signal touched()
@@ -67,7 +71,11 @@ Item {
     property real spread: fanOpen ? 1 : 0
     Behavior on spread { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     // Wider when there are many of them.
-    readonly property real fanRadius: fanItems.length > 5 ? 130 : 115
+    readonly property real fanRadius: fanItems.length > 7 ? 150 : fanItems.length > 5 ? 130 : 115
+    // How far from the middle of a small icon the middle of another icon is kept:
+    // the sizes of the two and a good margin, and more below, where the name is.
+    readonly property real fanClear: 112
+    readonly property real fanClearBelow: 138
     // The free angle on each side of the app whose documents are shown.
     readonly property real fanGap: (fanItems.length > 5 ? 50 : 42) * Math.PI / 180
 
@@ -83,6 +91,11 @@ Item {
     // One of the things on deck was chosen among the small icons.
     signal deckPicked(var item)
 
+    // An icon was put on another. The one put down is not moved.
+    signal mergeRequested(var dragged, var target)
+    // The small icons of a group asked to change it.
+    signal groupEditRequested(var group)
+
     // Where the mouse pointer was last seen. Qt also reports a movement when an
     // icon moves under a pointer at rest, which must not move the highlight.
     property point pointer: Qt.point(-1, -1)
@@ -94,11 +107,46 @@ Item {
         return moved
     }
 
-    // The position of icon number i: where it has been put, or else in the ring,
-    // clockwise from the top.
+    // The position of icon number i. The ones that are not where the small icons
+    // open are as they are; those that would lie near them move aside, and come
+    // back when the small ones close.
     function position(i) {
         if (i === moved)
             return movedTo
+        const usual = restingPosition(i)
+        return fanIndex >= 0 && i !== fanIndex && spread > 0 ? clearOfFan(usual) : usual
+    }
+
+    // Keeps a place at a good distance from every small icon, and from the name
+    // under it. The way out is straight away from the small icon.
+    function clearOfFan(at) {
+        let x = at.x
+        let y = at.y
+        let pushed = false
+        for (let pass = 0; pass < 2; ++pass) {
+            for (let k = 0; k < fanItems.length; ++k) {
+                const small = fanPosition(k)
+                const dx = x - small.x
+                const dy = y - small.y
+                // Below a small icon its name is written.
+                const least = dy > 0 ? fanClearBelow : fanClear
+                const distance = Math.hypot(dx, dy)
+                if (distance >= least)
+                    continue
+                pushed = true
+                if (distance < 1) {
+                    y = small.y - least
+                } else {
+                    x = small.x + dx / distance * least
+                    y = small.y + dy / distance * least
+                }
+            }
+        }
+        return pushed ? allowed(Qt.point(x, y)) : at
+    }
+
+    // Where icon number i is when it has not been moved aside, clockwise from the top.
+    function restingPosition(i) {
         const own = apps[i] ? places[apps[i].name] : undefined
         // Nor may an icon that was put somewhere else come to lie under them.
         if (own)
@@ -129,6 +177,22 @@ Item {
                 : (45 + i * 360 / Math.max(5, count)) * Math.PI / 180
         return Qt.point(hub.x + spread * fanRadius * Math.sin(angle),
                         hub.y - spread * fanRadius * Math.cos(angle))
+    }
+
+    // What a small icon shows for an app: its picture, or its colour and symbol.
+    function memberEntry(app) {
+        return { name: app.name, app: app, glyph: app.glyph, tint: app.tint,
+                 icon: app.picture ? app.picture
+                       : app.icon === "clock" ? "images/apps/clock.svg"
+                       : "images/apps/" + app.icon }
+    }
+
+    // The apps of a group, in small icons, and last one to change the group.
+    function openGroup(index) {
+        fanItems = apps[index].members.map(memberEntry).concat([{ name: "Edit", edit: true }])
+        fanIndex = index
+        fanCurrent = 0
+        fanOpen = true
     }
 
     // The first small icon is for a new document, or for all of On Deck.
@@ -174,6 +238,17 @@ Item {
 
     function choose(i) {
         const entry = fanItems[i]
+        if (entry.edit) {
+            const group = apps[fanIndex]
+            closeFan()
+            groupEditRequested(group)
+            return
+        }
+        if (entry.app) {
+            closeFan()
+            activated(entry.app)
+            return
+        }
         const app = entry.all ? apps[fanIndex]
                               : Object.assign({}, apps[fanIndex], { document: entry.path })
         closeFan()
@@ -230,6 +305,12 @@ Item {
         for (let other = 0; other < apps.length; ++other) {
             const there = position(other)
             if (other !== i && Math.hypot(there.x - at.x, there.y - at.y) < 70) {
+                // An app on another makes a group, or joins one. The icon goes
+                // back to where it was until that is decided.
+                if (!apps[i].members) {
+                    mergeRequested(apps[i], apps[other])
+                    return
+                }
                 next[apps[other].name] = [from.x, from.y]
                 break
             }
@@ -286,7 +367,9 @@ Item {
         closeFan()
         if (wasHub)
             return
-        if (apps[currentIndex].recent || (apps[currentIndex].view === "ondeck" && onDeck > 0))
+        if (apps[currentIndex].members)
+            openGroup(currentIndex)
+        else if (apps[currentIndex].recent || (apps[currentIndex].view === "ondeck" && onDeck > 0))
             recentRequested(currentIndex)
         else
             activated(apps[currentIndex])
@@ -306,18 +389,48 @@ Item {
         radius: ring.hubRadius
     }
 
-    Image {
+    // The circle round the bird: a thin ring in the blue of the logo, and a
+    // short stretch of its red.
+    Canvas {
+        objectName: "logoRing"
+        x: ring.hubCentre.x - 60
+        y: ring.hubCentre.y - 60
+        width: 120
+        height: 120
+        onPaint: {
+            const context = getContext("2d")
+            context.clearRect(0, 0, width, height)
+            context.lineCap = "round"
+            context.lineWidth = 2.2
+            context.strokeStyle = "#12409e"
+            context.beginPath()
+            context.arc(60, 60, 53, 0, 2 * Math.PI)
+            context.stroke()
+            context.lineWidth = 4.2
+            context.strokeStyle = "#e3557e"
+            context.beginPath()
+            context.arc(60, 60, 53, -1.5, -0.25)
+            context.stroke()
+        }
+    }
+
+    // The short logo, the bird alone, in the middle of the circle. It is a window:
+    // through the bird the background picture is seen, sharp.
+    Frost {
         objectName: "logo"
         x: ring.hubCentre.x - width / 2
         y: ring.hubCentre.y - height / 2
-        source: "images/logo.svg"
-        sourceSize: Qt.size(154, 154)
+        width: 63
+        height: 71
+        backdrop: ring.backdrop
+        source: ring.backdrop ? Qt.resolvedUrl(ring.backdrop.source) : ""
+        mask: Qt.resolvedUrl("images/short_logo.png")
     }
 
     ArcText {
         objectName: "appName"
         center: ring.hubCentre
-        radius: 84
+        radius: 71
         pixelSize: 16
         text: ring.elsewhere !== "" ? ring.elsewhere
               : ring.fanCurrent >= 0
@@ -330,7 +443,7 @@ Item {
     ArcText {
         objectName: "dateLabel"
         center: ring.hubCentre
-        radius: 69
+        radius: 59
         pixelSize: 12
         visible: ring.onClock && ring.elsewhere === "" && ring.fanCurrent < 0
         text: ring.now.toLocaleDateString(Qt.locale("en_GB"), "dddd d MMMM")
@@ -364,10 +477,12 @@ Item {
             width: 84
             height: width
             radius: width / 2
-            color: selected ? Theme.panel : "#d9f5f5f4"
+            // An icon with a colour of its own: a group, or an app that was given one.
+            readonly property bool tinted: modelData.glyph !== undefined
+            color: tinted ? modelData.tint : selected ? Theme.panel : "#d9f5f5f4"
             border.color: selected ? Theme.focus : Theme.edge
             border.width: selected ? 4 : 1
-            scale: lifted ? 1.35 : selected ? 1.18 : 1
+            scale: lifted ? 1.35 : holding.pressed ? 0.94 : selected ? 1.18 : 1
             z: lifted ? 1 : 0
 
             Behavior on scale { NumberAnimation { duration: 90 } }
@@ -376,11 +491,47 @@ Item {
 
             Image {
                 anchors.centerIn: parent
-                visible: !bubble.isClock
-                source: bubble.isClock ? "" : "images/apps/" + bubble.modelData.icon
+                visible: !bubble.isClock && !bubble.tinted
+                // An app from Flathub brings its own picture, if it has one.
+                source: bubble.isClock || bubble.tinted ? ""
+                        : bubble.modelData.picture ? bubble.modelData.picture
+                        : "images/apps/" + bubble.modelData.icon
                 // Fills the circle, leaving a grey rim.
-                readonly property int size: bubble.modelData.size ?? 70
+                readonly property int size: bubble.modelData.picture ? 54 : bubble.modelData.size ?? 70
                 sourceSize: Qt.size(size, size)
+                width: size
+                height: size
+                fillMode: Image.PreserveAspectFit
+            }
+
+            Image {
+                anchors.centerIn: parent
+                visible: bubble.tinted
+                source: bubble.tinted ? "images/glyphs/" + bubble.modelData.glyph + ".svg" : ""
+                sourceSize: Qt.size(46, 46)
+            }
+            // How many apps a group holds.
+            Rectangle {
+                objectName: bubble.modelData.members ? "groupCount" : ""
+                visible: bubble.modelData.members !== undefined
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: -2
+                anchors.bottomMargin: -2
+                width: 26
+                height: 26
+                radius: 13
+                color: Theme.panel
+                border.color: Theme.edge
+                border.width: 1
+
+                Text {
+                    anchors.centerIn: parent
+                    text: bubble.modelData.members ? bubble.modelData.members.length : ""
+                    color: Theme.text
+                    font.pixelSize: 14
+                    font.bold: true
+                }
             }
 
             // The Tick Tock icon shows the time itself.
@@ -447,12 +598,14 @@ Item {
             }
 
             MouseArea {
+                id: holding
+
                 // From the middle of the icon to where it was taken hold of.
                 property point grip
 
                 anchors.fill: parent
                 hoverEnabled: true
-                pressAndHoldInterval: 500
+                pressAndHoldInterval: ring.holdTime
                 // Only when the mouse moves, so that a mouse at rest does not
                 // take the highlight away from the keyboard.
                 onPositionChanged: mouse => {
@@ -508,7 +661,12 @@ Item {
             readonly property point place: ring.fanIndex >= 0 ? ring.fanPosition(index)
                                                              : Qt.point(0, 0)
 
-            objectName: isNew ? "fan-new" : isAll ? "fan-all" : "fan-" + (index - 1)
+            readonly property bool isEdit: modelData.edit === true
+            readonly property bool tinted: modelData.glyph !== undefined
+
+            objectName: modelData.app ? "member-" + modelData.name
+                        : isEdit ? "fan-edit" : isNew ? "fan-new" : isAll ? "fan-all"
+                        : "fan-" + (index - 1)
             x: place.x - width / 2
             y: place.y - height / 2
             width: 60
@@ -517,7 +675,7 @@ Item {
             visible: ring.spread > 0
             enabled: ring.fanOpen
             opacity: ring.spread
-            color: selected ? Theme.panel : "#e6f5f5f4"
+            color: tinted ? modelData.tint : selected ? Theme.panel : "#e6f5f5f4"
             border.color: selected ? Theme.focus : Theme.edge
             border.width: selected ? 4 : 1
             scale: selected ? 1.18 : 1
@@ -532,9 +690,22 @@ Item {
                 color: Theme.label
                 font.pixelSize: 36
             }
+            Text {
+                anchors.centerIn: parent
+                visible: small.isEdit
+                text: "✎"
+                color: Theme.label
+                font.pixelSize: 28
+            }
             Image {
                 anchors.centerIn: parent
-                visible: !small.isNew
+                visible: small.tinted
+                source: small.tinted ? "images/glyphs/" + small.modelData.glyph + ".svg" : ""
+                sourceSize: Qt.size(34, 34)
+            }
+            Image {
+                anchors.centerIn: parent
+                visible: !small.isNew && !small.isEdit && !small.tinted
                 source: small.modelData.icon ? small.modelData.icon
                         : small.isAll ? "images/apps/ondeck.svg"
                         : ring.fanIndex >= 0 && ring.apps[ring.fanIndex].fileIcon

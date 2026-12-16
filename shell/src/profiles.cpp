@@ -2,12 +2,19 @@
 
 #include "greetd.h"
 
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
+#include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPainter>
+#include <QPainterPath>
+#include <QRegularExpression>
+#include <QUrl>
 #include <QPasswordDigestor>
 #include <QProcess>
 #include <QRandomGenerator>
@@ -96,6 +103,79 @@ QString tooShort()
     return QStringLiteral("The password needs at least %1 characters.").arg(Profiles::shortestPassword);
 }
 
+// Where the avatars are kept. On a computer with the system's users the login screen, which is
+// nobody's, has to read them, so they lie where the program that runs as administrator puts them.
+QString avatarFolder()
+{
+    const QString own = qEnvironmentVariable("ALBATROSS_AVATARS");
+    if (!own.isEmpty())
+        return own;
+    return Profiles::system() ? QStringLiteral("/var/lib/albatross/avatars")
+                              : baseHome() + QLatin1String("/.config/albatross/avatars");
+}
+
+QString avatarFile(const QString &id) { return avatarFolder() + u'/' + id + QLatin1String(".png"); }
+
+bool validGlyph(const QString &glyph)
+{
+    static const QRegularExpression pattern(QStringLiteral("^[a-z]{1,16}$"));
+    return pattern.match(glyph).hasMatch();
+}
+
+bool validTint(const QString &tint)
+{
+    static const QRegularExpression pattern(QStringLiteral("^#[0-9a-fA-F]{6}$"));
+    return pattern.match(tint).hasMatch();
+}
+
+QVariantMap avatarOf(const QString &id, const QString &kind, const QString &glyph, const QString &tint)
+{
+    if (kind == QLatin1String("icon") && validGlyph(glyph) && validTint(tint)) {
+        return {{QStringLiteral("kind"), kind}, {QStringLiteral("glyph"), glyph},
+                {QStringLiteral("tint"), tint}};
+    }
+    const QFileInfo file(avatarFile(id));
+    if (kind == QLatin1String("image") && file.isFile()) {
+        // A new picture has the same name, so the time says that it is another.
+        return {{QStringLiteral("kind"), kind},
+                {QStringLiteral("image"), QUrl::fromLocalFile(file.filePath()).toString() + u'?'
+                                                  + QString::number(file.lastModified().toMSecsSinceEpoch())}};
+    }
+    return {};
+}
+
+// A picture from a file as a round PNG that is small, whatever it was. Empty if it cannot be read.
+QByteArray roundPicture(const QString &path)
+{
+    constexpr int size = 160;
+    const QFileInfo info(path);
+    if (!info.isFile() || info.size() > 30 * 1024 * 1024)
+        return {};
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    const QImage loaded = reader.read();
+    if (loaded.isNull())
+        return {};
+    // The middle of it, as a square.
+    const int side = qMin(loaded.width(), loaded.height());
+    const QImage square = loaded.copy((loaded.width() - side) / 2, (loaded.height() - side) / 2, side, side)
+                                  .scaled(size, size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    QImage round(size, size, QImage::Format_ARGB32_Premultiplied);
+    round.fill(Qt::transparent);
+    QPainter painter(&round);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QPainterPath circle;
+    circle.addEllipse(0, 0, size, size);
+    painter.setClipPath(circle);
+    painter.drawImage(0, 0, square);
+    painter.end();
+    QByteArray png;
+    QBuffer buffer(&png);
+    buffer.open(QIODevice::WriteOnly);
+    round.save(&buffer, "PNG");
+    return png;
+}
+
 struct Answer
 {
     bool ok = false;
@@ -105,7 +185,8 @@ struct Answer
 // Runs the program that knows the system's users. What needs an administrator
 // goes through sudo, which lets only this through. The tests name a program of
 // their own, which is run as it is.
-Answer ask(const QString &command, const QStringList &lines = {}, bool asAdministrator = false)
+Answer ask(const QString &command, const QStringList &lines = {}, bool asAdministrator = false,
+           const QByteArray &rest = {})
 {
     for (const QString &line : lines) {
         if (line.contains(u'\n'))
@@ -125,6 +206,9 @@ Answer ask(const QString &command, const QStringList &lines = {}, bool asAdminis
         return {};
     for (const QString &line : lines)
         process.write(line.toUtf8() + '\n');
+    // What comes after the lines, as it is.
+    if (!rest.isEmpty())
+        process.write(rest);
     process.closeWriteChannel();
     if (!process.waitForFinished(30000) || process.exitStatus() != QProcess::NormalExit)
         return {};
@@ -144,11 +228,14 @@ QVariantList Profiles::users() const
     m_users.clear();
     const QStringList lines = answer.text.split(u'\n', Qt::SkipEmptyParts);
     for (const QString &line : lines) {
-        const qsizetype tab = line.indexOf(u'\t');
-        if (tab > 0) {
-            m_users.append(QVariantMap{{QStringLiteral("id"), line.left(tab)},
-                                       {QStringLiteral("name"), line.mid(tab + 1)},
-                                       {QStringLiteral("owner"), m_users.isEmpty()}});
+        // The user, the name, and what the avatar is: "icon" or "image", with the picture and the colour.
+        const QStringList parts = line.split(u'\t');
+        if (parts.size() >= 2 && !parts.at(0).isEmpty()) {
+            m_users.append(QVariantMap{{QStringLiteral("id"), parts.at(0)},
+                                       {QStringLiteral("name"), parts.at(1)},
+                                       {QStringLiteral("owner"), m_users.isEmpty()},
+                                       {QStringLiteral("avatar"),
+                                        avatarOf(parts.at(0), parts.value(2), parts.value(3), parts.value(4))}});
         }
     }
     m_read = true;
@@ -187,9 +274,13 @@ QVariantList Profiles::list() const
     QVariantList result;
     for (const QJsonValue &value : std::as_const(profiles)) {
         const QJsonObject profile = value.toObject();
+        const QJsonObject avatar = profile[u"avatar"].toObject();
         result.append(QVariantMap{{QStringLiteral("id"), profile[u"id"].toString()},
                                   {QStringLiteral("name"), profile[u"name"].toString()},
-                                  {QStringLiteral("owner"), result.isEmpty()}});
+                                  {QStringLiteral("owner"), result.isEmpty()},
+                                  {QStringLiteral("avatar"),
+                                   avatarOf(profile[u"id"].toString(), avatar[u"kind"].toString(),
+                                            avatar[u"glyph"].toString(), avatar[u"tint"].toString())}});
     }
     return result;
 }
@@ -223,6 +314,17 @@ QString Profiles::currentName() const
     read(&profiles);
     const int at = indexOf(profiles, currentId());
     return at < 0 ? QString() : profiles[at].toObject()[u"name"].toString();
+}
+
+QVariantMap Profiles::currentAvatar() const
+{
+    const QString id = currentId();
+    const QVariantList all = list();
+    for (const QVariant &profile : all) {
+        if (profile.toMap().value(QStringLiteral("id")).toString() == id)
+            return profile.toMap().value(QStringLiteral("avatar")).toMap();
+    }
+    return {};
 }
 
 bool Profiles::owner() const
@@ -356,6 +458,73 @@ QString Profiles::changePassword(const QString &password, const QString &newPass
     setPassword(profile, newPassword);
     profiles[at] = profile;
     return write(profiles) ? QString() : QStringLiteral("The password could not be saved.");
+}
+
+QString Profiles::keepAvatar(const QString &kind, const QString &glyph, const QString &tint,
+                             const QByteArray &picture)
+{
+    const QString id = currentId();
+    if (id.isEmpty())
+        return QStringLiteral("No profile is logged in.");
+    if (system()) {
+        QStringList lines{kind};
+        if (kind == QLatin1String("icon"))
+            lines << glyph << tint;
+        const Answer answer = ask(QStringLiteral("avatar"), lines, true, picture);
+        if (!answer.ok) {
+            const QString problem = answer.text.trimmed();
+            return problem.isEmpty() ? QStringLiteral("The picture could not be saved.") : problem;
+        }
+        m_read = false;
+        emit changed();
+        return {};
+    }
+    QJsonArray profiles;
+    if (!read(&profiles))
+        return QStringLiteral("The list of profiles cannot be read.");
+    const int at = indexOf(profiles, id);
+    if (at < 0)
+        return QStringLiteral("No profile is logged in.");
+    QJsonObject profile = profiles[at].toObject();
+    if (kind == QLatin1String("image")) {
+        QDir().mkpath(avatarFolder());
+        QSaveFile file(avatarFile(id));
+        if (!file.open(QIODevice::WriteOnly) || file.write(picture) != picture.size() || !file.commit())
+            return QStringLiteral("The picture could not be saved.");
+        profile[u"avatar"] = QJsonObject{{QStringLiteral("kind"), kind}};
+    } else if (kind == QLatin1String("icon")) {
+        QFile::remove(avatarFile(id));
+        profile[u"avatar"] = QJsonObject{{QStringLiteral("kind"), kind}, {QStringLiteral("glyph"), glyph},
+                                         {QStringLiteral("tint"), tint}};
+    } else {
+        QFile::remove(avatarFile(id));
+        profile.remove(u"avatar");
+    }
+    profiles[at] = profile;
+    if (!write(profiles))
+        return QStringLiteral("The picture could not be saved.");
+    emit changed();
+    return {};
+}
+
+QString Profiles::setAvatar(const QString &glyph, const QString &tint)
+{
+    if (!validGlyph(glyph) || !validTint(tint))
+        return QStringLiteral("That picture cannot be used.");
+    return keepAvatar(QStringLiteral("icon"), glyph, tint, {});
+}
+
+QString Profiles::setAvatarPicture(const QString &path)
+{
+    const QByteArray picture = roundPicture(path);
+    if (picture.isEmpty())
+        return QStringLiteral("That picture cannot be read.");
+    return keepAvatar(QStringLiteral("image"), {}, {}, picture);
+}
+
+QString Profiles::removeAvatar()
+{
+    return keepAvatar(QStringLiteral("none"), {}, {}, {});
 }
 
 bool Profiles::logIn(const QString &id, const QString &password)

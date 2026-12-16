@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QStringList>
 #include <QVariantList>
@@ -50,6 +51,7 @@ public:
     Q_INVOKABLE void search(const QString &text);
     Q_INVOKABLE void install(const QString &id);
     Q_INVOKABLE void remove(const QString &id);
+    // Starts an installed app, in a window of its own.
     Q_INVOKABLE void open(const QString &id);
 
 signals:
@@ -79,6 +81,8 @@ private:
     QString m_problem;
     bool m_searching = false;
     bool m_connected = false;
+    QString m_opened;
+    QElapsedTimer m_sinceOpened;
     // So that an answer to an earlier search is not shown.
     int m_search = 0;
 };

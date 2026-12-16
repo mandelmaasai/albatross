@@ -383,9 +383,12 @@ QString MailBox::clientId() const
     if (!own.isEmpty())
         return own;
     // Outlook and OneDrive can use the same app at Microsoft.
-    return m_auth ? Accounts::load(QStringLiteral("onedrive"))
-                            .value(QLatin1String("clientId")).toString()
-                  : QString();
+    return m_auth ? Accounts::ownClientId(QStringLiteral("onedrive")) : QString();
+}
+
+bool MailBox::registered() const
+{
+    return m_auth && m_auth->hasRegistered();
 }
 
 void MailBox::say(const QString &notice)

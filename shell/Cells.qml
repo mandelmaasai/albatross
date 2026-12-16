@@ -74,30 +74,6 @@ FocusScope {
             grid.forceActiveFocus()
     }
 
-    function chooseFileType(type) {
-        finishTyping()
-        if (type === "csv" && sheet.formatted) {
-            losing.visible = true
-            keepXlsx.forceActiveFocus()
-            return
-        }
-        setFileType(type)
-    }
-
-    function setFileType(type) {
-        losing.visible = false
-        grid.forceActiveFocus()
-        if (unreadable || !save())
-            return
-        const old = sheet.path
-        const error = sheet.setFileType(type)
-        problem = error
-        if (sheet.path === old)
-            return
-        Deck.moved(old, sheet.path)
-        lastSaved = new Date()
-    }
-
     function cellName(atRow, atColumn) {
         return sheet.columnName(atColumn) + (atRow + 1)
     }
@@ -117,13 +93,17 @@ FocusScope {
         return top === row ? "" : cellName(top, column) + ":" + cellName(row - 1, column)
     }
 
+    // Whether the chosen cell has a formula.
+    readonly property bool hasFunction: sheet.revision >= 0 && !multiple
+                                        && sheet.input(row, column).startsWith("=")
+
     function openFunctions() {
         if (unreadable)
             return
         finishTyping()
         if (!multiple) {
             target = Qt.point(column, row)
-            functions.start(numbersAbove())
+            functions.start(numbersAbove(), hasFunction ? sheet.input(row, column) : "")
             return
         }
         // Marked cells are offered to the function, and the result goes after
@@ -270,27 +250,46 @@ FocusScope {
         return true
     }
 
-    function rename() {
-        if (unreadable || header.nameField.text === sheet.name)
-            return true
+    // Gives the spreadsheet a name and a kind of file, "XLSX" or "CSV". Returns
+    // a message if it cannot, otherwise an empty string.
+    function renameTo(name, kind) {
+        if (unreadable)
+            return "The spreadsheet cannot be read, so it cannot be changed."
+        finishTyping()
         const old = sheet.path
-        const error = sheet.save(header.nameField.text)
-        problem = error
-        if (error !== "")
-            return false
-        if (old !== "")
+        let error = ""
+        if (name !== sheet.name) {
+            error = sheet.save(name)
+            if (error !== "")
+                return error
+        }
+        const type = kind.toLowerCase()
+        if (type !== sheet.fileType) {
+            error = sheet.setFileType(type)
+            if (error !== "")
+                return error
+        }
+        if (old !== "" && old !== sheet.path)
             Deck.moved(old, sheet.path)
-        header.nameField.text = sheet.name
+        problem = ""
         lastSaved = new Date()
-        return true
+        return ""
+    }
+
+    function askForName() {
+        if (unreadable)
+            return
+        autosave.stop()
+        finishTyping()
+        writeText()
+        renamer.begin(sheet.name, sheet.fileType.toUpperCase())
     }
 
     function save() {
         autosave.stop()
         finishTyping()
-        const named = rename()
         const written = writeText()
-        if (named && written && !unreadable)
+        if (written && !unreadable)
             problem = ""
         return written
     }
@@ -324,7 +323,6 @@ FocusScope {
             problem = sheet.load(filePath)
             unreadable = problem !== ""
         }
-        header.nameField.text = sheet.name
         grid.forceActiveFocus()
         select(0, 0)
     }
@@ -377,7 +375,7 @@ FocusScope {
 
         interval: 1500
         onTriggered: {
-            if (cells.writeText() && header.nameField.text === sheet.name)
+            if (cells.writeText())
                 cells.problem = ""
         }
     }
@@ -392,7 +390,7 @@ FocusScope {
         }
     }
 
-    readonly property bool covered: functions.visible || failed.visible || losing.visible
+    readonly property bool covered: functions.visible || failed.visible || renamer.visible
 
     DocumentBar {
         id: header
@@ -404,30 +402,14 @@ FocusScope {
         homeObjectName: "cellsHomeButton"
         root: cells.folderModel.documentsPath
         folder: sheet.path === "" ? root : cells.folderModel.parentOf(sheet.path)
-        next: fileChoice
+        name: sheet.name
+        next: fontChoice
         previous: grid
         // Above the toolbar, so that the open list is on top of it.
         z: 10
-        // The kind of file the spreadsheet is kept as.
-        trailing: Choice {
-            id: fileChoice
-
-            objectName: "fileType"
-            width: 110
-            enabled: !cells.unreadable
-            options: ["XLSX", "CSV"]
-            value: sheet.fileType.toUpperCase()
-            KeyNavigation.tab: fontChoice
-            KeyNavigation.backtab: header.nameField
-            onChosen: type => cells.chooseFileType(type.toLowerCase())
-        }
         onHomeClicked: cells.requestClose()
         onFolderChosen: folderPath => cells.showFolder(folderPath)
-        onNameDone: cells.rename()
-        onNameAccepted: {
-            if (cells.rename())
-                grid.forceActiveFocus()
-        }
+        onRenameRequested: cells.askForName()
     }
 
     component Divider: Item {
@@ -481,7 +463,7 @@ FocusScope {
             options: ["Arial", "Times New Roman", "Courier New"]
             value: cells.look.family
             KeyNavigation.tab: sizeChoice
-            KeyNavigation.backtab: fileChoice
+            KeyNavigation.backtab: header.renameButton
             onChosen: family => {
                 cells.setFormat("family", family)
                 cells.backToCells()
@@ -566,6 +548,7 @@ FocusScope {
 
             objectName: "functionsButton"
             text: "fx"
+            checked: cells.hasFunction
             textFont.pixelSize: 20
             textFont.italic: true
             textFont.bold: true
@@ -1094,7 +1077,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             objectName: "cellHint"
             text: sheet.notice !== "" ? sheet.notice
-                  : sheet.fileType === "csv" ? "CSV keeps no formatting. Choose XLSX to format cells"
+                  : sheet.fileType === "csv" ? "CSV keeps no formatting. Change it to XLSX with the pencil to format cells"
                   : "Press fx for a function, or start a cell with = as in =A1+A2"
             color: Theme.label
             font.pixelSize: 15
@@ -1122,55 +1105,6 @@ FocusScope {
         }
         onInserted: formula => cells.insertFormula(formula)
         onPickRequested: key => cells.startPicking(key)
-    }
-
-    // Asked before formatting is thrown away.
-    Sheet {
-        id: losing
-
-        objectName: "csvWarning"
-        title: "CSV cannot keep formatting"
-        panelHeight: 230
-        onDismissed: {
-            losing.visible = false
-            grid.forceActiveFocus()
-        }
-
-        Text {
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: "Fonts, bold, italic, underline and alignment are removed. "
-                  + "The XLSX file is kept in Diggy's trash."
-            color: Theme.muted
-            font.pixelSize: 16
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            spacing: 8
-
-            BarButton {
-                id: keepXlsx
-
-                objectName: "keepXlsx"
-                text: "Keep XLSX"
-                KeyNavigation.tab: saveCsv
-                KeyNavigation.backtab: saveCsv
-                onClicked: {
-                    losing.visible = false
-                    grid.forceActiveFocus()
-                }
-            }
-            BarButton {
-                id: saveCsv
-
-                objectName: "saveCsv"
-                text: "Change to CSV"
-                KeyNavigation.tab: keepXlsx
-                KeyNavigation.backtab: keepXlsx
-                onClicked: cells.setFileType("csv")
-            }
-        }
     }
 
     // Only shown if writing the file fails, so that nothing is lost unnoticed.
@@ -1215,6 +1149,27 @@ FocusScope {
                     grid.forceActiveFocus()
                 }
             }
+        }
+    }
+
+    RenameSheet {
+        id: renamer
+
+        noun: "spreadsheet"
+        kinds: ["XLSX", "CSV"]
+        losses: ({CSV: sheet.formatted
+                  ? "CSV keeps no formatting. Fonts, bold, italic, underline and alignment are removed, and the XLSX file is moved to Diggy's trash."
+                  : ""})
+        onChosen: (name, kind) => {
+            const error = cells.renameTo(name, kind)
+            if (error !== "")
+                problem = error
+            else
+                visible = false
+        }
+        onVisibleChanged: {
+            if (!visible)
+                grid.forceActiveFocus()
         }
     }
 }

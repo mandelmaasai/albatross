@@ -129,3 +129,116 @@ function start(chosen, above) {
         values[chosen.fields[0].key] = above
     return values
 }
+
+// --- The other way: from a formula to the fields that made it ---
+
+// The parts of text between commas that are not inside quotes or brackets.
+function split(text) {
+    const parts = []
+    let depth = 0
+    let quoted = false
+    let from = 0
+    for (let i = 0; i < text.length; ++i) {
+        const c = text[i]
+        if (c === "\"")
+            quoted = !quoted
+        else if (!quoted && c === "(")
+            ++depth
+        else if (!quoted && c === ")")
+            --depth
+        else if (!quoted && depth === 0 && c === ",") {
+            parts.push(text.substring(from, i))
+            from = i + 1
+        }
+    }
+    parts.push(text.substring(from))
+    return parts
+}
+
+// What stands in a field for a part of a formula: the opposite of written().
+function unwritten(part) {
+    const p = part.trim()
+    if (p.length >= 2 && p[0] === "\"" && p[p.length - 1] === "\"" && !/[^"]"[^"]/.test(p.slice(1, -1)))
+        return p.slice(1, -1).replace(/""/g, "\"")
+    if (reference.test(p) || numeric.test(p) || /^(true|false)$/i.test(p))
+        return p
+    return "=" + p
+}
+
+// A comparison such as A1>3 split in its left side, how they compare and its right side.
+function compared(part) {
+    let quoted = false
+    let depth = 0
+    for (let i = 0; i < part.length; ++i) {
+        const c = part[i]
+        if (c === "\"") {
+            quoted = !quoted
+        } else if (!quoted && c === "(") {
+            ++depth
+        } else if (!quoted && c === ")") {
+            --depth
+        } else if (!quoted && depth === 0 && (c === "<" || c === ">" || c === "=")) {
+            const two = part.substring(i, i + 2)
+            const op = two === "<>" || two === "<=" || two === ">=" ? two : c
+            return { left: part.substring(0, i), op: op, right: part.substring(i + op.length) }
+        }
+    }
+    return null
+}
+
+// The function and the fields that a formula was made from, or null if it was
+// typed in some other way than the fx window builds them: { entry, values }.
+function parse(formula) {
+    const match = /^=([A-Za-z]+)\((.*)\)$/.exec(String(formula ?? "").trim())
+    if (!match)
+        return null
+    const entry = list.find(item => item.name === match[1].toUpperCase())
+    if (!entry)
+        return null
+    const parts = entry.fields.length === 0 ? [] : split(match[2])
+    if (parts.length > entry.fields.length || (entry.fields.length === 0 && match[2].trim() !== ""))
+        return null
+    const values = {}
+    for (let i = 0; i < parts.length; ++i) {
+        const field = entry.fields[i]
+        const part = parts[i].trim()
+        if (field.type === "condition") {
+            const found = compared(part)
+            if (!found)
+                return null
+            values[field.key + "Left"] = unwritten(found.left)
+            values[field.key + "Op"] = found.op
+            values[field.key + "Right"] = unwritten(found.right)
+        } else if (field.type === "criteria") {
+            const text = /^"(<>|<=|>=|<|>)"&(.+)$/.exec(part)
+            const quoted = /^"(<>|<=|>=|<|>)(.*)"$/.exec(part)
+            if (text) {
+                values[field.key + "Op"] = text[1]
+                values[field.key + "Right"] = text[2]
+            } else if (quoted) {
+                values[field.key + "Op"] = quoted[1]
+                values[field.key + "Right"] = quoted[2].replace(/""/g, "\"")
+            } else {
+                values[field.key + "Op"] = "="
+                values[field.key + "Right"] = unwritten(part)
+            }
+        } else if (field.type === "match") {
+            values[field.key] = part.toUpperCase() === "TRUE" ? "about" : "exact"
+        } else if (field.type === "number") {
+            if (!/^\d+$/.test(part))
+                return null
+            values[field.key] = Number(part)
+        } else {
+            values[field.key] = unwritten(part)
+        }
+    }
+    // Missing numbers and choices have their usual values.
+    for (const field of entry.fields) {
+        if (values[field.key] === undefined && field.start !== undefined)
+            values[field.key] = field.start
+    }
+    // Only if the window would write the same, can it be changed there.
+    const again = build(entry, values)
+    const norm = text => text.replace(/\s+/g, "").toUpperCase()
+    return again !== "" && norm(again) === norm(formula) ? { entry: entry, values: values } : null
+}

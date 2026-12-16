@@ -25,6 +25,76 @@ FocusScope {
     // What to do once the document has been closed.
     property var afterClose: null
 
+    readonly property var styleNames: ["Normal", "Title 1", "Title 2", "Title 3", "Title 4"]
+    // The headings, for the table of content, each as {level, text, position}.
+    // Reading the revision makes the list ask again after every edit.
+    readonly property var contents: doc.revision >= 0 ? doc.headings() : []
+    // The style of the paragraph at the cursor, 0 for Normal.
+    readonly property int level: doc.revision >= 0 ? doc.headingLevel(editor.cursorPosition) : 0
+    // The heading that the cursor is under, or -1 before the first.
+    readonly property int here: {
+        let found = -1
+        for (let i = 0; i < contents.length; ++i) {
+            if (contents[i].position <= editor.cursorPosition)
+                found = i
+        }
+        return found
+    }
+
+    // The tables that float over the page: each as {x, y, rows, columns, cells}.
+    // The tables themselves are made from this when a document is opened and when
+    // one is added or removed. Changes in them go the other way, to the document.
+    property var tableList: []
+    // The pictures that float over the page: each as {x, y, width, height, source}.
+    property var pictureList: []
+    property bool focusNewPicture: false
+    // The table that has the keyboard, or null.
+    property Item activeTable: null
+    // The table that the function window is open for.
+    property Item functionTable: null
+    // The table whose size is being asked for.
+    property Item sizeTable: null
+    // The table or picture to be removed, once that has been confirmed.
+    property Item doomed: null
+    property bool doomedPicture: false
+    // Set while the tables are handing their state to the document.
+    property bool handingOver: false
+    // How far down the tables reach, from the top of the text.
+    property real lowest: 0
+    property bool focusNewTable: false
+    // Shown for a moment after a task was made from the text.
+    property bool addedToDeck: false
+    readonly property bool hasSelection: editor.selectionStart !== editor.selectionEnd
+    // A TXT file has no formatting, so the buttons for it are not shown.
+    readonly property bool plain: doc.plain
+
+    // Everything but plain text is shown in pages, as A4 sheets with a small space
+    // between them. The page is 794 pixels wide, as a page of 21 cm is on a screen, and
+    // the margin is 2 cm, as it is in the DOCX file. A narrow window makes the page
+    // narrower and the margins with it.
+    readonly property bool paged: !plain
+    readonly property real pageWidth: Math.min(794, page.width - 24)
+    readonly property real pageHeight: pageWidth * 297 / 210
+    readonly property real pageMargin: pageWidth * 20 / 210
+    readonly property real pageGap: 16
+    // Where the text begins on the sheet, as the tables and pictures are placed from it.
+    readonly property real textTop: paged ? pageMargin : 0
+    readonly property real textLeft: paged ? pageMargin : editor.x - sheet.x
+    // How many pages the text, the tables and the pictures need.
+    readonly property int pageCount: paged
+            ? Math.max(1, Math.ceil((Math.max(editor.contentHeight, lowest + pageMargin) - 1) / pageHeight))
+            : 0
+    // The page that each title is on, in the order of the table of content. Asking where
+    // the title is must be repeated when the text has been laid out again.
+    readonly property var contentPages: {
+        const layout = doc.revision + editor.contentHeight + editor.width + pageHeight
+        return layout < 0 ? [] : contents.map(heading =>
+                Math.floor(editor.positionToRectangle(heading.position).y / pageHeight) + 1)
+    }
+    // What the document is told, so that it can keep lines from crossing the end of a page.
+    readonly property real layoutPageHeight: paged ? pageHeight : 0
+    onLayoutPageHeightChanged: doc.setPageHeight(layoutPageHeight)
+
     signal closed()
     // A step of the breadcrumb was chosen.
     signal folderRequested(string path)
@@ -48,29 +118,36 @@ FocusScope {
         return true
     }
 
-    // Gives the document the name in the field.
-    function rename() {
-        if (unreadable || header.nameField.text === doc.name)
-            return true
+    // Gives the document a name and a kind of file: "DOCX" or "TXT". Returns
+    // a message if it cannot, otherwise an empty string.
+    function renameTo(name, kind) {
+        if (unreadable)
+            return "The document cannot be read, so it cannot be changed."
         const old = doc.path
-        const error = doc.save(header.nameField.text)
-        problem = error
+        const error = doc.saveAs(name, kind.toLowerCase())
         if (error !== "")
-            return false
-        if (old !== "")
+            return error
+        if (old !== "" && old !== doc.path)
             Deck.moved(old, doc.path)
-        header.nameField.text = doc.name
+        problem = ""
         lastSaved = new Date()
-        return true
+        return ""
     }
 
-    // Writes everything. False only if the text could not be written: a name
-    // that cannot be used leaves the text under the old one.
+    function askForName() {
+        if (unreadable)
+            return
+        // What is typed is written first, so that nothing is lost on the way.
+        autosave.stop()
+        writeText()
+        renamer.begin(doc.name, doc.kind.toUpperCase())
+    }
+
+    // Writes everything. False only if the text could not be written.
     function save() {
         autosave.stop()
-        const named = rename()
         const written = writeText()
-        if (named && written && !unreadable)
+        if (written && !unreadable)
             problem = ""
         return written
     }
@@ -106,6 +183,8 @@ FocusScope {
     }
 
     function setFormat(name, value) {
+        if (plain)
+            return
         doc.format(editor.selectionStart, editor.selectionEnd, name, value)
     }
 
@@ -114,14 +193,199 @@ FocusScope {
     }
 
     function align(alignment) {
+        if (plain)
+            return
         doc.setAlignment(editor.selectionStart, editor.selectionEnd, alignment)
     }
 
+    function setStyle(level) {
+        if (plain)
+            return
+        doc.setHeading(editor.selectionStart, editor.selectionEnd, level)
+        editor.forceActiveFocus()
+    }
+
+    // Moves to a heading, which then lies near the top.
+    function goToHeading(index) {
+        const heading = contents[index]
+        if (!heading)
+            return
+        editor.cursorPosition = heading.position
+        const top = editor.y + editor.positionToRectangle(heading.position).y - 24
+        page.contentY = Math.max(0, Math.min(top, page.contentHeight - page.height))
+        editor.forceActiveFocus()
+    }
+
+    // Makes the tables from what the document holds.
+    function showTables() {
+        tableList = doc.tables
+        Qt.callLater(collectTables)
+    }
+
+    // Hands what the tables hold to the document, which saves it.
+    function collectTables() {
+        const list = []
+        for (let i = 0; i < tables.count; ++i) {
+            const item = tables.itemAt(i)
+            if (item)
+                list.push(item.snapshot())
+        }
+        handingOver = true
+        doc.tables = list
+        handingOver = false
+        return list
+    }
+
+    function measure() {
+        let bottom = 0
+        for (let i = 0; i < tables.count; ++i) {
+            const item = tables.itemAt(i)
+            if (item)
+                bottom = Math.max(bottom, item.relY + item.height + 80)
+        }
+        for (let i = 0; i < pictures.count; ++i) {
+            const item = pictures.itemAt(i)
+            if (item)
+                bottom = Math.max(bottom, item.relY + item.height + 80)
+        }
+        lowest = bottom
+    }
+
+    // A table just below the line that the cursor is on.
+    function addTable() {
+        if (!doc.tablesAllowed)
+            return
+        const made = collectTables()
+        const line = editor.cursorRectangle
+        made.push({x: writer.textLeft, y: Math.max(0, line.y - writer.textTop + line.height + 32), rows: 3, columns: 3, cells: []})
+        focusNewTable = true
+        handingOver = true
+        doc.tables = made
+        handingOver = false
+        tableList = made
+    }
+
+    function removeTable(item) {
+        doomed = item
+        doomedPicture = false
+        removeSheet.visible = true
+        keepTable.forceActiveFocus()
+    }
+
+    function confirmRemoveTable() {
+        const number = doomed ? doomed.number : -1
+        removeSheet.visible = false
+        if (doomedPicture) {
+            const pictures = collectPictures()
+            pictures.splice(number, 1)
+            handingOver = true
+            doc.images = pictures
+            handingOver = false
+            pictureList = pictures
+        } else {
+            const list = collectTables()
+            list.splice(number, 1)
+            handingOver = true
+            doc.tables = list
+            handingOver = false
+            tableList = list
+        }
+        doomed = null
+        editor.forceActiveFocus()
+    }
+
+    function showPictures() {
+        pictureList = doc.images
+    }
+
+    function collectPictures() {
+        const list = []
+        for (let i = 0; i < pictures.count; ++i) {
+            const item = pictures.itemAt(i)
+            if (item)
+                list.push(item.snapshot())
+        }
+        handingOver = true
+        doc.images = list
+        handingOver = false
+        return list
+    }
+
+    // A picture from a file, below the line that the cursor is on.
+    function addPicture(path) {
+        if (plain)
+            return
+        // An old HTML document keeps pictures in the text.
+        if (!doc.tablesAllowed) {
+            problem = doc.insertImage(editor.cursorPosition, path)
+            return
+        }
+        const made = doc.pictureFrom(path)
+        if (made.error) {
+            problem = made.error
+            return
+        }
+        problem = ""
+        const list = collectPictures()
+        const line = editor.cursorRectangle
+        list.push({x: writer.textLeft, y: Math.max(0, line.y - writer.textTop + line.height + 12),
+                   width: made.width, height: made.height, source: made.source})
+        focusNewPicture = true
+        handingOver = true
+        doc.images = list
+        handingOver = false
+        pictureList = list
+    }
+
+    function removePicture(item) {
+        doomed = item
+        doomedPicture = true
+        removeSheet.visible = true
+        keepTable.forceActiveFocus()
+    }
+
+    function openFunctions(item, likely, current) {
+        functionTable = item
+        functions.start(likely, current)
+    }
+
+    // Asks for the number of rows and columns of a table.
+    function askForSize(item) {
+        sizeTable = item
+        rowsRow.field.text = item.rows
+        columnsRow.field.text = item.columns
+        sizeSheet.visible = true
+        rowsRow.field.forceActiveFocus()
+        rowsRow.field.selectAll()
+    }
+
+    function applySize() {
+        const rows = parseInt(rowsRow.field.text)
+        const columns = parseInt(columnsRow.field.text)
+        if (isNaN(rows) || isNaN(columns))
+            return
+        sizeSheet.visible = false
+        sizeTable.resize(rows, columns)
+        sizeTable.focusGrid()
+    }
+
+    // Asks what there is to do, with the chosen text as the suggestion.
+    function askForDeck() {
+        if (!hasSelection)
+            return
+        const wanted = editor.selectedText.replace(/\s+/g, " ").trim().substring(0, 200)
+        deckSheet.ask(wanted)
+    }
+
     function toggleList(numbered) {
+        if (plain)
+            return
         doc.toggleList(editor.selectionStart, editor.selectionEnd, numbered)
     }
 
     function askForLink() {
+        if (plain)
+            return
         linkField.text = ""
         linkError.text = ""
         linkSheet.visible = true
@@ -143,15 +407,17 @@ FocusScope {
     }
 
     Component.onCompleted: {
+        doc.setPageHeight(layoutPageHeight)
         if (filePath === "") {
             doc.begin(newIn)
         } else {
             problem = doc.load(filePath)
             unreadable = problem !== ""
         }
-        header.nameField.text = doc.name
         if (filePath !== "" && problem === "" && !isNew && doc.notice === "")
             lastSaved = folderModel.modifiedAt(filePath)
+        showTables()
+        showPictures()
         editor.cursorPosition = 0
         editor.forceActiveFocus()
     }
@@ -159,9 +425,29 @@ FocusScope {
     Keys.onPressed: event => {
         if (event.key !== Qt.Key_Escape)
             return
-        if (!event.isAutoRepeat)
+        if (!event.isAutoRepeat) {
+            // A short press leaves a table for the text.
+            const inTable = activeTable !== null
             header.homeButton.startClosing()
+            if (inTable)
+                header.homeButton.returnTo = editor
+        }
         event.accepted = true
+    }
+
+    Connections {
+        target: doc
+
+        // A document was opened, or begun.
+        function onTablesChanged() {
+            if (!writer.handingOver)
+                writer.showTables()
+        }
+
+        function onImagesChanged() {
+            if (!writer.handingOver)
+                writer.showPictures()
+        }
     }
 
     Document {
@@ -181,7 +467,7 @@ FocusScope {
 
         interval: 1500
         onTriggered: {
-            if (writer.writeText() && header.nameField.text === doc.name)
+            if (writer.writeText())
                 writer.problem = ""
         }
     }
@@ -189,6 +475,27 @@ FocusScope {
     Shortcut {
         sequences: [StandardKey.Save]
         onActivated: writer.save()
+    }
+    // As in Word: Ctrl+Alt and a number.
+    Repeater {
+        model: 5
+
+        delegate: Item {
+            id: styleKey
+
+            required property int index
+
+            Shortcut {
+                sequence: "Ctrl+Alt+" + styleKey.index
+                enabled: editor.activeFocus
+                onActivated: writer.setStyle(styleKey.index)
+            }
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+D"
+        enabled: editor.activeFocus
+        onActivated: writer.askForDeck()
     }
     Shortcut {
         sequences: [StandardKey.Bold]
@@ -225,15 +532,12 @@ FocusScope {
         homeObjectName: "writerHomeButton"
         root: writer.folderModel.documentsPath
         folder: doc.path === "" ? root : writer.folderModel.parentOf(doc.path)
-        next: fontChoice
-        previous: linkButton
+        name: doc.name
+        next: writer.plain ? undoButton : styleChoice
+        previous: deckButton
         onHomeClicked: writer.requestClose()
         onFolderChosen: folderPath => writer.showFolder(folderPath)
-        onNameDone: writer.rename()
-        onNameAccepted: {
-            if (writer.rename())
-                editor.forceActiveFocus()
-        }
+        onRenameRequested: writer.askForName()
     }
 
     component Divider: Item {
@@ -268,13 +572,33 @@ FocusScope {
         z: 5
 
         Choice {
+            id: styleChoice
+            visible: !writer.plain
+
+            objectName: "styleChoice"
+            width: 120
+            options: writer.styleNames
+            value: writer.styleNames[writer.level]
+            // Only DOCX keeps the numbering.
+            tickLabel: doc.tablesAllowed ? "Numbering" : ""
+            ticked: doc.numbered
+            onTickToggled: {
+                doc.numbered = !doc.numbered
+                editor.forceActiveFocus()
+            }
+            KeyNavigation.tab: fontChoice
+            KeyNavigation.backtab: header.renameButton
+            onChosen: name => writer.setStyle(writer.styleNames.indexOf(name))
+        }
+        Choice {
             id: fontChoice
 
+            visible: !writer.plain
             width: 180
             options: ["Arial", "Times New Roman", "Courier New"]
             value: writer.current("family")
             KeyNavigation.tab: sizeChoice
-            KeyNavigation.backtab: header.nameField
+            KeyNavigation.backtab: styleChoice
             onChosen: family => {
                 writer.setFormat("family", family)
                 editor.forceActiveFocus()
@@ -283,6 +607,7 @@ FocusScope {
         Choice {
             id: sizeChoice
 
+            visible: !writer.plain
             options: [10, 12, 14, 18, 24, 32]
             value: writer.current("pointSize")
             KeyNavigation.tab: boldButton
@@ -292,9 +617,10 @@ FocusScope {
                 editor.forceActiveFocus()
             }
         }
-        Divider {}
+        Divider { visible: !writer.plain }
         ToolButton {
             id: boldButton
+            visible: !writer.plain
 
             text: "B"
             textFont.pixelSize: 22
@@ -306,6 +632,7 @@ FocusScope {
         }
         ToolButton {
             id: italicButton
+            visible: !writer.plain
 
             text: "I"
             textFont.pixelSize: 22
@@ -317,6 +644,7 @@ FocusScope {
         }
         ToolButton {
             id: underlineButton
+            visible: !writer.plain
 
             text: "U"
             textFont.pixelSize: 22
@@ -326,9 +654,10 @@ FocusScope {
             KeyNavigation.backtab: italicButton
             onClicked: writer.toggleStyle("underline")
         }
-        Divider {}
+        Divider { visible: !writer.plain }
         AlignButton {
             id: leftButton
+            visible: !writer.plain
 
             icon: "images/editor/align-left.svg"
             alignment: Qt.AlignLeft
@@ -337,6 +666,7 @@ FocusScope {
         }
         AlignButton {
             id: centerButton
+            visible: !writer.plain
 
             icon: "images/editor/align-center.svg"
             alignment: Qt.AlignHCenter
@@ -345,6 +675,7 @@ FocusScope {
         }
         AlignButton {
             id: rightButton
+            visible: !writer.plain
 
             icon: "images/editor/align-right.svg"
             alignment: Qt.AlignRight
@@ -353,15 +684,17 @@ FocusScope {
         }
         AlignButton {
             id: justifyButton
+            visible: !writer.plain
 
             icon: "images/editor/align-justify.svg"
             alignment: Qt.AlignJustify
             KeyNavigation.tab: bulletButton
             KeyNavigation.backtab: rightButton
         }
-        Divider {}
+        Divider { visible: !writer.plain }
         ToolButton {
             id: bulletButton
+            visible: !writer.plain
 
             icon: "images/editor/bullets.svg"
             checked: writer.inList(false)
@@ -371,6 +704,7 @@ FocusScope {
         }
         ToolButton {
             id: numberButton
+            visible: !writer.plain
 
             icon: "images/editor/numbers.svg"
             checked: writer.inList(true)
@@ -378,7 +712,7 @@ FocusScope {
             KeyNavigation.backtab: bulletButton
             onClicked: writer.toggleList(true)
         }
-        Divider {}
+        Divider { visible: !writer.plain }
         ToolButton {
             id: undoButton
 
@@ -397,61 +731,146 @@ FocusScope {
             KeyNavigation.backtab: undoButton
             onClicked: editor.redo()
         }
-        Divider {}
+        Divider { visible: !writer.plain }
         ToolButton {
             id: imageButton
+            visible: !writer.plain
 
+            objectName: "addPicture"
             icon: "images/editor/image.svg"
-            KeyNavigation.tab: linkButton
+            KeyNavigation.tab: tableButton
             KeyNavigation.backtab: redoButton
             onClicked: pictureSheet.openAt(writer.folderModel.parentOf(doc.path))
         }
         ToolButton {
+            id: tableButton
+            visible: !writer.plain
+
+            objectName: "addTable"
+            icon: "images/editor/table.svg"
+            enabled: doc.tablesAllowed
+            KeyNavigation.tab: linkButton
+            KeyNavigation.backtab: imageButton
+            onClicked: writer.addTable()
+        }
+        ToolButton {
             id: linkButton
+            visible: !writer.plain
 
             icon: "images/editor/link.svg"
-            KeyNavigation.tab: editor
-            KeyNavigation.backtab: imageButton
+            KeyNavigation.tab: deckButton
+            KeyNavigation.backtab: tableButton
             onClicked: writer.askForLink()
+        }
+        Divider {}
+        // What is chosen in the text becomes something to do.
+        ToolButton {
+            id: deckButton
+
+            objectName: "addToDeck"
+            text: "On Deck"
+            textFont.pixelSize: 15
+            implicitWidth: 112
+            enabled: writer.hasSelection
+            KeyNavigation.tab: editor
+            KeyNavigation.backtab: linkButton
+            onClicked: writer.askForDeck()
         }
     }
 
+    // The page area: a white sheet on grey.
     Rectangle {
+        id: pageArea
+
         anchors.top: toolbar.bottom
         anchors.bottom: statusBar.top
-        anchors.left: parent.left
+        anchors.left: contentsPanel.right
         anchors.right: parent.right
         anchors.margins: 12
         anchors.bottomMargin: 0
         radius: 12
-        color: Theme.panel
+        color: Theme.page
         border.color: Theme.line
 
         Flickable {
             id: page
 
             function reveal(area) {
-                if (contentY > area.y)
-                    contentY = area.y
-                else if (contentY + height < area.y + area.height + 2 * editor.y)
-                    contentY = area.y + area.height + 2 * editor.y - height
+                const top = editor.y + area.y
+                const bottom = top + area.height
+                if (contentY > top - 12)
+                    contentY = Math.max(0, top - 12)
+                else if (contentY + height < bottom + 24)
+                    contentY = bottom + 24 - height
             }
 
             anchors.fill: parent
             anchors.margins: 1
             contentWidth: width
-            contentHeight: editor.height + 2 * editor.y
+            contentHeight: writer.paged
+                           ? editor.y + writer.pageCount * writer.pageHeight + 4
+                           : Math.max(editor.height, writer.lowest) + 2 * editor.y
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            Rectangle {
+                id: sheet
+
+                objectName: "sheet"
+                // Plain text is on one long sheet, and the rest on one sheet for each page.
+                visible: !writer.paged
+                x: (page.width - width) / 2
+                y: 12
+                width: writer.paged ? writer.pageWidth : Math.min(900, page.width - 24)
+                height: page.contentHeight - 24
+                radius: 6
+                color: Theme.panel
+                border.color: Theme.line
+            }
+
+            Repeater {
+                model: writer.pageCount
+
+                delegate: Rectangle {
+                    id: sheetPage
+
+                    required property int index
+
+                    objectName: "page-" + (index + 1)
+                    x: sheet.x
+                    y: editor.y + index * writer.pageHeight + writer.pageGap / 2
+                    width: sheet.width
+                    height: writer.pageHeight - writer.pageGap
+                    radius: 4
+                    color: Theme.panel
+                    border.color: Theme.line
+
+                    // The same at the bottom of every page, and nothing to change.
+                    Text {
+                        objectName: "pageNumber-" + (sheetPage.index + 1)
+                        anchors.right: parent.right
+                        anchors.rightMargin: writer.pageMargin
+                        y: writer.pageHeight - writer.pageMargin / 2 - writer.pageGap / 2 - height / 2
+                        text: sheetPage.index + 1
+                        color: Theme.label
+                        font.family: editor.font.family
+                        font.pixelSize: 14
+                    }
+                }
+            }
 
             TextEdit {
                 id: editor
 
                 objectName: "editorText"
-                x: Math.min(64, page.width * 0.06)
-                y: 40
-                width: page.width - 2 * x
-                height: Math.max(implicitHeight, page.height - 2 * y)
+                x: writer.paged ? sheet.x : sheet.x + Math.min(56, sheet.width * 0.08)
+                // The first page begins a little below, with half the space between pages.
+                y: writer.paged ? 4 : 40
+                width: writer.paged ? sheet.width : sheet.width - 2 * (x - sheet.x)
+                // The margins are the layout's, so that every page has them.
+                textMargin: writer.paged ? writer.pageMargin : 0
+                height: writer.paged ? Math.max(implicitHeight, writer.pageCount * writer.pageHeight)
+                                     : Math.max(implicitHeight, page.height - 2 * y)
                 textFormat: TextEdit.RichText
                 wrapMode: TextEdit.Wrap
                 persistentSelection: true
@@ -463,7 +882,7 @@ FocusScope {
                 font.pointSize: 14
                 activeFocusOnTab: true
                 KeyNavigation.priority: KeyNavigation.BeforeItem
-                KeyNavigation.backtab: linkButton
+                KeyNavigation.backtab: deckButton
 
                 onCursorRectangleChanged: page.reveal(cursorRectangle)
 
@@ -475,14 +894,259 @@ FocusScope {
                 }
             }
 
+            // After the text, so that Tab goes from it to the pictures and tables.
+            Repeater {
+                id: pictures
+
+                model: writer.pictureList
+
+                delegate: InkPicture {
+                    id: inkPicture
+
+                    required property int index
+                    required property var modelData
+
+                    number: index
+                    room: sheet.width
+                    source: modelData.source
+                    pictureWidth: modelData.width
+                    pictureHeight: modelData.height
+                    relX: modelData.x
+                    relY: modelData.y
+                    x: sheet.x + relX
+                    y: editor.y + writer.textTop + relY
+                    onEdited: writer.collectPictures()
+                    onMoved: writer.measure()
+                    onRemoveRequested: writer.removePicture(inkPicture)
+                    onActiveFocusChanged: {
+                        if (activeFocus)
+                            writer.activeTable = inkPicture
+                        else if (writer.activeTable === inkPicture)
+                            writer.activeTable = null
+                    }
+                }
+                onItemAdded: (index, item) => {
+                    writer.measure()
+                    if (writer.focusNewPicture && index === count - 1) {
+                        writer.focusNewPicture = false
+                        item.takeFocus()
+                    }
+                }
+                onItemRemoved: writer.measure()
+            }
+            Repeater {
+                id: tables
+
+                model: writer.tableList
+
+                delegate: InkTable {
+                    id: inkTable
+
+                    required property int index
+                    required property var modelData
+
+                    number: index
+                    room: sheet.width
+                    start: modelData.cells
+                    rows: modelData.rows
+                    columns: modelData.columns
+                    columnWidths: modelData.widths ?? []
+                    relX: modelData.x
+                    relY: modelData.y
+                    x: sheet.x + relX
+                    y: editor.y + writer.textTop + relY
+                    onEdited: writer.collectTables()
+                    onMoved: writer.measure()
+                    onFunctionsRequested: (likely, current) => writer.openFunctions(inkTable, likely, current)
+                    onSizeRequested: writer.askForSize(inkTable)
+                    onPicks: (key, cells) => functions.resume(key, cells)
+                    onRemoveRequested: writer.removeTable(inkTable)
+                    onActiveFocusChanged: {
+                        if (activeFocus)
+                            writer.activeTable = inkTable
+                        else if (writer.activeTable === inkTable)
+                            writer.activeTable = null
+                    }
+                }
+                onItemAdded: (index, item) => {
+                    writer.measure()
+                    if (writer.focusNewTable && index === count - 1) {
+                        writer.focusNewTable = false
+                        item.takeFocus()
+                    }
+                }
+                onItemRemoved: writer.measure()
+            }
+
             Text {
-                x: editor.x
-                y: editor.y
+                x: editor.x + editor.textMargin
+                y: editor.y + editor.textMargin
                 visible: editor.length === 0
                 text: "Start writing…"
                 color: Theme.muted
                 font.family: editor.font.family
                 font.pointSize: editor.font.pointSize
+            }
+
+            // The numbers of the titles, in the margin beside them. They are not part of the
+            // text, so that they follow the titles when these change.
+            Repeater {
+                model: doc.numbered ? writer.contents : []
+
+                delegate: Text {
+                    id: headingNumber
+
+                    required property var modelData
+
+                    objectName: "headingNumber-" + modelData.number
+                    readonly property rect place: doc.revision + editor.contentHeight + editor.width >= 0
+                            ? editor.positionToRectangle(modelData.position) : Qt.rect(0, 0, 0, 0)
+                    x: editor.x + editor.textMargin - 12 - width
+                    y: editor.y + place.y + (place.height - height) / 2
+                    text: modelData.number
+                    color: Theme.label
+                    font.family: editor.font.family
+                    font.pointSize: Math.round(editor.font.pointSize
+                                               * [1, 1.85, 1.5, 1.25, 1.1][modelData.level] * 2) / 2
+                    font.bold: true
+                }
+            }
+        }
+    }
+
+    // Where one is in the document: the headings, with the one under the cursor
+    // marked. After the page in this file, so that Tab comes here from the text.
+    Rectangle {
+        id: contentsPanel
+
+        objectName: "contents"
+        anchors.top: toolbar.bottom
+        anchors.bottom: statusBar.top
+        anchors.left: parent.left
+        anchors.margins: 12
+        anchors.bottomMargin: 0
+        // A TXT file has no titles.
+        visible: !writer.plain
+        width: writer.plain ? 0 : Math.min(260, Math.max(160, writer.width * 0.22))
+        radius: 12
+        color: Theme.panel
+        border.color: Theme.line
+
+        // The name of the panel, which must not look like one of the titles under it:
+        // small, spaced capitals in the colour of labels, and a line below.
+        Text {
+            id: contentsTitle
+
+            x: 18
+            y: 14
+            text: "Table of content"
+            color: Theme.label
+            font.pixelSize: 13
+            font.bold: true
+            font.capitalization: Font.AllUppercase
+            font.letterSpacing: 1.2
+        }
+        Rectangle {
+            id: contentsLine
+
+            anchors.top: contentsTitle.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 12
+            anchors.topMargin: 10
+            height: 1
+            color: Theme.line
+        }
+
+        Text {
+            objectName: "contentsHint"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: contentsLine.bottom
+            anchors.margins: 16
+            anchors.topMargin: 10
+            visible: writer.contents.length === 0
+            wrapMode: Text.Wrap
+            text: "Titles show up here, so that you can see where you are and go there."
+            color: Theme.muted
+            font.pixelSize: 15
+        }
+
+        ListView {
+            id: contentsList
+
+            objectName: "contentsList"
+            anchors.top: contentsLine.bottom
+            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 8
+            anchors.topMargin: 8
+            clip: true
+            spacing: 2
+            model: writer.contents
+            activeFocusOnTab: count > 0
+            boundsBehavior: Flickable.StopAtBounds
+            onActiveFocusChanged: {
+                if (activeFocus)
+                    currentIndex = Math.max(0, writer.here)
+            }
+            Keys.onReturnPressed: writer.goToHeading(currentIndex)
+            Keys.onEnterPressed: writer.goToHeading(currentIndex)
+            Keys.onUpPressed: currentIndex = Math.max(0, currentIndex - 1)
+            Keys.onDownPressed: currentIndex = Math.min(count - 1, currentIndex + 1)
+            // Not the list itself, which would lose the place when it changes.
+            KeyNavigation.backtab: editor
+
+            delegate: Rectangle {
+                id: entry
+
+                required property int index
+                required property var modelData
+
+                objectName: "toc-" + index
+                width: contentsList.width
+                height: 36
+                radius: 8
+                color: index === writer.here ? Theme.accentSoft : "transparent"
+                border.color: contentsList.activeFocus && ListView.isCurrentItem
+                              ? Theme.focus : "transparent"
+                border.width: 3
+
+                Text {
+                    x: 10 + (entry.modelData.level - 1) * 14
+                    width: parent.width - x - pageOfEntry.width - 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    // What somebody wrote in the document, after its number if it has one.
+                    textFormat: Text.PlainText
+                    text: (entry.modelData.number !== "" ? entry.modelData.number + "  " : "")
+                          + entry.modelData.text
+                    color: Theme.text
+                    font.pixelSize: entry.modelData.level === 1 ? 17 : 16
+                    font.bold: entry.modelData.level === 1
+                }
+                // The page that the title is on.
+                Text {
+                    id: pageOfEntry
+
+                    objectName: "tocPage-" + entry.index
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: writer.paged
+                    width: writer.paged ? implicitWidth : 0
+                    text: writer.contentPages[entry.index] ?? ""
+                    color: Theme.label
+                    font.pixelSize: 15
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        contentsList.currentIndex = entry.index
+                        writer.goToHeading(entry.index)
+                    }
+                }
             }
         }
     }
@@ -500,8 +1164,25 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             text: (doc.notice === "" ? "" : doc.notice + " · ") + doc.words + (doc.words === 1 ? " word" : " words") + " · "
                   + doc.characters + (doc.characters === 1 ? " character" : " characters")
+                  + (writer.paged ? " · " + writer.pageCount + (writer.pageCount === 1 ? " page" : " pages") : "")
             color: Theme.label
             font.pixelSize: 15
+        }
+        Text {
+            objectName: "deckAdded"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+            visible: writer.addedToDeck
+            text: "Added to On Deck"
+            color: Theme.ok
+            font.pixelSize: 15
+            font.bold: true
+        }
+        Timer {
+            id: deckNotice
+
+            interval: 3000
+            onTriggered: writer.addedToDeck = false
         }
         Text {
             objectName: "saveStatus"
@@ -621,14 +1302,220 @@ FocusScope {
         }
     }
 
+    DeckSheet {
+        id: deckSheet
+
+        onAccepted: text => {
+            // Where it was written, so that one can go back to it.
+            Deck.add({ kind: "note", title: text, source: doc.name,
+                       from: doc.path ?? "" })
+            writer.addedToDeck = true
+            deckNotice.restart()
+            editor.forceActiveFocus()
+        }
+        onCancelled: editor.forceActiveFocus()
+    }
+
+    FunctionWindow {
+        id: functions
+
+        onDismissed: {
+            functions.visible = false
+            writer.functionTable?.focusGrid()
+        }
+        onInserted: formula => {
+            functions.visible = false
+            writer.functionTable?.insertFormula(formula)
+        }
+        onPickRequested: key => {
+            functions.visible = false
+            writer.functionTable?.startPicking(key)
+        }
+    }
+
+    // The number of rows and columns, written, for those who prefer that to dragging.
+    Sheet {
+        id: sizeSheet
+
+        objectName: "sizeSheet"
+        title: "Size of the table"
+        panelWidth: 460
+        panelHeight: 280
+        onDismissed: {
+            sizeSheet.visible = false
+            writer.sizeTable?.focusGrid()
+        }
+
+        component NumberRow: Row {
+            id: numberRow
+
+            property alias field: input
+            property string label
+            property Item after
+            property Item before
+
+            height: 48
+            spacing: 12
+
+            Text {
+                width: 110
+                anchors.verticalCenter: parent.verticalCenter
+                text: numberRow.label
+                color: Theme.text
+                font.pixelSize: 17
+            }
+            Rectangle {
+                width: 120
+                height: 48
+                radius: 8
+                color: Theme.panel
+                border.color: input.activeFocus ? Theme.focus : Theme.edge
+                border.width: input.activeFocus ? 3 : 2
+
+                TextInput {
+                    id: input
+
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: Theme.text
+                    selectByMouse: true
+                    font.pixelSize: 17
+                    KeyNavigation.tab: numberRow.after
+                    KeyNavigation.backtab: numberRow.before
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: IntValidator { bottom: 1; top: 99 }
+                    onAccepted: writer.applySize()
+                }
+            }
+        }
+
+        Column {
+            spacing: 12
+
+            NumberRow {
+                id: rowsRow
+
+                label: "Rows"
+                field.objectName: "rowsField"
+                after: columnsRow.field
+                before: sizeApply
+            }
+            NumberRow {
+                id: columnsRow
+
+                label: "Columns"
+                field.objectName: "columnsField"
+                after: sizeCancel
+                before: rowsRow.field
+            }
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                id: sizeCancel
+
+                objectName: "sizeCancel"
+                text: "Cancel"
+                KeyNavigation.tab: sizeApply
+                KeyNavigation.backtab: columnsRow.field
+                onClicked: {
+                    sizeSheet.visible = false
+                    writer.sizeTable?.focusGrid()
+                }
+            }
+            BarButton {
+                id: sizeApply
+
+                objectName: "sizeApply"
+                text: "Apply"
+                KeyNavigation.tab: rowsRow.field
+                KeyNavigation.backtab: sizeCancel
+                onClicked: writer.applySize()
+            }
+        }
+    }
+
+    // Asked before a table and what is in it are thrown away.
+    Sheet {
+        id: removeSheet
+
+        objectName: "removeTableSheet"
+        title: writer.doomedPicture ? "Remove this picture?" : "Remove this table?"
+        panelHeight: 210
+        onDismissed: {
+            removeSheet.visible = false
+            writer.doomed?.focusGrid()
+        }
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: writer.doomedPicture ? "The picture is removed from the document."
+                                       : "The table and what is written in it are removed from the document."
+            color: Theme.muted
+            font.pixelSize: 16
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                id: keepTable
+
+                objectName: "keepTable"
+                text: "Keep it"
+                KeyNavigation.tab: deleteTable
+                KeyNavigation.backtab: deleteTable
+                onClicked: {
+                    removeSheet.visible = false
+                    writer.doomed?.focusGrid()
+                }
+            }
+            BarButton {
+                id: deleteTable
+
+                objectName: "deleteTable"
+                danger: true
+                text: writer.doomedPicture ? "Remove picture" : "Remove table"
+                KeyNavigation.tab: keepTable
+                KeyNavigation.backtab: keepTable
+                onClicked: writer.confirmRemoveTable()
+            }
+        }
+    }
+
     ImagePicker {
         id: pictureSheet
 
         folderModel: writer.folderModel
         onDismissed: writer.closeSheet(pictureSheet)
         onPicked: path => {
-            writer.problem = doc.insertImage(editor.cursorPosition, path)
+            writer.addPicture(path)
             writer.closeSheet(pictureSheet)
+        }
+    }
+
+    RenameSheet {
+        id: renamer
+
+        noun: "document"
+        kinds: doc.kind === "html" ? ["HTML", "DOCX", "TXT"] : ["DOCX", "TXT"]
+        losses: ({TXT: "A TXT file is plain text. Pictures, tables and all formatting are removed from the document for good."})
+        onChosen: (name, kind) => {
+            const error = writer.renameTo(name, kind)
+            if (error !== "")
+                problem = error
+            else
+                visible = false
+        }
+        onVisibleChanged: {
+            if (!visible)
+                editor.forceActiveFocus()
         }
     }
 }

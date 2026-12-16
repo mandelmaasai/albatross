@@ -69,6 +69,12 @@ public:
     // Adds empty rows, so that there is always one below the given row.
     Q_INVOKABLE void reach(int row);
 
+    // The cells that have something in them, each as {row, column, text, shown}:
+    // what was typed, and what it amounts to. For a table kept in a document.
+    Q_INVOKABLE QVariantList contents() const;
+    // Fills the cells from such a list, as if nothing had been done before.
+    Q_INVOKABLE void fill(const QVariantList &cells);
+
     // The formatting of a cell, as bold, italic, underline, alignment, pointSize
     // and family.
     Q_INVOKABLE QVariantMap format(int row, int column) const;

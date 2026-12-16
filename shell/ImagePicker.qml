@@ -31,7 +31,7 @@ Sheet {
     Text {
         width: parent.width
         elide: Text.ElideLeft
-        text: "Hard drive" + picker.folderPath.substring(picker.folderModel.documentsPath.length)
+        text: "Computer" + picker.folderPath.substring(picker.folderModel.documentsPath.length)
         color: Theme.muted
         font.pixelSize: 15
     }

@@ -12,6 +12,13 @@ if [ "$user" = root ]; then
     exit 1
 fi
 
+# The build and the packages need room. A full disk stops it halfway.
+free=$(df -Pk "$root" | awk 'NR == 2 { print int($4 / 1048576) }')
+if [ "$free" -lt 3 ]; then
+    echo "Only $free GB is free on the disk, and this needs about 3 GB. Free some first: df -h /" >&2
+    exit 1
+fi
+
 # The tests are not installed, and building them takes long.
 "$root/distro/vm/setup.sh" -DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=/usr
 

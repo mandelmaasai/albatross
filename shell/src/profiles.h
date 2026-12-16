@@ -19,11 +19,15 @@ class Profiles : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    // All of them, as {id, name, owner}. The owner is first.
+    // All of them, as {id, name, owner, avatar}. The owner is first. The avatar is
+    // empty, or {kind: "icon", glyph, tint}, or {kind: "image", image: the address of a
+    // round picture}.
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
     // The one that is logged in; empty when nobody is.
     Q_PROPERTY(QString currentId READ currentId CONSTANT)
     Q_PROPERTY(QString currentName READ currentName NOTIFY changed)
+    // The avatar of the one logged in, as in list().
+    Q_PROPERTY(QVariantMap currentAvatar READ currentAvatar NOTIFY changed)
     // Whether the one logged in is the first profile.
     Q_PROPERTY(bool owner READ owner NOTIFY changed)
     // Whether what web pages store on the Mac is kept apart from the others'.
@@ -45,6 +49,7 @@ public:
     QVariantList list() const;
     QString currentId() const;
     QString currentName() const;
+    QVariantMap currentAvatar() const;
     bool owner() const;
     bool ownWebData() const;
     static bool system();
@@ -59,6 +64,13 @@ public:
                                const QString &ownerPassword = {});
     // For the one logged in. Gives what is wrong, or nothing.
     Q_INVOKABLE QString changePassword(const QString &password, const QString &newPassword);
+    // A picture for the one logged in, shown on the login screen: a picture and a colour
+    // from the choice in IconChooser, or a file with a picture, which is made round and
+    // small. Each gives what is wrong, or nothing.
+    Q_INVOKABLE QString setAvatar(const QString &glyph, const QString &tint);
+    Q_INVOKABLE QString setAvatarPicture(const QString &path);
+    // Back to the first letter of the name.
+    Q_INVOKABLE QString removeAvatar();
     // Logs in. Albatross is then to end with Qt.exit(exitCode). False if the
     // password is wrong, or with problem set.
     Q_INVOKABLE bool logIn(const QString &id, const QString &password);
@@ -81,6 +93,10 @@ signals:
 private:
     // The system's users that are profiles, as list() gives them.
     QVariantList users() const;
+    // Keeps what the avatar of the one logged in is to be: "icon", "image" or "none". The
+    // picture is a PNG.
+    QString keepAvatar(const QString &kind, const QString &glyph, const QString &tint,
+                       const QByteArray &picture);
 
     mutable QVariantList m_users;
     mutable bool m_read = false;

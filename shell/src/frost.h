@@ -17,6 +17,9 @@ class Frost : public QQuickPaintedItem
     // The picture, and the item that shows it cropped to fill its own size.
     Q_PROPERTY(QUrl source READ source WRITE setSource NOTIFY sourceChanged)
     Q_PROPERTY(QQuickItem *backdrop READ backdrop WRITE setBackdrop NOTIFY backdropChanged)
+    // A picture whose solid parts are windows: through them the background is
+    // seen as it is, sharp, and nothing else is drawn.
+    Q_PROPERTY(QUrl mask READ mask WRITE setMask NOTIFY maskChanged)
 
 public:
     explicit Frost(QQuickItem *parent = nullptr);
@@ -25,12 +28,15 @@ public:
     void setSource(const QUrl &source);
     QQuickItem *backdrop() const { return m_backdrop; }
     void setBackdrop(QQuickItem *backdrop);
+    QUrl mask() const { return m_mask; }
+    void setMask(const QUrl &mask);
 
     void paint(QPainter *painter) override;
 
 signals:
     void sourceChanged();
     void backdropChanged();
+    void maskChanged();
 
 protected:
     void updatePolish() override;
@@ -38,6 +44,7 @@ protected:
 
 private:
     QUrl m_source;
+    QUrl m_mask;
     QPointer<QQuickItem> m_backdrop;
     QImage m_blurred;
 };

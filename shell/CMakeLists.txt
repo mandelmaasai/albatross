@@ -53,7 +53,18 @@ qt_add_qml_module(albatross_ui
         HomeButton.qml
         WindowStrip.qml
         Software.qml
+        IconChooser.qml
+        Avatar.qml
+        AvatarSheet.qml
+        PasswordSheet.qml
+        DeckLever.qml
+        SortHeader.qml
+        TaskSheet.qml
+        GroupSheet.qml
+        RenameSheet.qml
         Editor.qml
+        InkTable.qml
+        InkPicture.qml
         ToolButton.qml
         Choice.qml
         Sheet.qml
@@ -110,6 +121,7 @@ qt_add_qml_module(albatross_ui
         src/office.h
         src/office.cpp
         src/docx.h
+        src/headings.h
         src/docx.cpp
         src/xlsx.h
         src/xlsx.cpp
@@ -125,6 +137,8 @@ qt_add_qml_module(albatross_ui
         src/courier.cpp
         src/profiles.h
         src/profiles.cpp
+        src/wallpaper.h
+        src/wallpaper.cpp
         src/power.h
         src/power.cpp
         src/greetd.h
@@ -143,11 +157,15 @@ qt_add_qml_module(albatross_ui
         src/otherwindows.cpp
         src/flathub.h
         src/flathub.cpp
+        src/packages.h
+        src/packages.cpp
+        src/storage.h
+        src/storage.cpp
         src/created.h
         src/created.cpp
         src/fonts.h
         src/fonts.cpp
-    RESOURCES ${images} ${fonts}
+    RESOURCES ${images} ${fonts} registered-apps.json
 )
 target_include_directories(albatross_ui PUBLIC src)
 target_link_libraries(albatross_ui PUBLIC Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick

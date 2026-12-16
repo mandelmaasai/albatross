@@ -14,9 +14,15 @@ FocusScope {
 
     // "Profile" is there when somebody has logged in.
     readonly property var topics: (account.currentId !== "" ? ["Profile"] : [])
-            .concat(["Appearance", "Controls", "Diggy", "Robin Email", "Squid", "App stores",
-                     "Privacy", "About"])
+            .concat(["About", "Appearance", "Controls", "Diggy", "Robin Email", "Squid", "App stores",
+                     "Privacy"])
     property string topic: topics[0]
+    property string wallpaperProblem: ""
+    // The disk is measured when Diggy is shown.
+    onTopicChanged: {
+        if (topic === "Diggy")
+            Storage.refresh()
+    }
 
     signal homeClicked()
 
@@ -209,9 +215,13 @@ FocusScope {
             height: childrenRect.height
 
             ProfileSettings {
+                id: profilePage
+
                 width: parent.width
                 visible: settings.topic === "Profile"
                 profiles: account
+                onPictureRequested: avatarSheet.begin()
+                onPasswordRequested: passwordSheet.begin()
             }
 
             Column {
@@ -223,13 +233,30 @@ FocusScope {
                     width: parent.width
                     title: "Background"
                     value: Prefs.wallpaper
+                    // "My picture" is there once one has been chosen.
                     choices: [
                         { label: "Aurora", value: "aurora" },
                         { label: "Dawn", value: "dawn" },
                         { label: "Night", value: "night" },
                         { label: "Forest", value: "forest" }
-                    ]
+                    ].concat(Prefs.wallpaperFile !== "" ? [{ label: "My picture", value: "custom" }] : [])
                     onChosen: value => Prefs.wallpaper = value
+                }
+                BarButton {
+                    id: chooseWallpaper
+
+                    objectName: "chooseWallpaper"
+                    text: "Choose a picture from Diggy…"
+                    onClicked: wallpaperPicker.openAt(wallpaperFolder.documentsPath)
+                }
+                Text {
+                    objectName: "wallpaperProblem"
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    visible: text !== ""
+                    text: settings.wallpaperProblem
+                    color: Theme.danger
+                    font.pixelSize: 15
                 }
                 Options {
                     width: parent.width
@@ -291,6 +318,131 @@ FocusScope {
                     wrapMode: Text.Wrap
                     text: "A drive that is on appears in Diggy, where it shows the service's own web "
                           + "page. Nothing is contacted until you open it there."
+                    color: Theme.muted
+                    font.pixelSize: 15
+                }
+
+                Text {
+                    topPadding: 12
+                    text: "Storage"
+                    color: Theme.text
+                    font.pixelSize: 20
+                    font.bold: true
+                }
+                Row {
+                    id: storage
+
+                    objectName: "storage"
+                    spacing: 28
+
+                    readonly property var parts: [
+                        { name: "Free", key: "free", color: "#d4d4d6" },
+                        { name: "Albatross", key: "albatross", color: Theme.accent },
+                        { name: "Diggy", key: "diggy", color: Theme.ok },
+                        { name: "Apps", key: "apps", color: "#d98c2b" }
+                    ]
+
+                    function human(bytes) {
+                        if (bytes >= 1e9)
+                            return (bytes / 1e9).toFixed(1) + " GB"
+                        if (bytes >= 1e6)
+                            return Math.round(bytes / 1e6) + " MB"
+                        return Math.round(bytes / 1e3) + " kB"
+                    }
+
+                    // The pie: each part as large as its share of the disk.
+                    Canvas {
+                        id: pie
+
+                        objectName: "storagePie"
+                        width: 190
+                        height: 190
+                        onPaint: {
+                            const c = getContext("2d")
+                            c.reset()
+                            const total = Storage.total
+                            const middle = width / 2
+                            if (total <= 0) {
+                                c.fillStyle = "#d4d4d6"
+                                c.beginPath()
+                                c.arc(middle, middle, middle - 2, 0, 2 * Math.PI)
+                                c.fill()
+                                return
+                            }
+                            let from = -Math.PI / 2
+                            for (const part of storage.parts) {
+                                const share = Math.max(0, Storage[part.key]) / total
+                                if (share <= 0)
+                                    continue
+                                const to = from + share * 2 * Math.PI
+                                c.fillStyle = part.color
+                                c.beginPath()
+                                c.moveTo(middle, middle)
+                                c.arc(middle, middle, middle - 2, from, to)
+                                c.closePath()
+                                c.fill()
+                                c.strokeStyle = "#ffffff"
+                                c.lineWidth = 2
+                                c.stroke()
+                                from = to
+                            }
+                        }
+                        Connections {
+                            target: Storage
+
+                            function onChanged() {
+                                pie.requestPaint()
+                            }
+                        }
+                        Component.onCompleted: requestPaint()
+                    }
+
+                    Column {
+                        anchors.verticalCenter: pie.verticalCenter
+                        spacing: 10
+
+                        Text {
+                            objectName: "storageTotal"
+                            text: Storage.total > 0 ? "Disk: " + storage.human(Storage.total) : "The disk could not be read"
+                            color: Theme.text
+                            font.pixelSize: 17
+                            font.bold: true
+                        }
+                        Repeater {
+                            model: storage.parts
+
+                            delegate: Row {
+                                id: legend
+
+                                required property var modelData
+
+                                spacing: 10
+
+                                Rectangle {
+                                    width: 18
+                                    height: 18
+                                    radius: 4
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: legend.modelData.color
+                                }
+                                Text {
+                                    objectName: "storage-" + legend.modelData.key
+                                    text: legend.modelData.name + ": " + (Storage.measuring
+                                          && legend.modelData.key !== "free"
+                                          ? "…" : storage.human(Storage[legend.modelData.key]))
+                                    color: Theme.text
+                                    font.pixelSize: 16
+                                }
+                            }
+                        }
+                    }
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: "Albatross is the system and its settings. Diggy is your documents and "
+                          + "the other files in the Albatross folder. Apps are those installed from "
+                          + "Flathub, with what they need."
                     color: Theme.muted
                     font.pixelSize: 15
                 }
@@ -374,6 +526,7 @@ FocusScope {
                     objectName: "toggle-flathub"
                     width: parent.width
                     text: "Flathub"
+                    icon: "flathub.svg"
                     checked: Prefs.flathub
                     onToggled: Prefs.flathub = !Prefs.flathub
                 }
@@ -387,6 +540,28 @@ FocusScope {
                     color: Theme.muted
                     font.pixelSize: 15
                 }
+                Toggle {
+                    objectName: "toggle-debian"
+                    width: parent.width
+                    text: "Debian packages"
+                    icon: "debian.svg"
+                    checked: Prefs.debian
+                    onToggled: Prefs.debian = !Prefs.debian
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: "The apps in Debian's own archive. They are checked and signed by Debian, "
+                          + "use the libraries the computer has already, and need less room than "
+                          + "Flathub's. But they are not shut in: an app from here can reach every "
+                          + "file of the profile that runs it, and it is installed for everybody on "
+                          + "the computer. Only the owner can install or remove them, with their "
+                          + "password. They are older than Flathub's, since Debian keeps its versions. "
+                          + "Debian's package servers see your network address and what you fetch. "
+                          + "Nothing is contacted until you install or update the lists."
+                    color: Theme.muted
+                    font.pixelSize: 15
+                }
             }
 
             Text {
@@ -396,6 +571,8 @@ FocusScope {
                 text: "Albatross sends no telemetry and no usage statistics.\n\n"
                       + "Web pages, mail, chats and apps that you open connect to the companies behind them.\n\n"
                       + "Flathub, if turned on, is contacted when you search or install.\n\n"
+                      + "Debian's package servers, if Debian packages are turned on, are contacted "
+                      + "when you install, remove or update the lists.\n\n"
                       + "Under About, Check for updates connects to GitHub, and installing also to "
                       + "Debian. Nothing is looked for until you ask."
                 color: Theme.text
@@ -421,6 +598,51 @@ FocusScope {
                     profiles: account
                 }
             }
+        }
+    }
+
+    // Over the whole of Settings, which the page cannot be.
+    PasswordSheet {
+        id: passwordSheet
+
+        profiles: account
+        onChanged: profilePage.changed = true
+        onClosed: profilePage.focusPassword()
+    }
+    AvatarSheet {
+        id: avatarSheet
+
+        profiles: account
+        onClosed: profilePage.focusPicture()
+    }
+    FolderModel {
+        id: wallpaperFolder
+    }
+    Wallpaper {
+        id: wallpaperMaker
+    }
+    // A picture from Diggy as the background of the home screen.
+    ImagePicker {
+        id: wallpaperPicker
+
+        objectName: "wallpaperPicker"
+        folderModel: wallpaperFolder
+        title: "Choose a background"
+        // A moving picture would stand still.
+        filters: ["*.png", "*.jpg", "*.jpeg", "*.bmp"]
+        onPicked: path => {
+            const made = wallpaperMaker.fromFile(path)
+            settings.wallpaperProblem = made.error ?? ""
+            if (made.url) {
+                Prefs.wallpaperFile = made.url
+                Prefs.wallpaper = "custom"
+            }
+            wallpaperPicker.visible = false
+            chooseWallpaper.forceActiveFocus()
+        }
+        onDismissed: {
+            visible = false
+            chooseWallpaper.forceActiveFocus()
         }
     }
 }

@@ -1,6 +1,14 @@
 # Signing in to mail and cloud drives
 
-Robin Email (Gmail, Outlook) and Diggy (OneDrive, Google Drive, Dropbox) have their own views. The companies only let in programs that are registered, and no program called Albatross is registered yet. Each user therefore registers one of their own, once. Gmail is the exception.
+Robin Email (Gmail, Outlook) and Diggy (OneDrive, Google Drive, Dropbox) have their own views. The companies only let in programs that are registered.
+
+Albatross has apps of its own, registered with Microsoft, Google and Dropbox, and their IDs are in `shell/registered-apps.json`. Where one is filled in, the user only presses **Sign in** and signs in on the company's page. **Use my own app** under the button is for those who would rather register an app of their own, and the steps below are for them. An app of one's own always goes before Albatross's.
+
+Where the ID is still empty in `registered-apps.json`, the view asks for an app of one's own, as the steps below describe. Gmail is the exception: it uses an app password.
+
+## For the developer: Albatross's own apps
+
+Register as described below, once for each company, and put the IDs in `shell/registered-apps.json`: `microsoft` (one app for Outlook and OneDrive), `google` (`clientId` and `clientSecret`) and `dropbox`. They are not secret and are compiled into the program. Use the same permissions as listed below. Google's review of the restricted scope `drive` has to be dealt with before others than test users can sign in without a warning, and Microsoft's publisher verification before work and school accounts can without an administrator.
 
 Menu names on the companies' pages change now and then. The web page of each service is still available in Albatross for those who would rather not do this.
 

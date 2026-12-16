@@ -48,6 +48,15 @@ void Frost::setSource(const QUrl &source)
     polish();
 }
 
+void Frost::setMask(const QUrl &mask)
+{
+    if (m_mask == mask)
+        return;
+    m_mask = mask;
+    emit maskChanged();
+    polish();
+}
+
 void Frost::setBackdrop(QQuickItem *backdrop)
 {
     if (m_backdrop == backdrop)
@@ -108,6 +117,19 @@ void Frost::updatePolish()
         return;
     const QRectF target((inside.x() - behind.x()) * perPixel, (inside.y() - behind.y()) * perPixel,
                         inside.width() * perPixel, inside.height() * perPixel);
+    if (!m_mask.isEmpty()) {
+        const QImage window(QQmlFile::urlToLocalFileOrQrc(m_mask));
+        if (window.isNull())
+            return;
+        m_blurred = QImage(qRound(width()), qRound(height()), QImage::Format_ARGB32_Premultiplied);
+        m_blurred.fill(Qt::transparent);
+        QPainter sharp(&m_blurred);
+        sharp.setRenderHint(QPainter::SmoothPixmapTransform);
+        sharp.drawImage(target, picture.copy(inside));
+        sharp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+        sharp.drawImage(QRectF(0, 0, width(), height()), window);
+        return;
+    }
     QImage small = picture.copy(inside).scaled(qMax(1, qRound(target.width() / shrink)),
                                                qMax(1, qRound(target.height() / shrink)),
                                                Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
@@ -125,6 +147,11 @@ void Frost::paint(QPainter *painter)
 {
     if (m_blurred.isNull())
         return;
+    if (!m_mask.isEmpty()) {
+        painter->setRenderHint(QPainter::SmoothPixmapTransform);
+        painter->drawImage(QPointF(0, 0), m_blurred);
+        return;
+    }
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
     painter->setBrush(QBrush(m_blurred));

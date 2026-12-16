@@ -111,6 +111,10 @@ FocusScope {
                 : "Microsoft only lets in apps that are registered. Register one as described in "
                   + "docs/accounts.md and type its Application (client) ID here. The password is "
                   + "then typed on Microsoft's own page."
+        registered: box.registered
+        startWithOwn: box.clientId !== ""
+        registeredExplanation: "You sign in on Microsoft's own page, in the browser. Albatross "
+                               + "never sees the password."
         fields: client.service === "gmail"
                 ? [{ key: "address", label: "Gmail address" },
                    { key: "password", label: "App password", secret: true }]
@@ -121,7 +125,7 @@ FocusScope {
         notice: box.notice
         onSubmitted: values => client.service === "gmail"
                 ? box.signInWithPassword(values.address, values.password)
-                : box.signIn(values.client)
+                : box.signIn(values.client ?? "")
         onCancelled: box.cancelSignIn()
         onWebChosen: Prefs[client.service + "Web"] = true
     }
@@ -334,8 +338,9 @@ FocusScope {
                         id: deckButton
 
                         objectName: "mailDeck"
+                        picture: "images/apps/ondeck.svg"
                         text: client.opened && Deck.entry("mail", client.service, box.message.ref)
-                              ? "Take off deck" : "+ On Deck"
+                              ? "Take off deck" : "On Deck"
                         onClicked: Deck.toggle({ kind: "mail", service: client.service,
                                                  ref: box.message.ref,
                                                  title: box.message.subject || "(no subject)" })

@@ -3,6 +3,13 @@
 # install an update.
 _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles password
+# A profile can change its own picture, which the login screen shows.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles avatar
 # Installing an update. The program itself lets only the owner through, with
 # the owner's password, and installs only what is signed.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update install
+# Debian's own packages as apps. The program lets only the owner through, with
+# the owner's password, and only apps from Debian's own archive (decisions.md).
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages update
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages install
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages remove

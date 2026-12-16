@@ -1,6 +1,6 @@
 # shell
 
-The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype: **Web**, **Diggy** (files), **Inks** (the word processor), **Cells** (a simple spreadsheet), **Robin Email**, **On Deck** (what there is to do), **Squid** (chats), **Apps** (from Flathub, turned on in Settings, Linux only) and **Settings** work, **Tick Tock** shows the time in its icon, and the other apps only show a placeholder.
+The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype: **Web**, **Diggy** (files), **Inks** (the word processor), **Cells** (a simple spreadsheet), **Robin Email**, **On Deck** (what there is to do, in a table with due dates, status and sections), **Squid** (chats), **Apps** (from Flathub or Debian, turned on in Settings, Linux only) and **Settings** work, **Tick Tock** shows the time in its icon. Each app installed from Flathub has an icon of its own among them and opens in a window of its own.
 
 ## Running on the Mac
 
@@ -27,7 +27,7 @@ Installed on Linux, each profile is a user of the system (see `distro/README.md`
 
 Diggy and Inks only see the folder `~/Albatross`. It is created empty the first time. Put pictures there to insert them into a document.
 
-Inks saves **DOCX**. Cells saves **XLSX**, which keeps the formatting of cells, or **CSV**, chosen in its toolbar. A DOCX or XLSX made by another program is not written over: changes are saved in a copy. From such files, what Inks and Cells cannot show is left out of the copy, such as tables, charts and all sheets but the first. Older HTML documents stay HTML.
+Inks saves **DOCX**, or plain **TXT** with no formatting. Cells saves **XLSX**, which keeps the formatting of cells, or **CSV**. The kind of file and the name are changed in the window that the pencil after the name opens, where what would be lost is said before Save. A DOCX or XLSX made by another program is not written over: changes are saved in a copy. From such files, what Inks and Cells cannot show is left out of the copy, such as the layout of tables, charts and all sheets but the first. Older HTML documents stay HTML.
 
 Gmail, Outlook and the cloud drives need a sign-in that is set up once; see [docs/accounts.md](../docs/accounts.md). The tests use stand-in servers and have never met the real ones.
 
@@ -39,14 +39,14 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 
 | Where | Keyboard | Mouse |
 |---|---|---|
-| Home screen | Arrows or Tab to move, Enter to open. Hold Enter until the icon lifts, move it with the arrows, Enter puts it down and Esc takes it back | Point and click. Hold an icon down, or drag it, to move it; **Settings, Appearance** puts them back in the ring |
+| Home screen | Arrows or Tab to move, Enter to open. Hold Enter until the icon lifts, move it with the arrows, Enter puts it down and Esc takes it back. Put on another icon, it asks to make a group; Enter on a group opens its apps in small icons | Point and click. Hold an icon down for a moment, or drag it, to move it; put on another it makes a group; **Settings, Appearance** puts them back in the ring |
 | Settings, network, battery and power, by the bird | Left from the icons furthest left gives Settings, Down from the lowest the power button; Tab past the last icon gives all four. Arrows go along the arc. Enter opens Settings or Wi-Fi; the battery only shows how things are. On the power button Enter unfolds, Up and Down choose, and holding Enter does it; hold Enter on the power button itself to log out | Click. On the power button, click to unfold, then hold Log out, Restart or Shut down; hold the power button itself to log out |
 | Wi-Fi | Up and Down between networks, Enter connects, or disconnects the one in use; type the password and press Enter; Esc takes back the question | Click a network, then **Connect**; **Look again** looks for more |
 | Volume keys | Raise, lower and silence; the new volume shows in the top right corner for a moment | |
 | Web | Cmd+L address bar, Enter to go | Back, address bar |
 | Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter on a folder opens it, on a file goes to **Open** and the buttons beside it; Backspace to go up; F2 renames, Delete deletes, Space opens the menu of a folder; the trash is below the last folder in the tree | Click a folder to open it. Click a file to choose it, then use Open, Rename, Move…, Delete or On Deck above the list; Select marks several. The three dots beside a folder in the tree rename, move or delete it. Drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives |
 | Cells | Arrows to move, Shift+arrows to mark several, type or Enter to write in a cell, Tab to the right, Esc takes back, Cmd+Z, Cmd+C, Cmd+V, Cmd+B, Cmd+I, Cmd+U; Shift+F3 for the functions; Shift+Tab from the first column to the toolbar | Click a cell, click again to write. Drag, Shift+click or pull the dot in the corner to mark several. The toolbar formats what is marked |
-| Apps | Arrows between the tabs, the search, the rows and their buttons; Enter presses | Click Open, Remove or Install |
+| Apps | Arrows between the tabs, the search, the rows and their buttons; Enter presses | Click Install or Remove. An installed app is opened from its icon on the home screen |
 | On Deck on the home screen | Enter shows the six latest things, arrows or Tab between them, Esc closes them | Click On Deck, then a thing to go to it, or All |
 | On Deck | Arrows, Enter opens, Space ticks off, Delete takes off the list | Click to open; the circle ticks off, ✕ takes off; + New writes a note |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
@@ -55,7 +55,7 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | WhatsApp | Arrows in the chats, Enter opens; type and Enter to send; Left to the emojis and Picture; Up to the messages, Enter puts one on deck, or opens a picture or GIF | Click a chat; click a message for + On Deck, or a picture to see it; 🙂 for emojis, Picture to send one |
 | A cloud drive | Arrows, Enter opens a folder or goes to **Open**, Space chooses a folder, Backspace goes up | Click a folder to open it, a file to choose it; the three dots choose a folder |
 | Inks on the home screen | Enter shows the recent documents, arrows or Tab between them, Esc closes them | Click Inks, then a document or New |
-| Inks | Saves by itself; Cmd+B, Cmd+I, Cmd+U; Shift+Tab from the text to the toolbar | Toolbar |
+| Inks | Saves by itself; Cmd+B, Cmd+I, Cmd+U; Ctrl+Alt+0 to 4 chooses Normal or Title 1 to 4 (also in the list first in the toolbar); Shift+Tab from the text to the toolbar; Tab from the text to the Table of content, where Up and Down choose and Enter goes to the title; the table button adds a table, where typing, Enter, Tab and Shift+F3 work as in Cells, Tab after the last cell leaves it, and the arrows on the handle in its buttons move it, Alt and left or right make a column narrower or wider, and the corner or Size changes the rows and columns; a picture is chosen with a click and moved with the arrows or its handle; chosen text goes to On Deck with "+ On Deck" or Ctrl+Shift+D | Toolbar. Click a title in the Table of content to go there |
 
 Once you have clicked inside a web page, the keys go to the page.
 
@@ -84,16 +84,23 @@ There is no gamepad support yet, and touch is untried.
 - `courier/` the helper that speaks WhatsApp, written in Go. It is built if Go 1.26 or newer is installed; the first build downloads the libraries it uses
 - `src/docx.cpp`, `src/xlsx.cpp`, with `src/office.cpp` and `src/zip.cpp`, the DOCX and XLSX files
 - `AppBar.qml`, `DocumentBar.qml`, `Breadcrumb.qml` the top bar of Diggy, Inks and Cells
-- `OnDeck.qml` On Deck, with `Deck.qml` (the list, kept in `~/.config/albatross/ondeck.ini`) and `DeckSheet.qml`
+- `OnDeck.qml` On Deck, with `Deck.qml` (the list, kept in `~/.config/albatross/ondeck.ini`) and `DeckSheet.qml` (a name for a new task), `TaskSheet.qml` (the window of one task), `DeckLever.qml` (the status lever) and `SortHeader.qml` (column headings)
 - `drives.js`, `chats.js`, `mail.js`, `ServiceIcon.qml`, `WebPage.qml` cloud drives, chats and mail
 - `ServiceTabs.qml` tabs of services on the web, shared by `Squid.qml` and `Robin.qml` (Robin Email)
 - `Glass.qml` and `src/frost.cpp` the blurred circles around the bird and the buttons by it
 - `HomeButton.qml` the albatross button and its circle
 - `Browser.qml` web page with address bar (prototype on Mac only)
 - `FileManager.qml` Diggy
+- `InkTable.qml` a table in Inks, with its own Spreadsheet, and `InkPicture.qml` a picture that floats
+- `Login.qml` the login screen, with `images/wordmark.png`
+- `src/storage.cpp` the sizes behind the pie of the disk in Settings
 - `Editor.qml` Inks, with `ToolButton.qml`, `Choice.qml`, `Sheet.qml` and `ImagePicker.qml`
 - `BarButton.qml` button for bars and dialogs
-- `Software.qml` Apps, with `src/flathub.cpp`, which runs `flatpak` and limits what the apps reach
+- `images/services/flathub.svg` the Flathub logo, unchanged, from Flathub's website repository (github.com/flathub-infra/website), licence CC BY-SA 4.0
+- `Software.qml` Apps, with `src/flathub.cpp`, which runs `flatpak` and limits what the apps reach, and `src/packages.cpp`, which asks `distro/package/packages` for Debian's own apps (installing needs the owner's password)
+- `IconChooser.qml`, `GroupSheet.qml` and `images/glyphs/` the colour and symbol for a group or an app without an icon
+- `RenameSheet.qml` the window of the pencil in Inks and Cells: name, kind of file and what a change would lose
+- `images/services/debian.svg` a package box drawn for Albatross; it is not Debian's logo
 - `src/created.cpp` when a file was made
 - `SettingsView.qml` Settings, with `Toggle.qml` and `Options.qml`; `Prefs.qml` what is chosen
 - `apps.js` which apps are shown, `address.js` what the address bar does with text

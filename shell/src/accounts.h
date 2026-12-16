@@ -17,6 +17,14 @@ namespace Accounts {
 QJsonObject load(const QString &name);
 void save(const QString &name, const QJsonObject &account);
 void remove(const QString &name);
+// The ID (and for Google a secret) of the app that Albatross has registered with the company
+// behind this account, from registered-apps.json. Empty until one is registered. Outlook and
+// OneDrive share one at Microsoft.
+QJsonObject registered(const QString &account);
+// The ID of an app that the user registered, if the account was signed in to with one.
+QString ownClientId(const QString &account);
+// Only for the tests: these are the registered apps, in the form of registered-apps.json.
+void setRegisteredForTest(const QJsonObject &apps);
 }
 
 namespace Net {
@@ -59,10 +67,14 @@ public:
           QObject *parent = nullptr);
 
     bool signedIn() const;
+    // The ID of the user's own app, if one was used. Empty for Albatross's.
     QString clientId() const;
+    // Albatross has an app of its own registered with this company.
+    bool hasRegistered() const;
     // The e-mail address of who signed in, if the company told.
     QString address() const;
 
+    // An empty ID means Albatross's own app, if there is one.
     void start(const QString &clientId, const QString &clientSecret);
     void finish(const QString &code); // For PastedCode.
     void cancel();
@@ -94,6 +106,8 @@ private:
 
     QString m_clientId;
     QString m_clientSecret;
+    // The ID is Albatross's own, not the user's.
+    bool m_registered = false;
     QString m_verifier;
     QString m_state;
     QString m_redirect;

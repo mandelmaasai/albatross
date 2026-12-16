@@ -12,6 +12,7 @@
 #include "document.h"
 #include "fakes.h"
 #include "foldermodel.h"
+#include "headings.h"
 #include "fonts.h"
 #include "mailbox.h"
 #include "mime.h"
@@ -39,6 +40,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTest>
+#include <QAbstractTextDocumentLayout>
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextList>
@@ -143,7 +145,7 @@ private slots:
         QCOMPARE(currentIndex(), 1);
         press(Qt::Key_Left);
         press(Qt::Key_Left);
-        QCOMPARE(currentIndex(), 10); // Apps is not there yet.
+        QCOMPARE(currentIndex(), 8); // Apps is not there yet.
         press(Qt::Key_Right);
         QCOMPARE(currentIndex(), 0);
     }
@@ -317,25 +319,34 @@ private slots:
         QVERIFY(isBold("world"));
     }
 
-    // There is no save button: text is written by itself, and a new name applies
-    // when the name has been typed.
+    // There is no save button: text is written by itself, and a new name is given
+    // in the window that the pencil opens.
     void savesByItselfAndRenames()
     {
         QVERIFY(!find("saveButton"));
         QTRY_VERIFY_WITH_TIMEOUT(savedText("Untitled document.docx").contains("world"), 3000);
         QTRY_VERIFY(!doc()->property("modified").toBool());
 
+        // The name is bold, with a pencil after it.
+        QVERIFY(find("documentName")->property("font").value<QFont>().bold());
+        QVERIFY(find("renameDocument"));
+        QVERIFY(!find("renameSheet")->property("visible").toBool());
+
         setName("Letter");
-        QVERIFY(QMetaObject::invokeMethod(find("writer"), "rename"));
+        QVERIFY(!visible("renameSheet"));
+        QCOMPARE(text("documentName"), "Letter");
         QVERIFY(QFile::exists(m_root + "/Letter.docx"));
         QVERIFY(!QFile::exists(m_root + "/Untitled document.docx"));
 
         writeFile("Taken.docx", "other");
         setName("Taken");
-        QVERIFY(QMetaObject::invokeMethod(find("writer"), "rename"));
-        QVERIFY(text("saveStatus").contains("already"));
+        QVERIFY(visible("renameSheet")); // Stays open, with the reason.
+        QVERIFY(text("renameProblem").contains("already"));
         QCOMPARE(readFile("Taken.docx"), "other");
-        setName("Letter");
+        QCOMPARE(text("documentName"), "Letter");
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("renameSheet"));
+        QCOMPARE(focused(), "editorText");
     }
 
     void listsLinksAndPictures()
@@ -539,7 +550,7 @@ private slots:
         QTest::qWait(300);
         clickItem("row-Move me.html");
         clickItem("moveButton");
-        QTRY_COMPARE(focused(), "target-Hard drive");
+        QTRY_COMPARE(focused(), "target-Computer");
         screenshot("move");
         clickItem("target-Pictures");
         QTRY_VERIFY(QFile::exists(m_root + "/Pictures/Move me.html"));
@@ -564,16 +575,17 @@ private slots:
         QTRY_COMPARE(focused(), "nameInput");
         press(Qt::Key_Escape);
 
-        // Select, and then more are marked by clicking them.
+        // The Select button is gone. With Ctrl held, a click marks more files.
         clickItem("row-Keys.html");
-        clickItem("selectButton");
-        clickItem("row-Taken.html");
+        QVERIFY(!find("selectButton"));
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::ControlModifier, centreOf("row-Taken.html"));
+        QTest::qWait(200);
         QCOMPARE(find("files")->property("marked").toStringList().size(), 2);
         QVERIFY(!visible("openButton"));
         QVERIFY(!visible("renameButton"));
         QVERIFY(visible("moveButton"));
         screenshot("marked");
-        clickItem("selectButton"); // Done.
+        press(Qt::Key_Escape); // Leaves nothing marked.
         QVERIFY(!visible("moveButton"));
 
         // A short Esc leaves nothing chosen.
@@ -954,7 +966,6 @@ private slots:
         QCOMPARE(cellHas("cell-A1", "pointSize").toInt(), 14);
 
         setName("Format");
-        QVERIFY(QMetaObject::invokeMethod(find("cells"), "rename"));
         screenshot("cells-format");
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -974,19 +985,24 @@ private slots:
     // CSV cannot keep formatting, so that is asked about first.
     void cellsChangeBetweenXlsxAndCsv()
     {
-        chooseFileType(Qt::Key_Down);
-        QVERIFY(visible("csvWarning"));
-        QCOMPARE(focused(), "keepXlsx");
+        // The warning is in the window, before anything is saved.
+        clickItem("renameDocument");
+        QVERIFY(visible("renameSheet"));
+        QVERIFY(!visible("renameWarning"));
+        chooseKind(Qt::Key_Down);
+        QVERIFY(visible("renameWarning"));
+        QVERIFY(text("renameWarning").contains("formatting"));
         screenshot("csv-warning");
-        press(Qt::Key_Return);
-        QVERIFY(!visible("csvWarning"));
+        QVERIFY(QFile::exists(m_root + "/Format.xlsx"));
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("renameSheet"));
         QVERIFY(QFile::exists(m_root + "/Format.xlsx"));
         QVERIFY(!QFile::exists(m_root + "/Format.csv"));
 
-        chooseFileType(Qt::Key_Down);
-        press(Qt::Key_Tab);
-        QCOMPARE(focused(), "saveCsv");
-        press(Qt::Key_Return);
+        clickItem("renameDocument");
+        chooseKind(Qt::Key_Down);
+        clickItem("renameOk");
+        QVERIFY(!visible("renameSheet"));
         QVERIFY(QFile::exists(m_root + "/Format.csv"));
         QVERIFY(!QFile::exists(m_root + "/Format.xlsx"));
         QVERIFY(QFile::exists(m_root + "/.trash/Format.xlsx")); // Not lost.
@@ -998,12 +1014,95 @@ private slots:
         QVERIFY(!find("cellBold")->property("enabled").toBool());
         QVERIFY(text("cellHint").startsWith("CSV"));
 
-        chooseFileType(Qt::Key_Up);
+        clickItem("renameDocument");
+        QCOMPARE(find("renameKind")->property("value").toString(), "CSV");
+        chooseKind(Qt::Key_Up);
+        QVERIFY(!visible("renameWarning"));
+        clickItem("renameOk");
         QVERIFY(QFile::exists(m_root + "/Format.xlsx"));
         QVERIFY(!QFile::exists(m_root + "/Format.csv"));
         QVERIFY(find("cellBold")->property("enabled").toBool());
         closeWithEscape();
         QCOMPARE(opened(), "");
+    }
+
+    // A document can be kept as plain text. That removes what only DOCX can hold,
+    // and the buttons for it, but On Deck still finds it.
+    void inksChangesBetweenDocxAndTxt()
+    {
+        QObject *deck = singleton("Deck");
+        const QVariant keptItems = deck->property("items");
+
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "editorText");
+        type("plain words");
+        // Other tests have left documents behind, so this one may be numbered.
+        const QString docx = doc()->property("path").toString();
+        const QString base = QFileInfo(docx).completeBaseName();
+        const QString txt = m_root + '/' + base + ".txt";
+        QTRY_VERIFY_WITH_TIMEOUT(savedText(base + ".docx").contains("plain words"), 3000);
+        QCOMPARE(doc()->property("kind").toString(), "docx");
+        QVERIFY(visible("addTable"));
+        QVERIFY(visible("addPicture"));
+        QVERIFY(QMetaObject::invokeMethod(deck, "write", Q_ARG(QVariant, QVariant(QVariantList{
+                QVariantMap{{"id", "f"}, {"kind", "file"}, {"title", base}, {"path", docx}}}))));
+
+        clickItem("renameDocument");
+        QCOMPARE(find("renameKind")->property("value").toString(), "DOCX");
+        QVERIFY(!visible("renameWarning"));
+        chooseKind(Qt::Key_Down);
+        QCOMPARE(find("renameKind")->property("value").toString(), "TXT");
+        QVERIFY(visible("renameWarning")); // Before Save.
+        QVERIFY(text("renameWarning").contains("formatting"));
+        screenshot("txt-warning");
+        QVERIFY(QFile::exists(docx));
+        clickItem("renameOk");
+        QVERIFY(!visible("renameSheet"));
+
+        QVERIFY(!QFile::exists(docx));
+        QCOMPARE(readFile(base + ".txt"), "plain words");
+        QVERIFY(QFile::exists(m_root + "/.trash/" + base + ".docx"));
+        QCOMPARE(doc()->property("kind").toString(), "txt");
+        QVERIFY(!visible("addTable"));
+        QVERIFY(!visible("addPicture"));
+        QVERIFY(!visible("styleChoice"));
+        QVERIFY(visible("addToDeck"));
+        QVERIFY(!visible("contents")); // No titles in plain text.
+        QVERIFY(!visible("page-1")); // And no pages.
+        QVERIFY(!text("documentInfo").contains("page"));
+        screenshot("txt-document");
+        QCOMPARE(deck->property("items").toList().first().toMap().value("path").toString(), txt);
+
+        // More text is written as plain text.
+        type(" more");
+        QTRY_VERIFY_WITH_TIMEOUT(readFile(base + ".txt") == "plain words more", 3000);
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        // It opens again in Inks, and can go back to DOCX.
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-0");
+        QTRY_COMPARE(focused(), "editorText");
+        QCOMPARE(text("documentName"), base);
+        QCOMPARE(doc()->property("kind").toString(), "txt");
+        clickItem("renameDocument");
+        chooseKind(Qt::Key_Up);
+        QVERIFY(!visible("renameWarning"));
+        clickItem("renameOk");
+        QVERIFY(QFile::exists(docx));
+        QVERIFY(!QFile::exists(txt));
+        QVERIFY(visible("addTable"));
+        QVERIFY(visible("contents"));
+        QTRY_VERIFY_WITH_TIMEOUT(savedText(base + ".docx").contains("plain words more"), 3000);
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        QVERIFY(QMetaObject::invokeMethod(deck, "write", Q_ARG(QVariant, keptItems)));
+        QFile::remove(docx);
+        QFile::remove(m_root + "/.trash/" + base + ".docx");
     }
 
     void theFunctionWindowClosesAtOnce()
@@ -1299,7 +1398,7 @@ private slots:
         press(Qt::Key_Down);
         QCOMPARE(focused(), "act-org.example.Paint");
         press(Qt::Key_Return);
-        QTRY_COMPARE(text("act-org.example.Paint"), "Open");
+        QTRY_COMPARE(text("act-org.example.Paint"), "Remove");
         QCOMPARE(focused(), "act-org.example.Paint");
 
         // Shut in first, then installed.
@@ -1309,31 +1408,41 @@ private slots:
         QVERIFY(shut >= 0);
         QVERIFY(installing.indexOf("install --user --noninteractive flathub org.example.Paint") > shut);
 
+        // It is not opened from here. It has an icon of its own on the home
+        // screen, and opens in a window of its own.
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QTRY_VERIFY(find("app-Paint"));
+        QTest::qWait(300);
+        screenshot("home-with-installed-app");
         QFile::remove(log);
-        press(Qt::Key_Return);
+        clickApp("app-Paint");
         QTRY_VERIFY(asked().contains("run --user org.example.Paint"));
         QVERIFY(asked().indexOf("override --user") < asked().indexOf("run --user"));
+        QCOMPARE(opened(), ""); // No view of Albatross's own.
+        // Pressing again at once does not start a second one.
+        clickApp("app-Paint");
+        QCOMPARE(asked().count("run --user org.example.Paint"), 1);
 
-        press(Qt::Key_Up);
-        press(Qt::Key_Up);
-        QCOMPARE(focused(), "tab-flathub");
-        press(Qt::Key_Left);
-        press(Qt::Key_Return);
-        QTRY_VERIFY(find("remove-org.example.Paint"));
+        // Removing is done in the Apps view, and asks first.
+        clickApp("app-Apps");
+        QTRY_COMPARE(focused(), "tab-installed");
+        QTRY_VERIFY(find("act-org.example.Paint"));
         QTest::qWait(200);
         press(Qt::Key_Down);
-        press(Qt::Key_Right);
-        QCOMPARE(focused(), "remove-org.example.Paint");
+        QCOMPARE(focused(), "act-org.example.Paint");
+        QCOMPARE(text("act-org.example.Paint"), "Remove");
         screenshot("apps-installed");
         press(Qt::Key_Return);
-        QCOMPARE(focused(), "keepApp"); // Removing asks first.
+        QCOMPARE(focused(), "keepApp");
         press(Qt::Key_Right);
         press(Qt::Key_Return);
         QTRY_VERIFY(asked().contains("uninstall --user --noninteractive --unused"));
-        QTRY_VERIFY(!find("remove-org.example.Paint"));
+        QTRY_VERIFY(!find("act-org.example.Paint"));
         QTRY_COMPARE(focused(), "tab-installed");
         closeWithEscape();
         QCOMPARE(opened(), "");
+        QTRY_VERIFY(!find("app-Paint"));
 
         // Turned off, the icon is gone.
         clickApp("app-Settings");
@@ -1345,6 +1454,1075 @@ private slots:
         qunsetenv("ALBATROSS_FLATPAK");
     }
 
+    // The script that does it as administrator checks before it does anything.
+    void theDebianScriptRefusesWhatItShould()
+    {
+        const auto run = [](const QStringList &arguments) {
+            QProcess process;
+            process.setStandardInputFile(QProcess::nullDevice());
+            process.start("/bin/sh", QStringList{ALBATROSS_SOURCE "/distro/package/packages"}
+                                                  + arguments);
+            process.waitForFinished(30000);
+            return QPair<int, QString>(process.exitCode(),
+                                       QString::fromUtf8(process.readAllStandardOutput()));
+        };
+        const QString searchFor = "Search for words, in small letters and numbers.\n";
+        QCOMPARE(run({"search", "Paint"}), qMakePair(1, searchFor));
+        QCOMPARE(run({"search", "-o"}), qMakePair(1, searchFor));
+        QCOMPARE(run({"search", "paint -o"}), qMakePair(1, searchFor));
+        QCOMPARE(run({"search", "paint;ls"}), qMakePair(1, searchFor));
+        QCOMPARE(run({"search", ""}), qMakePair(1, QString("Type what you are looking for.\n")));
+        // Installing and removing is for the administrator, after the owner's password.
+        const QString administrator = "This has to be run as administrator.\n";
+        for (const char *command : {"install", "remove", "update"})
+            QCOMPARE(run({command}), qMakePair(1, administrator));
+        QCOMPARE(run({"format"}),
+                 qMakePair(1, QString("Use: packages search, list, update, install or remove.\n")));
+        // Nothing was installed from here, so there is nothing to list.
+        qputenv("ALBATROSS_PACKAGES_STATE", (m_outside + "/no-such-state").toLocal8Bit());
+        QCOMPARE(run({"list"}), qMakePair(0, QString()));
+        qunsetenv("ALBATROSS_PACKAGES_STATE");
+
+        // Pictures come from AppStream's data: the 128 pixel one if it is there,
+        // otherwise the 64 pixel one, and nothing for an app without any.
+        const QString catalog = m_outside + "/catalog";
+        QVERIFY(QDir().mkpath(catalog + "/yaml"));
+        QVERIFY(QDir().mkpath(catalog + "/icons/debian-trixie-main/64x64"));
+        QVERIFY(QDir().mkpath(catalog + "/icons/debian-trixie-main/128x128"));
+        const char *yaml = "---\nFile: DEP-11\nOrigin: debian-trixie-main\n"
+                           "---\nType: desktop-application\nPackage: paint\nIcon:\n  cached:\n"
+                           "  - name: paint.png\n    width: 64\n    height: 64\n"
+                           "  - name: paint.png\n    width: 128\n    height: 128\n  stock: paint\n"
+                           "---\nType: desktop-application\nPackage: plain\nIcon:\n  cached:\n"
+                           "  - name: plain.png\n    width: 64\n    height: 64\n"
+                           "---\nType: desktop-application\nPackage: bare\n";
+        QProcess zip;
+        zip.setStandardOutputFile(catalog + "/yaml/main.yml.gz");
+        zip.start("/usr/bin/gzip", {"-c"});
+        zip.write(yaml);
+        zip.closeWriteChannel();
+        QVERIFY(zip.waitForFinished(10000));
+        for (const char *file : {"/icons/debian-trixie-main/64x64/paint.png",
+                                 "/icons/debian-trixie-main/128x128/paint.png",
+                                 "/icons/debian-trixie-main/64x64/plain.png"}) {
+            QFile picture(catalog + file);
+            QVERIFY(picture.open(QIODevice::WriteOnly));
+        }
+        qputenv("ALBATROSS_CATALOG", catalog.toLocal8Bit());
+        QProcess pictures;
+        pictures.start("/bin/sh", {ALBATROSS_SOURCE "/distro/package/packages", "pictures"});
+        pictures.write("paint\tDraws\nplain\tPlain\nbare\tNothing\nother\tNo data\n");
+        pictures.closeWriteChannel();
+        QVERIFY(pictures.waitForFinished(30000));
+        QCOMPARE(QString::fromUtf8(pictures.readAllStandardOutput()),
+                 "paint\tDraws\t" + catalog + "/icons/debian-trixie-main/128x128/paint.png\n"
+                 "plain\tPlain\t" + catalog + "/icons/debian-trixie-main/64x64/plain.png\n"
+                 "bare\tNothing\t\nother\tNo data\t\n");
+        qunsetenv("ALBATROSS_CATALOG");
+    }
+
+    void debianPackagesAreInstalledWithTheOwnersPassword()
+    {
+        // A stand-in for the program that does the work as administrator.
+        const QString here = m_home.path() + "/debian";
+        QVERIFY(QDir().mkpath(here));
+        const QString log = here + "/packages.log";
+        QVERIFY(QFile::copy(ALBATROSS_SOURCE "/shell/images/apps/software.svg", here + "/paint.svg"));
+        QFile desktop(here + "/paint.desktop");
+        QVERIFY(desktop.open(QIODevice::WriteOnly));
+        desktop.write("[Desktop Entry]\nType=Application\nName=Pixel Paint\n"
+                      "Exec=touch " + here.toUtf8() + "/ran %F\nIcon=\n");
+        desktop.close();
+        QFile file(here + "/packages");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("#!/bin/sh\n"
+                   "here=$(dirname \"$0\")\n"
+                   "echo \"$@\" >> \"$here/packages.log\"\n"
+                   "case $1 in\n"
+                   "list) [ -f \"$here/has\" ] && printf 'paint\\t2.0\\t%s\\n' \"$here/paint.desktop\" ;;\n"
+                   "search) printf 'paint\\tDraw pictures\\t%s\\n' \"$here/paint.svg\" ;;\n"
+                   "install|remove|update)\n"
+                   "    read -r password\n"
+                   "    [ \"$password\" = secret ] || { echo 'Wrong password.'; exit 1; }\n"
+                   "    [ \"$1\" = update ] && exit 0\n"
+                   "    read -r name\n"
+                   "    echo \"$1 $name\" >> \"$here/packages.log\"\n"
+                   "    if [ \"$1\" = install ]; then touch \"$here/has\"; else rm -f \"$here/has\"; fi ;;\n"
+                   "esac\n"
+                   "exit 0\n");
+        file.close();
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_PACKAGES", file.fileName().toLocal8Bit());
+        const auto asked = [&log] {
+            QFile file(log);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        QVERIFY(!find("app-Apps"));
+        clickApp("app-Settings");
+        clickItem("topic-App stores");
+        clickItem("toggle-debian");
+        QVERIFY(settingsContain("debian=true"));
+        screenshot("settings-debian");
+        closeWithEscape();
+        QTRY_VERIFY(find("app-Apps"));
+
+        clickApp("app-Apps");
+        QTRY_COMPARE(focused(), "tab-installed");
+        // Looking at what is installed asks for no password.
+        QTRY_VERIFY(asked().contains("list"));
+        QVERIFY(visible("tab-debian"));
+        QVERIFY(!visible("tab-flathub"));
+        clickItem("tab-debian");
+        QTRY_COMPARE(focused(), "storeSearch");
+        type("paint");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("act-paint"));
+        QCOMPARE(text("act-paint"), "Install");
+        // The picture comes with the result, when AppStream has one.
+        QVERIFY(singleton("Packages")->property("results").toList().first().toMap()
+                        .value("icon").toString().endsWith("/paint.svg"));
+        QTest::qWait(200);
+        screenshot("debian-search");
+        // Nothing is installed without asking for the owner's password.
+        QVERIFY(!asked().contains("install"));
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "act-paint");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "debianPassword");
+        QTest::qWait(200);
+        screenshot("debian-install");
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("storeProblem"), "Wrong password.");
+        QVERIFY(!QFile::exists(here + "/has"));
+        QTRY_COMPARE(focused(), "act-paint");
+
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "debianPassword");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("act-paint"), "Remove");
+        QVERIFY(asked().contains("install paint"));
+        QCOMPARE(text("storeProblem"), "");
+
+        // It has an icon of its own on the home screen, and runs as itself.
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QTRY_VERIFY(find("app-Pixel Paint"));
+        clickApp("app-Pixel Paint");
+        QTRY_VERIFY(QFile::exists(here + "/ran"));
+        QCOMPARE(opened(), "");
+
+        // Removing asks for the password as well.
+        clickApp("app-Apps");
+        QTRY_COMPARE(focused(), "tab-installed");
+        QTRY_VERIFY(find("act-paint"));
+        QTest::qWait(200);
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "act-paint");
+        // An app with no picture of its own can be given a colour and a symbol.
+        QVERIFY(visible("icon-paint"));
+        QVERIFY(!find("app-Pixel Paint")->property("tinted").toBool());
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "icon-paint");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "appIconChooser");
+        press(Qt::Key_Right);
+        press(Qt::Key_Return);
+        QTest::qWait(150);
+        screenshot("app-icon");
+        clickItem("saveIcon");
+        QTRY_COMPARE(focused(), "act-paint");
+        QVERIFY(find("app-Pixel Paint")->property("tinted").toBool());
+        QVERIFY(settingsContain("debian:paint"));
+        screenshot("debian-installed");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "debianPassword");
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "act-paint");
+        QVERIFY(!asked().contains("remove paint"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "debianPassword");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(asked().contains("remove paint"));
+        QTRY_VERIFY(!find("act-paint"));
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QTRY_VERIFY(!find("app-Pixel Paint"));
+
+        // Turned off, the icon of the store is gone.
+        clickApp("app-Settings");
+        clickItem("topic-App stores");
+        clickItem("toggle-debian");
+        closeWithEscape();
+        QTRY_VERIFY(!find("app-Apps"));
+        QVERIFY(settingsContain("debian=false"));
+        qunsetenv("ALBATROSS_PACKAGES");
+    }
+
+    // On Deck is a table of things to do: with a due date, comments and how far
+    // each has come, in two tabs, sortable, and in sections.
+    void onDeckHasStatusSectionsAndSorting()
+    {
+        QObject *deck = singleton("Deck");
+        QObject *prefs = singleton("Prefs");
+        const QVariant keptItems = deck->property("items");
+        const QVariant keptSections = deck->property("sectionList");
+        const auto put = [deck](const QVariantList &items) {
+            QVERIFY(QMetaObject::invokeMethod(deck, "write", Q_ARG(QVariant, QVariant(items))));
+        };
+        const auto note = [](const char *id, const char *title, const char *due, int progress) {
+            return QVariantMap{{"id", id}, {"kind", "note"}, {"title", title}, {"due", due},
+                               {"progress", progress}, {"done", progress >= 100}};
+        };
+        put({note("a", "Alpha", "2026-12-20", 0), note("b", "Bravo", "2020-01-02", 40),
+             note("c", "Charlie", "", 0), note("d", "Delta", "2026-12-01", 100)});
+        prefs->setProperty("deckSort", "");
+        prefs->setProperty("deckGrouped", false);
+        QTest::qWait(100);
+
+        openDeck();
+        QTRY_VERIFY(find("deck-Alpha"));
+        QVERIFY(find("deck-Bravo") && find("deck-Charlie"));
+        QVERIFY(!find("deck-Delta")); // It is complete.
+        QCOMPARE(text("deckTabActive"), "Active (3)");
+        QCOMPARE(text("deckTabComplete"), "Complete (1)");
+        QCOMPARE(text("progress-Bravo"), "40%");
+        QTest::qWait(300);
+        screenshot("deck-table");
+        const auto above = [this](const char *first, const char *second) {
+            return centreOf(first).y() < centreOf(second).y();
+        };
+
+        // The newest first, as they were put; then by due date, and turned round.
+        QVERIFY(above("deck-Alpha", "deck-Bravo") && above("deck-Bravo", "deck-Charlie"));
+        clickItem("sort-due");
+        QTRY_VERIFY(above("deck-Bravo", "deck-Alpha"));
+        QVERIFY(above("deck-Alpha", "deck-Charlie")); // No date: last.
+        clickItem("sort-due");
+        QTRY_VERIFY(above("deck-Alpha", "deck-Bravo"));
+        QVERIFY(above("deck-Bravo", "deck-Charlie")); // Last also turned round.
+        clickItem("sort-name");
+        QTRY_VERIFY(above("deck-Alpha", "deck-Bravo") && above("deck-Bravo", "deck-Charlie"));
+        clickItem("sort-status");
+        QTRY_VERIFY(above("deck-Charlie", "deck-Bravo")); // 0 before 40.
+        clickItem("sort-status");
+        QTRY_VERIFY(above("deck-Bravo", "deck-Alpha"));
+        clickItem("sort-status"); // Back to the newest first.
+        QTRY_COMPARE(prefs->property("deckSort").toString(), "");
+        QTest::qWait(200);
+        QCOMPARE(text("due-Bravo"), "2 Jan 2020");
+
+        // The window of one thing: due date, how far it has come, comments.
+        clickItem("deck-Alpha");
+        QTRY_COMPARE(focused(), "taskName");
+        QVERIFY(!find("taskGo")->property("activeFocusOnTab").toBool()); // A note has nowhere to go.
+        clickItem("taskTomorrow");
+        QVERIFY(!find("taskDue")->property("text").toString().isEmpty());
+        clickItem("taskDue");
+        clearText("taskDue");
+        type("soon");
+        clickItem("taskSave");
+        QTRY_VERIFY(visible("taskProblem"));
+        clearText("taskDue");
+        type("2026-12-24");
+        clickItem("taskStatus");
+        QCOMPARE(focused(), "taskStatus");
+        const int clicked = find("taskStatus")->property("value").toInt();
+        QCOMPARE(clicked % 10, 0);
+        press(Qt::Key_Right);
+        QCOMPARE(find("taskStatus")->property("value").toInt(), clicked + 10);
+        press(Qt::Key_End);
+        press(Qt::Key_Left);
+        QCOMPARE(find("taskStatus")->property("value").toInt(), 90);
+        press(Qt::Key_Home);
+        press(Qt::Key_Right);
+        press(Qt::Key_Right);
+        press(Qt::Key_Right);
+        QCOMPARE(find("taskStatus")->property("value").toInt(), 30);
+        clickItem("taskComments");
+        type("Ask about the key");
+        screenshot("deck-task");
+        clickItem("taskSave");
+        QTRY_VERIFY(!visible("taskSheet"));
+        QCOMPARE(text("progress-Alpha"), "30%");
+        QCOMPARE(text("due-Alpha"), "24 Dec");
+        QCOMPARE(find("deckList")->property("activeFocus").toBool(), true);
+        QString comments;
+        for (const QVariant &item : deck->property("items").toList()) {
+            if (item.toMap().value("id") == "a")
+                comments = item.toMap().value("comments").toString();
+        }
+        QCOMPARE(comments, "Ask about the key");
+
+        // Complete at once from the window, and it moves to the other tab.
+        clickItem("deck-Charlie");
+        QTRY_VERIFY(visible("taskSheet"));
+        QVERIFY(!find("taskComplete")); // The lever does it, or the tick in the list.
+        clickItem("taskStatus");
+        press(Qt::Key_End);
+        QCOMPARE(find("taskStatus")->property("value").toInt(), 100);
+        clickItem("taskSave");
+        QTRY_VERIFY(!find("deck-Charlie"));
+        QCOMPARE(text("deckTabComplete"), "Complete (2)");
+        clickItem("deckTabComplete");
+        QTRY_VERIFY(find("deck-Charlie") && find("deck-Delta"));
+        QCOMPARE(text("progress-Charlie"), "100%");
+        // Ticking takes it back, not started.
+        clickItem("done-Delta");
+        QTRY_VERIFY(!find("deck-Delta"));
+        clickItem("deckTabActive");
+        QTRY_VERIFY(find("deck-Delta"));
+        QCOMPARE(text("progress-Delta"), "0%");
+
+        // Sections: a name, a picture and a colour.
+        clickItem("deckNew");
+        QTRY_COMPARE(focused(), "deckNewTask");
+        clickItem("deckNewCategory");
+        QTRY_COMPARE(focused(), "categoryName");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("categoryProblem"));
+        type("Work");
+        press(Qt::Key_Down);
+        press(Qt::Key_Right);
+        press(Qt::Key_Right);
+        press(Qt::Key_Return);
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        screenshot("deck-section-new");
+        clickItem("categoryOk");
+        QTRY_COMPARE(deck->property("sectionList").toList().size(), 1);
+        QCOMPARE(deck->property("sectionList").toList().first().toMap().value("name").toString(), "Work");
+
+        // A thing is put in it from its window, and then has the icon of the section.
+        clickItem("deck-Alpha");
+        QTRY_VERIFY(visible("taskCategory"));
+        QCOMPARE(find("taskCategory")->property("value").toString(), "No category");
+        clickItem("taskCategory"); // A list rolls down.
+        QTRY_VERIFY(find("taskCategory")->property("open").toBool());
+        screenshot("deck-task-category");
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QCOMPARE(find("taskCategory")->property("value").toString(), "Work");
+        clickItem("taskSave");
+        QTRY_VERIFY(visible("category-Alpha"));
+        QVERIFY(!visible("category-Bravo"));
+        QTest::qWait(200);
+        screenshot("deck-list-with-icons");
+        clickItem("sort-category");
+        QTRY_VERIFY(above("deck-Alpha", "deck-Bravo"));
+        clickItem("sort-category");
+        clickItem("sort-category");
+
+        // Grouped by category: the sections are headings.
+        clickItem("deckGroup");
+        QTRY_VERIFY(find("heading-Work") && find("heading-No category"));
+        QVERIFY(!visible("category-Alpha"));
+        QVERIFY(above("heading-Work", "deck-Alpha"));
+        QVERIFY(above("deck-Alpha", "heading-No category"));
+        QVERIFY(above("heading-No category", "deck-Bravo"));
+        QTest::qWait(200);
+        screenshot("deck-grouped");
+
+        // A section is changed, or deleted, which leaves what was in it.
+        clickItem("editCategory-Work");
+        QTRY_COMPARE(focused(), "categoryName");
+        QVERIFY(visible("deleteCategory"));
+        clickItem("deleteCategory");
+        QTRY_VERIFY(!find("heading-Work"));
+        QCOMPARE(deck->property("sectionList").toList().size(), 0);
+        QVERIFY(find("deck-Alpha"));
+        QCOMPARE(find("deckList")->property("activeFocus").toBool(), true);
+
+        // At most eight categories.
+        for (int i = 0; i < 8; ++i) {
+            QVERIFY(QMetaObject::invokeMethod(deck, "addSection",
+                    Q_ARG(QVariant, QVariant(QVariantMap{{"name", QString("C%1").arg(i)},
+                                                         {"glyph", "star"}, {"tint", "#3a78d8"}}))));
+        }
+        QVERIFY(QMetaObject::invokeMethod(deck, "addSection",
+                Q_ARG(QVariant, QVariant(QVariantMap{{"name", "Ninth"}, {"glyph", "star"},
+                                                     {"tint", "#3a78d8"}}))));
+        QCOMPARE(deck->property("sectionList").toList().size(), 8);
+        clickItem("deckNew");
+        QTRY_COMPARE(focused(), "deckNewTask");
+        QVERIFY(!find("deckNewCategory")->property("enabled").toBool());
+        press(Qt::Key_Escape);
+        for (int i = 0; i < 8; ++i) {
+            const QString id = deck->property("sectionList").toList().first().toMap().value("id").toString();
+            QVERIFY(QMetaObject::invokeMethod(deck, "removeSection", Q_ARG(QVariant, id)));
+        }
+        QCOMPARE(deck->property("sectionList").toList().size(), 0);
+
+        prefs->setProperty("deckGrouped", false);
+        QVERIFY(QMetaObject::invokeMethod(deck, "write", Q_ARG(QVariant, keptItems)));
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        Q_UNUSED(keptSections);
+    }
+
+    // --- Inks: headings and the table of content ---
+
+    // The text is in A4 pages, every line on one of them, and the table of content tells the page.
+    void textIsInPagesAndTitlesAreNumbered()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "editorText");
+        QCOMPARE(find("writer")->property("pageCount").toInt(), 1);
+        QVERIFY(text("documentInfo").endsWith("1 page"));
+        QVERIFY(visible("page-1"));
+        QVERIFY(visible("pageNumber-1"));
+
+        const auto style = [this](Qt::Key key) { press(key, Qt::ControlModifier | Qt::AltModifier); };
+        style(Qt::Key_1);
+        type("Chapter one");
+        press(Qt::Key_Return);
+        style(Qt::Key_0);
+        for (int i = 0; i < 70; ++i)
+            press(Qt::Key_Return);
+        style(Qt::Key_2);
+        type("Part a");
+        press(Qt::Key_Return);
+        style(Qt::Key_0);
+        for (int i = 0; i < 50; ++i)
+            press(Qt::Key_Return);
+        style(Qt::Key_3);
+        type("Detail");
+        press(Qt::Key_Return);
+        style(Qt::Key_0);
+        type("Last words");
+        QTest::qWait(300);
+
+        const QObject *writer = find("writer");
+        const int pages = writer->property("pageCount").toInt();
+        QVERIFY(pages >= 3);
+        QVERIFY(text("documentInfo").endsWith(QString::number(pages) + " pages"));
+        QVERIFY(visible(("page-" + QString::number(pages)).toLatin1().constData()));
+        QVERIFY(visible(("pageNumber-" + QString::number(pages)).toLatin1().constData()));
+
+        // The table of content tells the page of each title, in the order of the pages.
+        const QVariantList onPage = writer->property("contentPages").toList();
+        QCOMPARE(onPage.size(), 3);
+        QCOMPARE(onPage.at(0).toInt(), 1);
+        QVERIFY(onPage.at(1).toInt() > 1);
+        QVERIFY(onPage.at(2).toInt() >= onPage.at(1).toInt());
+        QTRY_COMPARE(text("tocPage-0"), "1");
+        QCOMPARE(text("tocPage-1"), QString::number(onPage.at(1).toInt()));
+
+        // No line is cut by the end of a page.
+        const QTextDocument *written = textDocument();
+        const qreal page = writer->property("pageHeight").toReal();
+        for (QTextBlock block = written->begin(); block.isValid(); block = block.next()) {
+            const QRectF area = written->documentLayout()->blockBoundingRect(block);
+            QCOMPARE(int(area.top() / page), int((area.bottom() - 1) / page));
+        }
+
+        // Numbered titles: the box under the list of styles.
+        QVERIFY(!doc()->property("numbered").toBool());
+        QVERIFY(!visible("headingNumber-1"));
+        QVERIFY(QMetaObject::invokeMethod(find("styleChoice"), "forceActiveFocus"));
+        press(Qt::Key_Down); // Opens it, on Normal.
+        for (int i = 0; i < 5; ++i)
+            press(Qt::Key_Down);
+        QVERIFY(visible("choiceTick"));
+        screenshot("inks-numbering-box");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "editorText");
+        QVERIFY(doc()->property("numbered").toBool());
+        QCOMPARE(find("styleChoice")->property("value").toString(), "Normal"); // Not a style.
+        const QVariantList numbered = writer->property("contents").toList();
+        QCOMPARE(numbered.at(0).toMap().value("number").toString(), "1");
+        QCOMPARE(numbered.at(1).toMap().value("number").toString(), "1.1");
+        QCOMPARE(numbered.at(2).toMap().value("number").toString(), "1.1.1");
+        QTRY_VERIFY(visible("headingNumber-1.1.1"));
+        QVERIFY(visible("headingNumber-1.1"));
+        screenshot("inks-numbered");
+
+        // Written as Word numbers titles, with the page number in the footer.
+        const QString path = doc()->property("path").toString();
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path) && !doc()->property("modified").toBool(), 5000);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        file.close();
+        QVERIFY(Docx::numberedHeadings(bytes));
+        const Zip::Reader zip(bytes);
+        QVERIFY(zip.read("word/footer1.xml").contains("PAGE"));
+        QVERIFY(zip.read("word/document.xml").contains("footerReference"));
+        QVERIFY(zip.read("word/numbering.xml").contains("%1.%2.%3"));
+        QTextDocument read;
+        read.setDefaultFont(QFont("Arial", 14));
+        QVERIFY(Docx::read(bytes, &read));
+        QCOMPARE(read.firstBlock().blockFormat().headingLevel(), 1);
+        QVERIFY(!read.firstBlock().textList()); // The document numbers it, not a list.
+
+        // Opened again, the titles are still numbered. Taking the tick away takes the numbers away.
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument", Q_ARG(QVariant, path),
+                                          Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "editorText");
+        QVERIFY(doc()->property("numbered").toBool());
+        QTRY_COMPARE(text("tocPage-0"), "1");
+        QVERIFY(QMetaObject::invokeMethod(find("styleChoice"), "forceActiveFocus"));
+        press(Qt::Key_Down);
+        for (int i = 0; i < 5; ++i)
+            press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QVERIFY(!doc()->property("numbered").toBool());
+        QTRY_VERIFY(!visible("headingNumber-1.1"));
+        QVERIFY(QFile::remove(path));
+        closeWithEscape();
+        QCOMPARE(opened(), "Diggy");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    void headingsFillTheTableOfContent()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "editorText");
+        QVERIFY(visible("contentsHint")); // Nothing to show yet.
+        QCOMPARE(find("styleChoice")->property("value").toString(), "Normal");
+
+        const auto style = [this](Qt::Key key) { press(key, Qt::ControlModifier | Qt::AltModifier); };
+        const auto writer = [this] { return find("writer"); };
+        style(Qt::Key_1);
+        type("Chapter one");
+        press(Qt::Key_Return);
+        style(Qt::Key_0);
+        type("Some text here");
+        press(Qt::Key_Return);
+        // The same with the list in the toolbar.
+        QVERIFY(QMetaObject::invokeMethod(find("styleChoice"), "forceActiveFocus"));
+        press(Qt::Key_Down);   // Opens it, on Normal.
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);   // Title 2.
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "editorText");
+        type("Part a");
+        press(Qt::Key_Return);
+        style(Qt::Key_0);
+        type("More text");
+        QCOMPARE(find("styleChoice")->property("value").toString(), "Normal");
+
+        const QVariantList headings = writer()->property("contents").toList();
+        QCOMPARE(headings.size(), 2);
+        QCOMPARE(headings.at(0).toMap().value("level").toInt(), 1);
+        QCOMPARE(headings.at(0).toMap().value("text").toString(), "Chapter one");
+        QCOMPARE(headings.at(1).toMap().value("level").toInt(), 2);
+        QCOMPARE(headings.at(1).toMap().value("text").toString(), "Part a");
+        QVERIFY(!visible("contentsHint"));
+        QTRY_VERIFY(find("toc-1"));
+        QCOMPARE(writer()->property("here").toInt(), 1); // The cursor is under Part a.
+        screenshot("inks-headings");
+
+        // A heading looks like one.
+        QCOMPARE(formatOf("Chapter one").fontPointSize(), Headings::size(1, 14));
+        QVERIFY(isBold("Chapter one"));
+        QCOMPARE(formatOf("Part a").fontPointSize(), Headings::size(2, 14));
+        QVERIFY(!isBold("Some text here"));
+        QCOMPARE(formatOf("Some text here").fontPointSize(), 14.0);
+
+        // Clicking a heading goes there. Tab goes to the list and Enter goes to the
+        // heading.
+        clickItem("toc-0");
+        QCOMPARE(cursorPosition(), headings.at(0).toMap().value("position").toInt());
+        QCOMPARE(writer()->property("here").toInt(), 0);
+        QTRY_COMPARE(focused(), "editorText");
+        press(Qt::Key_Tab);
+        QVERIFY(find("contentsList")->property("activeFocus").toBool());
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "editorText");
+        QCOMPARE(cursorPosition(), headings.at(1).toMap().value("position").toInt());
+
+        // Written as the styles that Word has, and read back the same.
+        const QString path = doc()->property("path").toString();
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path) && !doc()->property("modified").toBool(), 5000);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        file.close();
+        QTextDocument read;
+        read.setDefaultFont(QFont("Arial", 14));
+        QVERIFY(Docx::read(bytes, &read));
+        QCOMPARE(read.firstBlock().blockFormat().headingLevel(), 1);
+        QCOMPARE(read.firstBlock().next().blockFormat().headingLevel(), 0);
+        QCOMPARE(read.firstBlock().next().next().blockFormat().headingLevel(), 2);
+
+        // Opened again, the headings are still headings and still look like them.
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument", Q_ARG(QVariant, path),
+                                          Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "editorText");
+        QCOMPARE(writer()->property("contents").toList().size(), 2);
+        QCOMPARE(formatOf("Chapter one").fontPointSize(), Headings::size(1, 14));
+        QVERIFY(isBold("Part a"));
+        QVERIFY(!isBold("Some text here"));
+        QCOMPARE(formatOf("Some text here").fontPointSize(), 14.0);
+
+        // Back to Normal takes the look away.
+        clickItem("toc-0");
+        style(Qt::Key_0);
+        QCOMPARE(writer()->property("contents").toList().size(), 1);
+        QVERIFY(!isBold("Chapter one"));
+        QCOMPARE(formatOf("Chapter one").fontPointSize(), 14.0);
+
+        closeWithEscape();
+        QCOMPARE(opened(), "Diggy");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QVERIFY(QFile::remove(path));
+    }
+
+    // A table in Inks works as in Cells, floats where it is dragged, and is kept in the file.
+    void tablesInInksHoldFunctionsAndMove()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "editorText");
+        type("Before the table");
+        QVERIFY(!find("table-0"));
+
+        const auto shown = [this](int row, int column) {
+            return shownIn(find("table-0")->parent()->property("spreadsheet").value<QObject *>(), row, column);
+        };
+        const auto table = [this] { return find("table-0")->parent(); };
+
+        clickItem("addTable");
+        QTRY_COMPARE(focused(), "table-0");
+        QVERIFY(find("tableCell-0-C3"));
+        QVERIFY(!find("tableCell-0-D1"));
+        QVERIFY(visible("tableFunctions-0")); // The buttons are there while it is chosen.
+
+        // Typing goes into the chosen cell, as in Cells.
+        for (const char *entry : {"4", "5", "6"}) {
+            type(entry);
+            press(Qt::Key_Return);
+        }
+        QCOMPARE(shown(0, 0), "4");
+        QCOMPARE(shown(2, 0), "6");
+        QCOMPARE(focused(), "table-0");
+
+        // The size is written in a window of its own: a row more.
+        clickItem("tableSize-0");
+        QVERIFY(visible("sizeSheet"));
+        QCOMPARE(focused(), "rowsField");
+        screenshot("inks-table-size");
+        type("4");
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "columnsField");
+        press(Qt::Key_Return);
+        QVERIFY(!visible("sizeSheet"));
+        QCOMPARE(table()->property("rows").toInt(), 4);
+        QCOMPARE(table()->property("columns").toInt(), 3);
+        QCOMPARE(focused(), "table-0");
+        clickItem("tableCell-0-A4");
+        clickItem("tableFunctions-0");
+        QVERIFY(visible("functionWindow"));
+        QCOMPARE(focused(), "fn-SUM");
+        screenshot("inks-table-functions");
+        press(Qt::Key_Return);
+        QCOMPARE(text("formulaPreview"), "=SUM(A1:A3)");
+        press(Qt::Key_Return);
+        QVERIFY(!visible("functionWindow"));
+        QCOMPARE(shown(3, 0), "15");
+        QCOMPARE(focused(), "table-0");
+
+        // Cells are marked by tapping, here for another function in the next column.
+        clickItem("tableCell-0-B1");
+        clickItem("tableFunctions-0");
+        clickItem("fn-AVERAGE");
+        clickItem("pick-cells");
+        QVERIFY(!visible("functionWindow"));
+        clickItem("tableCell-0-A1");
+        clickItem("tableCell-0-A3");
+        QCOMPARE(text("tablePicked-0"), "Marked: A1:A3");
+        screenshot("inks-table-picking");
+        clickItem("tablePickDone-0");
+        clickItem("fnInsert");
+        QCOMPARE(shown(0, 1), "5");
+
+        // A function in the cell shows on the fx button, and opens as it was built.
+        clickItem("tableCell-0-A4");
+        QVERIFY(find("tableFunctions-0")->property("checked").toBool());
+        clickItem("tableFunctions-0");
+        QVERIFY(visible("functionWindow"));
+        QCOMPARE(text("formulaPreview"), "=SUM(A1:A3)");
+        QCOMPARE(find("field-cells")->property("text").toString(), "A1:A3");
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("functionWindow"));
+        clickItem("tableCell-0-A1");
+        QVERIFY(!find("tableFunctions-0")->property("checked").toBool());
+        // A changed function replaces it.
+        clickItem("tableCell-0-A4");
+        clickItem("tableFunctions-0");
+        clickItem("field-cells");
+        QVERIFY(QMetaObject::invokeMethod(find("field-cells"), "selectAll"));
+        type("A1:A2");
+        QCOMPARE(text("formulaPreview"), "=SUM(A1:A2)");
+        clickItem("fnInsert");
+        QCOMPARE(shown(3, 0), "9");
+
+        // The corner is dragged for more columns, and back for fewer.
+        const QPoint corner = centreOf("tableCorner-0");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, corner);
+        for (int step = 1; step <= 6; ++step)
+            QTest::mouseMove(m_window, corner + QPoint(step * 22, step * 6));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, corner + QPoint(132, 36));
+        QTest::qWait(200);
+        QCOMPARE(table()->property("columns").toInt(), 4);
+        QCOMPARE(table()->property("rows").toInt(), 5);
+        QVERIFY(find("tableCell-0-D1"));
+        const QPoint back = centreOf("tableCorner-0");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, back);
+        for (int step = 1; step <= 6; ++step)
+            QTest::mouseMove(m_window, back - QPoint(step * 22, step * 6));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, back - QPoint(132, 36));
+        QTest::qWait(200);
+        QCOMPARE(table()->property("columns").toInt(), 3);
+        QCOMPARE(table()->property("rows").toInt(), 4);
+        QVERIFY(!find("tableCell-0-D1"));
+        QCOMPARE(shown(3, 0), "9"); // What is inside is not touched.
+
+        // A column is made wider by dragging the edge of its letter.
+        const QPoint edge = centreOf("tableGrip-0-0");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, edge);
+        for (int step = 1; step <= 6; ++step)
+            QTest::mouseMove(m_window, edge + QPoint(step * 5, 0));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, edge + QPoint(30, 0));
+        QTest::qWait(200);
+        QCOMPARE(table()->property("width").toInt(), 3 * 110 + 30 + 1);
+        QCOMPARE(find("tableCell-0-A1")->property("width").toInt(), 141);
+        // Alt and the arrows do it without a mouse.
+        QVERIFY(QMetaObject::invokeMethod(table(), "focusGrid"));
+        clickItem("tableCell-0-B1");
+        press(Qt::Key_Left, Qt::AltModifier);
+        QCOMPARE(find("tableCell-0-B1")->property("width").toInt(), 101);
+        QCOMPARE(table()->property("columns").toInt(), 3);
+
+        // Moved with the arrow keys on the button, and with the mouse.
+        QVERIFY(QMetaObject::invokeMethod(find("tableMove-0"), "forceActiveFocus"));
+        const double x0 = table()->property("relX").toDouble();
+        const double y0 = table()->property("relY").toDouble();
+        press(Qt::Key_Right);
+        press(Qt::Key_Down);
+        QCOMPARE(table()->property("relX").toDouble(), x0 + 12);
+        QCOMPARE(table()->property("relY").toDouble(), y0 + 12);
+        const QPoint grip = centreOf("tableMove-0");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, grip);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(m_window, grip + QPoint(step * 10, step * 8));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, grip + QPoint(100, 80));
+        QTest::qWait(200);
+        QVERIFY2(table()->property("relX").toDouble() > x0 + 60, "The mouse moved it");
+        QVERIFY(table()->property("relY").toDouble() > y0 + 40);
+        const double x1 = table()->property("relX").toDouble();
+        const double y1 = table()->property("relY").toDouble();
+        // It cannot be put outside the sheet.
+        QVERIFY(QMetaObject::invokeMethod(table(), "moveTo", Q_ARG(QVariant, -50), Q_ARG(QVariant, -50)));
+        QCOMPARE(table()->property("relX").toDouble(), 0.0);
+        QCOMPARE(table()->property("relY").toDouble(), 0.0);
+        QVERIFY(QMetaObject::invokeMethod(table(), "moveTo", Q_ARG(QVariant, x1), Q_ARG(QVariant, y1)));
+        QVERIFY(QMetaObject::invokeMethod(table(), "edited"));
+        screenshot("inks-table");
+
+        // A short Esc leaves the table for the text.
+        QVERIFY(QMetaObject::invokeMethod(table(), "focusGrid"));
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "editorText");
+
+        // Kept in the file, as a table that Word shows and exactly as it was made.
+        const QString path = doc()->property("path").toString();
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path) && !doc()->property("modified").toBool(), 5000);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        file.close();
+        const QVariantList kept = Docx::tables(bytes);
+        QCOMPARE(kept.size(), 1);
+        const QVariantMap saved = kept.first().toMap();
+        QCOMPARE(saved.value("rows").toInt(), 4);
+        QCOMPARE(saved.value("columns").toInt(), 3);
+        QCOMPARE(saved.value("widths").toList().value(0).toInt(), 140);
+        QCOMPARE(saved.value("widths").toList().value(1).toInt(), 100);
+        QCOMPARE(saved.value("x").toDouble(), x1);
+        QCOMPARE(saved.value("y").toDouble(), y1);
+        bool formula = false;
+        for (const QVariant &cell : saved.value("cells").toList())
+            formula |= cell.toMap().value("text").toString() == "=SUM(A1:A2)";
+        QVERIFY(formula);
+        const QByteArray body = Zip::Reader(bytes).read("word/document.xml");
+        QVERIFY(body.contains("<w:tbl>"));
+        QVERIFY(body.contains(">9<")); // What the cell shows, for other programs.
+        QVERIFY(body.contains("w:w=\"2100\"")); // 140 pixels wide.
+        // Read as text it is not there twice.
+        QTextDocument read;
+        QVERIFY(Docx::read(bytes, &read));
+        QVERIFY(!read.toPlainText().contains("9"));
+        QCOMPARE(read.toPlainText().trimmed(), "Before the table");
+
+        // Opened again, the table is back where it was, with its functions.
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument", Q_ARG(QVariant, path),
+                                          Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "editorText");
+        QTRY_VERIFY(find("table-0"));
+        QCOMPARE(table()->property("relX").toDouble(), x1);
+        QCOMPARE(table()->property("relY").toDouble(), y1);
+        QCOMPARE(shown(3, 0), "9");
+        QCOMPARE(shown(0, 1), "5");
+        QCOMPARE(find("tableCell-0-A1")->property("width").toInt(), 141);
+        QVERIFY(!doc()->property("modified").toBool()); // Opening is no change.
+
+        // Removing needs a yes.
+        clickItem("tableCell-0-A1");
+        clickItem("tableRemove-0");
+        QVERIFY(visible("removeTableSheet"));
+        QCOMPARE(focused(), "keepTable");
+        press(Qt::Key_Return);
+        QVERIFY(!visible("removeTableSheet"));
+        QVERIFY(find("table-0"));
+        clickItem("tableRemove-0");
+        clickItem("deleteTable");
+        QTRY_VERIFY(!find("table-0"));
+        QTRY_VERIFY_WITH_TIMEOUT(!doc()->property("modified").toBool(), 5000);
+        QVERIFY(Docx::tables([&path] {
+            QFile again(path);
+            return again.open(QIODevice::ReadOnly) ? again.readAll() : QByteArray();
+        }()).isEmpty());
+
+        closeWithEscape();
+        QCOMPARE(opened(), "Diggy");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QVERIFY(QFile::remove(path));
+    }
+
+    // Chosen text in Inks becomes a thing to do in On Deck.
+    void textFromInksBecomesAThingToDo()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "editorText");
+        type("Call the plumber about the leak");
+        QCOMPARE(find("addToDeck")->property("enabled").toBool(), false); // Nothing is chosen.
+
+        QObject *editor = find("editorText");
+        QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 0), Q_ARG(int, 16)));
+        QTRY_VERIFY(find("addToDeck")->property("enabled").toBool());
+        press(Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_COMPARE(focused(), "deckInput");
+        QCOMPARE(find("deckInput")->property("text").toString(), "Call the plumber");
+        screenshot("inks-add-to-deck");
+        press(Qt::Key_Escape); // Gives up.
+        QTRY_COMPARE(focused(), "editorText");
+        QVERIFY(!visible("deckAdded"));
+
+        // With the button, and a better wording.
+        QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 0), Q_ARG(int, 16)));
+        clickItem("addToDeck");
+        QTRY_COMPARE(focused(), "deckInput");
+        QVERIFY(QMetaObject::invokeMethod(find("deckInput"), "selectAll"));
+        type("phone the plumber");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "editorText");
+        QVERIFY(visible("deckAdded"));
+        QCOMPARE(editor->property("selectedText").toString(), "Call the plumber"); // Still chosen.
+
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        openDeck();
+        QTRY_VERIFY(find("deck-phone the plumber"));
+        QVERIFY(!find("deck-Call the plumber"));
+        clickItem("remove-phone the plumber");
+        QTRY_VERIFY(!find("deck-phone the plumber"));
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        // The document, with its text, is kept as it was written.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+    }
+
+    // A picture in Inks is chosen with a click, and moved and sized by its frame.
+    void picturesFloatAndAreKept()
+    {
+        QImage image(200, 100, QImage::Format_RGB32);
+        image.fill(Qt::blue);
+        QVERIFY(image.save(m_root + "/Pictures/blue.png"));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "editorText");
+        type("Above the picture");
+
+        QVERIFY(QMetaObject::invokeMethod(find("writer"), "addPicture",
+                                          Q_ARG(QVariant, m_root + "/Pictures/blue.png")));
+        QTRY_COMPARE(focused(), "picture-0");
+        const auto picture = [this] { return find("picture-0"); };
+        QCOMPARE(picture()->property("width").toInt(), 200);
+        QCOMPARE(picture()->property("height").toInt(), 100);
+        QVERIFY(visible("pictureMove-0")); // The frame and the handle show while it is chosen.
+        QVERIFY(!textDocument()->toHtml().contains("<img")); // It is not in the text.
+        QTRY_COMPARE(find("pictureImage-0")->property("status").toInt(), 1); // Ready.
+        screenshot("inks-picture");
+
+        // Arrow keys move it, and so does the handle.
+        const double x0 = picture()->property("relX").toDouble();
+        const double y0 = picture()->property("relY").toDouble();
+        press(Qt::Key_Right);
+        press(Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(picture()->property("relX").toDouble(), x0 + 12);
+        QCOMPARE(picture()->property("relY").toDouble(), y0 + 48);
+        const QPoint grip = centreOf("pictureMove-0");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, grip);
+        for (int step = 1; step <= 10; ++step)
+            QTest::mouseMove(m_window, grip + QPoint(step * 10, step * 5));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, grip + QPoint(100, 50));
+        QTest::qWait(200);
+        QVERIFY(picture()->property("relX").toDouble() > x0 + 80);
+        QVERIFY(picture()->property("relY").toDouble() > y0 + 80);
+
+        // The corner makes it larger, in the same shape.
+        const QPoint corner = centreOf("pictureCorner-0");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, corner);
+        for (int step = 1; step <= 5; ++step)
+            QTest::mouseMove(m_window, corner + QPoint(step * 20, 0));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, corner + QPoint(100, 0));
+        QTest::qWait(200);
+        QCOMPARE(picture()->property("width").toInt(), 300);
+        QCOMPARE(picture()->property("height").toInt(), 150);
+        const double x1 = picture()->property("relX").toDouble();
+        const double y1 = picture()->property("relY").toDouble();
+
+        // A click on the text chooses the text, and one on the picture the picture.
+        QVERIFY(QMetaObject::invokeMethod(find("editorText"), "forceActiveFocus"));
+        QVERIFY(!visible("pictureMove-0"));
+        clickItem("pictureImage-0");
+        QCOMPARE(focused(), "picture-0");
+
+        // In the file as a picture that Word shows, and exactly where it lies.
+        const QString path = doc()->property("path").toString();
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path) && !doc()->property("modified").toBool(), 5000);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        file.close();
+        const QVariantList kept = Docx::images(bytes);
+        QCOMPARE(kept.size(), 1);
+        QCOMPARE(kept.first().toMap().value("x").toDouble(), x1);
+        QCOMPARE(kept.first().toMap().value("y").toDouble(), y1);
+        QCOMPARE(kept.first().toMap().value("width").toInt(), 300);
+        QVERIFY(Zip::Reader(bytes).read("word/document.xml").contains("AlbatrossImage"));
+        QTextDocument read;
+        QVERIFY(Docx::read(bytes, &read));
+        QCOMPARE(read.blockCount(), 1); // Not a second time, in the text.
+        QVERIFY(!read.toHtml().contains("<img"));
+
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument", Q_ARG(QVariant, path),
+                                          Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "editorText");
+        QTRY_VERIFY(find("picture-0"));
+        QCOMPARE(picture()->property("relX").toDouble(), x1);
+        QCOMPARE(picture()->property("relY").toDouble(), y1);
+        QCOMPARE(picture()->property("width").toInt(), 300);
+        QVERIFY(!doc()->property("modified").toBool());
+
+        // Delete asks first.
+        clickItem("pictureImage-0");
+        press(Qt::Key_Delete);
+        QVERIFY(visible("removeTableSheet"));
+        QCOMPARE(focused(), "keepTable");
+        press(Qt::Key_Return);
+        QVERIFY(find("picture-0"));
+        clickItem("pictureRemove-0");
+        clickItem("deleteTable");
+        QTRY_VERIFY(!find("picture-0"));
+        QTRY_VERIFY_WITH_TIMEOUT(!doc()->property("modified").toBool(), 5000);
+        QFile again(path);
+        QVERIFY(again.open(QIODevice::ReadOnly));
+        QVERIFY(Docx::images(again.readAll()).isEmpty());
+
+        closeWithEscape();
+        QCOMPARE(opened(), "Diggy");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QVERIFY(QFile::remove(path));
+    }
+
+    // Under Diggy in Settings a pie shows where the disk goes.
+    void settingsShowWhereTheDiskGoes()
+    {
+        const QString home = QString::fromLocal8Bit(qgetenv("HOME"));
+        QVERIFY(QDir().mkpath(home + "/.local/share/flatpak/runtime/org.example"));
+        const auto fill = [](const QString &path, int megabytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(QByteArray(megabytes * 1000000, 'x')) > 0;
+        };
+        QVERIFY(fill(m_root + "/big-file.bin", 3));
+        QVERIFY(fill(home + "/.local/share/flatpak/runtime/org.example/files.bin", 2));
+
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        // About comes first, where Profile is not.
+        QCOMPARE(find("settings")->property("topics").toList().first().toString(), "About");
+        clickItem("topic-Diggy");
+        QObject *storage = singleton("Storage");
+        QVERIFY(storage);
+        QTRY_VERIFY_WITH_TIMEOUT(!storage->property("measuring").toBool(), 20000);
+        QVERIFY(storage->property("total").toLongLong() > 0);
+        QVERIFY(storage->property("free").toLongLong() <= storage->property("total").toLongLong());
+        QVERIFY(storage->property("diggy").toLongLong() >= 3000000);
+        QVERIFY(storage->property("diggy").toLongLong() < 20000000);
+        QVERIFY(storage->property("apps").toLongLong() >= 2000000);
+        QVERIFY(storage->property("apps").toLongLong() < 20000000);
+        QVERIFY(storage->property("albatross").toLongLong() >= 0);
+        QVERIFY(text("storage-apps").startsWith("Apps: "));
+        QVERIFY(!text("storage-apps").contains("…"));
+        QVERIFY(text("storageTotal").startsWith("Disk: "));
+        QTest::qWait(300);
+        screenshot("settings-storage");
+
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QVERIFY(QFile::remove(m_root + "/big-file.bin"));
+        QVERIFY(QDir(home + "/.local/share/flatpak").removeRecursively());
+    }
+
     void aFolderIsDeletedFromTheTree()
     {
         QVERIFY(QDir(m_root).mkpath("Old stuff/Deeper"));
@@ -1354,6 +2532,8 @@ private slots:
         QTest::qWait(300);
         QVERIFY(!find("more-Old stuff"));
         clickItem("row-Old stuff"); // A folder opens at once.
+        QTest::qWait(300);
+        screenshot("diggy-tree");
         QObject *view = find("files");
         QCOMPARE(view->property("currentPath").toString(), m_root + "/Old stuff");
         QTRY_VERIFY(find("folderMenu-Old stuff"));
@@ -1661,6 +2841,9 @@ private slots:
         openDeck();
         QTRY_VERIFY(find("deckList")->property("activeFocus").toBool());
         clickItem("deckNew");
+        QTRY_COMPARE(focused(), "deckNewTask");
+        clickItem("deckNewTask");
+        QTRY_COMPARE(focused(), "deckInput");
         for (const QChar letter : QString("buy milk"))
             QTest::keyClick(m_window, letter.toLatin1());
         press(Qt::Key_Return);
@@ -1670,20 +2853,26 @@ private slots:
         QTest::qWait(300);
         screenshot("on-deck");
 
-        // Space ticks off the note, which is first.
+        // Space ticks off the note, which is first. It is then complete.
         press(Qt::Key_Space);
-        QTest::qWait(300);
+        QTRY_VERIFY(!find("deck-buy milk"));
+        QVERIFY(!visible("deckClear"));
+        clickItem("deckTabComplete");
+        QTRY_VERIFY(find("deck-buy milk"));
         QVERIFY(visible("deckClear"));
+        QCOMPARE(text("progress-buy milk"), "100%");
+        clickItem("deckTabActive");
+        QTRY_VERIFY(!find("deck-buy milk"));
 
         // Mail opens where it is, and going back leads to the list.
-        clickItem("deck-answer Robin");
+        openSource("deck-answer Robin");
         QTRY_COMPARE(opened(), "Robin Email");
         QCOMPARE(find("robin")->property("current").toString(), "protonmail");
         closeWithEscape();
         QTRY_COMPARE(opened(), "On Deck");
 
         QTest::qWait(300);
-        clickItem("deck-Later");
+        openSource("deck-Later");
         QTRY_COMPARE(opened(), "Diggy");
         QCOMPARE(find("files")->property("currentPath").toString(), m_root + "/Later");
         // A new name is followed.
@@ -1697,8 +2886,11 @@ private slots:
         QTRY_VERIFY(find("deck-Sooner"));
 
         QTest::qWait(300);
+        clickItem("deckTabComplete");
+        QTRY_VERIFY(find("deck-buy milk"));
         clickItem("deckClear");
         QTRY_VERIFY(!find("deck-buy milk"));
+        clickItem("deckTabActive");
         clickItem("remove-answer Robin");
         QTRY_VERIFY(!find("deck-answer Robin"));
         screenshot("on-deck-left");
@@ -1888,7 +3080,7 @@ private slots:
         openDeck();
         QTRY_VERIFY(find("deck-Lunch on Friday"));
         QTest::qWait(300);
-        clickItem("deck-Lunch on Friday");
+        openSource("deck-Lunch on Friday");
         QTRY_COMPARE(opened(), "Robin Email");
         QTRY_COMPARE(text("mailSubject"), "Lunch on Friday");
         closeWithEscape();
@@ -2053,7 +3245,7 @@ private slots:
         QTRY_VERIFY(find("deck-Report.docx"));
         QTest::qWait(300);
         screenshot("on-deck-cloud");
-        clickItem("deck-Report.docx");
+        openSource("deck-Report.docx");
         QTRY_COMPARE(opened(), "Diggy");
         QCOMPARE(find("files")->property("drive").toString(), "onedrive");
         QTRY_VERIFY(visible("cloudOpen"));
@@ -2142,6 +3334,99 @@ private slots:
         clickItem("cloudSignOut");
         clickItem("tab-dropbox");
         clickItem("cloudSignOut");
+        clickItem("tab-harddrive");
+        clickItem("addDrive");
+        clickItem("drive-dropbox");
+        clickItem("drive-googledrive");
+        clickItem("driveDone");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        Net::setTestServer({});
+    }
+
+    // With an app of Albatross's own registered, only "Sign in" is pressed.
+    void signingInWithAlbatrossesOwnApp()
+    {
+        FakeHttp cloud;
+        cloud.handle = [](const FakeHttp::Request &request) -> FakeHttp::Reply {
+            if (request.target.endsWith("/token"))
+                return {200, "{\"access_token\":\"t\",\"refresh_token\":\"r\",\"expires_in\":3600}", {}};
+            if (request.target.contains("list_folder"))
+                return {200, "{\"entries\":[{\".tag\":\"file\",\"name\":\"Å.docx\",\n                                             \"path_display\":\"/Å.docx\",\"rev\":\"1\"}]}", {}};
+            return {200, "{}", {}};
+        };
+        Net::setTestServer(cloud.url());
+        // What an earlier test left would be the user's own app, which goes first.
+        Accounts::remove("dropbox");
+        Accounts::remove("googledrive");
+        Accounts::setRegisteredForTest(
+                {{"dropbox", QJsonObject{{"clientId", "albatross-key"}}},
+                 {"google", QJsonObject{{"clientId", "albatross-google"}, {"clientSecret", "shh"}}}});
+
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        clickItem("addDrive");
+        clickItem("drive-dropbox");
+        clickItem("drive-googledrive");
+        clickItem("driveDone");
+        QTRY_VERIFY(find("tab-dropbox"));
+        QTest::qWait(200);
+
+        // No ID is asked for, and the own app is a choice away.
+        clickItem("tab-dropbox");
+        QVERIFY(!visible("field-client"));
+        QVERIFY(visible("signInButton"));
+        QVERIFY(visible("useOwnApp"));
+        clickItem("useOwnApp");
+        QVERIFY(visible("field-client"));
+        QVERIFY(visible("useRegistered"));
+        clickItem("useRegistered");
+        QVERIFY(!visible("field-client"));
+
+        m_urls.clear();
+        clickItem("signInButton");
+        QTRY_COMPARE(m_urls.size(), 1);
+        QVERIFY(m_urls.first().startsWith("https://www.dropbox.com/oauth2/authorize?client_id=albatross-key"));
+        clickItem("field-code");
+        type("pasted");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("cloud-Å.docx"));
+        QVERIFY(Accounts::load("dropbox").value("registered").toBool());
+        QCOMPARE(Accounts::load("dropbox").value("clientId").toString(), "albatross-key");
+
+        // Signing out forgets Albatross's ID, so that it is not offered as the user's own.
+        clickItem("cloudSignOut");
+        QVERIFY(Accounts::load("dropbox").value("clientId").toString().isEmpty());
+        QVERIFY(!visible("field-client"));
+
+        // Google gets its secret too.
+        clickItem("tab-googledrive");
+        m_urls.clear();
+        clickItem("signInButton");
+        QTRY_COMPARE(m_urls.size(), 1);
+        QCOMPARE(QUrlQuery(QUrl(m_urls.first())).queryItemValue("client_id"), "albatross-google");
+        clickItem("cancelSignIn");
+
+        // An app of the user's own goes first, and is asked for again.
+        clickItem("tab-dropbox");
+        clickItem("useOwnApp");
+        clickItem("field-client");
+        type("mine");
+        m_urls.clear();
+        press(Qt::Key_Return);
+        QTRY_COMPARE(m_urls.size(), 1);
+        QVERIFY(m_urls.first().startsWith("https://www.dropbox.com/oauth2/authorize?client_id=mine"));
+        clickItem("field-code");
+        type("pasted");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("cloud-Å.docx"));
+        QVERIFY(!Accounts::load("dropbox").value("registered").toBool());
+        clickItem("cloudSignOut");
+        QCOMPARE(Accounts::load("dropbox").value("clientId").toString(), "mine");
+
+        Accounts::remove("dropbox");
+        Accounts::remove("googledrive");
+        Accounts::setRegisteredForTest({});
         clickItem("tab-harddrive");
         clickItem("addDrive");
         clickItem("drive-dropbox");
@@ -2260,7 +3545,7 @@ private slots:
         openDeck();
         QTRY_VERIFY(find("deck-Anna: Can you buy bread?"));
         QTest::qWait(300);
-        clickItem("deck-Anna: Can you buy bread?");
+        openSource("deck-Anna: Can you buy bread?");
         QTRY_COMPARE(opened(), "Squid");
         QTRY_COMPARE(last().value("cmd").toString(), "open");
         bool around = false;
@@ -2283,8 +3568,8 @@ private slots:
     void anIconThatIsHeldCanBeMoved()
     {
         QObject *prefs = singleton("Prefs");
-        const QPoint from = centreOf("app-Music");
-        const QPoint other = centreOf("app-Video");
+        const QPoint from = centreOf("app-Squid");
+        const QPoint other = centreOf("app-Robin Email");
         const QPoint free = from + QPoint(160, -60);
 
         QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, from);
@@ -2295,19 +3580,24 @@ private slots:
         QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, free);
         QTest::qWait(200);
         QCOMPARE(opened(), ""); // Moving it does not open it.
-        QVERIFY((centreOf("app-Music") - free).manhattanLength() <= 2);
-        QVERIFY(prefs->property("iconPlaces").toString().contains("Music"));
+        QVERIFY((centreOf("app-Squid") - free).manhattanLength() <= 2);
+        QVERIFY(prefs->property("iconPlaces").toString().contains("Squid"));
 
-        // Put on another icon, the two change places.
+        screenshot("home-arranged");
+
+        // Put on another icon, a group is offered. Leaving it changes nothing.
         QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, free);
-        QTest::qWait(800);
+        QTest::qWait(400);
         QTest::mouseMove(m_window, other);
         QTest::qWait(100);
         QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, other);
+        QTRY_VERIFY(visible("groupSheet"));
+        QCOMPARE(focused(), "groupName");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("groupSheet"));
         QTest::qWait(200);
-        QVERIFY((centreOf("app-Music") - other).manhattanLength() <= 2);
-        QVERIFY((centreOf("app-Video") - free).manhattanLength() <= 2);
-        screenshot("home-arranged");
+        QVERIFY((centreOf("app-Squid") - free).manhattanLength() <= 2);
+        QVERIFY((centreOf("app-Robin Email") - other).manhattanLength() <= 2);
 
         // With the keyboard: hold Enter, push with the arrows, Enter again.
         prefs->setProperty("iconPlaces", "{}");
@@ -2315,7 +3605,7 @@ private slots:
         goTo("app-Terminal");
         const QPoint before = centreOf("app-Terminal");
         QTest::keyPress(m_window, Qt::Key_Return);
-        QTest::qWait(800);
+        QTest::qWait(600);
         QTest::keyRelease(m_window, Qt::Key_Return);
         press(Qt::Key_Left);
         press(Qt::Key_Up);
@@ -2324,7 +3614,7 @@ private slots:
         QVERIFY((centreOf("app-Terminal") - before - QPoint(-40, -40)).manhattanLength() <= 2);
         // Esc puts it back where it was.
         QTest::keyPress(m_window, Qt::Key_Return);
-        QTest::qWait(800);
+        QTest::qWait(600);
         QTest::keyRelease(m_window, Qt::Key_Return);
         press(Qt::Key_Right);
         press(Qt::Key_Escape);
@@ -2332,6 +3622,112 @@ private slots:
         prefs->setProperty("iconPlaces", "{}");
         QTest::qWait(100);
         goTo("app-Web");
+    }
+
+    // An app put on another makes a group, which opens in small icons. The
+    // other icons make room, and come back.
+    void appsCanBeGroupedAndTheOthersMakeRoom()
+    {
+        QObject *prefs = singleton("Prefs");
+        prefs->setProperty("iconPlaces", "{}");
+        prefs->setProperty("groups", "[]");
+        QTest::qWait(200);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(200);
+        const auto drag = [&](const char *from, const char *onto) {
+            const QPoint start = centreOf(from);
+            const QPoint end = centreOf(onto);
+            QTest::mouseMove(m_window, start);
+            QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, start);
+            QTest::qWait(450);
+            QTest::mouseMove(m_window, (start + end) / 2);
+            QTest::mouseMove(m_window, end);
+            QTest::qWait(100);
+            QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, end);
+        };
+
+        drag("app-Squid", "app-Robin Email");
+        QTRY_VERIFY(visible("groupSheet"));
+        QCOMPARE(focused(), "groupName");
+        press(Qt::Key_Return); // No name yet.
+        QTRY_VERIFY(visible("groupProblem"));
+        type("Chat");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "groupChooser");
+        press(Qt::Key_Right);
+        press(Qt::Key_Return); // The second colour.
+        press(Qt::Key_Down);
+        press(Qt::Key_Return); // The second picture, since the arrows stayed in the second place.
+        QCOMPARE(find("groupChooser")->property("tint").toString(), QString("#e8832a"));
+        QCOMPARE(find("groupChooser")->property("glyph").toString(), QString("heart"));
+        QTest::qWait(150);
+        screenshot("group-new");
+        clickItem("groupOk");
+        QTRY_VERIFY(find("app-Chat"));
+        QVERIFY(!find("app-Squid"));
+        QVERIFY(!find("app-Robin Email"));
+        QCOMPARE(find("groupCount")->property("visible").toBool(), true);
+        QVERIFY(prefs->property("groups").toString().contains("\"Chat\""));
+        QTest::qWait(300);
+        screenshot("group-closed");
+
+        // A click opens it: the apps in it are small, and the others move aside.
+        QMap<QString, QPoint> before;
+        for (const char *name : {"app-Web", "app-Diggy", "app-On Deck", "app-Inks"})
+            before[name] = centreOf(name);
+        clickApp("app-Chat");
+        QTRY_VERIFY(visible("member-Squid") && visible("member-Robin Email") && visible("fan-edit"));
+        QTest::qWait(500);
+        screenshot("group-open");
+        for (const char *small : {"member-Squid", "member-Robin Email", "fan-edit"}) {
+            for (const char *name : {"app-Web", "app-Diggy", "app-On Deck", "app-Inks", "app-Terminal"}) {
+                if (find(name)->property("visible").toBool())
+                    QVERIFY2((centreOf(name) - centreOf(small)).manhattanLength() >= 100,
+                             qPrintable(QString("%1 lies on %2").arg(name, small)));
+            }
+        }
+        // They go back when the small ones are folded in.
+        press(Qt::Key_Escape);
+        QTest::qWait(500);
+        for (auto it = before.constBegin(); it != before.constEnd(); ++it)
+            QVERIFY2((centreOf(it.key().toLatin1().constData()) - it.value()).manhattanLength() <= 2,
+                     qPrintable(it.key()));
+
+        // An app in the group is opened from there.
+        clickApp("app-Chat");
+        QTRY_VERIFY(visible("member-Squid"));
+        QTest::qWait(300);
+        clickItem("member-Squid");
+        QTRY_COMPARE(opened(), "Squid");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        // Ungrouping gives the apps back.
+        clickApp("app-Chat");
+        QTRY_VERIFY(visible("fan-edit"));
+        QTest::qWait(300);
+        clickItem("fan-edit");
+        QTRY_VERIFY(visible("groupSheet"));
+        QVERIFY(visible("ungroup"));
+        clickItem("ungroup");
+        QTRY_VERIFY(find("app-Squid") && find("app-Robin Email"));
+        QVERIFY(!find("app-Chat"));
+        QCOMPARE(prefs->property("groups").toString(), QString("[]"));
+
+        // At most seven in one.
+        prefs->setProperty("groups", "[{\"name\":\"Big\",\"glyph\":\"star\",\"tint\":\"#3a78d8\","
+                                     "\"members\":[\"Robin Email\",\"Squid\",\"On Deck\",\"Tick Tock\","
+                                     "\"Diggy\",\"Terminal\",\"Inks\"]}]");
+        QTRY_VERIFY(find("app-Big"));
+        QTest::qWait(300);
+        QCOMPARE(find("groupCount")->property("visible").toBool(), true);
+        drag("app-Cells", "app-Big");
+        QTRY_VERIFY(visible("notice"));
+        QVERIFY(find("app-Cells"));
+        QVERIFY(!visible("groupSheet"));
+        prefs->setProperty("groups", "[]");
+        prefs->setProperty("iconPlaces", "{}");
+        QTest::qWait(300);
     }
 
     void thePowerButtonUnfoldsAndLogsOutWhenHeld()
@@ -2477,7 +3873,7 @@ private slots:
     void settingsAndPowerHaveTheirPlacesByTheBird()
     {
         // Past the icon furthest to the left is Settings, and below it power.
-        // With eleven icons, as long as Apps is not there, that is Terminal.
+        // With nine icons, as long as Apps is not there, that is Terminal.
         goTo("app-Terminal");
         press(Qt::Key_Left);
         QCOMPARE(focused(), "app-Settings");
@@ -2906,6 +4302,7 @@ private slots:
                      "    printf '%s\\t%s\\n' \"$user\" \"$name\" >> \"$dir/users\" ;;\n"
                      "password) read -r present; [ \"$present\" = secret ] ||\n"
                      "    { echo 'The present password is wrong.'; exit 1; } ;;\n"
+                     "avatar) cat > \"$dir/avatar\" ;;\n"
                      "esac\n");
         helper.close();
         QVERIFY(helper.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
@@ -3011,6 +4408,8 @@ private slots:
         QCOMPARE(profiles.currentId(), QString()); // The login screen is nobody.
         QVERIFY(!profiles.logIn("ada", "wrong"));
         QCOMPARE(profiles.problem(), "Wrong password.");
+        // The login screen lists what the helper says about the pictures.
+        QVERIFY(profiles.list().first().toMap().value("avatar").toMap().isEmpty());
 
         QVERIFY(!profiles.create("ada", "hidden", "secret").isEmpty());
         QVERIFY(!profiles.create("Ben, the second", "hidden", "secret").isEmpty());
@@ -3025,6 +4424,19 @@ private slots:
         QVERIFY(profiles.owner());
         QCOMPARE(profiles.changePassword("wrong", "changed"), "The present password is wrong.");
         QCOMPARE(profiles.changePassword("secret", "changed"), QString());
+        // The picture goes to the helper as lines, and a file as it is.
+        QCOMPARE(profiles.setAvatar("star", "#d9473f"), QString());
+        const auto slurp = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QCOMPARE(slurp(base + "/avatar"), QByteArray("icon\nstar\n#d9473f\n"));
+        QImage tiny(10, 10, QImage::Format_RGB32);
+        tiny.fill(Qt::blue);
+        QVERIFY(tiny.save(base + "/tiny.png"));
+        QCOMPARE(profiles.setAvatarPicture(base + "/tiny.png"), QString());
+        const QByteArray sent = slurp(base + "/avatar");
+        QVERIFY(sent.startsWith("image\n\x89PNG"));
 
         greetd->wait();
         QCOMPARE(started, QStringList{"ada"});
@@ -3205,6 +4617,13 @@ private slots:
         QTest::qWait(300);
         screenshot("profile-choose");
         press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "loginPassword"); // Under the profile.
+        QTest::qWait(200);
+        screenshot("profile-password");
+        press(Qt::Key_Escape); // Back to the profiles.
+        QTRY_VERIFY(find("profileList")->property("activeFocus").toBool());
+        QVERIFY(!visible("loginPassword"));
+        press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "loginPassword");
         type("wrong");
         press(Qt::Key_Return);
@@ -3219,6 +4638,54 @@ private slots:
         m_window = main;
         m_window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(m_window));
+        qunsetenv("ALBATROSS_BASE_HOME");
+        qputenv("HOME", home);
+    }
+
+    // A profile has a picture that the login screen shows: from the choice, or from a file.
+    void aProfileHasAPicture()
+    {
+        const QString base = m_outside + "/avatar-test";
+        QVERIFY(QDir().mkpath(base));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        Profiles profiles;
+        QCOMPARE(profiles.create("Ada", "secret"), QString());
+        QCOMPARE(profiles.create("Ben", "hidden", "secret"), QString());
+        const QString ada = profiles.list().at(0).toMap().value("id").toString();
+        QVERIFY(profiles.list().at(0).toMap().value("avatar").toMap().isEmpty());
+        // Nobody is logged in, so there is nobody to give a picture.
+        QVERIFY(!profiles.setAvatar("star", "#d9473f").isEmpty());
+
+        QVERIFY(profiles.logIn(ada, "secret"));
+        QVERIFY(!profiles.setAvatar("../etc", "#d9473f").isEmpty());
+        QVERIFY(!profiles.setAvatar("star", "red").isEmpty());
+        QCOMPARE(profiles.setAvatar("star", "#d9473f"), QString());
+        QVariantMap avatar = profiles.currentAvatar();
+        QCOMPARE(avatar.value("kind").toString(), "icon");
+        QCOMPARE(avatar.value("glyph").toString(), "star");
+        QVERIFY(profiles.list().at(1).toMap().value("avatar").toMap().isEmpty());
+
+        // A picture of any shape becomes a small round one.
+        QImage wide(300, 200, QImage::Format_RGB32);
+        wide.fill(Qt::red);
+        QVERIFY(wide.save(base + "/wide.png"));
+        QVERIFY(!profiles.setAvatarPicture(base + "/missing.png").isEmpty());
+        QVERIFY(!profiles.setAvatarPicture(base + "/profiles.json").isEmpty()); // Not a picture.
+        QCOMPARE(profiles.setAvatarPicture(base + "/wide.png"), QString());
+        avatar = profiles.currentAvatar();
+        QCOMPARE(avatar.value("kind").toString(), "image");
+        QVERIFY(avatar.value("image").toString().startsWith("file://"));
+        const QImage kept(base + "/.config/albatross/avatars/" + ada + ".png");
+        QCOMPARE(kept.size(), QSize(160, 160));
+        QCOMPARE(kept.pixelColor(0, 0).alpha(), 0);          // The corners are clear.
+        QCOMPARE(kept.pixelColor(80, 80).red(), 255);        // The middle is the picture.
+
+        // Back to the first letter.
+        QCOMPARE(profiles.removeAvatar(), QString());
+        QVERIFY(profiles.currentAvatar().isEmpty());
+        QVERIFY(!QFileInfo::exists(base + "/.config/albatross/avatars/" + ada + ".png"));
+        profiles.logOut();
         qunsetenv("ALBATROSS_BASE_HOME");
         qputenv("HOME", home);
     }
@@ -3240,7 +4707,30 @@ private slots:
         press(Qt::Key_Right);
         QCOMPARE(focused(), "logOut");
         press(Qt::Key_Down);
-        QCOMPARE(focused(), "presentPassword");
+        QCOMPARE(focused(), "changePicture");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "changePassword");
+        // The fields are in a window of their own.
+        QVERIFY(!visible("presentPassword"));
+        screenshot("profile-settings");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "presentPassword");
+        screenshot("profile-password");
+        type("wrong");
+        press(Qt::Key_Down);
+        type("changed");
+        press(Qt::Key_Down);
+        type("changed");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("passwordProblem"), "The present password is wrong.");
+        QVERIFY(!visible("passwordResult"));
+        // Esc gives up, and the keyboard is back at the button.
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "changePassword");
+        QVERIFY(!visible("presentPassword"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "presentPassword");
+        QVERIFY(find("presentPassword")->property("text").toString().isEmpty());
         type("secret");
         press(Qt::Key_Down);
         type("changed");
@@ -3248,7 +4738,25 @@ private slots:
         type("changed");
         press(Qt::Key_Return);
         QTRY_COMPARE(text("passwordResult"), "The password is changed.");
-        screenshot("profile-settings");
+        QTRY_COMPARE(focused(), "changePassword");
+
+        // A picture and a colour, shown on the login screen.
+        QVERIFY(profiles.list().first().toMap().value("avatar").toMap().isEmpty());
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "changePicture");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("avatarChooser"));
+        clickItem("tint-5");
+        clickItem("glyph-heart");
+        screenshot("profile-picture");
+        clickItem("saveAvatar");
+        QTRY_VERIFY(!visible("avatarChooser"));
+        QTRY_COMPARE(focused(), "changePicture");
+        const QVariantMap chosen = profiles.list().first().toMap().value("avatar").toMap();
+        QCOMPARE(chosen.value("kind").toString(), "icon");
+        QCOMPARE(chosen.value("glyph").toString(), "heart");
+        QCOMPARE(chosen.value("tint").toString(), "#3a78d8");
+        QCOMPARE(find("profilePicture")->property("kind").toString(), "icon");
 
         clickItem("logOut");
         QTRY_COMPARE(restarts.size(), 1);
@@ -3333,7 +4841,7 @@ private slots:
         press(Qt::Key_Return);
         QTRY_COMPARE(text("viewerDeck"), "Take off deck");
         press(Qt::Key_Return);
-        QTRY_COMPARE(text("viewerDeck"), "+ On Deck");
+        QTRY_COMPARE(text("viewerDeck"), "On Deck");
         press(Qt::Key_Right);
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("mediaViewer"));
@@ -3430,11 +4938,62 @@ private slots:
         }
     }
 
+    // A picture from Diggy can be the background, kept small and in the settings folder.
+    void aPictureOfOneOwnIsTheBackground()
+    {
+        QImage big(3000, 2000, QImage::Format_RGB32);
+        big.fill(Qt::darkGreen);
+        QVERIFY(big.save(m_root + "/Photo.png"));
+        QVERIFY(find("wallpaper"));
+
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Appearance");
+        QVERIFY(!visible("choice-custom")); // Nothing of one's own yet.
+        clickItem("chooseWallpaper");
+        QTRY_VERIFY(visible("wallpaperPicker"));
+        screenshot("settings-wallpaper-picker");
+        // Chosen in the list, which is what Enter or a click does.
+        QVERIFY(QMetaObject::invokeMethod(find("wallpaperPicker"), "picked",
+                                          Q_ARG(QString, m_root + "/Photo.png")));
+        QTRY_VERIFY(!visible("wallpaperPicker"));
+        QTRY_COMPARE(focused(), "chooseWallpaper");
+        QTRY_VERIFY(settingsContain("wallpaper=custom"));
+        QVERIFY(visible("choice-custom"));
+        QVERIFY(find("wallpaper")->property("source").toString().startsWith("file://"));
+        const QImage kept(QDir::homePath() + "/.config/albatross/wallpaper.jpg");
+        QVERIFY(!kept.isNull());
+        QVERIFY(kept.width() <= 1920 && kept.height() <= 1080);
+        QCOMPARE(kept.width() * 2, kept.height() * 3); // The same shape.
+        QTRY_COMPARE(find("wallpaper")->property("status").toInt(), 1 /* Image.Ready */);
+        screenshot("home-own-wallpaper");
+
+        // Back and forth between the own and the others.
+        clickItem("choice-night");
+        QTRY_VERIFY(settingsContain("wallpaper=night"));
+        clickItem("choice-custom");
+        QTRY_VERIFY(settingsContain("wallpaper=custom"));
+        // Something that is no picture is not used, and the screen is not left empty.
+        QVERIFY(QFile::remove(m_root + "/Photo.png"));
+        QVERIFY(QFile(m_root + "/Not.png").open(QIODevice::WriteOnly));
+        QVERIFY(QMetaObject::invokeMethod(find("wallpaperPicker"), "picked",
+                                          Q_ARG(QString, m_root + "/Not.png")));
+        QTRY_VERIFY(!text("wallpaperProblem").isEmpty());
+        QVERIFY(QFile::remove(m_root + "/Not.png"));
+
+        clickItem("choice-aurora");
+        QTRY_VERIFY(settingsContain("wallpaper=aurora"));
+        QVERIFY(QFile::remove(QDir::homePath() + "/.config/albatross/wallpaper.jpg"));
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
     void settingsChangeTheHomeScreen()
     {
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         screenshot("settings");
+        clickItem("topic-Appearance"); // Settings opens on About.
         clickItem("choice-night");
         clickItem("choice-false"); // 12-hour clock.
         press(Qt::Key_Left);
@@ -3545,6 +5104,13 @@ private:
     }
 
     // Moves the highlight on the home screen to an app.
+    // Opens the window of a thing on deck and goes to where it is from.
+    void openSource(const char *row)
+    {
+        // The source in the table is a link.
+        clickItem(QString(row).replace("deck-", "source-").toLatin1().constData());
+    }
+
     // All of On Deck, past the small icons if there is anything on it.
     void openDeck()
     {
@@ -3671,7 +5237,15 @@ private:
         QTest::qWait(100);
     }
 
-    void setName(const char *name) { find("documentName")->setProperty("text", name); }
+    // Gives the open document a name through the window of the pencil.
+    void setName(const char *name)
+    {
+        clickItem("renameDocument");
+        QVERIFY(visible("renameSheet"));
+        QCOMPARE(focused(), "renameName");
+        find("renameName")->setProperty("text", name);
+        clickItem("renameOk");
+    }
 
     // The format of the first character of the given text.
     QTextCharFormat formatOf(const QString &part) const
@@ -3767,10 +5341,11 @@ private:
         QTRY_COMPARE(focused(), "cellGrid");
     }
 
-    // Opens the list of file types and moves one step up or down in it.
-    void chooseFileType(Qt::Key step)
+    // Opens the list of kinds of file in the window of the pencil and moves one
+    // step up or down in it.
+    void chooseKind(Qt::Key step)
     {
-        QVERIFY(QMetaObject::invokeMethod(find("fileType"), "forceActiveFocus"));
+        QVERIFY(QMetaObject::invokeMethod(find("renameKind"), "forceActiveFocus"));
         press(Qt::Key_Down);
         press(step);
         press(Qt::Key_Return);

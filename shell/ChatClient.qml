@@ -624,12 +624,13 @@ FocusScope {
                         id: deck
 
                         objectName: "messageDeck-" + line.modelData.id
+                        picture: "images/apps/ondeck.svg"
                         x: line.modelData.mine ? line.width - width : 0
                         y: bubble.height + 6
                         visible: line.pointed
                         activeFocusOnTab: false
                         implicitHeight: 40
-                        text: line.onDeck ? "Take off deck" : "+ On Deck"
+                        text: line.onDeck ? "Take off deck" : "On Deck"
                         onClicked: {
                             client.toggleDeck(line.modelData)
                             messages.forceActiveFocus()

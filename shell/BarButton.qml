@@ -13,6 +13,8 @@ Rectangle {
     property bool checked: false
     // The one thing to do here: filled in from the start.
     property bool primary: false
+    // Takes something away: reddish, so that it is not pressed by mistake.
+    property bool danger: false
 
     signal clicked()
 
@@ -23,9 +25,9 @@ Rectangle {
     // A dark outline says that it can be pressed. It fills under the pointer,
     // turns blue when it is the chosen one, and gets a thick blue ring when
     // the keyboard or gamepad is on it.
-    color: area.containsMouse || primary ? Theme.button
-           : checked ? Theme.accentSoft : Theme.panel
-    border.color: activeFocus ? Theme.focus : checked ? Theme.accent : Theme.button
+    color: area.containsMouse || primary ? (danger ? Theme.danger : Theme.button)
+           : checked ? Theme.accentSoft : danger ? Theme.dangerSoft : Theme.panel
+    border.color: activeFocus ? Theme.focus : checked ? Theme.accent : danger ? Theme.danger : Theme.button
     border.width: activeFocus ? 4 : 2
     opacity: enabled ? 1 : 0.4
     activeFocusOnTab: true
@@ -72,7 +74,7 @@ Rectangle {
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: button.picture !== "" ? 20 : button.icon !== "" ? 17 : 0
         color: area.containsMouse || button.primary ? Theme.onDark
-               : button.checked ? Theme.accent : Theme.button
+               : button.checked ? Theme.accent : button.danger ? Theme.danger : Theme.button
         font.weight: Font.Medium
         font.pixelSize: 18
     }

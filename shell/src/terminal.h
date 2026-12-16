@@ -23,7 +23,8 @@ public:
     static bool available();
 
     // Starts the user's shell, once.
-    Q_INVOKABLE void start();
+    // With a command, the shell runs that and the terminal ends with it.
+    Q_INVOKABLE void start(const QString &command = QString());
     // Esc is also held to close the app, so what is short is sent from outside.
     Q_INVOKABLE void sendEscape();
     // What is on the screen now, a line for each row.

@@ -25,9 +25,21 @@ bool isId(const QString &text)
     return form.match(text).hasMatch();
 }
 
-// The picture that comes with Flathub's catalogue, if it has been fetched.
+// The picture of an app: the one it put in place itself when installed, or else
+// the one that comes with Flathub's catalogue if that has been fetched.
 QString iconOf(const QString &id)
 {
+    const QString icons = QDir::homePath()
+            + QStringLiteral("/.local/share/flatpak/exports/share/icons/hicolor/");
+    const QStringList own = {QStringLiteral("scalable/apps/") + id + QStringLiteral(".svg"),
+                             QStringLiteral("256x256/apps/") + id + QStringLiteral(".png"),
+                             QStringLiteral("128x128/apps/") + id + QStringLiteral(".png"),
+                             QStringLiteral("64x64/apps/") + id + QStringLiteral(".png"),
+                             QStringLiteral("48x48/apps/") + id + QStringLiteral(".png")};
+    for (const QString &name : own) {
+        if (QFile::exists(icons + name))
+            return QUrl::fromLocalFile(icons + name).toString();
+    }
     const QDir catalogue(QDir::homePath()
                          + QStringLiteral("/.local/share/flatpak/appstream/flathub"));
     const QStringList architectures = catalogue.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
@@ -284,6 +296,11 @@ void Flathub::open(const QString &id)
 {
     if (!isId(id) || !available())
         return;
+    // An app takes a while to show. A second press would start a second one.
+    if (id == m_opened && m_sinceOpened.isValid() && m_sinceOpened.elapsed() < 4000)
+        return;
+    m_opened = id;
+    m_sinceOpened.start();
     setProblem({});
     shutIn([id] {
         QProcess::startDetached(program(), {QStringLiteral("run"), QStringLiteral("--user"), id});

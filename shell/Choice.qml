@@ -10,8 +10,15 @@ Rectangle {
     property var value
     property int highlighted: 0
     readonly property bool open: list.visible
+    // A box to tick below the choices, such as "Numbering", or empty for none. It is
+    // reached after the last choice, and ticking it does not choose anything.
+    property string tickLabel: ""
+    property bool ticked: false
+    readonly property bool hasTick: tickLabel !== ""
+    readonly property int rows: options.length + (hasTick ? 1 : 0)
 
     signal chosen(var value)
+    signal tickToggled()
 
     function show() {
         highlighted = Math.max(0, options.indexOf(value))
@@ -20,7 +27,10 @@ Rectangle {
 
     function pick(index) {
         list.visible = false
-        chosen(options[index])
+        if (index >= options.length)
+            tickToggled()
+        else
+            chosen(options[index])
     }
 
     implicitWidth: 90
@@ -48,7 +58,7 @@ Rectangle {
         } else if (event.key === Qt.Key_Up) {
             highlighted = Math.max(0, highlighted - 1)
         } else if (event.key === Qt.Key_Down) {
-            highlighted = Math.min(options.length - 1, highlighted + 1)
+            highlighted = Math.min(rows - 1, highlighted + 1)
         } else if (select) {
             choice.pick(highlighted)
         } else if (event.key === Qt.Key_Escape) {
@@ -82,7 +92,11 @@ Rectangle {
 
     MouseArea {
         anchors.fill: parent
-        onClicked: list.visible ? list.visible = false : choice.show()
+        onClicked: {
+            // Keys then go to the list.
+            choice.forceActiveFocus()
+            list.visible ? list.visible = false : choice.show()
+        }
     }
 
     Rectangle {
@@ -130,6 +144,59 @@ Rectangle {
                         onPositionChanged: choice.highlighted = option.index
                         onClicked: choice.pick(option.index)
                     }
+                }
+            }
+            // The box to tick, set apart by a line.
+            Rectangle {
+                visible: choice.hasTick
+                width: column.width
+                height: 1
+                color: Theme.line
+            }
+            Rectangle {
+                id: tick
+
+                objectName: "choiceTick"
+                visible: choice.hasTick
+                width: column.width
+                height: 40
+                radius: 6
+                color: choice.highlighted === choice.options.length ? Theme.accentSoft : "transparent"
+
+                Rectangle {
+                    id: box
+
+                    x: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 22
+                    height: 22
+                    radius: 5
+                    color: choice.ticked ? Theme.accent : Theme.panel
+                    border.color: choice.ticked ? Theme.accent : Theme.button
+                    border.width: 2
+
+                    Text {
+                        anchors.centerIn: parent
+                        visible: choice.ticked
+                        text: "✓"
+                        color: Theme.onDark
+                        font.pixelSize: 15
+                        font.bold: true
+                    }
+                }
+                Text {
+                    anchors.left: box.right
+                    anchors.leftMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: choice.tickLabel
+                    color: Theme.text
+                    font.pixelSize: 16
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onPositionChanged: choice.highlighted = choice.options.length
+                    onClicked: choice.pick(choice.options.length)
                 }
             }
         }

@@ -33,18 +33,18 @@ FocusScope {
 
     // Evenly spread a little apart from the bird's circle, from straight above
     // it to straight to the right.
-    readonly property point settingsAt: Qt.point(hub.x, hub.y - 148)
-    readonly property point networkAt: Qt.point(hub.x + 74, hub.y - 128)
-    readonly property point batteryAt: Qt.point(hub.x + 128, hub.y - 74)
-    readonly property point powerAt: Qt.point(hub.x + 148, hub.y)
+    readonly property point settingsAt: Qt.point(hub.x, hub.y - 133)
+    readonly property point networkAt: Qt.point(hub.x + 66, hub.y - 115)
+    readonly property point batteryAt: Qt.point(hub.x + 115, hub.y - 66)
+    readonly property point powerAt: Qt.point(hub.x + 133, hub.y)
     readonly property real ringRadius: 32
 
     // Further out than the other buttons, from the top down, counted from the
     // bird.
     readonly property var choices: [
-        { key: "logout", name: "Log out", icon: "images/power/logout.svg", x: 175, y: -147 },
-        { key: "restart", name: "Restart", icon: "images/power/restart.svg", x: 208, y: -93 },
-        { key: "shutdown", name: "Shut down", icon: "images/power/shutdown.svg", x: 226, y: -32 }
+        { key: "logout", name: "Log out", icon: "images/power/logout.svg", x: 164, y: -137 },
+        { key: "restart", name: "Restart", icon: "images/power/restart.svg", x: 194, y: -87 },
+        { key: "shutdown", name: "Shut down", icon: "images/power/shutdown.svg", x: 211, y: -30 }
     ]
 
     signal chosen(string key)

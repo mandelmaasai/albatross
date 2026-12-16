@@ -3,8 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 
-// What is met before anybody has logged in: the profiles, a password, and making
-// a new profile.
+// What is met before anybody has logged in: the wordmark at the left, and a card
+// at the right with a button for each profile. Enter on a profile asks for its
+// password under it, and Esc goes back. A new profile is made in the same card.
 Window {
     id: window
 
@@ -14,7 +15,7 @@ Window {
     minimumHeight: 360
     visible: true
     title: "Albatross"
-    color: "#5d7fb8"
+    color: "#10101a"
 
     // "choose" a profile, give its "password", or make a "new" one.
     property string step: "choose"
@@ -25,19 +26,42 @@ Window {
     readonly property bool first: profiles.list.length === 0
     readonly property string ownerName: first ? "" : profiles.list[0].name
 
+    // The profiles, and last of all the button for making a new one.
+    readonly property var entries: profiles.list.concat([{ id: "", name: "New profile", add: true }])
+
     function choose() {
         problem = ""
         step = "choose"
-        tiles.currentIndex = Math.max(0, profiles.list.findIndex(item => item.id === profile?.id))
+        if (profile)
+            tiles.currentIndex = Math.max(0, profiles.list.findIndex(item => item.id === profile.id))
         tiles.forceActiveFocus()
     }
 
+    // Up and down choose between the profiles, also while a password is asked for.
+    function move(direction) {
+        choose()
+        tiles.currentIndex = Math.max(0, Math.min(tiles.count - 1, tiles.currentIndex + direction))
+    }
+
+    // The password is asked for under the profile.
     function ask(wanted) {
         problem = ""
         profile = wanted
-        password.text = ""
         step = "password"
-        password.forceActiveFocus()
+        Qt.callLater(() => {
+            const field = tiles.currentItem?.passwordField
+            if (field) {
+                field.text = ""
+                field.forceActiveFocus()
+            }
+        })
+    }
+
+    function open(entry) {
+        if (entry?.add)
+            addNew()
+        else if (entry)
+            ask(entry)
     }
 
     function addNew() {
@@ -53,8 +77,11 @@ Window {
     function logIn(id, secret) {
         if (!profiles.logIn(id, secret)) {
             problem = profiles.problem || "Wrong password."
-            password.text = ""
-            password.forceActiveFocus()
+            const field = tiles.currentItem?.passwordField
+            if (field) {
+                field.text = ""
+                field.forceActiveFocus()
+            }
             return
         }
         // Ends, and Albatross starts for the one who logged in.
@@ -95,95 +122,101 @@ Window {
         source: "images/background-aurora.jpg"
         fillMode: Image.PreserveAspectCrop
     }
+    // Darker, so that the writing can be read.
+    Rectangle {
+        anchors.fill: parent
+        color: "#66000000"
+    }
 
     // Drawn on a 1280×720 surface that is scaled to the window, as the rest.
     Item {
+        id: surface
+
         width: 1280
         height: 720
         anchors.centerIn: parent
         scale: Math.min(window.width / width, window.height / height)
 
-        // The logo's writing is dark, so it lies on light glass, as at home.
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 19
-            width: 140
-            height: width
-            radius: width / 2
-            color: "#d9f5f5f4"
-            border.color: Theme.edge
-            border.width: 2
+        Keys.onEscapePressed: event => {
+            if (event.isAutoRepeat)
+                return
+            if (window.step !== "choose" && !window.first)
+                window.choose()
         }
 
-        Image {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 24
-            source: "images/logo.svg"
-            sourceSize: Qt.size(130, 130)
-        }
+        Column {
+            x: 90
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 22
 
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 180
-            width: window.step === "choose" ? 760 : 480
-            height: content.height + 56
-            radius: 20
-            color: "#f2f5f5f4"
-
-            Keys.onEscapePressed: {
-                if (window.step !== "choose" && !window.first)
-                    window.choose()
+            Image {
+                source: "images/wordmark.png"
+                width: 420
+                fillMode: Image.PreserveAspectFit
+                smooth: true
             }
+            Text {
+                text: "Private, lightweight, simple"
+                color: "white"
+                font.pixelSize: 24
+            }
+        }
+
+        Rectangle {
+            id: card
+
+            x: parent.width - width - 70
+            anchors.verticalCenter: parent.verticalCenter
+            width: 470
+            height: content.height + 88
+            radius: 14
+            color: "white"
 
             Column {
                 id: content
 
-                x: 28
-                y: 28
-                width: parent.width - 56
-                spacing: 14
+                x: 40
+                y: 44
+                width: parent.width - 80
+                spacing: 16
 
                 Text {
                     width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
-                    text: window.step === "choose" ? "Who is using Albatross?"
-                          : window.step === "password" ? window.profile?.name ?? ""
-                          : window.first ? "Create your profile" : "New profile"
-                    textFormat: Text.PlainText
-                    color: Theme.text
-                    font.pixelSize: 26
+                    text: window.step === "new" ? (window.first ? "Create your profile" : "New profile")
+                                                : "Sign in"
+                    color: "#111111"
+                    font.pixelSize: 36
                     font.bold: true
                 }
+                Text {
+                    visible: window.step === "choose"
+                    text: "Choose who is using Albatross."
+                    color: Theme.text
+                    font.pixelSize: 16
+                }
 
-                // The profiles.
-                GridView {
+                // A button for each profile. The password is asked for under it.
+                ListView {
                     id: tiles
 
                     objectName: "profileList"
-                    visible: window.step === "choose"
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    // Each tile leaves a gap after it.
-                    anchors.horizontalCenterOffset: 5
-                    width: Math.max(1, Math.min(4, count)) * cellWidth
-                    height: Math.min(2, Math.ceil(count / 4)) * cellHeight
-                    cellWidth: 170
-                    cellHeight: 150
+                    visible: window.step !== "new"
+                    width: parent.width
+                    height: Math.min(contentHeight, 430)
                     clip: true
+                    spacing: 12
                     boundsBehavior: Flickable.StopAtBounds
                     activeFocusOnTab: true
-                    model: profiles.list
-                    KeyNavigation.tab: addButton
+                    model: window.entries
 
                     Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                                || event.key === Qt.Key_Space) {
-                            if (!event.isAutoRepeat && profiles.list[currentIndex])
-                                window.ask(profiles.list[currentIndex])
-                            event.accepted = true
-                        } else if (event.key === Qt.Key_Down
-                                   && currentIndex + 4 >= count) {
-                            addButton.forceActiveFocus()
+                        // Return in the password field also comes this far.
+                        if (window.step !== "choose")
+                            return
+                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            if (!event.isAutoRepeat)
+                                window.open(window.entries[currentIndex])
                             event.accepted = true
                         }
                     }
@@ -193,72 +226,118 @@ Window {
 
                         required property var modelData
                         required property int index
+                        readonly property bool current: ListView.isCurrentItem
+                        readonly property bool asking: current && window.step === "password"
+                                                       && !modelData.add
+                        property alias passwordField: pw
 
-                        objectName: "profile-" + modelData.name
-                        width: tiles.cellWidth - 10
-                        height: tiles.cellHeight - 10
-                        radius: 14
-                        color: GridView.isCurrentItem && tiles.activeFocus ? Theme.accentSoft : Theme.panel
-                        border.color: GridView.isCurrentItem && tiles.activeFocus ? Theme.focus : Theme.button
-                        border.width: GridView.isCurrentItem && tiles.activeFocus ? 4 : 2
+                        objectName: modelData.add ? "addProfile" : "profile-" + modelData.name
+                        width: tiles.width
+                        height: 88 + (asking ? 76 : 0)
+                        radius: 12
+                        // The chosen profile is a little lighter.
+                        color: current ? "#edf2fa" : "white"
+                        border.color: current ? Theme.focus : "#d3d3d6"
+                        border.width: current ? (tiles.activeFocus || asking ? 3 : 2) : 1
 
+                        // The picture that the profile has chosen, or its first letter.
+                        Avatar {
+                            x: 18
+                            y: 18
+                            visible: !tile.modelData.add
+                            size: 52
+                            name: tile.modelData.name
+                            picture: tile.modelData.avatar
+                        }
                         Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: 16
-                            width: 68
-                            height: 68
-                            radius: 34
+                            x: 18
+                            y: 18
+                            visible: tile.modelData.add
+                            width: 52
+                            height: 52
+                            radius: 26
                             color: Theme.button
 
                             Text {
                                 anchors.centerIn: parent
-                                text: tile.modelData.name.substring(0, 1).toUpperCase()
-                                textFormat: Text.PlainText
-                                color: Theme.onDark
-                                font.pixelSize: 32
+                                text: "+"
+                                color: "white"
+                                font.pixelSize: 28
                                 font.bold: true
                             }
                         }
                         Text {
-                            x: 8
-                            y: 98
-                            width: parent.width - 16
-                            horizontalAlignment: Text.AlignHCenter
+                            x: 88
+                            y: 20
+                            width: parent.width - 88 - 56
                             elide: Text.ElideRight
                             text: tile.modelData.name
                             textFormat: Text.PlainText
-                            color: Theme.text
-                            font.pixelSize: 17
+                            color: "#111111"
+                            font.pixelSize: 19
+                            font.bold: true
+                        }
+                        Text {
+                            x: 88
+                            y: 48
+                            width: parent.width - 88 - 56
+                            elide: Text.ElideRight
+                            text: tile.modelData.add ? "Make a profile for somebody."
+                                                     : "Sign in to this profile."
+                            color: Theme.muted
+                            font.pixelSize: 15
+                        }
+                        Text {
+                            visible: !tile.asking
+                            anchors.right: parent.right
+                            anchors.rightMargin: 20
+                            y: 26
+                            text: "→"
+                            color: Theme.label
+                            font.pixelSize: 26
                         }
                         MouseArea {
-                            anchors.fill: parent
-                            onClicked: window.ask(tile.modelData)
+                            width: parent.width
+                            height: 88
+                            onClicked: {
+                                tiles.currentIndex = tile.index
+                                tiles.forceActiveFocus()
+                                window.open(tile.modelData)
+                            }
+                        }
+
+                        // Where the password is written, under the profile.
+                        Row {
+                            visible: tile.asking
+                            x: 16
+                            y: 88
+                            width: parent.width - 32
+                            spacing: 10
+
+                            Field {
+                                id: pw
+
+                                inputName: "loginPassword"
+                                width: parent.width - 66
+                                secret: true
+                                placeholder: "Password"
+                                onAccepted: window.logIn(tile.modelData.id, text)
+                                KeyNavigation.tab: go
+                                Keys.onUpPressed: window.move(-1)
+                                Keys.onDownPressed: window.move(1)
+                            }
+                            BarButton {
+                                id: go
+
+                                objectName: "logIn"
+                                implicitWidth: 56
+                                primary: true
+                                text: "→"
+                                KeyNavigation.tab: pw
+                                onClicked: window.logIn(tile.modelData.id, pw.text)
+                            }
                         }
                     }
-                }
-                BarButton {
-                    id: addButton
-
-                    objectName: "addProfile"
-                    visible: window.step === "choose"
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "New profile"
-                    KeyNavigation.up: tiles
-                    KeyNavigation.tab: tiles
-                    onClicked: window.addNew()
-                }
-
-                // One profile's password.
-                Field {
-                    id: password
-
-                    inputName: "loginPassword"
-                    visible: window.step === "password"
-                    width: parent.width
-                    secret: true
-                    placeholder: "Password"
-                    onAccepted: window.logIn(window.profile.id, text)
-                    KeyNavigation.down: logInButton
                 }
 
                 // A new profile.
@@ -329,7 +408,7 @@ Window {
                 }
 
                 Row {
-                    visible: window.step !== "choose"
+                    visible: window.step === "new"
                     anchors.right: parent.right
                     spacing: 8
 
@@ -339,29 +418,15 @@ Window {
                         objectName: "loginBack"
                         visible: !window.first
                         text: "Back"
-                        Keys.onRightPressed: (window.step === "new" ? createButton : logInButton)
-                                             .forceActiveFocus()
-                        Keys.onUpPressed: (window.step === "new" ? ownerPassword : password)
-                                          .forceActiveFocus()
+                        Keys.onRightPressed: createButton.forceActiveFocus()
+                        Keys.onUpPressed: ownerPassword.forceActiveFocus()
                         onClicked: window.choose()
-                    }
-                    BarButton {
-                        id: logInButton
-
-                        objectName: "logIn"
-                        visible: window.step === "password"
-                        checked: true
-                        text: "Log in"
-                        Keys.onLeftPressed: backButton.forceActiveFocus()
-                        Keys.onUpPressed: password.forceActiveFocus()
-                        onClicked: window.logIn(window.profile.id, password.text)
                     }
                     BarButton {
                         id: createButton
 
                         objectName: "createProfile"
-                        visible: window.step === "new"
-                        checked: true
+                        primary: true
                         text: "Create"
                         Keys.onLeftPressed: {
                             if (!window.first)

@@ -28,3 +28,5 @@ libvterm0
 flatpak
 # The strip over other programs' windows.
 liblayershellqtinterface6
+# Pictures for the apps from Debian: apt then fetches AppStream's data with its lists.
+appstream

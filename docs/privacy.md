@@ -12,7 +12,7 @@ No system has been built yet, so the list shows what is expected.
 
 | Connection | Purpose | Can be turned off |
 |---|---|---|
-| Debian package servers | Updates | not decided |
+| Debian package servers | Updates, and apps from Debian if turned on | Apps: yes, off until turned on. Updates: only when asked for |
 | Time server (NTP) | Correct clock | not decided |
 | Firefox background connections | Among other things protection from harmful sites and certificate checks | not investigated |
 
@@ -48,6 +48,18 @@ Off until Flathub is turned on under Settings, App stores. Turning it on contact
 An installed app is made by someone else and makes its own connections, which Albatross does not control. This list has not been checked against the traffic.
 
 Before an app is installed or opened, Albatross limits what it reaches: of the user's files only `~/Albatross`, and no talking to other programs on the computer's message buses. This keeps a well-behaved app away from accounts, chats and settings. It is not a promise against an app that is made to get out.
+
+### Apps from Debian
+
+Off until Debian packages is turned on under Settings, App stores. Turning it on contacts nothing, and nor does searching (which reads the lists already on the computer), looking at what is installed or opening an app. The work is done by `apt` as administrator, through `/usr/libexec/albatross/packages`, and only for the owner of the computer, with their password.
+
+| Connects to | When |
+|---|---|
+| Debian package servers (deb.debian.org and security.debian.org, as the computer's own `apt` is set up) | **Update lists**, and installing, which first updates the lists if they are more than 12 hours old. Install: the app and what it needs |
+
+With the package `appstream` installed, `apt` also fetches AppStream's data when it updates the lists: a list of the apps (`dep11`) and their icons. They come from the same Debian servers as the lists, so there is no new connection. Albatross only reads them, to show a picture with each search result. This has not been measured on a running system, and `appstream` brings no timer of its own that calls out; that is to be checked.
+
+Debian and those who carry its downloads see the computer's network address and what is fetched. Albatross adds no other source of packages. An installed Debian app is not shut in and makes its own connections, which Albatross does not control.
 
 ### Albatross's own views
 

@@ -917,6 +917,43 @@ QString Spreadsheet::columnName(int column)
     return name;
 }
 
+QVariantList Spreadsheet::contents() const
+{
+    QList<qint64> cells = m_cells.keys();
+    std::sort(cells.begin(), cells.end());
+    QVariantList list;
+    for (const qint64 cell : std::as_const(cells)) {
+        const int row = int(cell >> 16);
+        const int column = int(cell & 0xffff);
+        list.append(QVariantMap{{QStringLiteral("row"), row},
+                                {QStringLiteral("column"), column},
+                                {QStringLiteral("text"), m_cells.value(cell)},
+                                {QStringLiteral("shown"), display(row, column)}});
+    }
+    return list;
+}
+
+void Spreadsheet::fill(const QVariantList &cells)
+{
+    m_cells.clear();
+    m_formats.clear();
+    m_undo.clear();
+    m_redo.clear();
+    for (const QVariant &found : cells) {
+        const QVariantMap cell = found.toMap();
+        const int row = cell.value(QStringLiteral("row")).toInt();
+        const int column = cell.value(QStringLiteral("column")).toInt();
+        const QString text = cell.value(QStringLiteral("text")).toString();
+        if (row >= 0 && row < m_rows && column >= 0 && column < m_columns && !text.isEmpty())
+            m_cells.insert(key(row, column), text);
+    }
+    m_values.clear();
+    m_modified = false;
+    ++m_revision;
+    emit dataChanged(index(0, 0), index(m_rows - 1, m_columns - 1));
+    emit stateChanged();
+}
+
 void Spreadsheet::reach(int row)
 {
     if (row < m_rows - 1 || m_rows >= mostRows)

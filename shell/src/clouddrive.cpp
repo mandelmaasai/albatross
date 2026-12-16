@@ -166,9 +166,13 @@ QString CloudDrive::clientId() const
     if (!own.isEmpty())
         return own;
     // Outlook and OneDrive can use the same app at Microsoft.
-    return m_provider == QLatin1String("onedrive")
-            ? Accounts::load(QStringLiteral("outlook")).value(QLatin1String("clientId")).toString()
-            : QString();
+    return m_provider == QLatin1String("onedrive") ? Accounts::ownClientId(QStringLiteral("outlook"))
+                                                   : QString();
+}
+
+bool CloudDrive::registered() const
+{
+    return m_auth && m_auth->hasRegistered();
 }
 
 void CloudDrive::say(const QString &message)

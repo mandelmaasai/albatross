@@ -18,6 +18,14 @@ FocusScope {
     property url codePage
     property bool asksForCode: false
     property string notice
+    // Albatross has an app of its own registered: then only "Sign in" is pressed, and the
+    // fields for the user's own app are behind "Use my own app".
+    property bool registered: false
+    property string registeredExplanation
+    // Starts with the user's own app, when one was used before.
+    property bool startWithOwn: false
+    property bool own: startWithOwn
+    readonly property bool simple: registered && !own
     readonly property color words: Theme.text
     readonly property color faint: Theme.label
 
@@ -31,7 +39,7 @@ FocusScope {
             codeField.forceActiveFocus()
         else if (waiting)
             cancel.forceActiveFocus()
-        else if (inputs.count > 0)
+        else if (inputs.count > 0 && !simple)
             (inputs.itemAt(0) as Field).forceActiveFocus()
         else
             submit.forceActiveFocus()
@@ -39,6 +47,10 @@ FocusScope {
 
     function send() {
         const values = {}
+        if (simple) {
+            submitted(values)
+            return
+        }
         for (let i = 0; i < inputs.count; ++i) {
             const input = inputs.itemAt(i) as Field
             values[fields[i].key] = input.text.trim()
@@ -79,7 +91,7 @@ FocusScope {
             }
             Text {
                 width: parent.width
-                text: form.explanation
+                text: form.simple ? form.registeredExplanation : form.explanation
                 textFormat: Text.PlainText
                 color: form.faint
                 font.pixelSize: 16
@@ -97,7 +109,7 @@ FocusScope {
                     // Where the keyboard goes when the form is entered.
                     focus: index === 0
 
-                    visible: !form.waiting
+                    visible: !form.waiting && !form.simple
                     width: column.width
                     inputName: "field-" + modelData.key
                     placeholder: modelData.label
@@ -182,6 +194,24 @@ FocusScope {
                     visible: form.waiting
                     text: "Cancel"
                     onClicked: form.cancelled()
+                }
+                BarButton {
+                    objectName: "useOwnApp"
+                    visible: !form.waiting && form.registered && !form.own
+                    text: "Use my own app"
+                    onClicked: {
+                        form.own = true
+                        form.enter()
+                    }
+                }
+                BarButton {
+                    objectName: "useRegistered"
+                    visible: !form.waiting && form.registered && form.own
+                    text: "Use Albatross's app"
+                    onClicked: {
+                        form.own = false
+                        form.enter()
+                    }
                 }
                 BarButton {
                     objectName: "useWeb"

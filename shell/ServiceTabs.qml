@@ -298,13 +298,14 @@ FocusScope {
         property bool added: false
 
         objectName: "addToDeck"
+        picture: "images/apps/ondeck.svg"
         anchors.right: parent.right
         anchors.rightMargin: 8
         y: 8
         // A view of our own puts single messages on deck itself.
         visible: tabbed.added.length > 0 && !tabbed.ownClient
-        implicitWidth: 130
-        text: added ? "✓ Added" : "+ On Deck"
+        implicitWidth: 150
+        text: added ? "✓ Added" : "On Deck"
         onClicked: tabbed.askForDeck()
 
         Timer {

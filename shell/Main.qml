@@ -14,14 +14,73 @@ Window {
     title: "Albatross"
     color: "#5d7fb8"
 
-    // The apps in the ring now.
-    readonly property var apps: Apps.list.filter(app => !app.needs || Prefs[app.needs])
+    function readJson(text, fallback) {
+        try {
+            const found = JSON.parse(text)
+            return found && typeof found === "object" ? found : fallback
+        } catch (error) {
+            return fallback
+        }
+    }
+
+    // Every app there is: Albatross's own, and each app that has been installed
+    // from Flathub or Debian, which stay also when those are turned off.
+    readonly property var allApps: {
+        const own = Apps.list.filter(app => !app.needs || [].concat(app.needs).some(key => Prefs[key]))
+        const taken = own.map(app => app.name)
+        const chosen = readJson(Prefs.appIcons, {})
+        // Only an app that has no picture of its own has one that is chosen.
+        const dressed = (app, key) => {
+            const picked = chosen[key]
+            return app.picture || !picked ? app
+                : Object.assign({ key: key }, app, { glyph: picked.glyph, tint: picked.tint })
+        }
+        const installed = Flathub.installed.map(app => dressed({
+            name: taken.includes(app.name) ? app.name + " (Flathub)" : app.name,
+            icon: "software.svg", picture: app.icon, flatpak: app.id }, "flatpak:" + app.id))
+        // An app from Debian can be started only if it has a window to open. One
+        // for the command line is opened in Albatross's terminal.
+        const debian = Packages.installed.filter(app => app.desktop).map(app => dressed(Object.assign({
+            name: taken.includes(app.name) ? app.name + " (Debian)" : app.name,
+            icon: "software.svg", picture: app.icon },
+            app.command ? { view: "terminal", command: app.command } : { debian: app.id }),
+            "debian:" + app.id))
+        return own.concat(installed, debian)
+    }
+
+    // The groups that are shown. One that has lost apps and has fewer than two
+    // left is gone, and what is left of it is by itself.
+    readonly property var groups: readJson(Prefs.groups, [])
+    readonly property var shownGroups: groups.filter(group => group.members
+            .filter(name => allApps.some(app => app.name === name)).length >= 2)
+
+    // The apps in the ring now: those that are not in a group, and the groups
+    // where their first app was.
+    readonly property var apps: {
+        const inGroup = name => shownGroups.find(group => group.members.includes(name))
+        const done = []
+        const result = []
+        for (const app of allApps) {
+            const group = inGroup(app.name)
+            if (!group) {
+                result.push(app)
+            } else if (!done.includes(group.name)) {
+                done.push(group.name)
+                result.push({ name: group.name, group: true, glyph: group.glyph, tint: group.tint,
+                              members: group.members.map(name => allApps.find(a => a.name === name))
+                                                   .filter(app => app !== undefined) })
+            }
+        }
+        return result
+    }
 
     // The name of the opened app. Empty means the home screen is shown.
     property string openedApp: ""
     property string openedView: ""
     property string openedUrl: ""
     property string openedTopic: ""
+    // What the terminal runs instead of a shell, when something was opened in it.
+    property string openedCommand: ""
     // The document chosen on the home screen, or empty for a new one.
     property string openedDocument: ""
     // The file or folder chosen in On Deck.
@@ -51,9 +110,19 @@ Window {
     }
 
     function open(app) {
+        // Another program's window, which has the strip above it.
+        if (app.flatpak) {
+            Flathub.open(app.flatpak)
+            return
+        }
+        if (app.debian) {
+            Packages.open(app.debian)
+            return
+        }
         openedApp = app.name
         openedUrl = app.url ?? ""
         openedTopic = app.topic ?? ""
+        openedCommand = app.command ?? ""
         openedDocument = app.document ?? ""
         openedPath = app.path ?? ""
         ring.closeFan()
@@ -150,6 +219,9 @@ Window {
 
     // Installed, Albatross is all there is on the screen.
     Component.onCompleted: {
+        // Asks only the computer, which apps there are.
+        Flathub.refresh()
+        Packages.refresh()
         if (account.system)
             showFullScreen()
     }
@@ -162,6 +234,92 @@ Window {
             filesLoader.item.requestLeave(() => Qt.quit())
         }
         // qmllint enable missing-property
+    }
+
+    // The most apps a group holds.
+    readonly property int mostInAGroup: 7
+
+    function say(text) {
+        notice.text = text
+        noticeTimer.restart()
+    }
+
+    function writeGroups(list) {
+        Prefs.groups = JSON.stringify(list)
+    }
+
+    function exists(name) {
+        return allApps.some(app => app.name === name)
+    }
+
+    // An app was put on another: on a group it joins that, and on an app they
+    // are asked about, to make a group of the two.
+    function mergeApps(dragged, target) {
+        if (!target.members) {
+            groupSheet.pending = [target.name, dragged.name]
+            groupSheet.editing = ""
+            groupSheet.taken = allApps.map(app => app.name).concat(groups.map(group => group.name))
+            groupSheet.begin("new", "", "", "")
+            return
+        }
+        const list = groups.map(group => Object.assign({}, group))
+        const found = list.find(group => group.name === target.name)
+        if (!found)
+            return
+        found.members = found.members.filter(exists)
+        if (found.members.length >= mostInAGroup) {
+            say("A group holds at most " + mostInAGroup + " apps.")
+            return
+        }
+        if (!found.members.includes(dragged.name))
+            found.members.push(dragged.name)
+        writeGroups(list)
+    }
+
+    function editGroup(group) {
+        groupSheet.pending = []
+        groupSheet.editing = group.name
+        groupSheet.taken = allApps.map(app => app.name)
+                .concat(groups.map(other => other.name).filter(name => name !== group.name))
+        groupSheet.begin("edit", group.name, group.glyph, group.tint)
+    }
+
+    // Makes a group, or changes the one called "editing".
+    function saveGroup(editing, members, name, glyph, tint) {
+        const places = readJson(Prefs.iconPlaces, {})
+        const list = groups.map(group => Object.assign({}, group))
+        if (editing !== "") {
+            const found = list.find(group => group.name === editing)
+            if (!found)
+                return
+            // A group that has been moved keeps its place under the new name.
+            if (places[editing] !== undefined && name !== editing) {
+                places[name] = places[editing]
+                delete places[editing]
+                Prefs.iconPlaces = JSON.stringify(places)
+            }
+            found.name = name
+            found.glyph = glyph
+            found.tint = tint
+        } else {
+            // The group takes the place of the app that was landed on.
+            if (places[members[0]] !== undefined)
+                places[name] = places[members[0]]
+            for (const member of members)
+                delete places[member]
+            Prefs.iconPlaces = JSON.stringify(places)
+            list.push({ name: name, glyph: glyph, tint: tint, members: members })
+        }
+        writeGroups(list)
+    }
+
+    function removeGroup(name) {
+        const places = readJson(Prefs.iconPlaces, {})
+        if (places[name] !== undefined) {
+            delete places[name]
+            Prefs.iconPlaces = JSON.stringify(places)
+        }
+        writeGroups(groups.filter(group => group.name !== name))
     }
 
     function goHome() {
@@ -182,11 +340,18 @@ Window {
     Image {
         id: wallpaper
 
+        objectName: "wallpaper"
         anchors.fill: parent
-        source: "images/background-" + Prefs.wallpaper + (Prefs.wallpaper === "aurora" ? ".jpg" : ".svg")
+        source: Prefs.wallpaper === "custom" ? Prefs.wallpaperFile
+                : "images/background-" + Prefs.wallpaper + (Prefs.wallpaper === "aurora" ? ".jpg" : ".svg")
         // Drawings are made at the size of the home screen; a photograph is used as it is.
-        sourceSize: Prefs.wallpaper === "aurora" ? undefined : Qt.size(1280, 720)
+        sourceSize: Prefs.wallpaper === "aurora" || Prefs.wallpaper === "custom" ? undefined : Qt.size(1280, 720)
         fillMode: Image.PreserveAspectCrop
+        // A picture of one's own that is gone is not to leave the screen empty.
+        onStatusChanged: {
+            if (status === Image.Error && Prefs.wallpaper === "custom")
+                Prefs.wallpaper = "aurora"
+        }
     }
 
     // Everything is drawn on a 1280×720 surface that is scaled to the window.
@@ -210,7 +375,7 @@ Window {
         Timer {
             id: hold
 
-            interval: 600
+            interval: 350
             onTriggered: {
                 stage.pressing = false
                 ring.lift(ring.currentIndex)
@@ -354,6 +519,55 @@ Window {
             onRecentRequested: index => window.showRecent(index)
             onDeckPicked: item => window.openDeckItem(item)
             onTouched: stage.forceActiveFocus()
+            onMergeRequested: (dragged, target) => window.mergeApps(dragged, target)
+            onGroupEditRequested: group => window.editGroup(group)
+        }
+
+        GroupSheet {
+            id: groupSheet
+
+            // The names of the group's apps while it is made, or its own name
+            // while it is changed.
+            property var pending: []
+            property string editing: ""
+
+            onChosen: (name, glyph, tint) => window.saveGroup(editing, pending, name, glyph, tint)
+            onUngrouped: window.removeGroup(editing)
+            onVisibleChanged: {
+                if (!visible)
+                    stage.forceActiveFocus()
+            }
+        }
+
+        // A short word that goes by itself.
+        Rectangle {
+            id: notice
+
+            property alias text: noticeText.text
+
+            objectName: "notice"
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 40
+            z: 30
+            width: noticeText.implicitWidth + 40
+            height: 40
+            radius: 20
+            color: Theme.panel
+            border.color: Theme.edge
+            visible: noticeTimer.running
+
+            Text {
+                id: noticeText
+
+                anchors.centerIn: parent
+                color: Theme.text
+                font.pixelSize: 17
+            }
+            Timer {
+                id: noticeTimer
+
+                interval: 3000
+            }
         }
 
         CornerButtons {
@@ -530,10 +744,10 @@ Window {
     Loader {
         anchors.fill: parent
         active: window.openedView === "terminal"
-        source: "TerminalView.qml"
-        // qmllint disable missing-property
-        onLoaded: item.homeClicked.connect(window.goHome)
-        // qmllint enable missing-property
+        sourceComponent: TerminalView {
+            command: window.openedCommand
+            onHomeClicked: window.goHome()
+        }
     }
 
     Loader {

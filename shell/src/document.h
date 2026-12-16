@@ -8,7 +8,8 @@
 
 // The document open in Inks. Documents are DOCX files. Those made by another
 // program are never written over: changes are saved in a copy. HTML documents
-// from earlier versions of Albatross are still opened and kept as HTML.
+// from earlier versions of Albatross are still opened and kept as HTML. A TXT
+// file is plain text with no formatting, tables or pictures.
 class Document : public QObject
 {
     Q_OBJECT
@@ -19,12 +20,25 @@ class Document : public QObject
     Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged)
     // What the user should know about the file, or empty.
     Q_PROPERTY(QString notice READ notice NOTIFY pathChanged)
+    // The tables that float over the page, each as {x, y, rows, columns, cells}.
+    // Changing them counts as a change of the document, so that it is saved.
+    Q_PROPERTY(QVariantList tables READ tables WRITE setTables NOTIFY tablesChanged)
+    // The pictures that float over the page, each as {x, y, width, height, source}.
+    Q_PROPERTY(QVariantList images READ images WRITE setImages NOTIFY imagesChanged)
+    // Old HTML documents and TXT files cannot keep tables or floating pictures.
+    Q_PROPERTY(bool tablesAllowed READ tablesAllowed NOTIFY pathChanged)
+    // "docx", "txt" or "html": what the file is kept as.
+    Q_PROPERTY(QString kind READ kind NOTIFY pathChanged)
+    // A TXT file has no formatting at all.
+    Q_PROPERTY(bool plain READ plain NOTIFY pathChanged)
     // A new document with nothing in it, which is not yet a file.
     Q_PROPERTY(bool blank READ blank NOTIFY contentChanged)
     Q_PROPERTY(int words READ words NOTIFY contentChanged)
     Q_PROPERTY(int characters READ characters NOTIFY contentChanged)
     // Changes with every edit, for bindings that ask about the content.
     Q_PROPERTY(int revision READ revision NOTIFY contentChanged)
+    // The titles are numbered 1, 1.1, 1.1.1 and so on. Only DOCX keeps that.
+    Q_PROPERTY(bool numbered READ numbered WRITE setNumbered NOTIFY numberedChanged)
     // Formatting chosen without a selection, for what is typed next.
     Q_PROPERTY(QVariantMap pending READ pending NOTIFY pendingChanged)
     Q_PROPERTY(int pendingPosition READ pendingPosition NOTIFY pendingChanged)
@@ -42,10 +56,22 @@ public:
     QString name() const;
     bool modified() const;
     QString notice() const { return m_notice; }
+    QVariantList tables() const { return m_tables; }
+    void setTables(const QVariantList &tables);
+    bool tablesAllowed() const;
+    QString kind() const;
+    bool plain() const;
+    QVariantList images() const { return m_images; }
+    void setImages(const QVariantList &images);
+    // A picture from a file, ready to float: {source, width, height}, or {error}.
+    // It is made smaller if it is large, and kept inside the document.
+    Q_INVOKABLE QVariantMap pictureFrom(const QString &path) const;
     bool blank() const;
     int words() const;
     int characters() const;
     int revision() const { return m_revision; }
+    bool numbered() const { return m_numbered; }
+    void setNumbered(bool numbered);
 
     Q_INVOKABLE bool isDocument(const QString &path) const;
 
@@ -60,6 +86,10 @@ public:
     // These two return an empty string on success, otherwise a message.
     Q_INVOKABLE QString load(const QString &path);
     Q_INVOKABLE QString save(const QString &title);
+    // Saves under a name and as "docx" or "txt". Changing the kind writes the new
+    // file and moves the old one to the trash. Going to TXT removes the
+    // formatting, tables and pictures for good.
+    Q_INVOKABLE QString saveAs(const QString &title, const QString &kind);
 
     QVariantMap pending() const { return m_pending; }
     int pendingPosition() const { return m_pendingPosition; }
@@ -71,8 +101,21 @@ public:
     Q_INVOKABLE void toggleList(int start, int end, bool numbered);
     Q_INVOKABLE bool inList(int position, bool numbered) const;
 
+    // Normal text is 0, Title 1 to Title 4 are 1 to 4.
+    Q_INVOKABLE int headingLevel(int position) const;
+    // Gives the paragraphs between start and end a level, with the look of it.
+    Q_INVOKABLE void setHeading(int start, int end, int level);
+    // The headings in order, each as {level, text, position, number}, for the table of
+    // content. The number is "1.2" and so on, or empty if the titles are not numbered.
+    Q_INVOKABLE QVariantList headings() const;
+
     Q_INVOKABLE QString insertLink(int start, int end, const QString &address);
     Q_INVOKABLE QString insertImage(int position, const QString &imagePath);
+
+    // The height in pixels that a page has in the layout, or 0 for text that is not in
+    // pages. Lines are never cut by the end of a page: what does not fit moves to the
+    // next, after the bottom and top margins.
+    Q_INVOKABLE void setPageHeight(qreal height);
 
     // Pastes without anything that would be fetched from the network.
     Q_INVOKABLE void paste(int start, int end);
@@ -83,6 +126,9 @@ signals:
     void modifiedChanged();
     void contentChanged();
     void pendingChanged();
+    void tablesChanged();
+    void imagesChanged();
+    void numberedChanged();
 
 private:
     QTextDocument *document() const;
@@ -94,6 +140,10 @@ private:
     QString m_notice;
     bool m_onDisk = false;
     int m_revision = 0;
+    bool m_numbered = false;
     QVariantMap m_pending;
+    QVariantList m_tables;
+    QVariantList m_images;
     int m_pendingPosition = -1;
+    qreal m_pageHeight = 0;
 };

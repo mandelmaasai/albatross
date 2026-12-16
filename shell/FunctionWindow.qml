@@ -32,11 +32,20 @@ Sheet {
         onActivated: window.dismissed()
     }
 
-    function start(likely) {
+    // Opens the list of functions. For a cell that already has a function built
+    // here, the window opens on it instead, so that it can be changed.
+    function start(likely, current) {
         above = likely
         chosen = null
         values = {}
         visible = true
+        const found = current ? Functions.parse(current) : null
+        if (found) {
+            values = found.values
+            chosen = found.entry
+            insert.forceActiveFocus()
+            return
+        }
         tiles.itemAt(0).forceActiveFocus()
     }
 

@@ -5,7 +5,7 @@
 set(files ${CMAKE_CURRENT_LIST_DIR})
 
 install(PROGRAMS ${files}/greeter ${files}/session ${files}/update
-        ${files}/volume DESTINATION libexec/albatross)
+        ${files}/packages ${files}/volume DESTINATION libexec/albatross)
 install(FILES ${files}/environment.sh DESTINATION libexec/albatross)
 install(FILES ${files}/greetd-service.conf
         DESTINATION lib/systemd/system/greetd.service.d RENAME albatross.conf)
@@ -52,8 +52,9 @@ set(needs
     passwd sudo polkitd systemd dbus-user-session libpam-systemd
     # The wireless networks, and sound.
     network-manager wpasupplicant pipewire pipewire-pulse pipewire-alsa wireplumber
-    # Apps from Flathub.
-    flatpak
+    # Apps from Flathub, and pictures for the apps from Debian (apt then fetches
+    # AppStream's data with its lists).
+    flatpak appstream
     # For updates: fetching them and checking their signature.
     curl openssh-client)
 list(JOIN needs ", " CPACK_DEBIAN_PACKAGE_DEPENDS)

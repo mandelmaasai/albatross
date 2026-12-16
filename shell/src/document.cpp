@@ -1,5 +1,6 @@
 #include "document.h"
 #include "created.h"
+#include "headings.h"
 #include "docx.h"
 #include "foldermodel.h"
 
@@ -14,6 +15,7 @@
 #include <QMimeData>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QStringConverter>
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextFrame>
@@ -27,6 +29,7 @@ namespace {
 const QByteArray marker = R"(<meta name="generator" content="Albatross" />)";
 const QString suffix = QStringLiteral(".docx");
 const QString oldSuffix = QStringLiteral(".html");
+const QString textSuffix = QStringLiteral(".txt");
 // Larger files are refused. Pictures are stored inside, so this is generous.
 constexpr qint64 largestFile = 24 * 1024 * 1024;
 // No fonts here: an empty QTextDocument would write the system's small default
@@ -102,9 +105,40 @@ bool isHtml(const QString &path)
     return path.endsWith(oldSuffix, Qt::CaseInsensitive);
 }
 
-bool writeDocx(const QString &path, const QTextDocument &document)
+bool isText(const QString &path)
 {
-    const QByteArray bytes = Docx::write(document);
+    return path.endsWith(textSuffix, Qt::CaseInsensitive);
+}
+
+const QString &endingOf(const QString &kind)
+{
+    return kind == QLatin1String("txt") ? textSuffix : kind == QLatin1String("html") ? oldSuffix : suffix;
+}
+
+bool writePlain(const QString &path, const QString &text)
+{
+    const QDateTime made = Created::of(path);
+    QSaveFile file(path);
+    const QByteArray bytes = text.toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+        return false;
+    Created::keep(path, made);
+    return true;
+}
+
+// What a document holds as plain text: no pictures, one line per paragraph.
+QString plainTextOf(const QTextDocument &document)
+{
+    QString text = document.toPlainText();
+    text.remove(QChar::ObjectReplacementCharacter);
+    text.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+    return text;
+}
+
+bool writeDocx(const QString &path, const QTextDocument &document, const QVariantList &tables = {},
+                const QVariantList &images = {}, bool numbered = false)
+{
+    const QByteArray bytes = Docx::write(document, tables, images, numbered);
     const QDateTime made = Created::of(path);
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
@@ -150,7 +184,92 @@ QString Document::name() const
 
 bool Document::blank() const
 {
-    return !m_onDisk && (!document() || document()->isEmpty());
+    return !m_onDisk && m_tables.isEmpty() && m_images.isEmpty() && (!document() || document()->isEmpty());
+}
+
+namespace {
+// What a table holds, without what its cells show, which follows from the rest.
+QVariantList typedOnly(const QVariantList &tables)
+{
+    QVariantList result;
+    for (const QVariant &found : tables) {
+        QVariantMap table = found.toMap();
+        QVariantList cells;
+        for (const QVariant &cell : table.value(QStringLiteral("cells")).toList()) {
+            QVariantMap one = cell.toMap();
+            one.remove(QStringLiteral("shown"));
+            cells.append(one);
+        }
+        table.insert(QStringLiteral("cells"), cells);
+        result.append(table);
+    }
+    return result;
+}
+} // namespace
+
+void Document::setTables(const QVariantList &tables)
+{
+    if (tables == m_tables || !tablesAllowed())
+        return;
+    // A change of only what the cells show is no change of the document.
+    if (typedOnly(tables) == typedOnly(m_tables)) {
+        m_tables = tables;
+        return;
+    }
+    m_tables = tables;
+    if (document())
+        document()->setModified(true);
+    ++m_revision;
+    emit contentChanged();
+    emit tablesChanged();
+}
+
+void Document::setImages(const QVariantList &images)
+{
+    if (images == m_images || !tablesAllowed())
+        return;
+    m_images = images;
+    if (document())
+        document()->setModified(true);
+    ++m_revision;
+    emit contentChanged();
+    emit imagesChanged();
+}
+
+void Document::setNumbered(bool numbered)
+{
+    if (numbered == m_numbered || (numbered && !tablesAllowed()))
+        return;
+    m_numbered = numbered;
+    if (document())
+        document()->setModified(true);
+    ++m_revision;
+    emit contentChanged();
+    emit numberedChanged();
+}
+
+void Document::setPageHeight(qreal height)
+{
+    height = height > 0 ? height : -1;
+    m_pageHeight = height;
+    if (document() && document()->pageSize().height() != height)
+        document()->setPageSize(QSizeF(document()->pageSize().width(), height));
+}
+
+bool Document::tablesAllowed() const
+{
+    return !isHtml(m_path) && !isText(m_path);
+}
+
+QString Document::kind() const
+{
+    return isHtml(m_path) ? QStringLiteral("html") : isText(m_path) ? QStringLiteral("txt")
+                                                                    : QStringLiteral("docx");
+}
+
+bool Document::plain() const
+{
+    return isText(m_path);
 }
 
 bool Document::modified() const
@@ -182,6 +301,9 @@ bool Document::isDocument(const QString &path) const
     QFile file(path);
     if (path.endsWith(suffix, Qt::CaseInsensitive))
         return file.open(QIODevice::ReadOnly) && file.read(4) == QByteArray("PK\x03\x04");
+    // Any text file, but not something else that was given the ending.
+    if (isText(path))
+        return file.open(QIODevice::ReadOnly) && !file.read(4096).contains('\0');
     return isHtml(path) && file.open(QIODevice::ReadOnly) && file.read(1024).contains(marker);
 }
 
@@ -226,7 +348,20 @@ void Document::begin(const QString &folder)
         m_path = base + QStringLiteral(" %1").arg(number) + suffix;
     m_onDisk = false;
     m_notice.clear();
+    if (!m_tables.isEmpty()) {
+        m_tables.clear();
+        emit tablesChanged();
+    }
+    if (!m_images.isEmpty()) {
+        m_images.clear();
+        emit imagesChanged();
+    }
+    if (m_numbered) {
+        m_numbered = false;
+        emit numberedChanged();
+    }
     document()->setHtml(withoutExternalContent(emptyHtml, document()->defaultFont()));
+    setPageHeight(m_pageHeight);
     document()->clearUndoRedoStacks();
     document()->setModified(false);
     emit pathChanged();
@@ -243,6 +378,31 @@ QString Document::load(const QString &path)
         return tr("The file could not be read.");
     const QByteArray bytes = file.readAll();
 
+    if (isText(path)) {
+        QStringDecoder decode(QStringConverter::Utf8, QStringConverter::Flag::Stateless);
+        QString text = decode(bytes);
+        // Not UTF-8: older files are most often Latin-1.
+        if (decode.hasError())
+            text = QString::fromLatin1(bytes);
+        if (text.startsWith(QChar::ByteOrderMark))
+            text.remove(0, 1);
+        text.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
+        document()->setPlainText(text);
+        document()->clearUndoRedoStacks();
+        document()->setModified(false);
+        m_tables.clear();
+        emit tablesChanged();
+        m_images.clear();
+        emit imagesChanged();
+        m_numbered = false;
+        emit numberedChanged();
+        m_path = path;
+        m_onDisk = true;
+        m_notice.clear();
+        emit pathChanged();
+        return QString();
+    }
+
     QString html;
     if (isHtml(path)) {
         html = QString::fromUtf8(bytes);
@@ -254,8 +414,15 @@ QString Document::load(const QString &path)
         html = read.toHtml();
     }
     document()->setHtml(withoutExternalContent(html, document()->defaultFont()));
+    setPageHeight(m_pageHeight);
     document()->clearUndoRedoStacks();
     document()->setModified(false);
+    m_tables = isHtml(path) ? QVariantList() : Docx::tables(bytes);
+    emit tablesChanged();
+    m_images = isHtml(path) ? QVariantList() : Docx::images(bytes);
+    emit imagesChanged();
+    m_numbered = !isHtml(path) && Docx::numberedHeadings(bytes);
+    emit numberedChanged();
     m_path = path;
     m_onDisk = true;
     m_notice.clear();
@@ -277,6 +444,11 @@ QString Document::load(const QString &path)
 
 QString Document::save(const QString &title)
 {
+    return saveAs(title, kind());
+}
+
+QString Document::saveAs(const QString &title, const QString &wanted)
+{
     if (!document() || m_path.isEmpty())
         return tr("There is no document to save.");
 
@@ -285,9 +457,50 @@ QString Document::save(const QString &title)
         return tr("Give the document a name.");
     if (name.contains(QLatin1Char('/')) || name.startsWith(QLatin1Char('.')))
         return tr("The name cannot contain / or start with a dot.");
+    const QString was = kind();
+    const QString becomes = wanted.isEmpty() ? was : wanted;
+    if (becomes != was && becomes != QLatin1String("docx") && becomes != QLatin1String("txt"))
+        return tr("Inks cannot keep a document as that.");
 
-    const QString target = QFileInfo(m_path).path() + QLatin1Char('/') + name
-            + (isHtml(m_path) ? oldSuffix : suffix);
+    const QString target = QFileInfo(m_path).path() + QLatin1Char('/') + name + endingOf(becomes);
+    const QString old = m_path;
+    const bool wasOnDisk = m_onDisk;
+    if (becomes != was) {
+        if (QFile::exists(target))
+            return tr("Another file already has that name.");
+        // Written from what is open, which is only changed once the file is there.
+        const bool written = becomes == QLatin1String("txt")
+                ? writePlain(target, plainTextOf(*document()))
+                : writeDocx(target, *document(), m_tables, m_images, m_numbered);
+        if (!written)
+            return tr("The document could not be saved.");
+        if (becomes == QLatin1String("txt")) {
+            const QString text = plainTextOf(*document());
+            document()->setPlainText(text);
+            document()->clearUndoRedoStacks();
+            if (!m_tables.isEmpty()) {
+                m_tables.clear();
+                emit tablesChanged();
+            }
+            if (!m_images.isEmpty()) {
+                m_images.clear();
+                emit imagesChanged();
+            }
+            if (m_numbered) {
+                m_numbered = false;
+                emit numberedChanged();
+            }
+        }
+        m_path = target;
+        m_onDisk = true;
+        m_notice.clear();
+        emit pathChanged();
+        document()->setModified(false);
+        if (wasOnDisk && QFile::exists(old))
+            return FolderModel::moveToTrash(old);
+        return QString();
+    }
+
     if (name != this->name()) {
         // A change of upper and lower case only is the same file on a Mac.
         const bool sameFile = target.compare(m_path, Qt::CaseInsensitive) == 0;
@@ -301,8 +514,10 @@ QString Document::save(const QString &title)
     // Another document may have taken the name since this one was started.
     if (!m_onDisk && QFile::exists(m_path))
         return tr("Another file already has that name.");
-    if (!(isHtml(m_path) ? writeHtml(m_path, document()->toHtml())
-                         : writeDocx(m_path, *document())))
+    const bool written = isText(m_path) ? writePlain(m_path, plainTextOf(*document()))
+            : isHtml(m_path) ? writeHtml(m_path, document()->toHtml())
+                             : writeDocx(m_path, *document(), m_tables, m_images, m_numbered);
+    if (!written)
         return tr("The document could not be saved.");
     m_onDisk = true;
     document()->setModified(false);
@@ -316,6 +531,84 @@ QTextCursor Document::cursor(int start, int end) const
     cursor.setPosition(qBound(0, start, last));
     cursor.setPosition(qBound(0, end, last), QTextCursor::KeepAnchor);
     return cursor;
+}
+
+int Document::headingLevel(int position) const
+{
+    if (!document())
+        return 0;
+    const int level = document()->findBlock(qBound(0, position, document()->characterCount() - 1))
+                              .blockFormat().headingLevel();
+    return level >= 1 && level <= Headings::highest ? level : 0;
+}
+
+void Document::setHeading(int start, int end, int level)
+{
+    if (!document())
+        return;
+    level = qBound(0, level, Headings::highest);
+    const QFont font = document()->defaultFont();
+    const double normal = font.pointSizeF() > 0 ? font.pointSizeF() : 14;
+    const int last = document()->characterCount() - 1;
+    const QTextBlock first = document()->findBlock(qBound(0, qMin(start, end), last));
+    const QTextBlock lastBlock = document()->findBlock(qBound(0, qMax(start, end), last));
+
+    QTextBlockFormat paragraph;
+    paragraph.setHeadingLevel(level);
+    QTextCharFormat look;
+    look.setFontPointSize(Headings::size(level, normal));
+    look.setFontWeight(level > 0 ? QFont::Bold : QFont::Normal);
+
+    // One step for undo.
+    QTextCursor edit(document());
+    edit.beginEditBlock();
+    for (QTextBlock block = first; block.isValid() && block.position() <= lastBlock.position();
+         block = block.next()) {
+        QTextCursor at(block);
+        at.mergeBlockFormat(paragraph);
+        // What is already written, and what is written next.
+        at.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        at.mergeCharFormat(look);
+        at.mergeBlockCharFormat(look);
+    }
+    edit.endEditBlock();
+    m_pending.clear();
+    emit pendingChanged();
+}
+
+QVariantList Document::headings() const
+{
+    QVariantList list;
+    if (!document())
+        return list;
+    // How far each level has counted. A level that has not been used yet counts as 1, so
+    // that a Title 3 straight after a Title 1 is 1.1.1.
+    int counted[Headings::highest + 1] = {};
+    for (QTextBlock block = document()->begin(); block.isValid(); block = block.next()) {
+        const int level = block.blockFormat().headingLevel();
+        if (level < 1 || level > Headings::highest)
+            continue;
+        QString text = block.text();
+        text.remove(QChar::ObjectReplacementCharacter);
+        text = text.simplified();
+        if (text.isEmpty())
+            continue;
+        QString number;
+        if (m_numbered) {
+            ++counted[level];
+            for (int deeper = level + 1; deeper <= Headings::highest; ++deeper)
+                counted[deeper] = 0;
+            for (int up = 1; up <= level; ++up) {
+                counted[up] = qMax(counted[up], 1);
+                number += (up > 1 ? QStringLiteral(".") : QString()) + QString::number(counted[up]);
+            }
+        }
+        list.append(QVariantMap{{QStringLiteral("level"), level},
+                                {QStringLiteral("text"), text.left(120)},
+                                {QStringLiteral("position"), block.position()},
+                                {QStringLiteral("number"), number}});
+    }
+    return list;
 }
 
 void Document::format(int start, int end, const QString &name, const QVariant &value)
@@ -433,6 +726,29 @@ QString Document::insertLink(int start, int end, const QString &address)
         selection.insertText(QStringLiteral(" "), before);
     }
     return QString();
+}
+
+QVariantMap Document::pictureFrom(const QString &path) const
+{
+    QImageReader reader(path);
+    reader.setAutoTransform(true);
+    QImage image = reader.read();
+    if (image.isNull())
+        return {{QStringLiteral("error"), tr("The picture could not be read.")}};
+    if (image.width() > maxImageWidth)
+        image = image.scaledToWidth(maxImageWidth, Qt::SmoothTransformation);
+    const bool alpha = image.hasAlphaChannel();
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, alpha ? "PNG" : "JPG", alpha ? -1 : 85);
+    // On the page it starts out no wider than half of it.
+    const double scale = image.width() > 360 ? 360.0 / image.width() : 1.0;
+    return {{QStringLiteral("source"),
+             QLatin1String(alpha ? "data:image/png;base64," : "data:image/jpeg;base64,")
+                     + QString::fromLatin1(bytes.toBase64())},
+            {QStringLiteral("width"), qRound(image.width() * scale)},
+            {QStringLiteral("height"), qRound(image.height() * scale)}};
 }
 
 QString Document::insertImage(int position, const QString &imagePath)

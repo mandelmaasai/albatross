@@ -8,7 +8,7 @@ function crumbs(root, folder) {
         const names = { onedrive: "OneDrive", googledrive: "Google Drive", dropbox: "Dropbox" }
         return [{ name: names[cloud[1]] ?? "Cloud drive", path: folder }]
     }
-    const list = [{ name: "Hard drive", path: root }]
+    const list = [{ name: "Computer", path: root }]
     if (!folder.startsWith(root + "/"))
         return list
     let here = root
@@ -26,7 +26,7 @@ function isSpreadsheet(path) {
 
 // The ending of an Inks document, such as ".docx", or an empty string.
 function documentEnding(name) {
-    const found = /\.(docx|html)$/i.exec(name)
+    const found = /\.(docx|html|txt)$/i.exec(name)
     return found ? found[0] : ""
 }
 

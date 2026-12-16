@@ -1,103 +1,86 @@
 import QtQuick
 
-// The page in Settings about the one who is logged in.
+// The page in Settings about the one who is logged in. The windows for changing the
+// picture and the password are in SettingsView, which covers all of Settings.
 Column {
     id: page
 
     required property Profiles profiles
-    property string problem
+    // The password was just changed.
     property bool changed: false
 
-    function change() {
-        changed = false
-        if (next.text !== again.text) {
-            problem = "The two new passwords are not the same."
-            return
-        }
-        problem = profiles.changePassword(present.text, next.text)
-        if (problem === "") {
-            changed = true
-            present.text = ""
-            next.text = ""
-            again.text = ""
-        }
+    signal pictureRequested()
+    signal passwordRequested()
+
+    // Back from one of the windows, to the button that opened it.
+    function focusPicture() {
+        changePicture.forceActiveFocus()
+    }
+    function focusPassword() {
+        changePassword.forceActiveFocus()
     }
 
     spacing: 12
 
-    Text {
-        width: parent.width
-        elide: Text.ElideRight
-        text: "Logged in as " + page.profiles.currentName
-        textFormat: Text.PlainText
-        color: Theme.text
-        font.pixelSize: 22
+    Row {
+        spacing: 16
+
+        Avatar {
+            objectName: "profilePicture"
+            anchors.verticalCenter: parent.verticalCenter
+            size: 72
+            name: page.profiles.currentName
+            picture: page.profiles.currentAvatar
+        }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            width: page.width - 72 - 16
+            elide: Text.ElideRight
+            text: "Logged in as " + page.profiles.currentName
+            textFormat: Text.PlainText
+            color: Theme.text
+            font.pixelSize: 22
+        }
     }
     BarButton {
         id: logOut
 
         objectName: "logOut"
         text: "Log out"
-        KeyNavigation.down: present
+        KeyNavigation.down: changePicture
         onClicked: {
             page.profiles.logOut()
             Qt.exit(page.profiles.exitCode)
         }
     }
+    BarButton {
+        id: changePicture
 
-    Text {
-        topPadding: 20
-        text: "Change password"
-        color: Theme.text
-        font.pixelSize: 18
-        font.bold: true
-    }
-    Field {
-        id: present
-
-        inputName: "presentPassword"
-        secret: true
-        placeholder: "Present password"
-        onAccepted: next.forceActiveFocus()
+        objectName: "changePicture"
+        text: "Change picture"
         KeyNavigation.up: logOut
-        KeyNavigation.down: next
+        KeyNavigation.down: changePassword
+        onClicked: page.pictureRequested()
     }
-    Field {
-        id: next
+    BarButton {
+        id: changePassword
 
-        inputName: "nextPassword"
-        secret: true
-        placeholder: "New password"
-        onAccepted: again.forceActiveFocus()
-        KeyNavigation.up: present
-        KeyNavigation.down: again
-    }
-    Field {
-        id: again
-
-        inputName: "againPassword"
-        secret: true
-        placeholder: "New password once more"
-        onAccepted: page.change()
-        KeyNavigation.up: next
-        KeyNavigation.down: save
+        objectName: "changePassword"
+        text: "Change password"
+        KeyNavigation.up: changePicture
+        onClicked: {
+            page.changed = false
+            page.passwordRequested()
+        }
     }
     Text {
         objectName: "passwordResult"
         width: parent.width
         wrapMode: Text.Wrap
-        visible: text !== ""
-        text: page.problem !== "" ? page.problem : page.changed ? "The password is changed." : ""
-        color: page.problem !== "" ? Theme.danger : Theme.muted
+        visible: page.changed
+        text: "The password is changed."
+        color: Theme.muted
         font.pixelSize: 15
-    }
-    BarButton {
-        id: save
-
-        objectName: "changePassword"
-        text: "Change"
-        Keys.onUpPressed: again.forceActiveFocus()
-        onClicked: page.change()
     }
 
     Text {

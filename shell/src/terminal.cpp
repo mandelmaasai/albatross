@@ -344,7 +344,7 @@ Terminal::~Terminal()
     vterm_free(d->vt);
 }
 
-void Terminal::start()
+void Terminal::start(const QString &command)
 {
     if (d->fd >= 0)
         return;
@@ -371,7 +371,11 @@ void Terminal::start()
     for (QByteArray &variable : variables)
         environment.push_back(variable.data());
     environment.push_back(nullptr);
-    char *arguments[] = {name.data(), nullptr};
+    QByteArray run = command.toLocal8Bit();
+    char dashC[] = "-c";
+    char *arguments[] = {name.data(), dashC, run.data(), nullptr};
+    if (command.isEmpty())
+        arguments[1] = nullptr;
     const QByteArray home = QFile::encodeName(QDir::homePath());
 
     winsize size{};
@@ -687,7 +691,7 @@ struct Terminal::Session
 bool Terminal::available() { return false; }
 Terminal::Terminal(QQuickItem *parent) : QQuickPaintedItem(parent) {}
 Terminal::~Terminal() = default;
-void Terminal::start() {}
+void Terminal::start(const QString &) {}
 void Terminal::sendEscape() {}
 QString Terminal::screenText() const { return {}; }
 void Terminal::paint(QPainter *) {}

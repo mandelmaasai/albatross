@@ -42,7 +42,7 @@ FocusScope {
     property var dragged: []
     // What the name dialog renames; empty when it makes a new folder.
     property string renaming: ""
-    // What Move and Delete are about to act on.
+    // What Move and Remove are about to act on.
     property var chosen: []
 
     readonly property alias folderModel: folders
@@ -143,6 +143,15 @@ FocusScope {
         message = error
     }
 
+    // Ctrl and a click: marks this file with the one that is chosen, to handle together.
+    function markMore(path) {
+        if (marked.length === 0 && selected !== "") {
+            mark(selected)
+            selected = ""
+        }
+        mark(path)
+    }
+
     function mark(path) {
         marked = marked.includes(path) ? marked.filter(other => other !== path)
                                        : marked.concat([path])
@@ -230,7 +239,7 @@ FocusScope {
     // Shows what On Deck points at.
     function openPath(path) {
         if (!folders.isInside(path) || isNaN(folders.modifiedAt(path).getTime()))
-            message = "It has been moved or deleted."
+            message = "It has been moved or removed."
         else if (folders.isFolder(path))
             show(path)
         else if (Paths.isSpreadsheet(path) || reader.isDocument(path))
@@ -560,7 +569,7 @@ FocusScope {
 
                     objectName: "tab-harddrive"
                     y: 8
-                    text: "Hard drive"
+                    text: "Computer"
                     icon: "harddrive.svg"
                     checked: files.drive === ""
                     KeyNavigation.backtab: topBar.homeButton
@@ -653,7 +662,7 @@ FocusScope {
             Text {
                 x: 48
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Hard drive"
+                text: "Computer"
                 color: Theme.text
                 font.pixelSize: 18
                 font.bold: true
@@ -764,6 +773,9 @@ FocusScope {
 
                 readonly property bool current: files.drive === "" && !files.inTrash
                                                 && filePath === files.currentPath
+                // The folder that one is in, and those above it, are drawn open.
+                readonly property bool onTheWay: files.drive === "" && !files.inTrash
+                        && (current || files.currentPath.startsWith(filePath + "/"))
 
                 implicitWidth: tree.width
                 implicitHeight: 44
@@ -779,18 +791,36 @@ FocusScope {
                     onDropped: files.moveTo(files.dragged, node.filePath)
                 }
 
+                // A line from the folder above, so that one sees what lies in what.
+                Rectangle {
+                    visible: node.depth > 0
+                    x: (node.depth - 1) * 18 + 22
+                    width: 2
+                    height: parent.height
+                    color: Theme.line
+                }
+                Image {
+                    id: folderPicture
+
+                    objectName: "treeIcon-" + node.fileName
+                    x: 44 + node.depth * 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: node.expanded || node.onTheWay ? "images/folder-open.svg" : "images/folder-closed.svg"
+                    sourceSize: Qt.size(28, 28)
+                }
                 Text {
                     id: label
 
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    anchors.leftMargin: 44 + node.depth * 18
+                    anchors.leftMargin: 80 + node.depth * 18
                     anchors.rightMargin: 46
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
                     text: node.fileName
-                    color: Theme.text
+                    color: node.current ? Theme.accent : Theme.text
                     font.pixelSize: 17
+                    font.bold: node.current || node.onTheWay
                 }
 
                 MouseArea {
@@ -801,7 +831,7 @@ FocusScope {
                     }
                 }
 
-                // Three dots, for Rename, Move, Delete and On Deck.
+                // Three dots, for Rename, Move, Remove and On Deck.
                 Item {
                     id: folderDots
 
@@ -981,7 +1011,8 @@ FocusScope {
 
                 objectName: "deleteButton"
                 visible: files.targets.length > 0
-                text: "Delete"
+                danger: true
+                text: "Remove"
                 KeyNavigation.tab: deckButton
                 KeyNavigation.backtab: moveButton
                 onClicked: files.askToDelete(files.targets)
@@ -991,30 +1022,12 @@ FocusScope {
 
                 objectName: "deckButton"
                 visible: files.targets.length > 0
+                picture: "images/apps/ondeck.svg"
                 text: files.targets.length === 1 && Deck.has(files.targets[0])
-                      ? "Take off deck" : "+ On Deck"
-                KeyNavigation.tab: selectButton
+                      ? "Take off deck" : "On Deck"
+                KeyNavigation.tab: createButton
                 KeyNavigation.backtab: deleteButton
                 onClicked: files.toggleDeck()
-            }
-            // Marks the file, and then others that are clicked.
-            BarButton {
-                id: selectButton
-
-                objectName: "selectButton"
-                visible: files.targets.length > 0
-                text: files.marked.length > 0 ? "Done" : "Select"
-                KeyNavigation.tab: createButton
-                KeyNavigation.backtab: deckButton
-                onClicked: {
-                    list.forceActiveFocus()
-                    if (files.marked.length > 0) {
-                        files.clearSelection()
-                        return
-                    }
-                    files.mark(files.selected)
-                    files.selected = ""
-                }
             }
             BarButton {
                 id: createButton
@@ -1022,7 +1035,7 @@ FocusScope {
                 objectName: "createButton"
                 text: "+ Create"
                 KeyNavigation.tab: crumbs
-                KeyNavigation.backtab: selectButton
+                KeyNavigation.backtab: files.targets.length > 0 ? deckButton : renameButton
                 onClicked: menu.visible ? files.closeMenu() : files.openMenu()
             }
         }
@@ -1236,7 +1249,18 @@ FocusScope {
             enabled: fileRow.fileIsDir && !files.dragged.includes(fileRow.filePath)
             onDropped: files.moveTo(files.dragged, fileRow.filePath)
         }
+        // With Ctrl held, a file is marked with the others, and can be handled together.
         TapHandler {
+            acceptedModifiers: Qt.ControlModifier
+            enabled: !fileRow.fileIsDir
+            onTapped: {
+                fileRow.ListView.view.currentIndex = fileRow.index
+                fileRow.ListView.view.forceActiveFocus()
+                files.markMore(fileRow.filePath)
+            }
+        }
+        TapHandler {
+            acceptedModifiers: Qt.NoModifier
             onTapped: {
                 fileRow.ListView.view.currentIndex = fileRow.index
                 fileRow.ListView.view.forceActiveFocus()
@@ -1323,7 +1347,7 @@ FocusScope {
                 id: restoreButton
 
                 objectName: "restoreButton"
-                text: "Restore"
+                text: "Put back"
                 enabled: files.trashItems.length > 0
                 KeyNavigation.tab: purgeButton
                 KeyNavigation.backtab: tree
@@ -1335,7 +1359,8 @@ FocusScope {
                 id: purgeButton
 
                 objectName: "purgeButton"
-                text: "Delete forever"
+                danger: true
+                text: "Remove forever"
                 enabled: files.trashItems.length > 0
                 KeyNavigation.tab: emptyButton
                 KeyNavigation.backtab: restoreButton
@@ -1348,7 +1373,8 @@ FocusScope {
                 id: emptyButton
 
                 objectName: "emptyButton"
-                text: "Empty trash"
+                danger: true
+                text: "Empty"
                 enabled: files.trashItems.length > 0
                 KeyNavigation.tab: trashList
                 KeyNavigation.backtab: purgeButton
@@ -1815,7 +1841,8 @@ FocusScope {
 
                     objectName: "menuDelete"
                     width: 184
-                    text: "Delete"
+                    danger: true
+                    text: "Remove"
                     KeyNavigation.tab: menuDeck
                     KeyNavigation.down: menuDeck
                     KeyNavigation.backtab: menuMove
@@ -1950,7 +1977,7 @@ FocusScope {
     Sheet {
         id: deleteSheet
 
-        title: "Delete?"
+        title: "Remove?"
         panelHeight: 210
         onDismissed: files.closeOverlay(deleteSheet)
 
@@ -1959,7 +1986,7 @@ FocusScope {
             wrapMode: Text.Wrap
             text: (files.chosen.length === 1 ? "“" + files.fileName(files.chosen[0]) + "” is"
                                              : files.chosen.length + " items are")
-                  + " moved to the trash, where it can be restored."
+                  + " put in the trash. You can put " + (files.chosen.length === 1 ? "it" : "them") + " back."
             color: Theme.label
             font.pixelSize: 16
         }
@@ -1982,7 +2009,8 @@ FocusScope {
                 id: confirmDelete
 
                 objectName: "confirmDeleteButton"
-                text: "Delete"
+                danger: true
+                text: "Remove"
                 KeyNavigation.tab: keepFiles
                 KeyNavigation.backtab: keepFiles
                 KeyNavigation.left: keepFiles
@@ -1998,16 +2026,16 @@ FocusScope {
         id: purgeSheet
 
         objectName: "purgeSheet"
-        title: "Delete for good?"
+        title: "Remove for good?"
         panelHeight: 210
         onDismissed: files.closePurge()
 
         Text {
             width: parent.width
             wrapMode: Text.Wrap
-            text: (files.purging === "" ? "Everything in the trash is deleted."
-                                        : "“" + files.fileName(files.purging) + "” is deleted.")
-                  + " It cannot be brought back."
+            text: (files.purging === "" ? "Everything in the trash is removed."
+                                        : "“" + files.fileName(files.purging) + "” is removed.")
+                  + " It cannot be put back."
             color: Theme.label
             font.pixelSize: 16
         }
@@ -2030,7 +2058,8 @@ FocusScope {
                 id: confirmPurge
 
                 objectName: "confirmPurgeButton"
-                text: "Delete forever"
+                danger: true
+                text: "Remove forever"
                 KeyNavigation.tab: keepTrash
                 KeyNavigation.backtab: keepTrash
                 KeyNavigation.left: keepTrash
