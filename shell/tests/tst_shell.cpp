@@ -4783,6 +4783,8 @@ private slots:
         m_window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(m_window));
         QTRY_VERIFY(find("profile-Ada"));
+        // Others are added in Settings, so there is no button for it here.
+        QVERIFY(!find("addProfile"));
         QCOMPARE(find("profileList")->property("activeFocus").toBool(), true);
         QTest::qWait(300);
         screenshot("profile-choose");
@@ -4792,7 +4794,7 @@ private slots:
         screenshot("profile-password");
         press(Qt::Key_Escape); // Back to the profiles.
         QTRY_VERIFY(find("profileList")->property("activeFocus").toBool());
-        QVERIFY(!visible("loginPassword"));
+        QTRY_VERIFY(!visible("loginPassword")); // It goes softly.
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "loginPassword");
         type("wrong");
@@ -4856,6 +4858,95 @@ private slots:
         QVERIFY(profiles.currentAvatar().isEmpty());
         QVERIFY(!QFileInfo::exists(base + "/.config/albatross/avatars/" + ada + ".png"));
         profiles.logOut();
+        qunsetenv("ALBATROSS_BASE_HOME");
+        qputenv("HOME", home);
+    }
+
+    // There can be five profiles, and no more.
+    void thereCanBeFiveProfiles()
+    {
+        const QString base = m_outside + "/five-profiles-test";
+        QVERIFY(QDir().mkpath(base));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        Profiles profiles;
+        QCOMPARE(Profiles::most(), 5);
+        QCOMPARE(profiles.create("Ada", "secret"), QString());
+        for (const char *name : {"Ben", "Cy", "Di", "Ed"})
+            QCOMPARE(profiles.create(name, "hidden", "secret"), QString());
+        QCOMPARE(profiles.list().size(), 5);
+        const QString refused = profiles.create("Fay", "hidden", "secret");
+        QVERIFY2(refused.contains("5 profiles"), qPrintable(refused));
+        QCOMPARE(profiles.list().size(), 5);
+        profiles.logOut();
+        qunsetenv("ALBATROSS_BASE_HOME");
+        qputenv("HOME", home);
+    }
+
+    // The owner adds profiles in Settings, with their own password, up to five.
+    void theOwnerAddsProfilesInSettings()
+    {
+        const QString base = m_outside + "/settings-add-test";
+        QVERIFY(QDir().mkpath(base));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        Profiles profiles;
+        QCOMPARE(profiles.create("Ada", "secret"), QString());
+        QVERIFY(profiles.logIn(profiles.list().first().toMap().value("id").toString(), "secret"));
+        QSignalSpy restarts(&m_engine, &QQmlEngine::exit);
+        QObject::disconnect(&m_engine, &QQmlEngine::exit, QCoreApplication::instance(), nullptr);
+
+        clickApp("app-Settings");
+        QTRY_VERIFY(find("topic-Profile") && visible("logOut"));
+        QTRY_VERIFY(visible("profileBlock"));
+        QCOMPARE(text("profileCount"), "1 of 5 profiles.");
+        QVERIFY(!visible("ownerOnly"));
+        QVERIFY(find("profileEntry-Ada"));
+
+        // From the password button down into the form.
+        press(Qt::Key_Right);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        QTRY_COMPARE(focused(), "newName");
+        type("Ben");
+        press(Qt::Key_Down);
+        type("hidden");
+        press(Qt::Key_Down);
+        type("hidden");
+        press(Qt::Key_Down);
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("addProfileProblem"), "That is not the password of Ada.");
+        QCOMPARE(profiles.list().size(), 1);
+        clearText("ownerPassword");
+        type("secret");
+        screenshot("profile-add");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("addProfileResult"), "Ben is added.");
+        QTRY_COMPARE(text("profileCount"), "2 of 5 profiles.");
+        QVERIFY(find("profileEntry-Ben"));
+        QVERIFY(!visible("addProfileProblem"));
+
+        // The rest are made elsewhere, and the form says no when there is no room.
+        for (const char *name : {"Cy", "Di", "Ed"})
+            QCOMPARE(profiles.create(name, "hidden", "secret"), QString());
+        QTRY_VERIFY(find("newName"));
+        QVERIFY(QMetaObject::invokeMethod(find("newName"), "forceActiveFocus"));
+        type("Fay");
+        press(Qt::Key_Down);
+        type("hidden");
+        press(Qt::Key_Down);
+        type("hidden");
+        press(Qt::Key_Down);
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(text("addProfileProblem").contains("5 profiles"));
+        QCOMPARE(profiles.list().size(), 5);
+
+        clickItem("logOut");
+        QTRY_COMPARE(restarts.size(), 1);
+        closeWithEscape();
         qunsetenv("ALBATROSS_BASE_HOME");
         qputenv("HOME", home);
     }

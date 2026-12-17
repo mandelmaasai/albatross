@@ -19,7 +19,7 @@ Then, from the root of the repository:
 
 Quit with Cmd+Q.
 
-At the first start you create your profile: a name and a password. It takes over the documents, settings and linked services that are already there. Later you log in at the start, and log out under **Settings, Profile**. New profiles are made on the login screen, with the first profile's password. Each has its own documents, settings, accounts and chats.
+At the first start you create your profile: a name and a password. It takes over the documents, settings and linked services that are already there. Later you log in at the start, and log out under **Settings, Profile**. The first profile (the owner) adds the others, up to 5, under **Settings, Profile**, with their own password. Each has its own documents, settings, accounts and chats.
 
 Installed on Linux, each profile is a user of the system (see `distro/README.md`). On the Mac and from a build folder it is a stand-in: the password closes Albatross, not the files. If you forget it, remove `~/.config/albatross/profiles.json` and the profiles are made anew. The first one gets the same files back; the files of the others stay in `~/.local/share/albatross-profiles` but have to be moved by hand.
 
