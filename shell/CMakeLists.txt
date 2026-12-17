@@ -168,7 +168,8 @@ qt_add_qml_module(albatross_ui
         src/created.cpp
         src/fonts.h
         src/fonts.cpp
-    RESOURCES ${images} ${fonts} registered-apps.json
+    # intro.mp4 is the film that opens the login screen, see Login.qml.
+    RESOURCES ${images} ${fonts} registered-apps.json images/intro.mp4
 )
 target_include_directories(albatross_ui PUBLIC src)
 target_link_libraries(albatross_ui PUBLIC Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick

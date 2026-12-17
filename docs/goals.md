@@ -19,8 +19,9 @@
 | Age of supported computers | about 10 years | not tried |
 | Minimum RAM | 2 GB | not tried |
 | RAM use when idle | under 500 MB | not measured |
+| RAM use with three typical apps open (the browser, the terminal and Diggy) | to be decided | not measured |
 
-Proposed method: the `used` column of `free -m`, one minute after startup with no programs open.
+Proposed method: the `used` column of `free -m`, one minute after startup with no programs open. With three apps open, the same, one minute after the last was opened and left alone; and the memory of each process (`smem`, the PSS column).
 
 ## First milestone
 

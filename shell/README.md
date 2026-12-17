@@ -89,6 +89,7 @@ There is no gamepad support yet, and touch is untried.
 - `ServiceTabs.qml` tabs of services on the web, shared by `Squid.qml` and `Robin.qml` (Robin Email)
 - `Glass.qml` and `src/frost.cpp` the blurred circles around the bird and the buttons by it
 - `HomeButton.qml` the albatross button and its circle
+- `SwitchButton.qml` the button beside it, which asks (through `Switching.qml`) for the list of open apps; `Switcher.qml` is that list, a row of cards. `Main.qml` keeps the open apps (`sessions`, at most `mostOpen`) and, with `OtherWindows`, the windows of other programs
 - `Browser.qml` web page with address bar (prototype on Mac only)
 - `FileManager.qml` Diggy
 - `InkTable.qml` a table in Inks, with its own Spreadsheet, and `InkPicture.qml` a picture that floats

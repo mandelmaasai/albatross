@@ -59,7 +59,7 @@ FocusScope {
 
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
-        height: switcher.cardHeight + 120
+        height: switcher.cardHeight + 150
         color: "#e6f5f5f4"
 
         MouseArea {
@@ -181,6 +181,8 @@ FocusScope {
                             anchors.margins: 1
                             visible: card.modelData.thumb !== ""
                             source: card.modelData.thumb
+                            // The background is a large picture, which is not to be held whole.
+                            sourceSize.width: 640
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
                             cache: false

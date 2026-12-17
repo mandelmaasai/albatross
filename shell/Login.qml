@@ -128,6 +128,106 @@ Window {
         color: "#66000000"
     }
 
+    // The film that opens the screen, played once and without sound. It lies over the
+    // picture: the albatross flies, the film goes dark, and then the picture is what is
+    // left. The card below is there all the time, so nobody has to wait for it.
+    property bool intro: true
+    // Set when the first picture of the film has been shown.
+    property bool started: false
+    readonly property int filmLength: 9000
+    readonly property int fadeTime: 1000
+
+    // Over, or never begun: the film could not be played, or it took too long to start.
+    function finishIntro() {
+        if (!intro || fadeOut.running)
+            return
+        if (started)
+            fadeOut.start()
+        else
+            intro = false
+    }
+
+    // Whatever goes wrong, the film must never be in the way of logging in.
+    Timer {
+        interval: 4000
+        running: window.intro && !window.started
+        onTriggered: window.intro = false
+    }
+    Timer {
+        interval: window.filmLength + 6000
+        running: window.intro
+        onTriggered: window.intro = false
+    }
+
+    Rectangle {
+        id: curtain
+
+        anchors.fill: parent
+        visible: window.intro
+        // The colour of the first picture, so that nothing is seen to change.
+        color: "#f9f9f9"
+
+        NumberAnimation on opacity {
+            id: fadeOut
+
+            running: false
+            from: 1
+            to: 0
+            duration: window.fadeTime
+            onFinished: window.intro = false
+        }
+
+        // Its type is unknown here, so as not to load Qt Multimedia for nothing.
+        Loader {
+            id: film
+
+            anchors.fill: parent
+            active: window.intro
+            source: "VideoClip.qml"
+            // qmllint disable missing-property
+            onLoaded: {
+                item.cover = true
+                item.loops = 1
+                item.source = Qt.resolvedUrl("images/intro.mp4")
+            }
+            onStatusChanged: {
+                if (status === Loader.Error)
+                    window.intro = false
+            }
+            // qmllint enable missing-property
+
+            Connections {
+                target: film.item
+
+                // qmllint disable missing-property
+                function onPositionChanged() {
+                    if (film.item.position > 0)
+                        window.started = true
+                }
+                function onFailedChanged() {
+                    if (film.item.failed)
+                        window.intro = false
+                }
+                function onEnded() {
+                    window.finishIntro()
+                }
+                // qmllint enable missing-property
+            }
+        }
+
+        // Goes dark during the last second of the film.
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+            opacity: {
+                // qmllint disable missing-property
+                const at = film.item ? film.item.position : 0
+                // qmllint enable missing-property
+                return Math.max(0, Math.min(1, (at - (window.filmLength - window.fadeTime)) / window.fadeTime))
+            }
+        }
+    }
+
     // Drawn on a 1280×720 surface that is scaled to the window, as the rest.
     Item {
         id: surface
@@ -148,6 +248,15 @@ Window {
             x: 90
             anchors.verticalCenter: parent.verticalCenter
             spacing: 22
+            // The film has the name in it at first, and white writing would not be
+            // seen on it. It comes as the film gives way to the picture.
+            opacity: !window.intro || fadeOut.running ? 1 : 0
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: window.fadeTime
+                }
+            }
 
             Image {
                 source: "images/wordmark.png"

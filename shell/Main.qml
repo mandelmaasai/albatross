@@ -257,7 +257,7 @@ Window {
         const thumbOf = key => thumbs[key] ? thumbs[key].url : ""
         const entries = sessions.map(session => ({
             kind: "own", key: session.group, name: session.name, used: session.used,
-            picture: session.icon !== "" ? "images/apps/" + session.icon : "",
+            picture: pictureOf(session),
             thumb: thumbOf(session.group),
             current: !outside && session.group === shownKey
         })).concat(OtherWindows.list.map(found => {
@@ -270,9 +270,18 @@ Window {
             }
         }))
         entries.sort((a, b) => b.used - a.used)
+        // The home screen is shown by its background.
         entries.unshift({ kind: "home", name: "Home", picture: "images/bird.svg",
-                          thumb: thumbOf("home"), current: !outside && shownKey === "" })
+                          thumb: Qt.resolvedUrl(wallpaper.source), current: !outside && shownKey === "" })
         return entries
+    }
+
+    // The icon of an app that is open. A few are opened from buttons, which have none of their own.
+    function pictureOf(session) {
+        if (session.icon !== "")
+            return "images/apps/" + session.icon
+        return ({ settings: "images/gear.svg", wifi: "images/network/wifi-3.svg",
+                  ondeck: "images/apps/ondeck.svg" })[session.group] ?? ""
     }
 
     // A small picture of each app as it was left, for the list. Taken when one
@@ -296,19 +305,22 @@ Window {
     function showSwitcher() {
         if (switcher.visible || switcherAsked)
             return
-        switcherFocus = Window.activeFocusItem
+        switcherFocus = window.activeFocusItem
         const front = OtherWindows.list.find(found => found.front)
         const finish = () => {
             switcherAsked = false
             switcher.entries = openEntries()
             switcherFrom = front ? front.id : 0
-            if (front)
+            if (front) {
                 OtherWindows.showAlbatross()
+                window.requestActivate()
+            }
             switcher.begin()
         }
-        // What is on screen is seen as it is now. A window of another program is
-        // over Albatross, and a page that waits for a browser has nothing to show.
-        const key = shownKey !== "" ? shownKey : openedApp === "" ? "home" : ""
+        // An app on screen is seen as it is now. Nothing is taken of the home
+        // screen, which is shown by its background, or while a window of another
+        // program is over Albatross.
+        const key = shownKey
         if (front || key === "") {
             finish()
             return
@@ -345,6 +357,7 @@ Window {
         } else if (entry.kind === "home") {
             showHome()
             OtherWindows.showAlbatross()
+            window.requestActivate()
             stage.forceActiveFocus()
         } else if (entry.current && from === 0) {
             // Already there.
@@ -365,6 +378,7 @@ Window {
             sessions = [Object.assign({}, session, { used: Date.now() })]
                        .concat(sessions.filter(found => found.group !== session.group))
             OtherWindows.showAlbatross()
+            window.requestActivate()
         }
     }
 

@@ -2240,8 +2240,13 @@ private slots:
             QTest::mouseMove(m_window, grip + QPoint(step * 10, step * 8));
         QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, grip + QPoint(100, 80));
         QTest::qWait(200);
-        QVERIFY2(table()->property("relX").toDouble() > x0 + 60, "The mouse moved it");
-        QVERIFY(table()->property("relY").toDouble() > y0 + 40);
+        // The numbers are in the message, so that a failure on another computer says why.
+        const QByteArray where = QStringLiteral("from %1,%2 to %3,%4, room %5, width %6, grip at %7,%8")
+                .arg(x0).arg(y0).arg(table()->property("relX").toDouble()).arg(table()->property("relY").toDouble())
+                .arg(table()->property("room").toDouble()).arg(table()->property("width").toDouble())
+                .arg(grip.x()).arg(grip.y()).toUtf8();
+        QVERIFY2(table()->property("relX").toDouble() > x0 + 60, where.constData());
+        QVERIFY2(table()->property("relY").toDouble() > y0 + 40, where.constData());
         const double x1 = table()->property("relX").toDouble();
         const double y1 = table()->property("relY").toDouble();
         // It cannot be put outside the sheet.
@@ -4166,6 +4171,127 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(m_window));
     }
 
+    // The apps that were used last stay open, at most three together with other
+    // programs' windows, and one goes between them with the button by the albatross.
+    void appsStayOpenAndOneGoesBetweenThem()
+    {
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        auto *strip = m_window->findChild<QQuickWindow *>("strip");
+        QVERIFY(others && strip);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(200);
+        const auto groups = [&] {
+            QStringList found;
+            const QVariantList sessions = m_window->property("sessions").toList();
+            for (const QVariant &session : sessions)
+                found << session.toMap().value("group").toString();
+            found.sort();
+            return found;
+        };
+        const auto open = [&](const char *name, const char *view) {
+            const QVariant app = QVariantMap{{"name", name}, {"view", view}};
+            QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, app)));
+            QTest::qWait(100);
+        };
+
+        clickApp("app-Settings");
+        QCOMPARE(opened(), "Settings");
+        clickVisible("switchButton");
+        QTRY_VERIFY(visible("switcher"));
+        // Home, and the app that is open. The keyboard is on the one to go to.
+        QVERIFY(find("switch-Home") && find("switch-Settings"));
+        QTRY_COMPARE(focused(), "switch-Home");
+        screenshot("switcher-two");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("switcher"));
+        QCOMPARE(opened(), "Settings"); // Closing the list stays where it was.
+
+        clickVisible("switchButton");
+        QTRY_VERIFY(visible("switcher"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("switcher"));
+        QCOMPARE(opened(), "");
+        // Settings is open behind the home screen.
+        QCOMPARE(groups(), QStringList{"settings"});
+
+        clickApp("app-Diggy");
+        QCOMPARE(opened(), "Diggy");
+        open("Wi-Fi", "wifi");
+        QTRY_COMPARE(opened(), "Wi-Fi");
+        open("On Deck", "ondeck");
+        // A fourth: the one left alone the longest is closed.
+        QTRY_COMPARE(groups(), (QStringList{"files", "ondeck", "wifi"}));
+        QTRY_VERIFY(!find("topicList"));
+
+        clickVisible("switchButton");
+        QTRY_VERIFY(visible("switcher"));
+        screenshot("switcher");
+        QVERIFY(find("switch-Home") && find("switch-On Deck") && find("switch-Wi-Fi")
+                && find("switch-Diggy"));
+        // The one used before this one has the keyboard.
+        QTRY_COMPARE(focused(), "switch-Wi-Fi");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "switch-Diggy");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(opened(), "Diggy");
+        QVERIFY(!visible("switcher"));
+        QVERIFY(visible("folderTree"));
+        QTRY_VERIFY(focused() != "" && focused() != "switchButton");
+        // Closing is as always: the one on screen, and the others stay.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QCOMPARE(opened(), "");
+        QCOMPARE(groups(), (QStringList{"ondeck", "wifi"}));
+
+        // Another program's window counts too. The keys of the list are the same.
+        QSignalSpy closing(others, &OtherWindows::closeAsked);
+        QSignalSpy bringing(others, &OtherWindows::activateAsked);
+        others->update(1, "albatross", "Albatross", true);
+        QTest::qWait(10);
+        others->update(2, "firefox-esr", "A page", true);
+        others->update(1, "albatross", "Albatross", false);
+        QTRY_VERIFY(strip->isVisible());
+        QCOMPARE(groups(), (QStringList{"ondeck", "wifi"})); // Three: nothing is closed.
+        QTest::qWait(10);
+        others->update(3, "org.gnome.TextEditor", "Notes", true);
+        // Four: the oldest of Albatross's own goes.
+        QTRY_COMPARE(groups(), (QStringList{"ondeck"}));
+        QCOMPARE(closing.count(), 0);
+
+        auto *button = strip->findChild<QQuickItem *>("stripSwitch");
+        QVERIFY(button && button->width() >= 64);
+        const QPoint middle
+                = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
+        QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, middle);
+        QTRY_VERIFY(visible("switcher"));
+        QVERIFY(find("switch-A page") && find("switch-Notes") && find("switch-On Deck"));
+        screenshot("switcher-windows");
+        // Nothing chosen: back to the window it came from.
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("switcher"));
+        QCOMPARE(bringing.count(), 1);
+        QCOMPARE(bringing.last().first().toULongLong(), 3u);
+
+        QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, middle);
+        QTRY_VERIFY(visible("switcher"));
+        clickApp("switch-A page");
+        QTRY_VERIFY(!visible("switcher"));
+        QCOMPARE(bringing.count(), 2);
+        QCOMPARE(bringing.last().first().toULongLong(), 2u);
+
+        // And one more window pushes the oldest window out.
+        QTest::qWait(10);
+        others->update(4, "org.gnome.Calculator", "Calculator", true);
+        QTRY_COMPARE(groups(), QStringList());
+        QTest::qWait(10);
+        others->update(5, "org.gnome.Clocks", "Clocks", true);
+        QTRY_COMPARE(closing.count(), 1);
+        QCOMPARE(closing.first().first().toULongLong(), 2u);
+
+        for (quint64 id = 1; id <= 5; ++id)
+            others->remove(id);
+        QTest::qWait(300);
+    }
+
     void onDeckShowsTheLatestFirst()
     {
         QObject *deck = singleton("Deck");
@@ -5147,6 +5273,28 @@ private:
     {
         QVERIFY2(find(objectName), objectName);
         clickApp(objectName);
+    }
+
+    void clickVisible(const char *objectName)
+    {
+        QQuickItem *item = visibleItem(m_window->contentItem(), objectName);
+        QVERIFY2(item, objectName);
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
+                          item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        QTest::qWait(200);
+    }
+
+    // Like findItem, but only what can be seen: several apps may be open, each
+    // with a button of the same name.
+    static QQuickItem *visibleItem(QQuickItem *item, const QString &objectName)
+    {
+        if (item->objectName() == objectName && item->isVisible())
+            return item;
+        for (QQuickItem *child : item->childItems()) {
+            if (QQuickItem *found = visibleItem(child, objectName))
+                return found;
+        }
+        return nullptr;
     }
 
     void clickApp(const char *objectName)
