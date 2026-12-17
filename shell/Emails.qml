@@ -1,13 +1,13 @@
 import QtQuick
 import "mail.js" as Mail
 
-// Robin Email: Gmail and Outlook in Albatross's own view, the other services as
+// Emails: Gmail and Outlook in Albatross's own view, the other services as
 // their own web pages.
 ServiceTabs {
-    objectName: "robin"
+    objectName: "emails"
     deckKind: "mail"
-    title: "Robin Email"
-    icon: "images/apps/robin.png"
+    title: "Emails"
+    icon: "images/apps/email.svg"
     services: Mail.list
     addName: "addMail"
     adderTitle: "Add or remove mail"

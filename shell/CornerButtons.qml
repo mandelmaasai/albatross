@@ -347,7 +347,10 @@ FocusScope {
         Image {
             anchors.centerIn: parent
             source: "images/gear.svg"
-            sourceSize: Qt.size(34, 34)
+            sourceSize: Qt.size(34 * Pixels.stage, 34 * Pixels.stage)
+            width: 34
+            height: 34
+            fillMode: Image.PreserveAspectFit
         }
     }
 
@@ -363,7 +366,10 @@ FocusScope {
             anchors.centerIn: parent
             source: "images/network/" + (!Status.online ? "none" : !Status.wireless ? "cable"
                                          : "wifi-" + Status.strength) + ".svg"
-            sourceSize: Qt.size(34, 34)
+            sourceSize: Qt.size(34 * Pixels.stage, 34 * Pixels.stage)
+            width: 34
+            height: 34
+            fillMode: Image.PreserveAspectFit
         }
     }
 
@@ -379,7 +385,10 @@ FocusScope {
             anchors.centerIn: parent
             visible: Status.pluggedIn
             source: "images/power/plug.svg"
-            sourceSize: Qt.size(34, 34)
+            sourceSize: Qt.size(34 * Pixels.stage, 34 * Pixels.stage)
+            width: 34
+            height: 34
+            fillMode: Image.PreserveAspectFit
         }
 
         // Without the cord, how much is left.

@@ -63,7 +63,7 @@ QtObject {
 
     function iconOf(item) {
         if (item.kind === "mail")
-            return "images/apps/robin.png"
+            return "images/apps/email.svg"
         if (item.kind === "chat")
             return "images/apps/squid.svg"
         if (item.kind === "note")

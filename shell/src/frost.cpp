@@ -3,6 +3,9 @@
 #include <QImageReader>
 #include <QPainter>
 #include <QQmlFile>
+#include <QQuickWindow>
+#include <QtMath>
+#include <cmath>
 
 namespace {
 
@@ -78,19 +81,64 @@ void Frost::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
     polish();
 }
 
+// The window being resized changes the scale of the home screen, and so how
+// fine the picture has to be.
+void Frost::itemChange(ItemChange change, const ItemChangeData &value)
+{
+    QQuickPaintedItem::itemChange(change, value);
+    if (change != ItemSceneChange)
+        return;
+    if (m_window)
+        m_window->disconnect(this);
+    m_window = value.window;
+    if (m_window) {
+        connect(m_window, &QWindow::widthChanged, this, &QQuickItem::polish);
+        connect(m_window, &QWindow::heightChanged, this, &QQuickItem::polish);
+    }
+    polish();
+}
+
+// How much this item is enlarged by what it sits in. In steps of a half, so that a
+// window being dragged does not make it all anew at every pixel.
+qreal Frost::enlarged() const
+{
+    if (!window())
+        return 1;
+    const qreal parents = mapToScene(QPointF(1, 0)).x() - mapToScene(QPointF(0, 0)).x();
+    return qBound(1.0, std::ceil(parents * 2 - 0.01) / 2, 4.0);
+}
+
+qreal Frost::detail() const
+{
+    return window() ? enlarged() * window()->effectiveDevicePixelRatio() : 1;
+}
+
 // Runs before the next frame, when the sizes and positions have settled.
 void Frost::updatePolish()
 {
     m_blurred = QImage();
+    const qreal fine = detail();
+    // The picture is made as fine as the screen shows it, and painting still goes on
+    // in the units of the item.
+    const QSize texture(qCeil(width() * fine), qCeil(height() * fine));
+    if (textureSize() != texture)
+        setTextureSize(texture);
     update();
     if (m_source.isEmpty() || !m_backdrop || width() < 1 || height() < 1
             || m_backdrop->width() < 1 || m_backdrop->height() < 1)
         return;
 
     QImageReader reader(QQmlFile::urlToLocalFileOrQrc(m_source));
-    // The drawn backgrounds are made at the size of the home screen.
-    if (reader.format() == "svg")
-        reader.setScaledSize(QSize(1280, 720));
+    // The drawn backgrounds are made at the size of the home screen, and for a
+    // window to see through, as fine as the screen.
+    if (reader.format() == "svg") {
+        qreal wanted = 1;
+        if (!m_mask.isEmpty() && m_backdrop && window()) {
+            wanted = qMax(1.0, qMax(m_backdrop->width() / 1280, m_backdrop->height() / 720)
+                                       * window()->effectiveDevicePixelRatio());
+        }
+        reader.setScaledSize(QSize(qCeil(1280 * wanted), qCeil(720 * wanted)));
+    }
     const QImage picture = reader.read().convertToFormat(QImage::Format_RGB32);
     if (picture.isNull())
         return;
@@ -121,10 +169,12 @@ void Frost::updatePolish()
         const QImage window(QQmlFile::urlToLocalFileOrQrc(m_mask));
         if (window.isNull())
             return;
-        m_blurred = QImage(qRound(width()), qRound(height()), QImage::Format_ARGB32_Premultiplied);
+        m_blurred = QImage(qCeil(width() * fine), qCeil(height() * fine),
+                           QImage::Format_ARGB32_Premultiplied);
         m_blurred.fill(Qt::transparent);
         QPainter sharp(&m_blurred);
         sharp.setRenderHint(QPainter::SmoothPixmapTransform);
+        sharp.scale(fine, fine);
         sharp.drawImage(target, picture.copy(inside));
         sharp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
         sharp.drawImage(QRectF(0, 0, width(), height()), window);
@@ -149,10 +199,11 @@ void Frost::paint(QPainter *painter)
         return;
     if (!m_mask.isEmpty()) {
         painter->setRenderHint(QPainter::SmoothPixmapTransform);
-        painter->drawImage(QPointF(0, 0), m_blurred);
+        painter->drawImage(QRectF(0, 0, width(), height()), m_blurred);
         return;
     }
     painter->setRenderHint(QPainter::Antialiasing);
+    painter->setRenderHint(QPainter::SmoothPixmapTransform);
     painter->setPen(Qt::NoPen);
     painter->setBrush(QBrush(m_blurred));
     painter->drawEllipse(QRectF(0, 0, width(), height()));

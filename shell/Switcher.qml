@@ -36,6 +36,39 @@ FocusScope {
     visible: false
     z: 20
 
+    // Comes softly, and short.
+    onVisibleChanged: {
+        if (visible)
+            opening.restart()
+    }
+
+    ParallelAnimation {
+        id: opening
+
+        NumberAnimation {
+            target: scrim
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: 140
+        }
+        NumberAnimation {
+            target: band
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: 160
+        }
+        NumberAnimation {
+            target: band
+            property: "scale"
+            from: 0.97
+            to: 1
+            duration: 200
+            easing.type: Easing.OutCubic
+        }
+    }
+
     // Esc closes, and no key goes through to what is underneath.
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape && !event.isAutoRepeat)
@@ -45,6 +78,8 @@ FocusScope {
 
     // Touching beside the cards closes it, too.
     Rectangle {
+        id: scrim
+
         anchors.fill: parent
         color: Theme.scrim
 

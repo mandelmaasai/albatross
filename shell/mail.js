@@ -1,6 +1,6 @@
 .pragma library
 
-// The mail services Robin Email can show. "key" is the name of the setting in
+// The mail services Emails can show. "key" is the name of the setting in
 // Prefs. The addresses lead to the sign-in page, or to the mail once signed in.
 const list = [
     { key: "gmail", icon: "gmail.png", name: "Gmail",

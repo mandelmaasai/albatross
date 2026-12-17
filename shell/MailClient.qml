@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Robin Email's own view of a mail service: the inbox, reading and writing.
+// Emails's own view of a mail service: the inbox, reading and writing.
 FocusScope {
     id: client
 

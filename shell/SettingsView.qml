@@ -14,7 +14,7 @@ FocusScope {
 
     // "Profile" is there when somebody has logged in.
     readonly property var topics: (account.currentId !== "" ? ["Profile"] : [])
-            .concat(["About", "Appearance", "Controls", "Diggy", "Robin Email", "Squid", "App stores",
+            .concat(["About", "Appearance", "Controls", "Diggy", "Emails", "Squid", "App stores",
                      "Privacy"])
     property string topic: topics[0]
     property string wallpaperProblem: ""
@@ -159,7 +159,7 @@ FocusScope {
                         x: 10
                         anchors.verticalCenter: parent.verticalCenter
                         source: row.modelData === "Squid" ? "images/apps/squid.svg"
-                                : row.modelData === "Robin Email" ? "images/apps/robin.png"
+                                : row.modelData === "Emails" ? "images/apps/email.svg"
                                 : row.modelData === "Diggy" ? "images/apps/diggy.svg"
                                 : row.modelData === "App stores" ? "images/apps/software.svg"
                                 : "images/settings/" + row.modelData.toLowerCase() + ".svg"
@@ -455,7 +455,7 @@ FocusScope {
             Column {
                 width: parent.width
                 spacing: 12
-                visible: settings.topic === "Robin Email"
+                visible: settings.topic === "Emails"
 
                 Repeater {
                     model: Mail.list
@@ -474,7 +474,7 @@ FocusScope {
                 Text {
                     width: parent.width
                     wrapMode: Text.Wrap
-                    text: "A service that is on appears in Robin Email, where it shows its own web "
+                    text: "A service that is on appears in Emails, where it shows its own web "
                           + "mail. You sign in there. Nothing is contacted until you open it."
                     color: Theme.muted
                     font.pixelSize: 15

@@ -397,8 +397,14 @@ Item {
         y: ring.hubCentre.y - 60
         width: 120
         height: 120
+        // Drawn as fine as the screen shows it, so that the line is not blurred.
+        readonly property real fine: Pixels.stage * Screen.devicePixelRatio
+        canvasSize: Qt.size(width * fine, height * fine)
+        onFineChanged: requestPaint()
         onPaint: {
             const context = getContext("2d")
+            context.reset()
+            context.scale(fine, fine)
             context.clearRect(0, 0, width, height)
             context.lineCap = "round"
             context.lineWidth = 2.2
@@ -498,7 +504,7 @@ Item {
                         : "images/apps/" + bubble.modelData.icon
                 // Fills the circle, leaving a grey rim.
                 readonly property int size: bubble.modelData.picture ? 54 : bubble.modelData.size ?? 70
-                sourceSize: Qt.size(size, size)
+                sourceSize: Qt.size(size * Pixels.stage, size * Pixels.stage)
                 width: size
                 height: size
                 fillMode: Image.PreserveAspectFit
@@ -508,7 +514,10 @@ Item {
                 anchors.centerIn: parent
                 visible: bubble.tinted
                 source: bubble.tinted ? "images/glyphs/" + bubble.modelData.glyph + ".svg" : ""
-                sourceSize: Qt.size(46, 46)
+                sourceSize: Qt.size(46 * Pixels.stage, 46 * Pixels.stage)
+                width: 46
+                height: 46
+                fillMode: Image.PreserveAspectFit
             }
             // How many apps a group holds.
             Rectangle {
@@ -701,7 +710,10 @@ Item {
                 anchors.centerIn: parent
                 visible: small.tinted
                 source: small.tinted ? "images/glyphs/" + small.modelData.glyph + ".svg" : ""
-                sourceSize: Qt.size(34, 34)
+                sourceSize: Qt.size(34 * Pixels.stage, 34 * Pixels.stage)
+                width: 34
+                height: 34
+                fillMode: Image.PreserveAspectFit
             }
             Image {
                 anchors.centerIn: parent
@@ -710,7 +722,10 @@ Item {
                         : small.isAll ? "images/apps/ondeck.svg"
                         : ring.fanIndex >= 0 && ring.apps[ring.fanIndex].fileIcon
                           ? "images/apps/" + ring.apps[ring.fanIndex].fileIcon : ""
-                sourceSize: Qt.size(48, 48)
+                sourceSize: Qt.size(48 * Pixels.stage, 48 * Pixels.stage)
+                width: 48
+                height: 48
+                fillMode: Image.PreserveAspectFit
             }
             Text {
                 anchors.top: parent.bottom

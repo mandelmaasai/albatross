@@ -41,6 +41,8 @@ namespace {
 
 const char *const group = "albatross";
 constexpr size_t shortestPassword = 4;
+// The most profiles there can be (the same as Profiles::mostProfiles).
+constexpr size_t mostProfiles = 5;
 // People's accounts start here in Debian; system accounts lie below.
 constexpr uid_t firstPerson = 1000;
 // The pictures of the profiles, which the login screen reads. Nobody but this program writes there.
@@ -172,6 +174,8 @@ int create()
         return fail("The password needs at least 4 characters.");
 
     const std::vector<Profile> all = profiles();
+    if (all.size() >= mostProfiles)
+        return fail("There are already 5 profiles, which is the most.");
     if (!all.empty() && !passwordIs(all.front().user, ownerPassword))
         return fail("That is not the password of " + all.front().name + ".");
     if (getpwnam(user.c_str()) || getgrnam(user.c_str()))

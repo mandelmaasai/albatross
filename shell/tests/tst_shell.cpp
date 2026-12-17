@@ -131,6 +131,46 @@ private slots:
         QVERIFY(blurred != bare);
     }
 
+    // The home screen is drawn on 1280×720 and stretched. What is on it must be
+    // made finer by as much as it is stretched, or it is blurred.
+    void thePicturesOfTheHomeScreenAreMadeFinerWhenItIsEnlarged()
+    {
+        auto *pixels = m_engine.singletonInstance<QObject *>("Albatross", "Pixels");
+        QVERIFY(pixels);
+        QQuickItem *logo = m_window->findChild<QQuickItem *>("logo");
+        QVERIFY(logo);
+        const QSize before = m_window->size();
+
+        m_window->resize(2560, 1440);
+        QTRY_COMPARE(pixels->property("stage").toDouble(), 2.0);
+        QTRY_COMPARE(logo->property("textureSize").toSize().width(), 2 * qCeil(logo->width()));
+        QTest::qWait(300);
+        screenshot("enlarged");
+
+        m_window->resize(1920, 1080);
+        QTRY_COMPARE(pixels->property("stage").toDouble(), 1.5);
+
+        m_window->resize(before);
+        QTRY_COMPARE(pixels->property("stage").toDouble(), 1.0);
+        QTRY_COMPARE(logo->property("textureSize").toSize().width(), qCeil(logo->width()));
+    }
+
+    // What was saved while the mail app was called Robin Email follows it.
+    void savedNamesOfTheMailAppAreMoved()
+    {
+        auto *prefs = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
+        QVERIFY(prefs);
+        const QVariant groups = prefs->property("groups");
+        prefs->setProperty("groups", R"([{"name":"Talk","members":["Robin Email","Squid"]}])");
+        prefs->setProperty("iconPlaces", R"({"Robin Email":[10,20]})");
+        QVERIFY(QMetaObject::invokeMethod(m_window, "moveSavedNames"));
+        QVERIFY(!prefs->property("groups").toString().contains("Robin"));
+        QVERIFY(prefs->property("groups").toString().contains("\"Emails\""));
+        QVERIFY(prefs->property("iconPlaces").toString().contains("\"Emails\""));
+        prefs->setProperty("groups", groups);
+        prefs->setProperty("iconPlaces", "{}");
+    }
+
     void arrowsMoveAlongTheRing()
     {
         // The first name is measured with the font it is written in: at half
@@ -2775,33 +2815,33 @@ private slots:
     }
 
     // The chat pages themselves are not loaded here, so their counts are given.
-    // --- Robin Email ---
+    // --- Emails ---
 
     void mailServicesAreAddedAndShown()
     {
-        clickApp("app-Robin Email");
-        QTRY_COMPARE(opened(), "Robin Email");
+        clickApp("app-Emails");
+        QTRY_COMPARE(opened(), "Emails");
         QTRY_COMPARE(focused(), "openSettings");
         QVERIFY(!find("tab-gmail"));
-        screenshot("robin-empty");
+        screenshot("emails-empty");
 
         clickItem("addMail");
         QTRY_COMPARE(focused(), "add-gmail");
         press(Qt::Key_Return);
         QVERIFY(settingsContain("gmail=true"));
         screenshot("add-mail");
-        press(Qt::Key_Escape); // Closes the list, not Robin.
-        QCOMPARE(opened(), "Robin Email");
+        press(Qt::Key_Escape); // Closes the list, not Emails.
+        QCOMPARE(opened(), "Emails");
         QTRY_COMPARE(focused(), "tab-gmail");
-        QCOMPARE(find("robin")->property("current").toString(), "gmail");
-        screenshot("robin");
+        QCOMPARE(find("emails")->property("current").toString(), "gmail");
+        screenshot("emails");
         closeWithEscape();
         QCOMPARE(opened(), "");
 
         // The same accounts are handled in Settings.
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Robin Email");
+        clickItem("topic-Emails");
         QVERIFY(find("toggle-gmail")->property("checked").toBool());
         screenshot("settings-mail");
         clickItem("toggle-gmail");
@@ -2832,7 +2872,7 @@ private slots:
         QTRY_VERIFY(visible("deckBadge"));
 
         // Mail, without a web page the text is typed.
-        clickApp("app-Robin Email");
+        clickApp("app-Emails");
         QTRY_COMPARE(focused(), "openSettings");
         clickItem("addMail");
         clickItem("add-protonmail");
@@ -2840,7 +2880,7 @@ private slots:
         QTRY_COMPARE(focused(), "tab-protonmail");
         clickItem("addToDeck");
         QTRY_COMPARE(focused(), "deckInput");
-        for (const QChar letter : QString("answer Robin"))
+        for (const QChar letter : QString("answer Emails"))
             QTest::keyClick(m_window, letter.toLatin1());
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "tab-protonmail");
@@ -2857,7 +2897,7 @@ private slots:
             QTest::keyClick(m_window, letter.toLatin1());
         press(Qt::Key_Return);
         QTRY_VERIFY(find("deck-buy milk"));
-        QVERIFY(find("deck-answer Robin"));
+        QVERIFY(find("deck-answer Emails"));
         QVERIFY(find("deck-Later"));
         QTest::qWait(300);
         screenshot("on-deck");
@@ -2874,9 +2914,9 @@ private slots:
         QTRY_VERIFY(!find("deck-buy milk"));
 
         // Mail opens where it is, and going back leads to the list.
-        openSource("deck-answer Robin");
-        QTRY_COMPARE(opened(), "Robin Email");
-        QCOMPARE(find("robin")->property("current").toString(), "protonmail");
+        openSource("deck-answer Emails");
+        QTRY_COMPARE(opened(), "Emails");
+        QCOMPARE(find("emails")->property("current").toString(), "protonmail");
         closeWithEscape();
         QTRY_COMPARE(opened(), "On Deck");
 
@@ -2900,8 +2940,8 @@ private slots:
         clickItem("deckClear");
         QTRY_VERIFY(!find("deck-buy milk"));
         clickItem("deckTabActive");
-        clickItem("remove-answer Robin");
-        QTRY_VERIFY(!find("deck-answer Robin"));
+        clickItem("remove-answer Emails");
+        QTRY_VERIFY(!find("deck-answer Emails"));
         screenshot("on-deck-left");
         clickItem("remove-Sooner");
         QTRY_VERIFY(!find("deck-Sooner"));
@@ -2912,7 +2952,7 @@ private slots:
         // Back to no mail, as before.
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Robin Email");
+        clickItem("topic-Emails");
         clickItem("toggle-protonmail");
         press(Qt::Key_Left);
         closeWithEscape();
@@ -2921,14 +2961,14 @@ private slots:
 
     void whereTheOutlookInboxTurnedUpIsRemembered()
     {
-        clickApp("app-Robin Email");
-        QTRY_COMPARE(opened(), "Robin Email");
+        clickApp("app-Emails");
+        QTRY_COMPARE(opened(), "Emails");
         const QVariantMap outlook{
             {"key", "outlook"}, {"url", "https://outlook.office.com/mail/"},
             {"inboxes", QStringList{"https://outlook.live.com/mail/"}},
             {"signedOut", "https://www.microsoft.com/"}};
         const auto land = [&](const QString &address) {
-            QVERIFY(QMetaObject::invokeMethod(find("robin"), "landed",
+            QVERIFY(QMetaObject::invokeMethod(find("emails"), "landed",
                                               Q_ARG(QVariant, outlook), Q_ARG(QVariant, address)));
         };
         land("https://login.live.com/");
@@ -3020,7 +3060,7 @@ private slots:
         imap.inbox = {{11, true, "From: Bo <bo@example.com>\r\nSubject: Old news\r\n\r\nOld."},
                       {12, false, raw}};
 
-        clickApp("app-Robin Email");
+        clickApp("app-Emails");
         QTRY_COMPARE(focused(), "openSettings");
         clickItem("addMail");
         clickItem("add-gmail");
@@ -3090,7 +3130,7 @@ private slots:
         QTRY_VERIFY(find("deck-Lunch on Friday"));
         QTest::qWait(300);
         openSource("deck-Lunch on Friday");
-        QTRY_COMPARE(opened(), "Robin Email");
+        QTRY_COMPARE(opened(), "Emails");
         QTRY_COMPARE(text("mailSubject"), "Lunch on Friday");
         closeWithEscape();
         QTRY_COMPARE(opened(), "On Deck");
@@ -3107,8 +3147,8 @@ private slots:
             return {200, "{\"access_token\":\"mail-token\",\"refresh_token\":\"r\",\"expires_in\":3600,\n                             \"id_token\":\"x." + who + ".y\"}", {}};
         };
         Net::setTestServer(microsoft.url());
-        clickApp("app-Robin Email");
-        QTRY_COMPARE(opened(), "Robin Email");
+        clickApp("app-Emails");
+        QTRY_COMPARE(opened(), "Emails");
         clickItem("addMail");
         clickItem("add-outlook");
         clickItem("addDone");
@@ -3578,7 +3618,7 @@ private slots:
     {
         QObject *prefs = singleton("Prefs");
         const QPoint from = centreOf("app-Squid");
-        const QPoint other = centreOf("app-Robin Email");
+        const QPoint other = centreOf("app-Emails");
         const QPoint free = from + QPoint(160, -60);
 
         QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, from);
@@ -3606,7 +3646,7 @@ private slots:
         QTRY_VERIFY(!visible("groupSheet"));
         QTest::qWait(200);
         QVERIFY((centreOf("app-Squid") - free).manhattanLength() <= 2);
-        QVERIFY((centreOf("app-Robin Email") - other).manhattanLength() <= 2);
+        QVERIFY((centreOf("app-Emails") - other).manhattanLength() <= 2);
 
         // With the keyboard: hold Enter, push with the arrows, Enter again.
         prefs->setProperty("iconPlaces", "{}");
@@ -3655,7 +3695,7 @@ private slots:
             QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, end);
         };
 
-        drag("app-Squid", "app-Robin Email");
+        drag("app-Squid", "app-Emails");
         QTRY_VERIFY(visible("groupSheet"));
         QCOMPARE(focused(), "groupName");
         press(Qt::Key_Return); // No name yet.
@@ -3674,7 +3714,7 @@ private slots:
         clickItem("groupOk");
         QTRY_VERIFY(find("app-Chat"));
         QVERIFY(!find("app-Squid"));
-        QVERIFY(!find("app-Robin Email"));
+        QVERIFY(!find("app-Emails"));
         QCOMPARE(find("groupCount")->property("visible").toBool(), true);
         QVERIFY(prefs->property("groups").toString().contains("\"Chat\""));
         QTest::qWait(300);
@@ -3685,10 +3725,10 @@ private slots:
         for (const char *name : {"app-Web", "app-Diggy", "app-On Deck", "app-Inks"})
             before[name] = centreOf(name);
         clickApp("app-Chat");
-        QTRY_VERIFY(visible("member-Squid") && visible("member-Robin Email") && visible("fan-edit"));
+        QTRY_VERIFY(visible("member-Squid") && visible("member-Emails") && visible("fan-edit"));
         QTest::qWait(500);
         screenshot("group-open");
-        for (const char *small : {"member-Squid", "member-Robin Email", "fan-edit"}) {
+        for (const char *small : {"member-Squid", "member-Emails", "fan-edit"}) {
             for (const char *name : {"app-Web", "app-Diggy", "app-On Deck", "app-Inks", "app-Terminal"}) {
                 if (find(name)->property("visible").toBool())
                     QVERIFY2((centreOf(name) - centreOf(small)).manhattanLength() >= 100,
@@ -3719,13 +3759,13 @@ private slots:
         QTRY_VERIFY(visible("groupSheet"));
         QVERIFY(visible("ungroup"));
         clickItem("ungroup");
-        QTRY_VERIFY(find("app-Squid") && find("app-Robin Email"));
+        QTRY_VERIFY(find("app-Squid") && find("app-Emails"));
         QVERIFY(!find("app-Chat"));
         QCOMPARE(prefs->property("groups").toString(), QString("[]"));
 
         // At most seven in one.
         prefs->setProperty("groups", "[{\"name\":\"Big\",\"glyph\":\"star\",\"tint\":\"#3a78d8\","
-                                     "\"members\":[\"Robin Email\",\"Squid\",\"On Deck\",\"Tick Tock\","
+                                     "\"members\":[\"Emails\",\"Squid\",\"On Deck\",\"Tick Tock\","
                                      "\"Diggy\",\"Terminal\",\"Inks\"]}]");
         QTRY_VERIFY(find("app-Big"));
         QTest::qWait(300);

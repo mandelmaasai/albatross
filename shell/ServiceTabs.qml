@@ -4,7 +4,7 @@ import QtQuick
 import "chats.js" as Chats
 
 // Services on the web that are turned on, one tab each, and "+" which adds more:
-// the chats of Squid and the mail of Robin Email.
+// the chats of Squid and the mail of Emails.
 FocusScope {
     id: tabbed
 

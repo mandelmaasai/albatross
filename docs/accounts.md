@@ -1,6 +1,6 @@
 # Signing in to mail and cloud drives
 
-Robin Email (Gmail, Outlook) and Diggy (OneDrive, Google Drive, Dropbox) have their own views. The companies only let in programs that are registered.
+Emails (Gmail, Outlook) and Diggy (OneDrive, Google Drive, Dropbox) have their own views. The companies only let in programs that are registered.
 
 Albatross has apps of its own, registered with Microsoft, Google and Dropbox, and their IDs are in `shell/registered-apps.json`. Where one is filled in, the user only presses **Sign in** and signs in on the company's page. **Use my own app** under the button is for those who would rather register an app of their own, and the steps below are for them. An app of one's own always goes before Albatross's.
 
@@ -16,7 +16,7 @@ Menu names on the companies' pages change now and then. The web page of each ser
 
 1. Turn on 2-Step Verification for the Google account.
 2. Make an app password at <https://myaccount.google.com/apppasswords>.
-3. In Robin Email, type the address and the 16 letters.
+3. In Emails, type the address and the 16 letters.
 
 ## Outlook and OneDrive
 

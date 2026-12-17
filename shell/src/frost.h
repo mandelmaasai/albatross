@@ -3,6 +3,7 @@
 #include <QImage>
 #include <QPointer>
 #include <QQuickPaintedItem>
+#include <QQuickWindow>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
@@ -41,8 +42,16 @@ signals:
 protected:
     void updatePolish() override;
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+    void itemChange(ItemChange change, const ItemChangeData &value) override;
 
 private:
+    // How many pixels of the screen go to one unit of this item, counting its
+    // parents' scale and the screen's own. What is drawn is made so fine, so
+    // that it is not blurred when it is enlarged.
+    qreal detail() const;
+    qreal enlarged() const;
+
+    QPointer<QQuickWindow> m_window;
     QUrl m_source;
     QUrl m_mask;
     QPointer<QQuickItem> m_backdrop;

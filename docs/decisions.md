@@ -85,8 +85,8 @@ The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, dow
 | Diggy has a light theme; the rest of Albatross is dark | The developer's choice |
 | The albatross emblem is the logo in the middle of the home screen, and the circle for holding Esc has its blue and red | One identity. Check the terms of the tool that made the logo before a public release |
 | The logo sits on frosted glass: the background blurred once in C++, not with a graphics effect | Keeps the picture visible and costs nothing while idle, also without a good graphics card |
-| Mail is called Robin Email. Each service (Gmail, Outlook, Proton Mail, iCloud Mail, Yahoo Mail) is a tab with its own web mail, as the chats are in Squid | Gmail and Outlook have since got a view of their own, see below; the others are still web mail |
-| On Deck takes the place of Photos in the ring. It lists what is marked to be dealt with: files and folders from Diggy, mail and chats through a button in Robin Email and Squid, and notes of one's own. A blue number on its icon tells how many are left | One picture of what needs doing |
+| Mail is called Emails (first Robin Email, see 2026-12-17). Each service (Gmail, Outlook, Proton Mail, iCloud Mail, Yahoo Mail) is a tab with its own web mail, as the chats are in Squid | Gmail and Outlook have since got a view of their own, see below; the others are still web mail |
+| On Deck takes the place of Photos in the ring. It lists what is marked to be dealt with: files and folders from Diggy, mail and chats through a button in Emails and Squid, and notes of one's own. A blue number on its icon tells how many are left | One picture of what needs doing |
 | For mail and chats, On Deck keeps the text that was selected on the page (or its title) and the page's address | The services' pages cannot be looked into in any other way. Whether the address leads to the very message depends on the service |
 | Where the Outlook inbox turned up after signing in is remembered and opened the next time | Its common sign-in asked for the user name every time |
 | Cells has an fx button with twenty common Excel functions. In its window, the cells of a function are chosen by tapping the first and the last | Formulas without having to type them, also with a finger |
@@ -280,7 +280,7 @@ Not yet: space above a title.
 - WhatsApp turns away programs that are too old. The library then has to be updated, and Albatross built again. How does that reach an installed computer?
 - Gmail still uses an app password. Signing in to it with OAuth needs Google's review of the restricted scope `https://mail.google.com/`. Is that worth it, or should the app password stay?
 
-- How should the web pages in Squid, Robin Email and Diggy work on Linux? The tabs on the Mac use Apple's web engine. Carrying an engine on Linux is heavy, and separate Firefox windows would not be tabs inside Squid.
+- How should the web pages in Squid, Emails and Diggy work on Linux? The tabs on the Mac use Apple's web engine. Carrying an engine on Linux is heavy, and separate Firefox windows would not be tabs inside Squid.
 - How much memory do the chats need? WhatsApp in particular may be heavy on a 2 GB computer.
 
 - Which old computer will be used for testing?
@@ -291,7 +291,7 @@ Not yet: space above a title.
 | Decision | Reason |
 |---|---|
 | In Settings, About comes right after Profile | Who and what this is, before the choices |
-| Under Diggy in Settings, below the drives, there is a pie of the disk: free, Albatross (the system and its settings, which is what is used and not counted elsewhere), Diggy (the folder `~/Albatross`) and Apps (what Flatpak keeps in `~/.local/share/flatpak` and `~/.var/app`, programs and what they need). Squid, Inks, Robin Email and On Deck are Albatross | One can see what takes room on an old, small disk. Measured in the background when Diggy is shown, files with several names counted once. Nothing leaves the computer |
+| Under Diggy in Settings, below the drives, there is a pie of the disk: free, Albatross (the system and its settings, which is what is used and not counted elsewhere), Diggy (the folder `~/Albatross`) and Apps (what Flatpak keeps in `~/.local/share/flatpak` and `~/.var/app`, programs and what they need). Squid, Inks, Emails and On Deck are Albatross | One can see what takes room on an old, small disk. Measured in the background when Diggy is shown, files with several names counted once. Nothing leaves the computer |
 | In the folder tree of Diggy each folder has a picture: closed, or open when it is opened in the tree or when one is in it or below it. The folder one is in is blue and bold, and lines show what lies in what | One sees where one is |
 | The login screen has the aurora picture as background, the wordmark "albatross" in white and a line of text at the left, and a white card at the right with "Sign in" and a button for each profile, and last "New profile". The chosen profile is a little lighter. Up and down choose, Enter (or a click) opens the password field under the profile, Esc goes back, and up or down from the field goes to another profile. A new profile is made in the same card. No menu and no button in a header | The design the developer gave: a calm picture, and one card to act in. Everything works from the keyboard. The wordmark (`shell/images/wordmark.png`) is the developer's own picture, cut, made smaller and given a clear background |
 
@@ -411,3 +411,11 @@ Not yet: space above a title.
 Memory, **estimated and not measured**: Firefox takes about 400–600 MB with a simple page and more than 1 GB with a heavy one; an app from Flathub 150–250 MB, much of it shared; one of Albatross's own views 20–60 MB. With the browser, the terminal and Diggy open, a computer with 2 GB should be at about 1 GB. A heavy page, an app from Flathub and Inks may reach 1.5–1.7 GB and be at the limit. The number of tabs is not limited, so the browser alone can use it all. The idle goal (under 500 MB with no program open) is not changed, since nothing is kept then. Hidden views are not drawn but keep their memory, and the memory that an own view gave back when it closed may stay with the process. Both are to be measured. **The goal "three apps open" is in `docs/goals.md`.**
 
 Not tried on Linux: `activate` and `close` of other windows through labwc (only compiled against the protocol's header on the Mac), the strip's button, and how the labwc window in front is chosen when a window closes. Not done: a key to open the list (labwc takes Alt+Tab), a mark on the home screen for the apps that are open, a link to the list from the home screen, and a low `oom_score_adj` for Albatross, so that Linux ends a browser before the interface.
+
+## 2026-12-17: Emails, and sharper pictures
+
+| Decision | Reason |
+|---|---|
+| The mail app is called **Emails**, no longer Robin Email, and has the developer's drawing of an albatross with an envelope (`shell/images/apps/email.svg`). What was saved under the old name (groups, the chosen picture and where an icon was moved to) is moved to the new one when Albatross starts | The developer's choice: a plain name that says what it is. Nobody should lose their groups or places |
+| The home screen is drawn on 1280×720 and stretched to the window. What is on it is now made as fine as it is shown: the icons (`Pixels.stage`, in steps of a half), the circle round the bird, the frosted glass (`Frost` makes its picture as fine as the screen, including the bird, through which the background is seen) and the drawn backgrounds | They were drawn at 1280×720 and then enlarged two times or more on a large screen, which made them soft |
+| **Not done:** the photograph of the aurora is 1360×768 pixels and is blurred on a large screen. It needs a larger picture, 1920×1080 or more. A 2560×1440 picture takes about 15 MB when it is open, against 4 MB for this one, so the size must be weighed against the memory goal | A small picture cannot be made sharp |

@@ -67,8 +67,8 @@ These speak directly with the company's servers, always encrypted, and fetch no 
 
 | Service | Connects to | When |
 |---|---|---|
-| Gmail | imap.gmail.com, smtp.gmail.com | While Robin Email is open |
-| Outlook | outlook.office365.com, smtp-mail.outlook.com, login.microsoftonline.com | While Robin Email is open |
+| Gmail | imap.gmail.com, smtp.gmail.com | While Emails is open |
+| Outlook | outlook.office365.com, smtp-mail.outlook.com, login.microsoftonline.com | While Emails is open |
 | OneDrive | graph.microsoft.com, login.microsoftonline.com, and the download address Microsoft gives for a file | While Diggy shows it, and until a changed file has been sent |
 | Google Drive | www.googleapis.com, oauth2.googleapis.com | The same |
 | Dropbox | api.dropboxapi.com, content.dropboxapi.com | The same |

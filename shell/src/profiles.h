@@ -28,6 +28,8 @@ class Profiles : public QObject
     Q_PROPERTY(QString currentName READ currentName NOTIFY changed)
     // The avatar of the one logged in, as in list().
     Q_PROPERTY(QVariantMap currentAvatar READ currentAvatar NOTIFY changed)
+    // The most profiles there can be, to keep down what each takes of a small disk.
+    Q_PROPERTY(int most READ most CONSTANT)
     // Whether the one logged in is the first profile.
     Q_PROPERTY(bool owner READ owner NOTIFY changed)
     // Whether what web pages store on the Mac is kept apart from the others'.
@@ -43,10 +45,12 @@ public:
     // What Albatross ends with to be started again, after logging in or out.
     static constexpr int restart = 10;
     static constexpr int shortestPassword = 4;
+    static constexpr int mostProfiles = 5;
 
     using QObject::QObject;
 
     QVariantList list() const;
+    static int most() { return mostProfiles; }
     QString currentId() const;
     QString currentName() const;
     QVariantMap currentAvatar() const;

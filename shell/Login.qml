@@ -5,7 +5,8 @@ import QtQuick.Window
 
 // What is met before anybody has logged in: the wordmark at the left, and a card
 // at the right with a button for each profile. Enter on a profile asks for its
-// password under it, and Esc goes back. A new profile is made in the same card.
+// password under it, and Esc goes back. The first profile is made in the same card;
+// the others are added by the owner in Settings.
 Window {
     id: window
 
@@ -17,17 +18,14 @@ Window {
     title: "Albatross"
     color: "#10101a"
 
-    // "choose" a profile, give its "password", or make a "new" one.
+    // "choose" a profile, give its "password", or make the first one ("new").
     property string step: "choose"
     // The profile whose password is asked for.
     property var profile: null
     property string problem
 
     readonly property bool first: profiles.list.length === 0
-    readonly property string ownerName: first ? "" : profiles.list[0].name
 
-    // The profiles, and last of all the button for making a new one.
-    readonly property var entries: profiles.list.concat([{ id: "", name: "New profile", add: true }])
 
     function choose() {
         problem = ""
@@ -58,18 +56,16 @@ Window {
     }
 
     function open(entry) {
-        if (entry?.add)
-            addNew()
-        else if (entry)
+        if (entry)
             ask(entry)
     }
 
-    function addNew() {
+    // Nobody has a profile yet, so the first is made.
+    function addFirst() {
         problem = ""
         newName.text = ""
         newPassword.text = ""
         repeated.text = ""
-        ownerPassword.text = ""
         step = "new"
         newName.forceActiveFocus()
     }
@@ -84,8 +80,9 @@ Window {
             }
             return
         }
-        // Ends, and Albatross starts for the one who logged in.
-        Qt.exit(profiles.exitCode)
+        // The screen goes dark softly, and then Albatross starts for the one who
+        // logged in.
+        leaving.start()
     }
 
     function create() {
@@ -95,7 +92,7 @@ Window {
         }
         const wanted = newName.text
         const secret = newPassword.text
-        problem = profiles.create(wanted, secret, ownerPassword.text)
+        problem = profiles.create(wanted, secret)
         if (problem !== "")
             return
         const made = profiles.list.find(item => item.name === wanted.trim().replace(/\s+/g, " "))
@@ -108,7 +105,7 @@ Window {
         if (profiles.system)
             showFullScreen()
         if (first)
-            addNew()
+            addFirst()
         else
             choose()
     }
@@ -164,8 +161,15 @@ Window {
 
         anchors.fill: parent
         visible: window.intro
-        // The colour of the first picture, so that nothing is seen to change.
-        color: "#f9f9f9"
+        // The colour of the first picture, so that nothing is seen to change. Until the
+        // film has begun there is nothing over the background, which is shown at once.
+        color: window.started ? "#f9f9f9" : "transparent"
+
+        Behavior on color {
+            ColorAnimation {
+                duration: 300
+            }
+        }
 
         NumberAnimation on opacity {
             id: fadeOut
@@ -183,7 +187,13 @@ Window {
 
             anchors.fill: parent
             active: window.intro
+            opacity: window.started ? 1 : 0
             source: "VideoClip.qml"
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 300
+                }
+            }
             // qmllint disable missing-property
             onLoaded: {
                 item.cover = true
@@ -228,6 +238,25 @@ Window {
         }
     }
 
+    // Over everything, while the login screen gives way to Albatross.
+    Rectangle {
+        anchors.fill: parent
+        z: 10
+        color: "black"
+        opacity: 0
+        visible: opacity > 0
+
+        NumberAnimation on opacity {
+            id: leaving
+
+            running: false
+            to: 1
+            duration: 260
+            easing.type: Easing.InQuad
+            onFinished: Qt.exit(profiles.exitCode)
+        }
+    }
+
     // Drawn on a 1280×720 surface that is scaled to the window, as the rest.
     Item {
         id: surface
@@ -240,7 +269,7 @@ Window {
         Keys.onEscapePressed: event => {
             if (event.isAutoRepeat)
                 return
-            if (window.step !== "choose" && !window.first)
+            if (window.step === "password")
                 window.choose()
         }
 
@@ -250,7 +279,7 @@ Window {
             spacing: 22
             // The film has the name in it at first, and white writing would not be
             // seen on it. It comes as the film gives way to the picture.
-            opacity: !window.intro || fadeOut.running ? 1 : 0
+            opacity: !window.intro || !window.started || fadeOut.running ? 1 : 0
 
             Behavior on opacity {
                 NumberAnimation {
@@ -292,8 +321,7 @@ Window {
                 Text {
                     width: parent.width
                     elide: Text.ElideRight
-                    text: window.step === "new" ? (window.first ? "Create your profile" : "New profile")
-                                                : "Sign in"
+                    text: window.step === "new" ? "Create your profile" : "Sign in"
                     color: "#111111"
                     font.pixelSize: 36
                     font.bold: true
@@ -317,7 +345,7 @@ Window {
                     spacing: 12
                     boundsBehavior: Flickable.StopAtBounds
                     activeFocusOnTab: true
-                    model: window.entries
+                    model: profiles.list
 
                     Keys.onPressed: event => {
                         // Return in the password field also comes this far.
@@ -325,7 +353,7 @@ Window {
                             return
                         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                             if (!event.isAutoRepeat)
-                                window.open(window.entries[currentIndex])
+                                window.open(profiles.list[currentIndex])
                             event.accepted = true
                         }
                     }
@@ -337,43 +365,44 @@ Window {
                         required property int index
                         readonly property bool current: ListView.isCurrentItem
                         readonly property bool asking: current && window.step === "password"
-                                                       && !modelData.add
                         property alias passwordField: pw
 
-                        objectName: modelData.add ? "addProfile" : "profile-" + modelData.name
+                        objectName: "profile-" + modelData.name
                         width: tiles.width
                         height: 88 + (asking ? 76 : 0)
                         radius: 12
+                        clip: true
                         // The chosen profile is a little lighter.
                         color: current ? "#edf2fa" : "white"
                         border.color: current ? Theme.focus : "#d3d3d6"
                         border.width: current ? (tiles.activeFocus || asking ? 3 : 2) : 1
 
+                        // The password room opens and closes softly, and the others move
+                        // with it.
+                        Behavior on height {
+                            NumberAnimation {
+                                duration: 240
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: 160
+                            }
+                        }
+                        Behavior on border.width {
+                            NumberAnimation {
+                                duration: 120
+                            }
+                        }
+
                         // The picture that the profile has chosen, or its first letter.
                         Avatar {
                             x: 18
                             y: 18
-                            visible: !tile.modelData.add
                             size: 52
                             name: tile.modelData.name
                             picture: tile.modelData.avatar
-                        }
-                        Rectangle {
-                            x: 18
-                            y: 18
-                            visible: tile.modelData.add
-                            width: 52
-                            height: 52
-                            radius: 26
-                            color: Theme.button
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: "+"
-                                color: "white"
-                                font.pixelSize: 28
-                                font.bold: true
-                            }
                         }
                         Text {
                             x: 88
@@ -391,8 +420,7 @@ Window {
                             y: 48
                             width: parent.width - 88 - 56
                             elide: Text.ElideRight
-                            text: tile.modelData.add ? "Make a profile for somebody."
-                                                     : "Sign in to this profile."
+                            text: "Sign in to this profile."
                             color: Theme.muted
                             font.pixelSize: 15
                         }
@@ -417,11 +445,19 @@ Window {
 
                         // Where the password is written, under the profile.
                         Row {
-                            visible: tile.asking
+                            // Shown while it comes and goes, so that it can be written in.
+                            visible: tile.asking || opacity > 0
+                            opacity: tile.asking ? 1 : 0
                             x: 16
                             y: 88
                             width: parent.width - 32
                             spacing: 10
+
+                            Behavior on opacity {
+                                NumberAnimation {
+                                    duration: 200
+                                }
+                            }
 
                             Field {
                                 id: pw
@@ -451,7 +487,7 @@ Window {
 
                 // A new profile.
                 Text {
-                    visible: window.step === "new" && window.first && !profiles.system
+                    visible: window.step === "new" && !profiles.system
                     width: parent.width
                     wrapMode: Text.Wrap
                     text: "What Albatross already keeps on this computer goes with this profile."
@@ -488,23 +524,10 @@ Window {
                     width: parent.width
                     secret: true
                     placeholder: "Password once more"
-                    onAccepted: window.first ? window.create() : ownerPassword.forceActiveFocus()
-                    KeyNavigation.up: newPassword
-                    KeyNavigation.down: window.first ? createButton : ownerPassword
-                }
-                Field {
-                    id: ownerPassword
-
-                    inputName: "ownerPassword"
-                    visible: window.step === "new" && !window.first
-                    width: parent.width
-                    secret: true
-                    placeholder: "Password of " + window.ownerName + ", who allows it"
                     onAccepted: window.create()
-                    KeyNavigation.up: repeated
+                    KeyNavigation.up: newPassword
                     KeyNavigation.down: createButton
                 }
-
                 Text {
                     objectName: "loginProblem"
                     visible: window.problem !== ""
@@ -522,26 +545,12 @@ Window {
                     spacing: 8
 
                     BarButton {
-                        id: backButton
-
-                        objectName: "loginBack"
-                        visible: !window.first
-                        text: "Back"
-                        Keys.onRightPressed: createButton.forceActiveFocus()
-                        Keys.onUpPressed: ownerPassword.forceActiveFocus()
-                        onClicked: window.choose()
-                    }
-                    BarButton {
                         id: createButton
 
                         objectName: "createProfile"
                         primary: true
                         text: "Create"
-                        Keys.onLeftPressed: {
-                            if (!window.first)
-                                backButton.forceActiveFocus()
-                        }
-                        Keys.onUpPressed: (window.first ? repeated : ownerPassword).forceActiveFocus()
+                        Keys.onUpPressed: repeated.forceActiveFocus()
                         onClicked: window.create()
                     }
                 }

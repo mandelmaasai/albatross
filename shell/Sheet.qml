@@ -18,6 +18,40 @@ FocusScope {
     visible: false
     z: 20
 
+    // Comes softly: the dark behind it first, the window a little later and
+    // growing from a little smaller. Short, so that nothing waits for it.
+    onVisibleChanged: {
+        if (visible)
+            opening.restart()
+    }
+
+    ParallelAnimation {
+        id: opening
+
+        NumberAnimation {
+            target: backdrop
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: 140
+        }
+        NumberAnimation {
+            target: panel
+            property: "opacity"
+            from: 0
+            to: 1
+            duration: 160
+        }
+        NumberAnimation {
+            target: panel
+            property: "scale"
+            from: 0.96
+            to: 1
+            duration: 200
+            easing.type: Easing.OutCubic
+        }
+    }
+
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape && !event.isAutoRepeat)
             sheet.dismissed()
@@ -25,6 +59,8 @@ FocusScope {
     }
 
     Rectangle {
+        id: backdrop
+
         anchors.fill: parent
         color: Theme.scrim
 
@@ -35,6 +71,8 @@ FocusScope {
     }
 
     Rectangle {
+        id: panel
+
         anchors.centerIn: parent
         width: Math.min(sheet.panelWidth, parent.width - 32)
         height: Math.min(sheet.panelHeight, parent.height - 32)

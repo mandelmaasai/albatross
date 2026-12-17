@@ -21,7 +21,7 @@ Settings {
     property bool slack: false
     property bool googlemessages: false
     property bool element: false
-    // Mail services in Robin Email, off until added.
+    // Mail services in Emails, off until added.
     property bool gmail: false
     property bool outlook: false
     property bool protonmail: false

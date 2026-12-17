@@ -5,7 +5,7 @@
 const list = [
     { name: "Web", icon: "duckduckgo.png", view: "web", url: "https://duckduckgo.com/" },
     // The bird has no disc of its own, so it is drawn a little larger.
-    { name: "Robin Email", icon: "robin.png", size: 80, view: "mail" },
+    { name: "Emails", icon: "email.svg", size: 80, view: "mail" },
     { name: "Squid", icon: "squid.svg", view: "chat" },
     { name: "On Deck", icon: "ondeck.svg", view: "ondeck" },
     { name: "Tick Tock", icon: "clock" },

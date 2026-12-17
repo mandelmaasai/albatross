@@ -19,7 +19,7 @@ find_package(ZLIB REQUIRED)
 
 file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png images/*.jpg)
 
-set_source_files_properties(Theme.qml Prefs.qml Deck.qml Cloud.qml WhatsApp.qml Switching.qml
+set_source_files_properties(Theme.qml Prefs.qml Deck.qml Cloud.qml WhatsApp.qml Switching.qml Pixels.qml
                             PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # Poppins, the typeface of the interface, under the licence in fonts/OFL.txt.
@@ -53,6 +53,8 @@ qt_add_qml_module(albatross_ui
         HomeButton.qml
         SwitchButton.qml
         Switching.qml
+        Pixels.qml
+        Appearing.qml
         Switcher.qml
         WindowStrip.qml
         Software.qml
@@ -78,7 +80,7 @@ qt_add_qml_module(albatross_ui
         Options.qml
         Squid.qml
         ServiceTabs.qml
-        Robin.qml
+        Emails.qml
         Deck.qml
         DeckSheet.qml
         OnDeck.qml

@@ -1672,6 +1672,20 @@ FocusScope {
         anchors.fill: parent
         color: Theme.scrim
         visible: false
+        // Comes softly, and short.
+        onVisibleChanged: {
+            if (visible)
+                dialogIn.restart()
+        }
+
+        NumberAnimation on opacity {
+            id: dialogIn
+
+            running: false
+            from: 0
+            to: 1
+            duration: 150
+        }
 
         Keys.onEscapePressed: event => {
             if (!event.isAutoRepeat)

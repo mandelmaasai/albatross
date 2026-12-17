@@ -1,6 +1,6 @@
 # shell
 
-The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype: **Web**, **Diggy** (files), **Inks** (the word processor), **Cells** (a simple spreadsheet), **Robin Email**, **On Deck** (what there is to do, in a table with due dates, status and sections), **Squid** (chats), **Apps** (from Flathub or Debian, turned on in Settings, Linux only) and **Settings** work, **Tick Tock** shows the time in its icon. Each app installed from Flathub has an icon of its own among them and opens in a window of its own.
+The Albatross interface, written in Qt 6 / QML with some C++. It is a prototype: **Web**, **Diggy** (files), **Inks** (the word processor), **Cells** (a simple spreadsheet), **Emails**, **On Deck** (what there is to do, in a table with due dates, status and sections), **Squid** (chats), **Apps** (from Flathub or Debian, turned on in Settings, Linux only) and **Settings** work, **Tick Tock** shows the time in its icon. Each app installed from Flathub has an icon of its own among them and opens in a window of its own.
 
 ## Running on the Mac
 
@@ -50,7 +50,7 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | On Deck on the home screen | Enter shows the six latest things, arrows or Tab between them, Esc closes them | Click On Deck, then a thing to go to it, or All |
 | On Deck | Arrows, Enter opens, Space ticks off, Delete takes off the list | Click to open; the circle ticks off, ✕ takes off; + New writes a note |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
-| Squid and Robin Email | Tab between the tabs and +, Enter to show one, Down into it; arrows in the list of services, Esc closes it | Click a tab or + |
+| Squid and Emails | Tab between the tabs and +, Enter to show one, Down into it; arrows in the list of services, Esc closes it | Click a tab or + |
 | Gmail and Outlook | Arrows in the inbox, Enter reads, Right and Left between Reply and On Deck, Down scrolls the mail | Click a mail, then Reply or + On Deck; New mail, Refresh, Sign out |
 | WhatsApp | Arrows in the chats, Enter opens; type and Enter to send; Left to the emojis and Picture; Up to the messages, Enter puts one on deck, or opens a picture or GIF | Click a chat; click a message for + On Deck, or a picture to see it; 🙂 for emojis, Picture to send one |
 | A cloud drive | Arrows, Enter opens a folder or goes to **Open**, Space chooses a folder, Backspace goes up | Click a folder to open it, a file to choose it; the three dots choose a folder |
@@ -86,7 +86,7 @@ There is no gamepad support yet, and touch is untried.
 - `AppBar.qml`, `DocumentBar.qml`, `Breadcrumb.qml` the top bar of Diggy, Inks and Cells
 - `OnDeck.qml` On Deck, with `Deck.qml` (the list, kept in `~/.config/albatross/ondeck.ini`) and `DeckSheet.qml` (a name for a new task), `TaskSheet.qml` (the window of one task), `DeckLever.qml` (the status lever) and `SortHeader.qml` (column headings)
 - `drives.js`, `chats.js`, `mail.js`, `ServiceIcon.qml`, `WebPage.qml` cloud drives, chats and mail
-- `ServiceTabs.qml` tabs of services on the web, shared by `Squid.qml` and `Robin.qml` (Robin Email)
+- `ServiceTabs.qml` tabs of services on the web, shared by `Squid.qml` and `Emails.qml` (Emails)
 - `Glass.qml` and `src/frost.cpp` the blurred circles around the bird and the buttons by it
 - `HomeButton.qml` the albatross button and its circle
 - `SwitchButton.qml` the button beside it, which asks (through `Switching.qml`) for the list of open apps; `Switcher.qml` is that list, a row of cards. `Main.qml` keeps the open apps (`sessions`, at most `mostOpen`) and, with `OtherWindows`, the windows of other programs

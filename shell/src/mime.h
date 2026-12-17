@@ -5,7 +5,7 @@
 #include <QString>
 #include <QStringList>
 
-// The form e-mail is written in: what Robin Email needs to read and write it.
+// The form e-mail is written in: what Emails needs to read and write it.
 namespace Mime {
 
 // The header lines, with names in small letters.

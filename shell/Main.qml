@@ -405,7 +405,7 @@ Window {
             const mail = item.kind === "mail"
             // It was asked for, also if it has been removed since.
             Prefs[item.service] = true
-            open({ name: mail ? "Robin Email" : "Squid", view: item.kind })
+            open({ name: mail ? "Emails" : "Squid", view: item.kind })
             const tabs = mail ? mailLoader.item : squidLoader.item
             // qmllint disable missing-property
             if (tabs)
@@ -490,8 +490,18 @@ Window {
         // qmllint enable missing-property
     }
 
+    // What was saved while the mail app was called Robin Email: the groups it was
+    // in, the picture chosen for it and where it was moved to.
+    function moveSavedNames() {
+        for (const key of ["groups", "appIcons", "iconPlaces"]) {
+            if (Prefs[key].includes("Robin Email"))
+                Prefs[key] = Prefs[key].split("Robin Email").join("Emails")
+        }
+    }
+
     // Installed, Albatross is all there is on the screen.
     Component.onCompleted: {
+        moveSavedNames()
         // Asks only the computer, which apps there are.
         Flathub.refresh()
         Packages.refresh()
@@ -619,13 +629,24 @@ Window {
         source: Prefs.wallpaper === "custom" ? Prefs.wallpaperFile
                 : "images/background-" + Prefs.wallpaper + (Prefs.wallpaper === "aurora" ? ".jpg" : ".svg")
         // Drawings are made at the size of the home screen; a photograph is used as it is.
-        sourceSize: Prefs.wallpaper === "aurora" || Prefs.wallpaper === "custom" ? undefined : Qt.size(1280, 720)
+        sourceSize: Prefs.wallpaper === "aurora" || Prefs.wallpaper === "custom" ? undefined
+                    : Qt.size(drawnWidth, Math.round(drawnWidth * 9 / 16))
+        // As wide as the window needs, in the steps of 256 so that dragging it does
+        // not make the picture anew at every pixel.
+        readonly property int drawnWidth: Math.ceil(Math.max(window.width, window.height * 16 / 9)
+                                                    * Screen.devicePixelRatio / 256) * 256 / Screen.devicePixelRatio
         fillMode: Image.PreserveAspectCrop
         // A picture of one's own that is gone is not to leave the screen empty.
         onStatusChanged: {
             if (status === Image.Error && Prefs.wallpaper === "custom")
                 Prefs.wallpaper = "aurora"
         }
+    }
+
+    Binding {
+        target: Pixels
+        property: "stage"
+        value: Math.max(1, Math.ceil(stage.scale * 2 - 0.01) / 2)
     }
 
     // Everything is drawn on a 1280×720 surface that is scaled to the window.
@@ -939,6 +960,7 @@ Window {
         anchors.fill: parent
         active: window.embeddedBrowser && window.hasView("web")
         visible: window.shownKey === "web"
+        Appearing {}
         source: "Browser.qml"
         // The type is unknown here, because Main must not depend on QtWebView.
         // qmllint disable missing-property
@@ -965,6 +987,7 @@ Window {
         // Inks and Cells live in Diggy too, which is where their files are kept.
         active: window.hasView("files")
         visible: window.shownKey === "files"
+        Appearing {}
         source: "FileManager.qml"
         // qmllint disable missing-property
         onLoaded: {
@@ -985,6 +1008,7 @@ Window {
         anchors.fill: parent
         active: window.hasView("settings")
         visible: window.shownKey === "settings"
+        Appearing {}
         source: "SettingsView.qml"
         // qmllint disable missing-property
         onLoaded: {
@@ -1002,6 +1026,7 @@ Window {
         anchors.fill: parent
         active: window.hasView("apps")
         visible: window.shownKey === "apps"
+        Appearing {}
         source: "Software.qml"
         // qmllint disable missing-property
         onLoaded: item.homeClicked.connect(() => window.leave("apps"))
@@ -1016,6 +1041,7 @@ Window {
         anchors.fill: parent
         active: window.hasView("wifi")
         visible: window.shownKey === "wifi"
+        Appearing {}
         source: "WifiView.qml"
         // qmllint disable missing-property
         onLoaded: item.homeClicked.connect(() => window.leave("wifi"))
@@ -1030,6 +1056,7 @@ Window {
         anchors.fill: parent
         active: window.hasView("ondeck")
         visible: window.shownKey === "ondeck"
+        Appearing {}
         source: "OnDeck.qml"
         // qmllint disable missing-property
         onLoaded: {
@@ -1047,6 +1074,7 @@ Window {
         anchors.fill: parent
         active: window.hasView("terminal")
         visible: window.shownKey === "terminal"
+        Appearing {}
         sourceComponent: TerminalView {
             command: window.openedCommand
             onHomeClicked: window.leave("terminal")
@@ -1059,14 +1087,15 @@ Window {
         anchors.fill: parent
         active: window.hasView("mail")
         visible: window.shownKey === "mail"
-        source: "Robin.qml"
+        Appearing {}
+        source: "Emails.qml"
         // qmllint disable missing-property
         onLoaded: {
             item.embedded = window.embeddedBrowser
             item.homeClicked.connect(() => window.leave("mail"))
             item.settingsClicked.connect(() => {
                 window.goHome()
-                window.open({ name: "Settings", view: "settings", topic: "Robin Email" })
+                window.open({ name: "Settings", view: "settings", topic: "Emails" })
             })
             item.open()
         }
@@ -1087,6 +1116,7 @@ Window {
         anchors.fill: parent
         active: window.hasView("chat") || listening
         visible: window.shownKey === "chat"
+        Appearing {}
         source: "Squid.qml"
         // qmllint disable missing-property
         onLoaded: {

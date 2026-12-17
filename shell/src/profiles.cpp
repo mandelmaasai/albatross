@@ -103,6 +103,11 @@ QString tooShort()
     return QStringLiteral("The password needs at least %1 characters.").arg(Profiles::shortestPassword);
 }
 
+QString tooMany()
+{
+    return QStringLiteral("There are already %1 profiles, which is the most.").arg(Profiles::mostProfiles);
+}
+
 // Where the avatars are kept. On a computer with the system's users the login screen, which is
 // nobody's, has to read them, so they lie where the program that runs as administrator puts them.
 QString avatarFolder()
@@ -387,6 +392,8 @@ QString Profiles::create(const QString &name, const QString &password, const QSt
         if (wanted.contains(u':') || wanted.contains(u','))
             return QStringLiteral("The name cannot contain : or ,");
         const QVariantList all = users();
+        if (all.size() >= mostProfiles)
+            return tooMany();
         for (const QVariant &profile : all) {
             if (profile.toMap().value(QStringLiteral("name")).toString()
                         .compare(wanted, Qt::CaseInsensitive) == 0) {
@@ -413,6 +420,8 @@ QString Profiles::create(const QString &name, const QString &password, const QSt
         return QStringLiteral("Give the profile a name.");
     if (wanted.size() > 40)
         return QStringLiteral("The name is too long.");
+    if (profiles.size() >= mostProfiles)
+        return tooMany();
     for (const QJsonValue &value : std::as_const(profiles)) {
         if (value.toObject()[u"name"].toString().compare(wanted, Qt::CaseInsensitive) == 0)
             return QStringLiteral("There is already a profile with that name.");
