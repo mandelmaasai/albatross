@@ -684,7 +684,9 @@ Item {
             visible: ring.spread > 0
             enabled: ring.fanOpen
             opacity: ring.spread
-            color: tinted ? modelData.tint : selected ? Theme.panel : "#e6f5f5f4"
+            // The button for all of On Deck is dark, so that it is not mistaken for one of
+            // the things, which are light.
+            color: tinted ? modelData.tint : isAll ? Theme.button : selected ? Theme.panel : "#e6f5f5f4"
             border.color: selected ? Theme.focus : Theme.edge
             border.width: selected ? 4 : 1
             scale: selected ? 1.18 : 1
@@ -698,6 +700,14 @@ Item {
                 text: "+"
                 color: Theme.label
                 font.pixelSize: 36
+            }
+            Text {
+                anchors.centerIn: parent
+                visible: small.isAll
+                text: "All"
+                color: "white"
+                font.pixelSize: 22
+                font.bold: true
             }
             Text {
                 anchors.centerIn: parent
@@ -716,16 +726,21 @@ Item {
                 fillMode: Image.PreserveAspectFit
             }
             Image {
+                readonly property bool thumbnail: small.modelData.thumbnail === true
+
                 anchors.centerIn: parent
-                visible: !small.isNew && !small.isEdit && !small.tinted
+                visible: !small.isNew && !small.isEdit && !small.isAll && !small.tinted
                 source: small.modelData.icon ? small.modelData.icon
-                        : small.isAll ? "images/apps/ondeck.svg"
                         : ring.fanIndex >= 0 && ring.apps[ring.fanIndex].fileIcon
                           ? "images/apps/" + ring.apps[ring.fanIndex].fileIcon : ""
-                sourceSize: Qt.size(48 * Pixels.stage, 48 * Pixels.stage)
-                width: 48
-                height: 48
-                fillMode: Image.PreserveAspectFit
+                sourceSize: thumbnail ? Qt.size(96 * Pixels.stage, 96 * Pixels.stage)
+                                      : Qt.size(48 * Pixels.stage, 48 * Pixels.stage)
+                // A picture of one's own fills a square inside the circle; an icon is
+                // shown whole.
+                width: thumbnail ? 40 : 48
+                height: width
+                fillMode: thumbnail ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                asynchronous: thumbnail
             }
             Text {
                 anchors.top: parent.bottom

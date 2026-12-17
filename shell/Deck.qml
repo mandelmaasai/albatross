@@ -2,6 +2,10 @@ pragma Singleton
 
 import QtQuick
 import QtCore
+import "chats.js" as Chats
+import "drives.js" as Drives
+import "mail.js" as Mail
+import "paths.js" as Paths
 
 // What is on deck: the things to deal with. They are kept on this computer, in
 // ~/.config/albatross/ondeck.ini.
@@ -44,8 +48,23 @@ QtObject {
 
     // The newest that are left to do, for the small icons on the home screen.
     function latest(many) {
-        return items.filter(item => !item.done).slice(0, many).map(item => ({
-            name: titleOf(item), icon: iconOf(item), item: item }))
+        return items.filter(item => !item.done).slice(0, many).map(item => {
+            const entry = { name: titleOf(item), icon: iconOf(item), item: item }
+            // A picture shows itself, so that pictures can be told apart.
+            if (isPicture(item))
+                entry.thumbnail = true
+            // A note has a colour and a symbol of its own, not the icon of On Deck, which
+            // is that of the button for all of it.
+            if (item.kind === "note") {
+                entry.glyph = "book"
+                entry.tint = "#c98a1d"
+            }
+            return entry
+        })
+    }
+
+    function isPicture(item) {
+        return item.kind === "file" && !item.folder && /\.(png|jpe?g|gif|bmp|webp)$/i.test(item.path)
     }
 
     // What a thing is called: the name it was given, or else what it is.
@@ -61,19 +80,32 @@ QtObject {
         return item.progress ?? (item.done ? 100 : 0)
     }
 
+    // The service of a mail, chat or cloud thing, which has an icon of its own.
+    function serviceOf(item) {
+        const list = item.kind === "mail" ? Mail.list : item.kind === "cloud" ? Drives.list : Chats.list
+        return list.find(entry => entry.key === item.service)
+    }
+
+    // A picture that tells things apart: the service's own, or the picture itself,
+    // or what kind of file it is.
     function iconOf(item) {
-        if (item.kind === "mail")
-            return "images/apps/email.svg"
-        if (item.kind === "chat")
-            return "images/apps/squid.svg"
+        if (item.kind === "mail" || item.kind === "chat" || item.kind === "cloud") {
+            const service = serviceOf(item)
+            if (service)
+                return "images/services/" + service.icon
+            return item.kind === "mail" ? "images/apps/email.svg"
+                   : item.kind === "chat" ? "images/apps/squid.svg" : "images/apps/diggy.svg"
+        }
         if (item.kind === "note")
             return "images/apps/ondeck.svg"
-        if (item.kind === "cloud" || item.folder)
-            return "images/apps/diggy.svg"
+        if (item.folder)
+            return "images/apps/files.svg"
+        if (isPicture(item))
+            return "file://" + item.path
         const path = item.path.toLowerCase()
-        return path.endsWith(".docx") || path.endsWith(".html") || path.endsWith(".txt") ? "images/apps/documents.svg"
-               : path.endsWith(".xlsx") || path.endsWith(".csv") ? "images/apps/cells.svg"
-               : "images/file.svg"
+        return /\.(mp3|wav|flac|ogg|m4a|opus)$/.test(path) ? "images/apps/music.svg"
+               : /\.(mp4|mkv|webm|avi|mov)$/.test(path) ? "images/apps/video.svg"
+               : Paths.fileIcon(path)
     }
 
     function add(item) {
