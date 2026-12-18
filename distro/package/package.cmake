@@ -15,6 +15,8 @@ install(FILES ${files}/release-signers DESTINATION share/albatross)
 # The licence of the typeface built into the program, which has to go with it.
 install(FILES ${files}/../../shell/fonts/OFL.txt
         DESTINATION share/albatross RENAME poppins-OFL.txt)
+# A log that stays small.
+install(FILES ${files}/journal.conf DESTINATION lib/systemd/journald.conf.d RENAME albatross.conf)
 install(FILES ${files}/network.rules DESTINATION share/polkit-1/rules.d RENAME 50-albatross.rules)
 # Open and Save for programs from Flathub is answered by Albatross, not by GTK.
 install(FILES ${files}/portal/albatross.portal DESTINATION share/xdg-desktop-portal/portals)
@@ -61,7 +63,24 @@ set(needs
     # AppStream's data with its lists).
     flatpak appstream xdg-desktop-portal xdg-desktop-portal-gtk
     # For updates: fetching them and checking their signature.
-    curl openssh-client)
+    curl openssh-client
+    # Albatross is installed without what Debian only recommends, to be small.
+    # These of the recommended are needed, and so are named here.
+    # The strip over other programs' windows.
+    layer-shell-qt
+    # Sound on many computers, and without crackling on slow ones.
+    alsa-ucm-conf alsa-topology-conf rtkit
+    # The clock, which the code from the phone depends on.
+    "systemd-timesyncd | time-daemon" libnss-systemd
+    # The right Wi-Fi channels for the country, and Debian's usual protection.
+    wireless-regdb apparmor
+    # Video is decoded by the graphics card, which spares an old processor.
+    va-driver-all
+    # What downloaded programs expect to find.
+    librsvg2-common desktop-file-utils p11-kit xdg-user-dirs libgtk-3-bin at-spi2-core
+    xfonts-base libsasl2-modules libdecor-0-plugin-1-cairo gstreamer1.0-x
+    # Tab in the terminal.
+    bash-completion)
 list(JOIN needs ", " CPACK_DEBIAN_PACKAGE_DEPENDS)
 set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA "${files}/postinst;${files}/postrm")
 set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)

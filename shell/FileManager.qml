@@ -328,9 +328,22 @@ FocusScope {
         file.drive.sync(file.path)
     }
 
-    function editCloudFile(cloud, path) {
+    function editCloudFile(cloud, path, isNew) {
         borrowed = { drive: cloud, path: path }
-        openDocument(path, false)
+        openDocument(path, isNew === true)
+    }
+
+    // A new document or spreadsheet in the folder shown on a cloud drive. It is
+    // made here and sent when it is closed.
+    function createInCloud(app) {
+        const cloud = cloudView.drive
+        const area = cloud.newArea()
+        if (area === "")
+            return
+        const path = cloud.adopt(app === "cells" ? folders.createSpreadsheet(area)
+                                                 : folders.createDocument(area))
+        if (path !== "")
+            editCloudFile(cloud, path, true)
     }
 
     // Shows what On Deck points at on a cloud drive.
@@ -348,7 +361,10 @@ FocusScope {
             return
         }
         documentPath = ""
-        list.forceActiveFocus()
+        if (cloudView.visible)
+            cloudView.enter()
+        else
+            list.forceActiveFocus()
     }
 
     // Leaves the document for a folder chosen in its breadcrumb.
@@ -368,6 +384,10 @@ FocusScope {
 
     function createSpreadsheet() {
         menu.visible = false
+        if (drive !== "") {
+            createInCloud("cells")
+            return
+        }
         const path = folders.createSpreadsheet(currentPath)
         if (path === "") {
             message = "The spreadsheet could not be created."
@@ -415,6 +435,10 @@ FocusScope {
 
     function createDocument() {
         menu.visible = false
+        if (drive !== "") {
+            createInCloud("inks")
+            return
+        }
         const path = folders.createDocument(currentPath)
         if (path === "") {
             message = "The document could not be created."
@@ -472,8 +496,10 @@ FocusScope {
             show(folders.pathOf(tree.index(row, 0)))
     }
 
-    function openMenu() {
-        const corner = createButton.mapToItem(menu, 0, createButton.height + 6)
+    // The Create menu, under the button that was pressed.
+    function openMenu(button) {
+        menu.from = button
+        const corner = button.mapToItem(menu, 0, button.height + 6)
         menuPanel.x = corner.x
         menuPanel.y = corner.y
         menu.visible = true
@@ -482,11 +508,15 @@ FocusScope {
 
     function closeMenu() {
         menu.visible = false
-        createButton.forceActiveFocus()
+        menu.from.forceActiveFocus()
     }
 
     function askForFolderName() {
         menu.visible = false
+        if (drive !== "") {
+            cloudView.newFolder()
+            return
+        }
         renaming = ""
         nameInput.text = "New folder"
         showNameDialog()
@@ -1060,7 +1090,7 @@ FocusScope {
                 text: "+ Create"
                 KeyNavigation.tab: crumbs
                 KeyNavigation.backtab: files.targets.length > 0 ? deckButton : renameButton
-                onClicked: menu.visible ? files.closeMenu() : files.openMenu()
+                onClicked: menu.visible ? files.closeMenu() : files.openMenu(createButton)
             }
         }
         Breadcrumb {
@@ -1576,7 +1606,8 @@ FocusScope {
         service: visible ? files.drive : ""
         drive: visible ? Cloud.drive(files.drive) : null
         name: files.shownDrive?.name ?? ""
-        folderModel: folders
+        icon: files.shownDrive?.icon ?? ""
+        onCreateRequested: button => files.openMenu(button)
         onEditRequested: (cloud, path) => files.editCloudFile(cloud, path)
         onWebChosen: Prefs[files.drive + "Web"] = true
     }
@@ -1623,6 +1654,9 @@ FocusScope {
     // The Create menu.
     Item {
         id: menu
+
+        // The button it was opened from.
+        property Item from
 
         anchors.fill: parent
         anchors.topMargin: topBar.height

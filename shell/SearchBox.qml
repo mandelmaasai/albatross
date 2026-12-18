@@ -560,10 +560,8 @@ FocusScope {
         room: search.width - 16
         width: implicitWidth
         height: implicitHeight
-        // In the middle, but beside the buttons of the half circle, which reach
-        // this far from the one for the keyboard (CornerButtons).
-        x: Math.min(search.width + search.edge.width - width - 8,
-                    Math.max((search.width - width) / 2, search.keyboardSpot.x + 196))
+        // In the middle, over the half circle and its buttons, as on a telephone.
+        x: (search.width - width) / 2
         y: search.height - height - 8
         onTyped: text => search.write(text)
         onErased: search.erase()

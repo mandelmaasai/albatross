@@ -46,6 +46,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTcpServer>
+#include <QStorageInfo>
 #include <QTcpSocket>
 #include <QTest>
 #include <QAbstractTextDocumentLayout>
@@ -80,6 +81,8 @@ private slots:
         qputenv("ALBATROSS_SUGGEST_URL", "none");
         // Nor turn this computer off.
         qputenv("ALBATROSS_POWER", "pretend");
+        // Nor use the apps that are registered for real.
+        Accounts::setRegisteredForTest({});
         // The same shell in the terminal wherever the tests run, and the
         // profiles of the stand-in.
         qputenv("SHELL", "/bin/sh");
@@ -2752,6 +2755,11 @@ private slots:
         QVERIFY(storage->property("apps").toLongLong() >= 2000000);
         QVERIFY(storage->property("apps").toLongLong() < 20000000);
         QVERIFY(storage->property("albatross").toLongLong() >= 0);
+        // Together they are what lies on the disk, not also what is kept back.
+        const QStorageInfo disk(home);
+        const qint64 counted = storage->property("albatross").toLongLong()
+                + storage->property("diggy").toLongLong() + storage->property("apps").toLongLong();
+        QVERIFY(qAbs(counted - (disk.bytesTotal() - disk.bytesFree())) < 500000000);
         QVERIFY(text("storage-apps").startsWith("Apps: "));
         QVERIFY(!text("storage-apps").contains("…"));
         QVERIFY(text("storageTotal").startsWith("Disk: "));
@@ -3415,10 +3423,25 @@ private slots:
         QCOMPARE(cloud.asked("GET", "/root/children").first().headers.value("authorization"),
                  QByteArray("Bearer t"));
 
-        // A folder opens at once.
+        // A folder opens at once, and is in the tree to the left.
         clickItem("cloud-Work");
         QTRY_VERIFY(find("cloud-Inside.csv"));
         clickItem("cloudCrumb-OneDrive");
+        QTRY_VERIFY(find("cloud-Report.docx"));
+        QTest::qWait(300);
+        clickItem("cloudTree-Work");
+        QTRY_VERIFY(find("cloud-Inside.csv"));
+        QTest::qWait(300);
+        QVERIFY(find("cloudTree")->property("activeFocus").toBool());
+        press(Qt::Key_Up);
+        QTRY_VERIFY(find("cloud-Report.docx"));
+        press(Qt::Key_Down);
+        QTRY_VERIFY(find("cloud-Inside.csv"));
+        press(Qt::Key_Right);
+        QVERIFY(find("cloudList")->property("activeFocus").toBool());
+        press(Qt::Key_Left);
+        QVERIFY(find("cloudTree")->property("activeFocus").toBool());
+        clickItem("cloudTop");
         QTRY_VERIFY(find("cloud-Report.docx"));
         QTest::qWait(300);
 
@@ -3442,18 +3465,40 @@ private slots:
         QTRY_COMPARE(text("cloudMessage"), "Saved to the drive.");
         QVERIFY(QDir(m_root + "/.cloud/onedrive").isEmpty());
 
-        // To the hard drive, and from it.
+        // To the hard drive.
         clickItem("cloud-Report.docx");
         clickItem("cloudCopy");
         QTRY_VERIFY(QFile::exists(m_root + "/Report.docx"));
-        writeFile("Send me.txt", "from here");
-        clickItem("cloudAdd");
-        QTRY_VERIFY(find("upload-Send me.txt"));
+        // Create, as on the computer. A new document is sent when it is closed.
         QTest::qWait(300);
-        screenshot("cloud-add");
-        clickItem("upload-Send me.txt");
-        QTRY_COMPARE(cloud.asked("PUT", "/root:/Send%20me.txt:/content").size(), 1);
-        QCOMPARE(cloud.asked("PUT", "Send%20me").first().body, QByteArray("from here"));
+        clickItem("cloudCreate");
+        QVERIFY(visible("folderItem"));
+        screenshot("cloud-create");
+        clickItem("documentItem");
+        QTRY_COMPARE(focused(), "editorText");
+        type("Made here");
+        closeWithEscape();
+        QTRY_COMPARE(cloud.asked("PUT", "/root:/Untitled%20document.docx:/content").size(), 1);
+        QVERIFY(cloud.asked("PUT", "Untitled").first().body.startsWith("PK"));
+        QTRY_COMPARE(text("cloudMessage"), "Saved to the drive.");
+        QTRY_VERIFY(find("cloudList")->property("activeFocus").toBool());
+        // One that is left empty is made too.
+        QTest::qWait(300);
+        clickItem("cloudCreate");
+        clickItem("spreadsheetItem");
+        QTRY_VERIFY(m_window->findChild<QObject *>("cells"));
+        QTest::qWait(500);
+        closeWithEscape();
+        QTRY_COMPARE(cloud.asked("PUT", "/root:/Untitled%20spreadsheet.xlsx:/content").size(), 1);
+        QTRY_VERIFY(QDir(m_root + "/.cloud/onedrive/new").isEmpty()
+                    || !QDir(m_root + "/.cloud/onedrive/new").exists());
+        QTest::qWait(300);
+        clickItem("cloudCreate");
+        clickItem("folderItem");
+        type("Made");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(cloud.asked("POST", "/root/children").size(), 1);
+        QVERIFY(cloud.asked("POST", "/root/children").first().body.contains("Made"));
 
         // A folder is renamed through its three dots.
         QTRY_VERIFY(find("cloudMenu-Work"));
@@ -3502,7 +3547,6 @@ private slots:
         clickItem("remove-Report.docx");
         closeWithEscape();
         QVERIFY(QFile::remove(m_root + "/Report.docx"));
-        QVERIFY(QFile::remove(m_root + "/Send me.txt"));
         Net::setTestServer({});
     }
 
@@ -4121,10 +4165,11 @@ private slots:
         QCOMPARE(find("appName")->property("text").toString(), "Settings");
         QVERIFY(visible("settingsGlass") && visible("powerGlass"));
         QVERIFY(visible("networkGlass") && visible("batteryGlass"));
-        // In the lower left corner, the name at the very bottom and the buttons
-        // in an arc over it, two mirroring the other two.
+        // In the middle of the lower edge, the name at the very bottom and the
+        // buttons in an arc over it, two mirroring the other two.
         const QPoint middle = centreOf("logo");
-        QVERIFY(middle.x() < 200 && m_window->height() - middle.y() < 40);
+        QVERIFY(qAbs(middle.x() - m_window->width() / 2) <= 1);
+        QVERIFY(m_window->height() - middle.y() < 40);
         const QPoint toSettings = centreOf("app-Settings") - middle;
         const QPoint toPower = centreOf("powerButton") - middle;
         QVERIFY(qAbs(toSettings.x() + toPower.x()) <= 1);
@@ -5972,9 +6017,8 @@ private slots:
         clickItem("keyboardButton");
         QVERIFY(visible("screenKeyboard"));
         QCOMPARE(focused(), "searchInput");
-        // It leaves the buttons of the half circle in sight.
-        QVERIFY(find("screenKeyboard")->property("x").toReal()
-                > centreOf("powerButton").x() + 32);
+        // In the middle of the screen.
+        QVERIFY(qAbs(centreOf("screenKeyboard").x() - m_window->width() / 2) <= 1);
         clickItem("key-shift");
         clickItem("key-a");
         clickItem("key-p");

@@ -23,7 +23,8 @@ void remove(const QString &name);
 QJsonObject registered(const QString &account);
 // The ID of an app that the user registered, if the account was signed in to with one.
 QString ownClientId(const QString &account);
-// Only for the tests: these are the registered apps, in the form of registered-apps.json.
+// Only for the tests: these are the registered apps, in the form of registered-apps.json,
+// and none if empty, whatever is filled in there.
 void setRegisteredForTest(const QJsonObject &apps);
 }
 

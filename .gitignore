@@ -2,3 +2,5 @@
 .claude/settings.local.json
 build/
 *.iso
+# Holds what must not be published.
+shell/registered-apps.local.json

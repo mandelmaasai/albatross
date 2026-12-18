@@ -19,6 +19,7 @@
 | Age of supported computers | about 10 years | not tried |
 | Minimum RAM | 2 GB | not tried |
 | RAM use when idle | under 500 MB | not measured |
+| Room on the disk, without the user's own files and apps | 2 GB | not measured on a finished system. A virtual machine where Albatross was built from the code showed 6.5 GB (2026-12-19), build tools included |
 | RAM use with three typical apps open (the browser, the terminal and Diggy) | to be decided | not measured |
 
 Proposed method: the `used` column of `free -m`, one minute after startup with no programs open. With three apps open, the same, one minute after the last was opened and left alone; and the memory of each process (`smem`, the PSS column).

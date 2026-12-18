@@ -63,8 +63,10 @@ void Storage::refresh()
         return;
     const QString home = QDir::homePath();
     const QStorageInfo disk(home);
-    m_total = disk.isValid() ? disk.bytesTotal() : 0;
     m_free = disk.isValid() ? disk.bytesAvailable() : 0;
+    // Linux keeps some of the disk back for itself. Nothing lies there and nobody
+    // can use it, so it is left out, or it would be counted as Albatross's.
+    m_total = disk.isValid() ? disk.bytesTotal() - (disk.bytesFree() - disk.bytesAvailable()) : 0;
     m_measuring = true;
     emit measuringChanged();
     emit changed();

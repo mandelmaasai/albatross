@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// The buttons that belong to the black half circle at the lower left of the home
+// The buttons that belong to the black half circle at the bottom of the home
 // screen, in an arc over it: from left to right Settings, the network, the
 // battery and power. They cannot be moved. A short press on power unfolds what can be done around it. Each of those has
 // to be held, as the albatross does to close an app, and so does the power

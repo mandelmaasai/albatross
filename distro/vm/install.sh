@@ -28,7 +28,8 @@ rm -f "$root"/build/albatross_*.deb
 rm -f "$root"/build/install_manifest*.txt
 (cd "$root/build" && cpack)
 # A marked version counts as newer than what is built here.
-sudo apt-get install -y --reinstall --allow-downgrades "$root"/build/albatross_*.deb
+# Without what Debian only recommends, as the finished system.
+sudo apt-get install -y --no-install-recommends --reinstall --allow-downgrades "$root"/build/albatross_*.deb
 
 # Profiles are the members of this group.
 sudo gpasswd -a "$user" albatross

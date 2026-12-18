@@ -137,7 +137,8 @@ install_latest() {
     # As a unit of its own, so that it is finished also if one logs out.
     systemd-run --quiet --wait --collect --pipe --unit=albatross-update \
         --setenv=DEBIAN_FRONTEND=noninteractive \
-        apt-get install --yes --option Dpkg::Options::=--force-confold "$folder/$package" >&2 ||
+        apt-get install --yes --no-install-recommends \
+        --option Dpkg::Options::=--force-confold "$folder/$package" >&2 ||
         fail "The installation did not work. See journalctl -u albatross-update."
     rm -rf "$folder"
     echo "installed $latest"

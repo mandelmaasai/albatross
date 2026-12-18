@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 import "paths.js" as Paths
 
 // A cloud drive in Diggy. It works as the hard drive does: a folder opens at
@@ -12,7 +13,15 @@ FocusScope {
     property var drive: null
     property string service
     property string name
-    property var folderModel
+    // The service's own picture, under images/services.
+    property string icon
+    // The folders in the tree whose own folders are folded away.
+    property var folded: []
+    readonly property var folderRows: (drive?.folderTree ?? []).filter(
+            row => !row.trail.slice(0, -1).some(step => folded.includes(step.id)))
+    // The id of the folder shown; empty at the top.
+    readonly property string currentFolder: drive && drive.trail.length > 0
+            ? drive.trail[drive.trail.length - 1].id : ""
     // The entry chosen, and one to be chosen when it has arrived.
     property var selected: null
     property string wanted
@@ -24,6 +33,8 @@ FocusScope {
     // A fetched file is to be opened.
     signal editRequested(var drive, string path)
     signal webChosen()
+    // "+ Create" was pressed; the menu is Diggy's.
+    signal createRequested(var button)
 
     function enter() {
         if (ready)
@@ -50,6 +61,35 @@ FocusScope {
         }
     }
 
+    function newFolder() {
+        nameSheet.ask(null)
+    }
+
+    function openRow(row) {
+        selected = null
+        folded = folded.filter(id => id !== row.id)
+        drive.showTrail(row.trail)
+    }
+
+    function openTop() {
+        selected = null
+        drive.goTo(0)
+    }
+
+    function fold(id) {
+        folded = folded.concat([id])
+    }
+
+    function unfold(id) {
+        folded = folded.filter(other => other !== id)
+    }
+
+    // Those above the folder shown are unfolded, so that it is seen.
+    onCurrentFolderChanged: {
+        const above = (drive?.trail ?? []).slice(0, -1).map(step => step.id)
+        folded = folded.filter(id => !above.includes(id))
+    }
+
     // What was chosen in On Deck.
     function show(item) {
         wanted = item.ref
@@ -64,6 +104,7 @@ FocusScope {
 
     onDriveChanged: {
         selected = null
+        folded = []
         if (drive !== null && drive.state === "ready")
             drive.refresh()
     }
@@ -145,8 +186,199 @@ FocusScope {
         onWebChosen: view.webChosen()
     }
 
+    // The folders, to the left as on the computer.
+    Rectangle {
+        id: sidebar
+
+        visible: view.ready
+        width: Math.min(280, parent.width * 0.4)
+        height: parent.height
+        color: Theme.page
+
+        Rectangle {
+            id: topRow
+
+            objectName: "cloudTop"
+            x: 4
+            y: 4
+            width: parent.width - 8
+            height: 48
+            radius: 8
+            color: view.currentFolder === "" ? Theme.accentSoft : "transparent"
+            border.color: Theme.focus
+            border.width: view.currentFolder === "" && tree.activeFocus ? 3 : 0
+
+            Image {
+                x: 10
+                anchors.verticalCenter: parent.verticalCenter
+                source: view.icon === "" ? "" : "images/services/" + view.icon
+                sourceSize: Qt.size(30, 30)
+            }
+            Text {
+                x: 48
+                width: parent.width - x - 8
+                anchors.verticalCenter: parent.verticalCenter
+                elide: Text.ElideRight
+                text: view.name
+                color: Theme.text
+                font.pixelSize: 18
+                font.bold: true
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    tree.forceActiveFocus()
+                    view.openTop()
+                }
+            }
+        }
+        ListView {
+            id: tree
+
+            objectName: "cloudTree"
+            anchors.fill: parent
+            anchors.topMargin: 56
+            anchors.leftMargin: 4
+            anchors.rightMargin: 4
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            activeFocusOnTab: true
+            keyNavigationEnabled: false
+            model: view.folderRows
+            currentIndex: view.folderRows.findIndex(row => row.id === view.currentFolder)
+            KeyNavigation.tab: createButton
+
+            // Up and down open the folder above or below, as on the computer.
+            Keys.onPressed: event => {
+                const rows = view.folderRows
+                const at = rows.findIndex(row => row.id === view.currentFolder)
+                const row = at >= 0 ? rows[at] : null
+                switch (event.key) {
+                case Qt.Key_Up:
+                    if (at > 0)
+                        view.openRow(rows[at - 1])
+                    else if (at === 0)
+                        view.openTop()
+                    break
+                case Qt.Key_Down:
+                    if (at + 1 < rows.length)
+                        view.openRow(rows[at + 1])
+                    break
+                case Qt.Key_Right:
+                    if (row && view.folded.includes(row.id))
+                        view.unfold(row.id)
+                    else
+                        list.forceActiveFocus()
+                    break
+                case Qt.Key_Left:
+                    if (row && row.listed && row.hasChildren && !view.folded.includes(row.id))
+                        view.fold(row.id)
+                    else if (view.currentFolder !== "")
+                        view.drive.goTo(view.drive.trail.length - 1)
+                    break
+                case Qt.Key_Backspace:
+                    if (view.currentFolder !== "")
+                        view.drive.goTo(view.drive.trail.length - 1)
+                    break
+                case Qt.Key_Return:
+                case Qt.Key_Enter:
+                    list.forceActiveFocus()
+                    break
+                default:
+                    return
+                }
+                event.accepted = true
+            }
+
+            delegate: Rectangle {
+                id: node
+
+                required property var modelData
+
+                readonly property bool current: modelData.id === view.currentFolder
+                readonly property bool expanded: modelData.listed
+                                                 && !view.folded.includes(modelData.id)
+                readonly property bool onTheWay: (view.drive?.trail ?? []).some(
+                        step => step.id === modelData.id)
+
+                objectName: "cloudTree-" + modelData.name
+                width: ListView.view.width
+                height: 44
+                radius: 8
+                color: current ? Theme.accentSoft : "transparent"
+                border.color: Theme.focus
+                border.width: current && tree.activeFocus ? 3 : 0
+
+                // A line from the folder above, so that one sees what lies in what.
+                Rectangle {
+                    visible: node.modelData.depth > 0
+                    x: (node.modelData.depth - 1) * 18 + 22
+                    width: 2
+                    height: parent.height
+                    color: Theme.line
+                }
+                Image {
+                    x: 44 + node.modelData.depth * 18
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: node.expanded || node.onTheWay ? "images/folder-open.svg"
+                                                           : "images/folder-closed.svg"
+                    sourceSize: Qt.size(28, 28)
+                }
+                Text {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.leftMargin: 80 + node.modelData.depth * 18
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    elide: Text.ElideRight
+                    text: node.modelData.name
+                    textFormat: Text.PlainText
+                    color: node.current ? Theme.accent : Theme.text
+                    font.pixelSize: 17
+                    font.bold: node.current || node.onTheWay
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        tree.forceActiveFocus()
+                        view.openRow(node.modelData)
+                    }
+                }
+                // Unfolds and folds. Large enough to hit with a finger.
+                Item {
+                    objectName: "cloudFold-" + node.modelData.name
+                    x: node.modelData.depth * 18
+                    width: 44
+                    height: 44
+                    visible: node.modelData.hasChildren
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: node.expanded ? "▾" : "▸"
+                        color: Theme.label
+                        font.pixelSize: 18
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (node.expanded)
+                                view.fold(node.modelData.id)
+                            else if (node.modelData.listed)
+                                view.unfold(node.modelData.id)
+                            else
+                                view.openRow(node.modelData)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     Item {
-        anchors.fill: parent
+        anchors.left: sidebar.right
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
         visible: view.ready
 
         Flow {
@@ -156,6 +388,20 @@ FocusScope {
             y: 8
             width: parent.width - 16
             spacing: 8
+
+            // The arrows move along the buttons, and down goes back to the list.
+            Keys.onPressed: event => {
+                const here = view.Window.activeFocusItem
+                if (event.key === Qt.Key_Left)
+                    here.nextItemInFocusChain(false).forceActiveFocus()
+                else if (event.key === Qt.Key_Right)
+                    here.nextItemInFocusChain(true).forceActiveFocus()
+                else if (event.key === Qt.Key_Down)
+                    list.forceActiveFocus()
+                else
+                    return
+                event.accepted = true
+            }
 
             BarButton {
                 id: openButton
@@ -199,14 +445,12 @@ FocusScope {
                 onClicked: Deck.toggle(view.deckItem(view.selected))
             }
             BarButton {
-                objectName: "cloudAdd"
-                text: "+ Add file"
-                onClicked: fileSheet.ask()
-            }
-            BarButton {
-                objectName: "cloudFolder"
-                text: "+ Folder"
-                onClicked: nameSheet.ask(null)
+                id: createButton
+
+                objectName: "cloudCreate"
+                text: "+ Create"
+                KeyNavigation.backtab: tree
+                onClicked: view.createRequested(createButton)
             }
             BarButton {
                 objectName: "cloudRefresh"
@@ -300,7 +544,9 @@ FocusScope {
 
             Keys.onPressed: event => {
                 const entry = view.drive.entries[currentIndex]
-                if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                if (event.key === Qt.Key_Left) {
+                    tree.forceActiveFocus()
+                } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
                     currentIndex = Math.max(0, Math.min(count - 1,
                             currentIndex + (event.key === Qt.Key_Down ? 1 : -1)))
                     const next = view.drive.entries[currentIndex]
@@ -437,7 +683,7 @@ FocusScope {
         function ask(renamed) {
             entry = renamed
             visible = true
-            nameField.text = renamed ? renamed.name : ""
+            nameField.text = renamed ? renamed.name : "New folder"
             nameField.forceActiveFocus()
             nameField.selectAll()
         }
@@ -543,94 +789,6 @@ FocusScope {
                     deleteSheet.close()
                     view.selected = null
                     view.drive.remove(deleteSheet.entry)
-                }
-            }
-        }
-    }
-
-    // Which file on the hard drive to send.
-    Sheet {
-        id: fileSheet
-
-        function ask() {
-            files.model = view.folderModel.allFiles()
-            files.currentIndex = 0
-            visible = true
-            files.forceActiveFocus()
-        }
-
-        function close() {
-            visible = false
-            list.forceActiveFocus()
-        }
-
-        function send(path) {
-            close()
-            view.drive.upload(path)
-        }
-
-        closable: true
-        title: "Add a file from the hard drive"
-        panelWidth: 640
-        panelHeight: 520
-        onDismissed: close()
-
-        ListView {
-            id: files
-
-            objectName: "uploadList"
-            anchors.fill: parent
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            keyNavigationEnabled: true
-            activeFocusOnTab: true
-            Keys.onReturnPressed: if (model[currentIndex]) fileSheet.send(model[currentIndex].path)
-            Keys.onEnterPressed: if (model[currentIndex]) fileSheet.send(model[currentIndex].path)
-
-            delegate: Rectangle {
-                id: choice
-
-                required property var modelData
-                required property int index
-
-                objectName: "upload-" + modelData.name
-                width: ListView.view.width
-                height: 48
-                radius: 8
-                color: ListView.isCurrentItem ? Theme.accentSoft : "transparent"
-                border.color: Theme.focus
-                border.width: ListView.isCurrentItem && files.activeFocus ? 3 : 0
-
-                Image {
-                    x: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    source: Paths.fileIcon(choice.modelData.name)
-                    sourceSize: Qt.size(30, 30)
-                }
-                Text {
-                    x: 48
-                    width: parent.width - x - place.width - 24
-                    anchors.verticalCenter: parent.verticalCenter
-                    elide: Text.ElideMiddle
-                    text: choice.modelData.name
-                    textFormat: Text.PlainText
-                    color: Theme.text
-                    font.pixelSize: 17
-                }
-                Text {
-                    id: place
-
-                    anchors.right: parent.right
-                    anchors.rightMargin: 10
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: choice.modelData.folder
-                    textFormat: Text.PlainText
-                    color: Theme.muted
-                    font.pixelSize: 14
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: fileSheet.send(choice.modelData.path)
                 }
             }
         }

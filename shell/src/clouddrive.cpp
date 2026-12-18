@@ -221,8 +221,10 @@ void CloudDrive::signOut()
     ++m_listing;
     m_entries.clear();
     m_trail.clear();
+    m_known.clear();
     say(QString());
     emit entriesChanged();
+    emit foldersChanged();
     emit stateChanged();
 }
 
@@ -236,11 +238,55 @@ QString CloudDrive::folderId() const
     return m_trail.isEmpty() ? topId() : m_trail.last().toMap().value(QStringLiteral("id")).toString();
 }
 
+QVariantList CloudDrive::folderTree() const
+{
+    QVariantList rows;
+    addBelow(topId(), {}, rows);
+    return rows;
+}
+
+void CloudDrive::addBelow(const QString &folder, const QVariantList &trail, QVariantList &rows) const
+{
+    const int depth = trail.size();
+    if (depth > 30)
+        return;
+    const auto idOf = [](const QVariant &step) {
+        return step.toMap().value(QStringLiteral("id")).toString();
+    };
+    // The way to the folder shown is drawn also where what is above it has not
+    // been opened, as when coming from On Deck.
+    bool onTheWay = m_trail.size() > depth;
+    for (int i = 0; onTheWay && i < depth; ++i)
+        onTheWay = idOf(m_trail[i]) == idOf(trail[i]);
+    QVariantList children = m_known.value(folder);
+    if (onTheWay && std::none_of(children.cbegin(), children.cend(), [&](const QVariant &child) {
+            return idOf(child) == idOf(m_trail[depth]);
+        }))
+        children.append(m_trail[depth]);
+
+    for (const QVariant &child : std::as_const(children)) {
+        const QString id = idOf(child);
+        const bool listed = m_known.contains(id);
+        const bool passed = onTheWay && id == idOf(m_trail[depth]);
+        QVariantList below = trail;
+        below.append(child);
+        QVariantMap row = child.toMap();
+        row.insert(QStringLiteral("depth"), depth);
+        row.insert(QStringLiteral("trail"), below);
+        row.insert(QStringLiteral("listed"), listed);
+        row.insert(QStringLiteral("hasChildren"), !listed || !m_known.value(id).isEmpty());
+        rows.append(row);
+        if (listed || passed)
+            addBelow(id, below, rows);
+    }
+}
+
 void CloudDrive::openFolder(const QString &id, const QString &name)
 {
     m_trail.append(QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("name"), name}});
     m_entries.clear();
     emit entriesChanged();
+    emit foldersChanged();
     refresh();
 }
 
@@ -250,6 +296,7 @@ void CloudDrive::goTo(int depth)
         m_trail.removeLast();
     m_entries.clear();
     emit entriesChanged();
+    emit foldersChanged();
     refresh();
 }
 
@@ -258,6 +305,7 @@ void CloudDrive::showTrail(const QVariantList &trail)
     m_trail = trail;
     m_entries.clear();
     emit entriesChanged();
+    emit foldersChanged();
     refresh();
 }
 
@@ -413,7 +461,16 @@ void CloudDrive::list(const QString &folder, const QString &next, const QVariant
                                                y.value(QStringLiteral("name")).toString()) < 0;
         });
         m_entries = result;
+        QVariantList folders;
+        for (const QVariant &entry : std::as_const(result)) {
+            const QVariantMap map = entry.toMap();
+            if (map.value(QStringLiteral("folder")).toBool())
+                folders.append(QVariantMap{{QStringLiteral("id"), map.value(QStringLiteral("id"))},
+                                           {QStringLiteral("name"), map.value(QStringLiteral("name"))}});
+        }
+        m_known.insert(folder, folders);
         emit entriesChanged();
+        emit foldersChanged();
         setBusy(false);
     });
 }
@@ -533,6 +590,49 @@ void CloudDrive::openFile(const QVariantMap &entry)
     });
 }
 
+QString CloudDrive::newArea()
+{
+    if (state() != QLatin1String("ready"))
+        return {};
+    const QString folder = folderIn(QStringLiteral(".cloud/") + m_provider + QStringLiteral("/new"));
+    if (folder.isEmpty()) {
+        say(tr("The file could not be written."));
+        return {};
+    }
+    // One that was never sent, as after a power cut, is kept where it is seen.
+    const QStringList left = QDir(folder).entryList(QDir::Files | QDir::NoSymLinks);
+    m_opened.remove(folder);
+    if (!left.isEmpty())
+        finishSync(folder, left, tr("A change from before was not sent."));
+    return folder;
+}
+
+QString CloudDrive::adopt(const QString &path)
+{
+    const QFileInfo made(path);
+    if (path.isEmpty() || !made.isFile()) {
+        say(tr("The file could not be written."));
+        return {};
+    }
+    // Not the name of one that is in the folder already.
+    QStringList taken;
+    for (const QVariant &entry : std::as_const(m_entries))
+        taken.append(entry.toMap().value(QStringLiteral("fileName")).toString());
+    QString name = made.fileName();
+    for (int number = 2; taken.contains(name, Qt::CaseInsensitive); ++number)
+        name = QStringLiteral("%1 %2.%3").arg(made.completeBaseName()).arg(number).arg(made.suffix());
+    const QString folder = made.absolutePath();
+    const QString result = folder + QLatin1Char('/') + name;
+    if (name != made.fileName() && !QFile::rename(path, result)) {
+        say(tr("The file could not be written."));
+        return {};
+    }
+    say(QString());
+    // No id: it is not on the drive yet.
+    m_opened.insert(folder, {QString(), folderId(), name, QString(), QByteArray(), false});
+    return result;
+}
+
 void CloudDrive::copyToHardDrive(const QVariantMap &entry)
 {
     const QString area = folderIn(QString());
@@ -588,6 +688,10 @@ void CloudDrive::sync(const QString &path)
             const auto asNew = [this, opened, folder, main, done] {
                 create(opened.folder, freeName(folder, opened.name), main, done);
             };
+            if (opened.id.isEmpty()) {
+                create(opened.folder, opened.name, main, done); // Made here.
+                return;
+            }
             if (opened.exported) {
                 asNew(); // A Google document is not written over.
                 return;
@@ -609,7 +713,7 @@ void CloudDrive::sync(const QString &path)
         });
     }
     // Given a new name: the old one goes to the drive's trash.
-    if (!kept && !others.isEmpty() && !opened.exported)
+    if (!kept && !others.isEmpty() && !opened.exported && !opened.id.isEmpty())
         steps->append([this, opened](Done done) { removeItem(opened.id, done); });
 
     say(tr("Saving to the drive..."));
@@ -775,22 +879,6 @@ void CloudDrive::removeItem(const QString &id, Done done)
         body = json({{QStringLiteral("path"), id}});
     }
     call(verb, address, body, [done](const QJsonObject &, const QString &error) { done(error); });
-}
-
-void CloudDrive::upload(const QString &path)
-{
-    // Only files in the document area leave the computer.
-    const QString real = QFileInfo(path).canonicalFilePath();
-    if (!real.startsWith(FolderModel::documentArea() + QLatin1Char('/')) || !QFileInfo(real).isFile())
-        return;
-    const QString name = QFileInfo(path).fileName();
-    say(tr("Sending “%1”...").arg(name));
-    setBusy(true);
-    create(folderId(), name, real, [this, name](const QString &error) {
-        setBusy(false);
-        say(error.isEmpty() ? tr("“%1” is now on the drive.").arg(name) : error);
-        refresh();
-    });
 }
 
 void CloudDrive::makeFolder(const QString &name)

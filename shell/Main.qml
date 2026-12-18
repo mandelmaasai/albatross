@@ -873,7 +873,7 @@ Window {
             anchors.fill: parent
             apps: window.apps
             backdrop: wallpaper
-            corner: Qt.point(-stage.edge.width, stage.height + stage.edge.height)
+            floorY: stage.height + stage.edge.height
             onDeck: Deck.count
             // qmllint disable missing-property
             unread: (squidLoader.item ? squidLoader.item.unread : 0) + WhatsApp.unread

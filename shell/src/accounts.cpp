@@ -102,7 +102,7 @@ QString Accounts::ownClientId(const QString &account)
 
 void Accounts::setRegisteredForTest(const QJsonObject &apps)
 {
-    testApps = !apps.isEmpty();
+    testApps = true;
     registeredApps = apps;
 }
 

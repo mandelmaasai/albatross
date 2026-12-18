@@ -25,6 +25,10 @@ class CloudDrive : public QObject
     Q_PROPERTY(QVariantList entries READ entries NOTIFY entriesChanged)
     // The folders down to it, as {id, name}. Empty at the top.
     Q_PROPERTY(QVariantList trail READ trail NOTIFY entriesChanged)
+    // The folders seen so far, as a tree from the top and in the order they are
+    // drawn: {id, name, depth, trail, listed, hasChildren}. What is in a folder
+    // is only known once it has been opened.
+    Q_PROPERTY(QVariantList folderTree READ folderTree NOTIFY foldersChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
 
@@ -40,6 +44,7 @@ public:
     bool registered() const;
     QVariantList entries() const { return m_entries; }
     QVariantList trail() const { return m_trail; }
+    QVariantList folderTree() const;
     bool busy() const { return m_busy > 0; }
     QString message() const { return m_message; }
 
@@ -59,8 +64,11 @@ public:
     Q_INVOKABLE void openFile(const QVariantMap &entry);
     Q_INVOKABLE void sync(const QString &path);
     Q_INVOKABLE void copyToHardDrive(const QVariantMap &entry);
-    // A file from the hard drive into the folder shown.
-    Q_INVOKABLE void upload(const QString &path);
+    // A new document: it is made in the folder newArea() gives, and adopt()
+    // takes it in, to be sent to the folder shown when sync() is told. adopt()
+    // gives where it is, which may be under another name, or nothing.
+    Q_INVOKABLE QString newArea();
+    Q_INVOKABLE QString adopt(const QString &path);
     Q_INVOKABLE void makeFolder(const QString &name);
     Q_INVOKABLE void rename(const QVariantMap &entry, const QString &name);
     // Moves it to the drive's own trash.
@@ -69,6 +77,7 @@ public:
 signals:
     void stateChanged();
     void entriesChanged();
+    void foldersChanged();
     void busyChanged();
     void messageChanged();
     void downloaded(const QString &path);
@@ -91,6 +100,7 @@ private:
     void setBusy(bool busy);
     QString folderId() const;
     QString topId() const;
+    void addBelow(const QString &folder, const QVariantList &trail, QVariantList &rows) const;
     void list(const QString &folder, const QString &next, const QVariantList &found, int attempt);
 
     // A request with the token, and a JSON answer.
@@ -115,6 +125,7 @@ private:
     QString m_message;
     QVariantList m_entries;
     QVariantList m_trail;
+    QHash<QString, QVariantList> m_known; // The folders in a folder, by its id.
     QHash<QString, Opened> m_opened; // By the folder it was fetched into.
     bool m_waiting = false;
     int m_busy = 0;

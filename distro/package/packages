@@ -253,8 +253,16 @@ install_package() {
     needs=$(printf '%s\n' "$plan" | awk -v name="$name" '$1 == "Inst" && $2 != name { print $2 }' |
         grep -E '^[a-z0-9][a-z0-9.+-]+$' | tr '\n' ' ') || true
 
+    # A program that draws with Vulkan needs a driver for it, which is large and
+    # so not part of the computer. It is fetched with the first such program, and
+    # stays, as others may come to need it.
+    driver=
+    if apt-cache depends -- "$name" $needs 2> /dev/null | grep -q -E '^ *\|?Depends: libvulkan1$'; then
+        driver=mesa-vulkan-drivers
+    fi
+
     apt_unit install --yes --no-install-recommends \
-        --option Dpkg::Options::=--force-confold -- "$name" ||
+        --option Dpkg::Options::=--force-confold -- "$name" $driver ||
         fail "The installation did not work. See journalctl -u albatross-packages."
     mkdir -p "$(dirname "$state")"
     forget "$name"

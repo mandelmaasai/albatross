@@ -75,6 +75,7 @@ The icons of Firefox (`shell/images/apps/firefox.png`, from Mozilla's source cod
 | In Diggy, files and folders are marked with a circle and then renamed, moved or deleted, or dragged with the mouse | Works the same with keyboard, mouse and touch |
 | Delete moves to the hidden folder `.trash` in the document area. Nothing empties it yet, and Diggy cannot show it | A mistake must not destroy anything |
 | Chats and cloud drives have the services' own icons, stored in the repository and unchanged | Recognisable at a glance, and nothing is fetched while running. They are trademarks: check each company's terms before a public release |
+| A cloud drive has its folders to the left and **+ Create** (Folder, Document, Spreadsheet), as Computer. A new document is made on the computer and sent when closed. **+ Add file** is gone | The developer's choice (2026-12-19). For now no button sends a file that is on the computer to the drive. The tree only knows what is in folders that have been opened, so nothing more is fetched than before. The drive's trash is not in the tree |
 | Cloud drives (OneDrive, Google Drive, Dropbox, Proton Drive) are shown in Diggy as the service's own web page | Works without registering with each company. Files cannot be moved between drives; real sync, for example with rclone, is not decided |
 | Cells is a spreadsheet that saves CSV files, with simple formulas | Other programs read CSV. No formatting, on purpose |
 | Diggy, Inks and Cells share a top bar with the app's icon; Inks and Cells show a breadcrumb in it, Diggy above the file list | One way to find one's way in every app |
@@ -170,6 +171,8 @@ The icons of Firefox (`shell/images/apps/firefox.png`, from Mozilla's source cod
 | There are two keys, one in reserve, and both are trusted by every installation | If one is lost, installed computers can still be updated |
 | The update is done by a short shell program run as administrator (`distro/package/update`), which takes nothing from whoever starts it but the owner's password | Short enough to read, and what it installs is decided by the signature |
 | The package is pointed to from greetd by an addition to its service, with settings of its own | A package may not write over another's file |
+| Albatross is installed **without what Debian only recommends** (`--no-install-recommends`), by `install.sh`, by updates and later in the ISO. What of it is needed is named in the package. Downloaded apps are installed as before, without recommended packages, and get the Vulkan driver when they need it | The developer's choice (2026-12-19): as small as possible, with everything still working. Worked out from Debian's lists it saves about 300 MB. Gone are, among others, translations, extra terminal tools and what is for mobile broadband and for sharing the internet, which Albatross has no buttons for. The build measures a clean installation each time |
+| The system's log is kept to 50 MB | It had grown to 380 MB in the developer's virtual machine, and the goal is 2 GB for the whole system |
 
 ## 2026-12-13: Network, battery and volume
 
@@ -354,7 +357,7 @@ Not yet: space above a title.
 | Decision | Reason |
 |---|---|
 | Albatross has its own registered app with Microsoft (one, for Outlook and OneDrive), Google (Drive) and Dropbox. The user only presses **Sign in** and then signs in on the company's own page | The family and the public cannot be asked to open Azure, which wants a payment card, or Google Cloud Console. Signing in must be one press |
-| The apps' IDs are in `shell/registered-apps.json`, compiled into the program. An ID of a public client is not a secret, and Google's "secret" for a desktop app is not one either | Nothing has to be fetched or configured on the computer, and no new dependency. An empty ID means that no app is registered yet |
+| The apps' IDs are in `shell/registered-apps.json`, compiled into the program. An ID of a public client is not a secret, and Google's "secret" for a desktop app is not one either. **GitHub still refuses Google's in the code**: the developer has it in `shell/registered-apps.local.json`, which git does not take, and the build in GitHub takes it from the repository's secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` | Nothing has to be fetched or configured on the computer, and no new dependency. An empty ID means that no app is registered yet |
 | While no ID is filled in, the view asks for the user's own app as before (`docs/accounts.md`) | The developer can use it before the registrations are done |
 | **Use my own app** under the button lets a user type the ID of an app of their own. The own ID always goes before the built-in one, and a computer that has signed in with one keeps asking for it | A company can stop or limit Albatross's app, and a work account may need a registration of its own |
 | The account file remembers which ID the sign-in used, and that it was Albatross's own. A refresh token only works with the ID it was given to, so a later release with another ID does not sign anybody out. The built-in ID is not offered as the user's own, and is not kept after signing out | The ID can be changed in a new release without the user noticing |
@@ -502,6 +505,7 @@ What is typed in the box is then sent to DuckDuckGo, also the name of one's own 
 | Decision | Reason |
 |---|---|
 | The frosted circle with the bird in the lower left corner is now a **black half circle** standing on the lower edge, with **albatross** written out in white at the bottom, and the name of what is highlighted and the date in white above it. Settings, the network, the battery and power lie in an arc over it | The developer was not pleased with the large circle. The whole arc has room, and white on black is easy to read on every background |
+| The black half circle stands in the **middle** of the lower edge. The ring of icons is higher up and flatter, to make room, and the keyboard on the screen lies over the half circle | The developer's choice (2026-12-19): symmetrical, with the search box at the top. The arrows go the same ways as before |
 
 
 ## 2026-12-18: Open and Save for programs from Flathub
@@ -538,4 +542,3 @@ What is typed in the box is then sent to DuckDuckGo, also the name of one's own 
 | The language chosen there goes for every keyboard and program: it is written to the profile's `labwc/environment` as `XKB_DEFAULT_LAYOUT`, and labwc reads it again | One choice, as people expect |
 | The login screen keeps the keyboard that the computer was set up with | It belongs to nobody. A password with letters such as å is typed as on the computer's own keyboard there |
 | The setting for how long to hold to close is gone; it is always 0.8 seconds | The developer's choice |
-

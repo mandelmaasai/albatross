@@ -32,6 +32,14 @@ find_library(VTERM_LIBRARY vterm HINTS /opt/homebrew/lib)
 
 # The interface is a library so that the tests can load the same code.
 qt_add_library(albatross_ui STATIC)
+# Albatross's own apps at the companies behind mail and cloud drives. GitHub refuses
+# Google's "secret" in the code, so the developer has a file of their own, which git
+# does not take, and that one is used where it is there.
+set(registered_apps registered-apps.json)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/registered-apps.local.json)
+    set(registered_apps registered-apps.local.json)
+    set_source_files_properties(${registered_apps} PROPERTIES QT_RESOURCE_ALIAS registered-apps.json)
+endif()
 qt_add_qml_module(albatross_ui
     URI Albatross
     VERSION 1.0
@@ -192,7 +200,7 @@ qt_add_qml_module(albatross_ui
         src/keyboard.h
         src/keyboard.cpp
     # intro.mp4 is the film that opens the login screen, see Login.qml.
-    RESOURCES ${images} ${fonts} registered-apps.json images/intro.mp4
+    RESOURCES ${images} ${fonts} ${registered_apps} images/intro.mp4
 )
 target_include_directories(albatross_ui PUBLIC src)
 target_link_libraries(albatross_ui PUBLIC Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick

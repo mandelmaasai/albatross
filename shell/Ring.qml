@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// The app icons in a ring, and a black half circle at the lower left of the window
+// The app icons in a ring, and a black half circle in the middle of the lower edge
 // with the name of what is highlighted in it, above "albatross". Exactly one icon is
 // highlighted. An icon that is held can be moved.
 Item {
@@ -21,15 +21,15 @@ Item {
     // The picture behind the home screen.
     property Image backdrop: null
     readonly property real centerX: width / 2
-    readonly property real centerY: height / 2
+    // Above the middle, and flatter than it is wide: below it are the half circle
+    // and the buttons around it.
+    readonly property real centerY: height / 2 - 72
     readonly property real radiusX: 330
-    readonly property real radiusY: 250
+    readonly property real radiusY: 183
 
-    // The window's lower left corner, in these coordinates. The half circle stands
-    // on the lower edge, far enough in that Settings, the network, the battery and
-    // power have room in an arc around it.
-    property point corner: Qt.point(0, height)
-    readonly property point hubCentre: Qt.point(corner.x + 180, corner.y)
+    // The window's lower edge, in these coordinates, which the half circle stands on.
+    property real floorY: height
+    readonly property point hubCentre: Qt.point(centerX, floorY)
     readonly property real hubRadius: 120
 
     // Set when the highlight is on something else than the icons; what that
@@ -168,7 +168,9 @@ Item {
     // icon near the edge has them on the side towards the middle instead.
     function fanPosition(i) {
         const hub = position(fanIndex)
+        // Also an icon above the half circle: its small ones open upwards.
         const near = hub.x < 170 || hub.x > width - 170 || hub.y < 160 || hub.y > height - 170
+                     || (hub.y > floorY - 320 && Math.abs(hub.x - width / 2) < 260)
         const inwards = Math.atan2(width / 2 - hub.x, hub.y - height / 2)
         const count = fanItems.length
         const angle = near
@@ -275,18 +277,19 @@ Item {
     }
 
     // Keeps a place on the screen, clear of the search box at the top, and of
-    // the corner with the half circle and the buttons around it.
+    // the half circle at the bottom with the buttons around it.
     function allowed(at) {
         let x = Math.max(50, Math.min(width - 50, at.x))
         let y = Math.max(50, Math.min(height - 50, at.y))
         if (Math.abs(x - width / 2) < 160)
             y = Math.max(105, y)
-        const right = corner.x + 390
-        const top = corner.y - 235
-        if (x < right && y > top) {
+        const reach = 210
+        const beside = x - hubCentre.x
+        const top = floorY - 235
+        if (Math.abs(beside) < reach && y > top) {
             // Out the shorter way.
-            if (right - x < y - top)
-                x = right
+            if (reach - Math.abs(beside) < y - top)
+                x = hubCentre.x + (beside < 0 ? -reach : reach)
             else
                 y = top
         }

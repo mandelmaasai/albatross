@@ -8,7 +8,7 @@ Where the ID is still empty in `registered-apps.json`, the view asks for an app 
 
 ## For the developer: Albatross's own apps
 
-Register as described below, once for each company, and put the IDs in `shell/registered-apps.json`: `microsoft` (one app for Outlook and OneDrive), `google` (`clientId` and `clientSecret`) and `dropbox`. They are not secret and are compiled into the program. Use the same permissions as listed below. Google's review of the restricted scope `drive` has to be dealt with before others than test users can sign in without a warning, and Microsoft's publisher verification before work and school accounts can without an administrator.
+Register as described below, once for each company, and put the IDs in `shell/registered-apps.json`: `microsoft` (one app for Outlook and OneDrive), `google` (`clientId` and `clientSecret`) and `dropbox`. They are compiled into the program. Google's ID and secret are not written in that file, as GitHub refuses the secret: copy the file to `shell/registered-apps.local.json`, which git does not take and which is used where it is there, and fill it in. For the builds in GitHub, add the repository secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (Settings, Secrets and variables, Actions). Use the same permissions as listed below. Google's review of the restricted scope `drive` has to be dealt with before others than test users can sign in without a warning, and Microsoft's publisher verification before work and school accounts can without an administrator.
 
 Menu names on the companies' pages change now and then. The web page of each service is still available in Albatross for those who would rather not do this.
 

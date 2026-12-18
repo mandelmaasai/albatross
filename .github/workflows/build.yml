@@ -45,6 +45,19 @@ jobs:
           apt-get update
           apt-get install -y $(grep -v '^#' distro/build-packages.list)
 
+      # From the repository's secrets, not from the code. Without them, as in a
+      # copy of the repository, the user is asked for an app of their own.
+      - name: Albatross's app at Google
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          if [ -n "$GOOGLE_CLIENT_ID" ] && [ -n "$GOOGLE_CLIENT_SECRET" ]; then
+              sed -i "s|\"google\": {[^}]*}|\"google\": { \"clientId\": \"$GOOGLE_CLIENT_ID\", \"clientSecret\": \"$GOOGLE_CLIENT_SECRET\" }|" shell/registered-apps.json
+          else
+              echo "No app at Google in this build."
+          fi
+
       # Not as root, which may read anything and so would pass by the tests of
       # what may not be read.
       - name: Build, test and package
@@ -85,6 +98,7 @@ jobs:
           test -f /usr/share/xdg-desktop-portal/albatross-portals.conf
           test -f /etc/albatross/greetd.toml
           test -f /usr/lib/systemd/system/greetd.service.d/albatross.conf
+          test -f /usr/lib/systemd/journald.conf.d/albatross.conf
           test "$(stat -c '%U %a' /etc/sudoers.d/albatross)" = "root 440"
           visudo -c
           /usr/libexec/albatross/profiles list
@@ -94,6 +108,44 @@ jobs:
           name: albatross-${{ matrix.arch }}
           path: build/albatross_*.deb
           if-no-files-found: error
+
+  # How much room Albatross takes on a clean Debian, installed as it is meant to
+  # be. The number is on the page of the build, under Summary.
+  size:
+    name: Size of a clean installation
+    needs: debian
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: albatross-amd64
+
+      - name: Install without the recommended packages
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ./albatross_*.deb
+
+      - name: What must be there without them
+        run: |
+          test -f /usr/lib/x86_64-linux-gnu/qt6/plugins/wayland-shell-integration/liblayer-shell.so
+          test -x /usr/lib/systemd/systemd-timesyncd
+          test -d /usr/share/alsa/ucm2
+          test -x /usr/bin/fusermount3
+
+      - name: Size
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get install -y --no-install-recommends linux-image-amd64 ||
+              echo "The kernel could not be installed here, so it is not counted."
+          apt-get clean
+          # The folders that the builder has put into the container are not counted.
+          used=$(du -sxm --exclude=/proc --exclude=/sys --exclude=/__w --exclude=/__e --exclude=/__t / | cut -f 1)
+          echo "A clean installation takes $used MB, without drivers for the computer's hardware. The goal is 2000 MB." |
+              tee -a "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Release

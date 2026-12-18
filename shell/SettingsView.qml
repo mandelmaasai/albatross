@@ -484,6 +484,9 @@ FocusScope {
                                     c.fill()
                                     c.strokeStyle = "#ffffff"
                                     c.lineWidth = 2
+                                    // A very thin part would else stick out as a
+                                    // line on the other side of the middle.
+                                    c.lineJoin = "round"
                                     c.stroke()
                                     from = to
                                 }
