@@ -49,7 +49,7 @@ set(needs
     # The window manager, the login screen and the browser.
     labwc xwayland greetd firefox-esr xdg-utils
     # Albatross makes profiles and turns the computer off through these.
-    passwd sudo polkitd systemd dbus-user-session libpam-systemd
+    passwd adduser perl sudo polkitd systemd dbus-user-session libpam-systemd
     # The wireless networks, and sound.
     network-manager wpasupplicant pipewire pipewire-pulse pipewire-alsa wireplumber
     # Apps from Flathub, and pictures for the apps from Debian (apt then fetches

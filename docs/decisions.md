@@ -430,3 +430,40 @@ Not tried on Linux: `activate` and `close` of other windows through labwc (only 
 | The login screen shows the background at once. The film comes over it when its first picture is ready, in a short fade, and the writing at the left is there before that. A profile opens its password room softly (it grows, the others move with it, the field fades in), and logging in goes dark softly before Albatross starts | The picture used to be hidden by a light curtain until the film began, and the writing was hidden as well. Short movements (about a quarter of a second) feel calmer than a jump |
 | Apps and windows come softly: a fade of 150 ms and a growing from 98.5 per cent to full size of 190 ms (`Appearing.qml`, in each app's loader), and the same for every window of `Sheet`, the list of apps and the dialog in Diggy. Nothing waits for it, and keys and clicks go through at once. It runs only when a window is shown | The developer wanted softer, but not slower. Opacity and a small scale are cheap, and nothing else is drawn again. Not measured on an old computer |
 | The small icons of On Deck on the home screen tell things apart: a mail or chat has the icon of its service (Gmail, Outlook, WhatsApp and so on), a picture is shown as itself, a folder, a document, a spreadsheet, a piece of music and a film each have their own icon, and a note has an amber circle with a book. The button for all of On Deck is dark with the word "All" | They had the same icon for each kind, so the one wanted was hard to find among the others, and the button for all had the icon of the notes |
+
+## 2026-12-18: Search on the home screen
+
+| Decision | Reason |
+|---|---|
+| A small search box lies at the top of the home screen. A click, a touch or **Space** opens it; arrow up from the top icons reaches it too. It shows **at most five** results, and choosing one goes straight there | The developer's wish: find a thing without knowing where it lies. Few results are quick to read |
+| It looks in the names of the apps (with Settings and Wi-Fi), in the names of the topics of Settings, and in the names of files and folders in Diggy on the computer. A name that starts with what is typed comes first. It does not look inside files or on cloud drives | Names are quick to search on an old computer, nothing has to be indexed or kept in memory, and nothing is sent over the network |
+| **Space no longer opens the highlighted icon**, Enter does | Space is what opens the search |
+| Icons that are moved are kept clear of the box | An icon under it could not be reached |
+| A file, or **New**, chosen while another document is open in Inks or Cells takes its place; the open one is written first. Only choosing the app goes back to the open one | Before, the old document stayed on the screen |
+
+**Not done:** typing needs a keyboard. With only touch or a gamepad the box can be opened, but nothing can be written until there is an on-screen keyboard. The gamepad is not yet connected at all.
+
+## 2026-12-18: What a profile may do
+
+| Decision | Reason |
+|---|---|
+| Three levels. **Owner** can do everything. **User** can do everything but handle other profiles and open the terminal. **Restricted user** has only the apps that come with Albatross: no app stores, no apps fetched from them, no updates and no terminal. New profiles are users | The developer's choice |
+| They follow Debian's own users and groups: an owner is a member of `sudo`, a restricted one of `albatross-restricted`, and a user is in neither. Profiles are made with `adduser` and removed with `deluser` | The developer's choice: the standard way in Debian, so that other tools see the same thing |
+| This replaces "the one with the lowest number is the owner" and "only the owner" installs and updates. Profiles made before are moved: if nobody is in `sudo`, the first one is added when the new version is installed | Nobody should lose their rights in an update |
+| An owner is now an administrator of the whole computer: with their password `sudo` does anything in the terminal | That is what `sudo` means in Debian |
+| An owner changes and removes **other** profiles, never their own, with their password | So that there is always an owner left |
+| Removing a profile removes its home folder. It is asked twice, and says that nothing can be put back | A profile left behind would still be on the disk |
+| Adding a profile has a window of its own, opened by a button | The developer's choice: the page is calmer |
+
+**What is not a lock:** which apps are shown is decided by Albatross. A user or restricted user is not in `sudo`, so they cannot change the system, but with their password they can log in at a text console (Ctrl+Alt+F2), and a user can fetch another terminal program from an app store. The rights in the program that runs as administrator are checked there. Flathub installs into one's own folder, so keeping a restricted profile from it is done only by not showing it.
+
+## 2026-12-18: Search on the internet
+
+| Decision | Reason |
+|---|---|
+| Below what is on the computer, the search box shows at most five searches that **DuckDuckGo suggests**. Choosing one opens it in the browser. On from the start, off under **Settings, Search** | The developer's wish |
+| Suggestions, not the pages found: DuckDuckGo answers a program that asks for its result pages with a test for robots. Albatross does not try to get round it | The suggestion service is the one browsers use for their search boxes |
+| Asked only when two letters or more are typed and one has stopped for 0.4 seconds, without cookies | Less is sent, and less is asked |
+
+What is typed in the box is then sent to DuckDuckGo, also the name of one's own file. It is listed in `docs/privacy.md`.
+

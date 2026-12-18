@@ -236,17 +236,21 @@ FocusScope {
         list.forceActiveFocus()
     }
 
-    // Shows what On Deck points at.
+    // Shows what On Deck or the search on the home screen points at.
     function openPath(path) {
         if (!folders.isInside(path) || isNaN(folders.modifiedAt(path).getTime()))
             message = "It has been moved or removed."
-        else if (folders.isFolder(path))
-            show(path)
         else if (Paths.isSpreadsheet(path) || reader.isDocument(path))
             startEditor(Paths.isSpreadsheet(path) ? "cells" : "inks", path)
+        else if (!putAway())
+            return
+        else if (folders.isFolder(path))
+            show(path)
         else {
+            // Its folder, with the file chosen.
             show(folders.parentOf(path))
-            message = "Albatross cannot open this kind of file yet."
+            clearSelection()
+            choose(path)
         }
     }
 
@@ -261,12 +265,19 @@ FocusScope {
         list.forceActiveFocus()
     }
 
-    // Opens the given document, or a new one if the path is empty.
     // Opens a file in Inks or Cells, or a new one if the path is empty.
-    function startEditor(app, path) {
+    function startEditor(app, path, fresh) {
+        // An app that is open already stays as it is, unless a new document was
+        // asked for. Another document takes the place of the one that is open.
+        if (writerLoader.item && !fresh && app === documentApp
+                && (path === "" || path === documentPath))
+            return
+        if (!putAway())
+            return
         // The app and the path first: the editor is created as soon as the
         // path or fromHome is set.
         documentApp = app
+        documentIsNew = false
         documentPath = path
         fromHome = true
     }
@@ -275,6 +286,19 @@ FocusScope {
         documentApp = Paths.isSpreadsheet(path) ? "cells" : "inks"
         documentIsNew = isNew
         documentPath = path
+    }
+
+    // Writes and closes an open document, to show something else in Diggy. False
+    // if it could not be written, and then it stays open.
+    function putAway() {
+        if (!writerLoader.item)
+            return true
+        if (!flush())
+            return false
+        giveBack()
+        fromHome = false
+        documentPath = ""
+        return true
     }
 
     // Writes an open document. False if that failed.

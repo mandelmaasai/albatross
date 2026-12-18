@@ -6,8 +6,9 @@ Column {
     id: page
 
     required property Profiles profiles
-    // Installing concerns the whole computer, so it is the owner's to do.
-    readonly property bool allowed: profiles.owner || profiles.currentId === ""
+    // Installing concerns the whole computer, which a restricted profile may not
+    // touch.
+    readonly property bool allowed: profiles.role !== "restricted"
     readonly property string step: Updater.state
 
     function install() {
@@ -63,7 +64,7 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
         visible: page.step === "found" && !page.allowed
-        text: "Only the owner of the computer can install it."
+        text: "This profile cannot install it."
         color: Theme.muted
         font.pixelSize: 15
     }

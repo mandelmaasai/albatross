@@ -38,6 +38,22 @@ QString baseHome()
 
 QString registry() { return baseHome() + QLatin1String("/.config/albatross/profiles.json"); }
 
+// Profiles made before there were roles have none written: the first is the
+// owner.
+QString roleOf(const QJsonObject &profile, bool isFirst)
+{
+    const QString role = profile[u"role"].toString();
+    if (!role.isEmpty())
+        return role;
+    return isFirst ? QStringLiteral("owner") : QStringLiteral("user");
+}
+
+bool knownRole(const QString &role)
+{
+    return role == QLatin1String("owner") || role == QLatin1String("user")
+            || role == QLatin1String("restricted");
+}
+
 // False if the list is there but cannot be read, which must not be taken for
 // there being no profiles.
 bool read(QJsonArray *profiles)
@@ -236,9 +252,13 @@ QVariantList Profiles::users() const
         // The user, the name, and what the avatar is: "icon" or "image", with the picture and the colour.
         const QStringList parts = line.split(u'\t');
         if (parts.size() >= 2 && !parts.at(0).isEmpty()) {
+            QString role = parts.value(5);
+            if (!knownRole(role))
+                role = m_users.isEmpty() ? QStringLiteral("owner") : QStringLiteral("user");
             m_users.append(QVariantMap{{QStringLiteral("id"), parts.at(0)},
                                        {QStringLiteral("name"), parts.at(1)},
-                                       {QStringLiteral("owner"), m_users.isEmpty()},
+                                       {QStringLiteral("owner"), role == QLatin1String("owner")},
+                                       {QStringLiteral("role"), role},
                                        {QStringLiteral("avatar"),
                                         avatarOf(parts.at(0), parts.value(2), parts.value(3), parts.value(4))}});
         }
@@ -280,9 +300,11 @@ QVariantList Profiles::list() const
     for (const QJsonValue &value : std::as_const(profiles)) {
         const QJsonObject profile = value.toObject();
         const QJsonObject avatar = profile[u"avatar"].toObject();
+        const QString role = roleOf(profile, result.isEmpty());
         result.append(QVariantMap{{QStringLiteral("id"), profile[u"id"].toString()},
                                   {QStringLiteral("name"), profile[u"name"].toString()},
-                                  {QStringLiteral("owner"), result.isEmpty()},
+                                  {QStringLiteral("owner"), role == QLatin1String("owner")},
+                                  {QStringLiteral("role"), role},
                                   {QStringLiteral("avatar"),
                                    avatarOf(profile[u"id"].toString(), avatar[u"kind"].toString(),
                                             avatar[u"glyph"].toString(), avatar[u"tint"].toString())}});
@@ -332,16 +354,25 @@ QVariantMap Profiles::currentAvatar() const
     return {};
 }
 
-bool Profiles::owner() const
+QString Profiles::role() const
 {
-    if (system()) {
-        const QVariantList all = users();
-        return !all.isEmpty()
-                && all.first().toMap().value(QStringLiteral("id")).toString() == currentId();
+    const QString id = currentId();
+    // With the system's users, not knowing who it is must not give any rights.
+    if (id.isEmpty())
+        return system() ? QStringLiteral("restricted") : QStringLiteral("owner");
+    const QVariantList all = list();
+    for (const QVariant &profile : all) {
+        if (profile.toMap().value(QStringLiteral("id")).toString() == id)
+            return profile.toMap().value(QStringLiteral("role")).toString();
     }
-    QJsonArray profiles;
-    read(&profiles);
-    return !currentId().isEmpty() && indexOf(profiles, currentId()) == 0;
+    return QStringLiteral("restricted");
+}
+
+bool Profiles::first() const
+{
+    const QVariantList all = list();
+    return !all.isEmpty()
+            && all.first().toMap().value(QStringLiteral("id")).toString() == currentId();
 }
 
 bool Profiles::ownWebData() const
@@ -350,7 +381,7 @@ bool Profiles::ownWebData() const
     if (system())
         return true;
     // The first has the program's own name, as before there were profiles.
-    return currentId().isEmpty() || owner()
+    return currentId().isEmpty() || first()
             || QFileInfo(QCoreApplication::arguments().value(0)).fileName() == linkName(currentId());
 }
 
@@ -358,7 +389,7 @@ QString Profiles::programFor(const QString &program)
 {
     const Profiles profiles;
     const QString id = profiles.currentId();
-    if (id.isEmpty() || profiles.owner() || homeOf(id).isEmpty())
+    if (id.isEmpty() || profiles.first() || homeOf(id).isEmpty())
         return program;
     const QString real = QFileInfo(program).canonicalFilePath();
     const QString link = QFileInfo(real).dir().filePath(linkName(id));
@@ -428,17 +459,114 @@ QString Profiles::create(const QString &name, const QString &password, const QSt
     }
     if (password.size() < shortestPassword)
         return tooShort();
-    if (!profiles.isEmpty() && !matches(profiles.first().toObject(), ownerPassword)) {
-        return QStringLiteral("That is not the password of %1.")
-                .arg(profiles.first().toObject()[u"name"].toString());
+    if (!profiles.isEmpty()) {
+        // The owner who is logged in; with nobody logged in, the first one.
+        int at = indexOf(profiles, currentId());
+        for (int i = 0; at < 0 && i < profiles.size(); ++i) {
+            if (roleOf(profiles[i].toObject(), i == 0) == QLatin1String("owner"))
+                at = i;
+        }
+        if (at < 0 || roleOf(profiles[at].toObject(), at == 0) != QLatin1String("owner"))
+            return QStringLiteral("Only an owner of the computer can do that.");
+        if (!matches(profiles[at].toObject(), ownerPassword)) {
+            return QStringLiteral("That is not the password of %1.")
+                    .arg(profiles[at].toObject()[u"name"].toString());
+        }
     }
 
     QJsonObject profile{{QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
-                        {QStringLiteral("name"), wanted}};
+                        {QStringLiteral("name"), wanted},
+                        {QStringLiteral("role"), profiles.isEmpty() ? QStringLiteral("owner")
+                                                                    : QStringLiteral("user")}};
     setPassword(profile, password);
     profiles.append(profile);
     if (!write(profiles))
         return QStringLiteral("The profile could not be saved.");
+    emit changed();
+    return {};
+}
+
+QString Profiles::askForOther(const QString &command, const QStringList &lines,
+                              const QString &otherwise)
+{
+    const Answer answer = ask(command, lines, true);
+    m_read = false;
+    emit changed();
+    if (answer.ok)
+        return {};
+    const QString problem = answer.text.trimmed();
+    return problem.isEmpty() ? otherwise : problem;
+}
+
+namespace {
+// The place in the list of the one an owner wants to change in the stand-in, or
+// -1 with what is wrong.
+int otherProfile(const QJsonArray &profiles, const QString &asking, const QString &id,
+                 const QString &password, QString *problem)
+{
+    const int own = indexOf(profiles, asking);
+    const int at = indexOf(profiles, id);
+    if (own < 0 || roleOf(profiles[own].toObject(), own == 0) != QLatin1String("owner"))
+        *problem = QStringLiteral("Only an owner of the computer can do that.");
+    else if (!matches(profiles[own].toObject(), password))
+        *problem = QStringLiteral("Wrong password.");
+    else if (id == asking)
+        *problem = QStringLiteral("You cannot do that to your own profile.");
+    else if (at < 0)
+        *problem = QStringLiteral("There is no such profile.");
+    else
+        return at;
+    return -1;
+}
+}
+
+QString Profiles::setRole(const QString &id, const QString &role, const QString &password)
+{
+    const QString failed = QStringLiteral("That could not be changed.");
+    if (!knownRole(role))
+        return failed;
+    if (system())
+        return askForOther(QStringLiteral("role"), {id, role, password}, failed);
+    QJsonArray profiles;
+    if (!read(&profiles))
+        return QStringLiteral("The list of profiles cannot be read.");
+    QString problem;
+    const int at = otherProfile(profiles, currentId(), id, password, &problem);
+    if (at < 0)
+        return problem;
+    QJsonObject profile = profiles[at].toObject();
+    profile[u"role"] = role;
+    profiles[at] = profile;
+    if (!write(profiles))
+        return failed;
+    emit changed();
+    return {};
+}
+
+QString Profiles::remove(const QString &id, const QString &password)
+{
+    const QString failed = QStringLiteral("The profile could not be removed.");
+    if (system())
+        return askForOther(QStringLiteral("remove"), {id, password}, failed);
+    QJsonArray profiles;
+    if (!read(&profiles))
+        return QStringLiteral("The list of profiles cannot be read.");
+    QString problem;
+    const int at = otherProfile(profiles, currentId(), id, password, &problem);
+    if (at < 0)
+        return problem;
+    // The first one's folder is the computer's own home, with more in it than
+    // what is Albatross's.
+    if (at == 0)
+        return QStringLiteral("The first profile cannot be removed here.");
+    const QString home = homeOf(id);
+    profiles.removeAt(at);
+    if (!write(profiles))
+        return failed;
+    QFile::remove(avatarFile(id));
+    // Only a folder made for a profile, named after it.
+    if (!QUuid::fromString(id).isNull() && home.endsWith(u'/' + id))
+        QDir(home).removeRecursively();
     emit changed();
     return {};
 }

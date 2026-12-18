@@ -1,20 +1,24 @@
-import QtQuick
+pragma ComponentBehavior: Bound
 
-// The page in Settings about the one who is logged in. The windows for changing the
-// picture and the password are in SettingsView, which covers all of Settings.
+import QtQuick
+import "roles.js" as Roles
+
+// The page in Settings about the one who is logged in. The windows that it opens
+// are in SettingsView, which covers all of Settings.
 Column {
     id: page
 
     required property Profiles profiles
     // The password was just changed.
     property bool changed: false
-    // A profile was just added, or why it was not.
+    // A profile was just added.
     property string added: ""
-    property string problem: ""
     readonly property bool full: profiles.list.length >= profiles.most
 
     signal pictureRequested()
     signal passwordRequested()
+    signal addRequested()
+    signal profileRequested(var profile)
 
     // Back from one of the windows, to the button that opened it.
     function focusPicture() {
@@ -23,22 +27,28 @@ Column {
     function focusPassword() {
         changePassword.forceActiveFocus()
     }
-
-    function addProfile() {
-        added = ""
-        if (newPassword.text !== repeated.text) {
-            problem = "The two passwords are not the same."
-            return
+    function focusAdd() {
+        (addButton.visible ? addButton : changePassword).forceActiveFocus()
+    }
+    // One that is gone gives the keyboard to the button that adds.
+    function focusProfile(id) {
+        for (let i = 0; i < entries.count; ++i) {
+            const entry = entries.itemAt(i)
+            // qmllint disable missing-property
+            if (entry.modelData.id === id) {
+                entry.forceActiveFocus()
+                return
+            }
+            // qmllint enable missing-property
         }
-        const wanted = newName.text.trim().replace(/\s+/g, " ")
-        problem = profiles.create(newName.text, newPassword.text, ownerPassword.text)
-        if (problem !== "")
-            return
-        added = wanted + " is added."
-        newName.text = ""
-        newPassword.text = ""
-        repeated.text = ""
-        ownerPassword.text = ""
+        focusAdd()
+    }
+
+    // Up and down among the rows and the buttons under the password.
+    function move(from, forward) {
+        const next = from.nextItemInFocusChain(forward)
+        if (next)
+            next.forceActiveFocus()
     }
 
     spacing: 12
@@ -89,7 +99,10 @@ Column {
         objectName: "changePassword"
         text: "Change password"
         KeyNavigation.up: changePicture
-        KeyNavigation.down: newName
+        Keys.onDownPressed: {
+            if (page.profiles.owner)
+                page.move(changePassword, true)
+        }
         onClicked: {
             page.changed = false
             page.passwordRequested()
@@ -119,32 +132,77 @@ Column {
             color: Theme.text
             font.pixelSize: 22
         }
+        // An owner presses another profile to choose what it may do, or to
+        // remove it.
         Repeater {
+            id: entries
+
             model: page.profiles.list
 
-            delegate: Row {
+            delegate: Rectangle {
                 id: entry
 
                 required property var modelData
-                required property int index
+                readonly property bool pressable: page.profiles.owner
+                                                  && modelData.id !== page.profiles.currentId
+                readonly property string role: modelData.role
 
                 objectName: "profileEntry-" + modelData.name
-                spacing: 12
+                width: profileBlock.width
+                height: 52
+                radius: 12
+                color: pressable && area.containsMouse ? Theme.hover : Theme.panel
+                border.color: activeFocus ? Theme.focus : pressable ? Theme.line : "transparent"
+                border.width: activeFocus ? 4 : 2
+                activeFocusOnTab: pressable
+
+                Keys.onUpPressed: page.move(entry, false)
+                Keys.onDownPressed: page.move(entry, true)
+                Keys.onPressed: event => {
+                    if (entry.pressable && (event.key === Qt.Key_Return
+                            || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
+                        if (!event.isAutoRepeat)
+                            page.profileRequested(entry.modelData)
+                        event.accepted = true
+                    }
+                }
 
                 Avatar {
+                    x: 8
                     anchors.verticalCenter: parent.verticalCenter
                     size: 36
                     name: entry.modelData.name
                     picture: entry.modelData.avatar
                 }
                 Text {
+                    x: 56
                     anchors.verticalCenter: parent.verticalCenter
-                    width: page.width - 36 - 12
+                    width: parent.width - x - (entry.pressable ? 100 : 12)
                     elide: Text.ElideRight
-                    text: entry.modelData.name + (entry.index === 0 ? "  ·  owner" : "")
+                    text: entry.modelData.name + "  ·  " + Roles.name(entry.modelData.role)
                     textFormat: Text.PlainText
                     color: Theme.text
                     font.pixelSize: 17
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: entry.pressable
+                    text: "Change ›"
+                    color: Theme.accent
+                    font.pixelSize: 15
+                }
+                MouseArea {
+                    id: area
+
+                    anchors.fill: parent
+                    enabled: entry.pressable
+                    hoverEnabled: true
+                    onClicked: {
+                        entry.forceActiveFocus()
+                        page.profileRequested(entry.modelData)
+                    }
                 }
             }
         }
@@ -155,15 +213,13 @@ Column {
             font.pixelSize: 15
         }
 
-        // Only the owner adds profiles, with their own password.
+        // Only an owner adds profiles, with their own password.
         Text {
             objectName: "ownerOnly"
             visible: !page.profiles.owner
             width: parent.width
             wrapMode: Text.Wrap
-            text: "Only " + (page.profiles.list.length > 0 ? page.profiles.list[0].name : "the owner")
-                  + " can add a profile."
-            textFormat: Text.PlainText
+            text: "Only an owner can add, change or remove profiles."
             color: Theme.muted
             font.pixelSize: 15
         }
@@ -176,89 +232,26 @@ Column {
             color: Theme.muted
             font.pixelSize: 15
         }
-
-        Column {
-            visible: page.profiles.owner && !page.full
+        Text {
+            objectName: "addProfileResult"
+            visible: page.added !== ""
             width: parent.width
-            spacing: 10
+            wrapMode: Text.Wrap
+            text: page.added
+            textFormat: Text.PlainText
+            color: Theme.muted
+            font.pixelSize: 15
+        }
+        BarButton {
+            id: addButton
 
-            Text {
-                topPadding: 8
-                text: "Add a profile"
-                color: Theme.text
-                font.pixelSize: 19
-            }
-            Field {
-                id: newName
-
-                inputName: "newName"
-                width: parent.width
-                placeholder: "Name"
-                onAccepted: newPassword.forceActiveFocus()
-                KeyNavigation.up: changePassword
-                KeyNavigation.down: newPassword
-            }
-            Field {
-                id: newPassword
-
-                inputName: "newPassword"
-                width: parent.width
-                secret: true
-                placeholder: "Password"
-                onAccepted: repeated.forceActiveFocus()
-                KeyNavigation.up: newName
-                KeyNavigation.down: repeated
-            }
-            Field {
-                id: repeated
-
-                inputName: "repeatedPassword"
-                width: parent.width
-                secret: true
-                placeholder: "Password once more"
-                onAccepted: ownerPassword.forceActiveFocus()
-                KeyNavigation.up: newPassword
-                KeyNavigation.down: ownerPassword
-            }
-            Field {
-                id: ownerPassword
-
-                inputName: "ownerPassword"
-                width: parent.width
-                secret: true
-                placeholder: "Your password, to allow it"
-                onAccepted: page.addProfile()
-                KeyNavigation.up: repeated
-                KeyNavigation.down: addButton
-            }
-            Text {
-                objectName: "addProfileProblem"
-                visible: page.problem !== ""
-                width: parent.width
-                wrapMode: Text.Wrap
-                text: page.problem
-                textFormat: Text.PlainText
-                color: Theme.danger
-                font.pixelSize: 16
-            }
-            Text {
-                objectName: "addProfileResult"
-                visible: page.added !== ""
-                width: parent.width
-                wrapMode: Text.Wrap
-                text: page.added
-                textFormat: Text.PlainText
-                color: Theme.muted
-                font.pixelSize: 15
-            }
-            BarButton {
-                id: addButton
-
-                objectName: "addProfile"
-                primary: true
-                text: "Add profile"
-                KeyNavigation.up: ownerPassword
-                onClicked: page.addProfile()
+            objectName: "addProfile"
+            visible: page.profiles.owner && !page.full
+            text: "Add a profile"
+            Keys.onUpPressed: page.move(addButton, false)
+            onClicked: {
+                page.added = ""
+                page.addRequested()
             }
         }
     }

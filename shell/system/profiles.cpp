@@ -1,21 +1,32 @@
 // The only part of Albatross that runs as administrator: it lists the profiles,
-// makes new ones and changes passwords. A profile is a user of the system that
-// is a member of the group "albatross". Installed as /usr/libexec/albatross/profiles
-// and run through sudo, see distro/package/sudoers.
+// makes and removes them and changes passwords. A profile is a user of the
+// system that is a member of the group "albatross". Installed as
+// /usr/libexec/albatross/profiles and run through sudo, see distro/package/sudoers.
+//
+// What a profile may do follows Debian's own users and groups:
+//   owner        a member of "sudo", which is Debian's administrators
+//   user         a user like any other
+//   restricted   also a member of "albatross-restricted"; only the apps that
+//                come with Albatross
+// If no profile is in "sudo", as before there were roles, the first is the owner.
 //
 // Passwords come on standard input, one value to a line, never as arguments,
 // which others on the computer can see. What is wrong is written to standard
 // output.
 //
-//   profiles list       prints "user<tab>name<tab>kind<tab>picture<tab>colour" for each,
-//                       the owner first. The kind is "icon", "image" or empty
+//   profiles list       prints "user<tab>name<tab>kind<tab>picture<tab>colour<tab>role"
+//                       for each, the first made first. The kind of the picture is
+//                       "icon", "image" or empty
 //   profiles avatar     the picture of the one who ran sudo, for the login screen:
 //                       "icon", a picture and a colour, each on a line; or "image" and
 //                       then a PNG; or "none"
-//   profiles create     user, name, password, the owner's password
+//   profiles create     user, name, password, the password of the owner who asks
+//   profiles role       user, "owner", "user" or "restricted", the owner's password
+//   profiles remove     user, the owner's password; the home folder goes too
 //   profiles password   present password, new password; for the one who ran sudo
-//   profiles confirm    the password of the one who ran sudo; succeeds only if
-//                       that is the owner. Asked before an update (update)
+//   profiles confirm    the password of the one who ran sudo; succeeds unless that
+//                       profile is restricted. Asked before an update (update) and
+//                       before an app from Debian (packages)
 
 #include <crypt.h>
 #include <grp.h>
@@ -40,6 +51,8 @@
 namespace {
 
 const char *const group = "albatross";
+const char *const administrators = "sudo";
+const char *const restrictedGroup = "albatross-restricted";
 constexpr size_t shortestPassword = 4;
 // The most profiles there can be (the same as Profiles::mostProfiles).
 constexpr size_t mostProfiles = 5;
@@ -55,6 +68,7 @@ struct Profile
     std::string user;
     std::string name;
     uid_t uid;
+    std::string role;
 };
 
 int fail(const std::string &problem)
@@ -63,14 +77,25 @@ int fail(const std::string &problem)
     return 1;
 }
 
-// The owner, who was there first, has the lowest number.
-std::vector<Profile> profiles()
+std::vector<std::string> membersOf(const char *of)
 {
     std::vector<std::string> members;
-    if (const struct group *found = getgrnam(group)) {
+    if (const struct group *found = getgrnam(of)) {
         for (char **member = found->gr_mem; *member; ++member)
             members.emplace_back(*member);
     }
+    return members;
+}
+
+bool among(const std::vector<std::string> &names, const std::string &name)
+{
+    return std::find(names.begin(), names.end(), name) != names.end();
+}
+
+// The first made has the lowest number.
+std::vector<Profile> profiles()
+{
+    const std::vector<std::string> members = membersOf(group);
     std::vector<Profile> all;
     for (const std::string &user : members) {
         const passwd *entry = getpwnam(user.c_str());
@@ -78,11 +103,40 @@ std::vector<Profile> profiles()
             continue;
         std::string name = entry->pw_gecos ? entry->pw_gecos : "";
         name = name.substr(0, name.find(','));
-        all.push_back({user, name.empty() ? user : name, entry->pw_uid});
+        all.push_back({user, name.empty() ? user : name, entry->pw_uid, "user"});
     }
     std::sort(all.begin(), all.end(),
               [](const Profile &a, const Profile &b) { return a.uid < b.uid; });
+
+    const std::vector<std::string> owners = membersOf(administrators);
+    const std::vector<std::string> restricted = membersOf(restrictedGroup);
+    bool anyOwner = false;
+    for (Profile &profile : all) {
+        if (among(owners, profile.user)) {
+            profile.role = "owner";
+            anyOwner = true;
+        } else if (among(restricted, profile.user)) {
+            profile.role = "restricted";
+        }
+    }
+    if (!anyOwner && !all.empty())
+        all.front().role = "owner";
     return all;
+}
+
+// The one who ran sudo, or nobody.
+const Profile *caller(const std::vector<Profile> &all)
+{
+    // Set by sudo.
+    const char *id = std::getenv("SUDO_UID");
+    const passwd *entry = id ? getpwuid(static_cast<uid_t>(std::strtoul(id, nullptr, 10)))
+                             : nullptr;
+    if (!entry)
+        return nullptr;
+    const std::string user = entry->pw_name;
+    const auto found = std::find_if(all.begin(), all.end(),
+                                    [&](const Profile &p) { return p.user == user; });
+    return found == all.end() ? nullptr : &*found;
 }
 
 bool line(std::string *value)
@@ -176,19 +230,32 @@ int create()
     const std::vector<Profile> all = profiles();
     if (all.size() >= mostProfiles)
         return fail("There are already 5 profiles, which is the most.");
-    if (!all.empty() && !passwordIs(all.front().user, ownerPassword))
-        return fail("That is not the password of " + all.front().name + ".");
+    if (!all.empty()) {
+        // The owner who asks. The login screen is no profile, and then it is the
+        // first owner's password.
+        const Profile *owner = caller(all);
+        if (!owner) {
+            owner = &*std::find_if(all.begin(), all.end(),
+                                   [](const Profile &p) { return p.role == "owner"; });
+        }
+        if (owner->role != "owner")
+            return fail("Only an owner of the computer can do that.");
+        if (!passwordIs(owner->user, ownerPassword))
+            return fail("That is not the password of " + owner->name + ".");
+    }
     if (getpwnam(user.c_str()) || getgrnam(user.c_str()))
         return fail("There is already a user with that name.");
 
-    if (!run({"/usr/sbin/useradd", "--create-home", "--user-group", "--groups", group, "--shell",
-              "/bin/bash", "--comment", name, user})) {
+    // As Debian makes its users. The password is set below.
+    if (!run({"/usr/sbin/adduser", "--disabled-password", "--comment", name, user}))
         return fail("The profile could not be made.");
-    }
     const passwd *made = getpwnam(user.c_str());
-    // What one profile keeps is not for the others to read.
-    if (!made || chmod(made->pw_dir, 0700) != 0 || !setPassword(user, password)) {
-        run({"/usr/sbin/userdel", "--remove", user});
+    // What one profile keeps is not for the others to read. The first is the
+    // owner.
+    if (!made || chmod(made->pw_dir, 0700) != 0 || !setPassword(user, password)
+        || !run({"/usr/sbin/adduser", user, group})
+        || (all.empty() && !run({"/usr/sbin/adduser", user, administrators}))) {
+        run({"/usr/sbin/deluser", "--remove-home", user});
         return fail("The profile could not be made.");
     }
     return 0;
@@ -196,16 +263,12 @@ int create()
 
 int changePassword()
 {
-    // Set by sudo. Only one's own password can be changed.
-    const char *caller = std::getenv("SUDO_UID");
-    const passwd *entry = caller ? getpwuid(static_cast<uid_t>(std::strtoul(caller, nullptr, 10)))
-                                 : nullptr;
-    if (!entry)
-        return fail("No profile is logged in.");
-    const std::string user = entry->pw_name;
+    // Only one's own password can be changed.
     const std::vector<Profile> all = profiles();
-    if (std::none_of(all.begin(), all.end(), [&](const Profile &p) { return p.user == user; }))
+    const Profile *own = caller(all);
+    if (!own)
         return fail("No profile is logged in.");
+    const std::string user = own->user;
 
     std::string present, next;
     if (!line(&present) || !line(&next))
@@ -266,16 +329,12 @@ bool keep(const std::string &path, const std::string &content)
 
 int changeAvatar()
 {
-    // Set by sudo. Only one's own picture can be changed.
-    const char *caller = std::getenv("SUDO_UID");
-    const passwd *entry = caller ? getpwuid(static_cast<uid_t>(std::strtoul(caller, nullptr, 10)))
-                                 : nullptr;
-    if (!entry)
-        return fail("No profile is logged in.");
-    const std::string user = entry->pw_name;
+    // Only one's own picture can be changed.
     const std::vector<Profile> all = profiles();
-    if (std::none_of(all.begin(), all.end(), [&](const Profile &p) { return p.user == user; }))
+    const Profile *own = caller(all);
+    if (!own)
         return fail("No profile is logged in.");
+    const std::string user = own->user;
 
     std::string kind;
     if (!line(&kind))
@@ -309,21 +368,94 @@ int changeAvatar()
     return fail("That picture cannot be used.");
 }
 
-// What concerns the whole computer is the owner's to decide.
-int confirmOwner()
+// What concerns the whole computer, which a restricted profile may not touch.
+int confirm()
 {
-    const char *caller = std::getenv("SUDO_UID");
-    const passwd *entry = caller ? getpwuid(static_cast<uid_t>(std::strtoul(caller, nullptr, 10)))
-                                 : nullptr;
-    if (!entry)
-        return fail("No profile is logged in.");
-    const std::string user = entry->pw_name;
     const std::vector<Profile> all = profiles();
-    if (all.empty() || all.front().user != user)
-        return fail("Only the owner of the computer can do that.");
+    const Profile *own = caller(all);
+    if (!own)
+        return fail("No profile is logged in.");
+    if (own->role == "restricted")
+        return fail("This profile is not allowed to do that.");
     std::string password;
-    if (!line(&password) || !passwordIs(user, password))
+    if (!line(&password) || !passwordIs(own->user, password))
         return fail("Wrong password.");
+    return 0;
+}
+
+// An owner handles the other profiles, never their own, so that there is always
+// an owner left. Reads the password last; gives the one to change, or an empty
+// name after telling what is wrong.
+std::string otherProfile(const std::vector<Profile> &all, const std::string &user,
+                         std::string *asking)
+{
+    const Profile *owner = caller(all);
+    std::string password;
+    if (!owner || owner->role != "owner") {
+        fail("Only an owner of the computer can do that.");
+    } else if (!line(&password) || !passwordIs(owner->user, password)) {
+        fail("Wrong password.");
+    } else if (user == owner->user) {
+        fail("You cannot do that to your own profile.");
+    } else if (std::none_of(all.begin(), all.end(),
+                            [&](const Profile &p) { return p.user == user; })) {
+        fail("There is no such profile.");
+    } else {
+        *asking = owner->user;
+        return user;
+    }
+    return {};
+}
+
+// Takes effect the next time the profile logs in.
+int changeRole()
+{
+    std::string wanted, role, asking;
+    if (!line(&wanted) || !line(&role)
+        || (role != "owner" && role != "user" && role != "restricted")) {
+        return fail("That could not be changed.");
+    }
+    const std::vector<Profile> all = profiles();
+    const std::string user = otherProfile(all, wanted, &asking);
+    if (user.empty())
+        return 1;
+    const bool isOwner = among(membersOf(administrators), user);
+    const bool isRestricted = among(membersOf(restrictedGroup), user);
+    bool ok = true;
+    // The one who asks may be the owner only by being first, and has to stay one.
+    if (!among(membersOf(administrators), asking))
+        ok = run({"/usr/sbin/adduser", asking, administrators});
+    if (ok && isOwner && role != "owner")
+        ok = run({"/usr/sbin/deluser", user, administrators});
+    if (ok && isRestricted && role != "restricted")
+        ok = run({"/usr/sbin/deluser", user, restrictedGroup});
+    if (ok && !isOwner && role == "owner")
+        ok = run({"/usr/sbin/adduser", user, administrators});
+    if (ok && !isRestricted && role == "restricted")
+        ok = run({"/usr/sbin/adduser", user, restrictedGroup});
+    return ok ? 0 : fail("That could not be changed.");
+}
+
+int removeProfile()
+{
+    std::string wanted, asking;
+    if (!line(&wanted))
+        return fail("The profile could not be removed.");
+    const std::vector<Profile> all = profiles();
+    const std::string user = otherProfile(all, wanted, &asking);
+    if (user.empty())
+        return 1;
+    if (!among(membersOf(administrators), asking)
+        && !run({"/usr/sbin/adduser", asking, administrators})) {
+        return fail("The profile could not be removed.");
+    }
+    // What the profile left running would keep it from being removed. There may
+    // be nothing, which is fine.
+    run({"/usr/bin/loginctl", "terminate-user", user});
+    if (!run({"/usr/sbin/deluser", "--remove-home", user}))
+        return fail("The profile could not be removed. Restart the computer and try again.");
+    unlink(avatarPath(user, ".png").c_str());
+    unlink(avatarPath(user, ".txt").c_str());
     return 0;
 }
 
@@ -334,17 +466,23 @@ int main(int argc, char *argv[])
     const std::string command = argc == 2 ? argv[1] : "";
     if (command == "list") {
         for (const Profile &profile : profiles())
-            std::printf("%s\t%s\t%s\n", profile.user.c_str(), profile.name.c_str(),
-                        avatarOf(profile.user).c_str());
+            std::printf("%s\t%s\t%s\t%s\n", profile.user.c_str(), profile.name.c_str(),
+                        avatarOf(profile.user).c_str(), profile.role.c_str());
         return 0;
     }
-    if (command != "create" && command != "password" && command != "confirm" && command != "avatar")
-        return fail("Use: profiles list, create, password, avatar or confirm.");
+    if (command != "create" && command != "password" && command != "confirm" && command != "avatar"
+        && command != "role" && command != "remove") {
+        return fail("Use: profiles list, create, role, remove, password, avatar or confirm.");
+    }
     if (geteuid() != 0)
         return fail("This has to be run as administrator.");
     if (command == "confirm")
-        return confirmOwner();
+        return confirm();
     if (command == "avatar")
         return changeAvatar();
+    if (command == "role")
+        return changeRole();
+    if (command == "remove")
+        return removeProfile();
     return command == "create" ? create() : changePassword();
 }

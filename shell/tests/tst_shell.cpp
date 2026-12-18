@@ -39,6 +39,8 @@
 #include <QSemaphore>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 #include <QAbstractTextDocumentLayout>
 #include <QTextBlock>
@@ -68,6 +70,8 @@ private slots:
         qputenv("HOME", m_root.toLocal8Bit());
         // The interface must not start the real WhatsApp helper on its own.
         qputenv("ALBATROSS_COURIER", "none");
+        // Nor send what is typed in the search box to DuckDuckGo.
+        qputenv("ALBATROSS_SUGGEST_URL", "none");
         // Nor turn this computer off.
         qputenv("ALBATROSS_POWER", "pretend");
         // The same shell in the terminal wherever the tests run, and the
@@ -4903,11 +4907,15 @@ private slots:
         QVERIFY(!visible("ownerOnly"));
         QVERIFY(find("profileEntry-Ada"));
 
-        // From the password button down into the form.
+        // From the password button down to the button, past one's own row, which
+        // cannot be pressed. The fields are in a window that it opens.
+        QVERIFY(!visible("newName"));
         press(Qt::Key_Right);
         press(Qt::Key_Down);
         press(Qt::Key_Down);
         press(Qt::Key_Down);
+        QTRY_COMPARE(focused(), "addProfile");
+        press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "newName");
         type("Ben");
         press(Qt::Key_Down);
@@ -4928,11 +4936,14 @@ private slots:
         QVERIFY(find("profileEntry-Ben"));
         QVERIFY(!visible("addProfileProblem"));
 
+        QVERIFY(!visible("newName"));
+        QTRY_COMPARE(focused(), "addProfile");
+
         // The rest are made elsewhere, and the form says no when there is no room.
         for (const char *name : {"Cy", "Di", "Ed"})
             QCOMPARE(profiles.create(name, "hidden", "secret"), QString());
-        QTRY_VERIFY(find("newName"));
-        QVERIFY(QMetaObject::invokeMethod(find("newName"), "forceActiveFocus"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "newName");
         type("Fay");
         press(Qt::Key_Down);
         type("hidden");
@@ -4943,6 +4954,50 @@ private slots:
         press(Qt::Key_Return);
         QTRY_VERIFY(text("addProfileProblem").contains("5 profiles"));
         QCOMPARE(profiles.list().size(), 5);
+        press(Qt::Key_Escape);
+
+        // Another profile is pressed to choose what it may do.
+        clickItem("profileEntry-Ben");
+        QTRY_VERIFY(visible("profileSheet"));
+        QCOMPARE(focused(), "role-user");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "role-restricted");
+        press(Qt::Key_Return);
+        press(Qt::Key_Down);
+        QTRY_COMPARE(focused(), "approvePassword");
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("profileProblem"), "Wrong password.");
+        QCOMPARE(roleOf(profiles, "Ben"), "user");
+        clearText("approvePassword");
+        type("secret");
+        screenshot("profile-role");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("profileSheet"));
+        QCOMPARE(roleOf(profiles, "Ben"), "restricted");
+        QTRY_COMPARE(focused(), "profileEntry-Ben");
+
+        // Removing asks once more, and takes the folder of the profile too.
+        const QString ben = idOf(profiles, "Ben");
+        const QString benHome = Profiles::homeOf(ben);
+        QVERIFY(QDir().mkpath(benHome + "/Albatross"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("profileSheet"));
+        clickItem("removeProfile");
+        QTRY_COMPARE(focused(), "keepProfile");
+        QVERIFY(visible("removeWarning"));
+        screenshot("profile-remove");
+        clickItem("removeForGood");
+        QTRY_COMPARE(text("profileProblem"), "Wrong password."); // None was typed.
+        QCOMPARE(profiles.list().size(), 5);
+        QVERIFY(QMetaObject::invokeMethod(find("approvePassword"), "forceActiveFocus"));
+        type("secret");
+        clickItem("removeForGood");
+        QTRY_VERIFY(!visible("profileSheet"));
+        QCOMPARE(profiles.list().size(), 4);
+        QVERIFY(!QDir(benHome).exists());
+        QTRY_VERIFY(!find("profileEntry-Ben"));
+        QTRY_COMPARE(focused(), "addProfile");
 
         clickItem("logOut");
         QTRY_COMPARE(restarts.size(), 1);
@@ -5305,7 +5360,318 @@ private slots:
         QCOMPARE(result, url);
     }
 
+    // --- The search box ---
+
+    void spaceOpensTheSearchBoxAndEscapeClosesIt()
+    {
+        backHome();
+        QVERIFY(!visible("searchResults"));
+        press(Qt::Key_Space);
+        QCOMPARE(focused(), "searchInput");
+        QCOMPARE(opened(), "");
+        type("in");
+        QVERIFY(visible("searchResults"));
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("searchResults"));
+        QCOMPARE(text("searchInput"), "");
+        QVERIFY(focused() != "searchInput");
+    }
+
+    void theSearchShowsAtMostFiveAndTheClosestFirst()
+    {
+        for (int i = 1; i <= 7; ++i)
+            writeFile(QString("zebra %1.txt").arg(i), "z");
+        writeFile(".zebra hidden", "z");
+        press(Qt::Key_Space);
+        type("zebra");
+        QVERIFY(find("result-4"));
+        QVERIFY(!find("result-5"));
+        QCOMPARE(find("result-0")->property("title").toString(), "zebra 1.txt");
+        press(Qt::Key_Down);
+        QVERIFY(find("result-1")->property("selected").toBool());
+        screenshot("search");
+        press(Qt::Key_Escape);
+
+        // An app whose name starts so comes before anything else.
+        press(Qt::Key_Space);
+        type("dig");
+        QCOMPARE(find("result-0")->property("title").toString(), "Diggy");
+        QCOMPARE(find("result-0")->property("detail").toString(), "App");
+        press(Qt::Key_Escape);
+        press(Qt::Key_Space);
+        type("qqqq");
+        QVERIFY(visible("searchNothing"));
+        QVERIFY(!find("result-0"));
+        press(Qt::Key_Escape);
+    }
+
+    void aTopicOfSettingsIsReachedFromTheSearch()
+    {
+        press(Qt::Key_Space);
+        type("appear");
+        QCOMPARE(find("result-0")->property("detail").toString(), "Settings");
+        press(Qt::Key_Return);
+        QCOMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "Appearance");
+        QVERIFY(!visible("searchResults"));
+        backHome();
+    }
+
+    // Also when another document is open, which is then put away.
+    void aFileIsOpenedFromTheSearch()
+    {
+        writeFile("walrus.txt", "the walrus");
+        writeFile("narwhal.txt", "the narwhal");
+        QVERIFY(QDir(m_root).mkpath("Walrus pictures"));
+        press(Qt::Key_Space);
+        type("walrus.t");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(opened(), "Diggy");
+        QTRY_VERIFY(find("document"));
+        QTRY_COMPARE(textDocument()->toPlainText(), "the walrus");
+
+        // Home, with Diggy still open behind.
+        homeKeepingItOpen();
+        press(Qt::Key_Space);
+        type("narwhal");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(textDocument()->toPlainText(), "the narwhal");
+        QCOMPARE(readFile("walrus.txt"), "the walrus");
+
+        homeKeepingItOpen();
+        press(Qt::Key_Space);
+        type("walrus pic");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!find("document"));
+        QCOMPARE(find("files")->property("currentPath").toString(), m_root + "/Walrus pictures");
+        backHome();
+    }
+
+    // "New" gives an empty document also when another is open. Only choosing the
+    // app goes back to the one that is open.
+    void aNewDocumentTakesThePlaceOfTheOpenOne()
+    {
+        const auto chooseNew = [this] {
+            goTo("app-Inks");
+            press(Qt::Key_Return);
+            QTRY_VERIFY(find("fan-new"));
+            press(Qt::Key_Return);
+            QTRY_COMPARE(focused(), "editorText");
+        };
+        chooseNew();
+        type("first words");
+        homeKeepingItOpen();
+
+        press(Qt::Key_Space);
+        type("inks");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(textDocument()->toPlainText(), "first words");
+        homeKeepingItOpen();
+
+        chooseNew();
+        QTRY_COMPARE(textDocument()->toPlainText(), "");
+        // The first one was written before it was put away.
+        const QStringList made = QDir(m_root).entryList({"Untitled document*.docx"});
+        QVERIFY(std::any_of(made.begin(), made.end(), [this](const QString &name) {
+            return savedText(name).contains("first words");
+        }));
+        backHome();
+    }
+
+    // Only an owner has the terminal, and a restricted profile only the apps that
+    // come with Albatross. Only an owner handles the other profiles.
+    void whatAProfileMayDoFollowsItsRole()
+    {
+        const QString base = m_outside + "/roles-test";
+        QVERIFY(QDir().mkpath(base));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        Profiles profiles;
+        QCOMPARE(profiles.create("Ada", "secret"), QString());
+        QCOMPARE(profiles.create("Ben", "hidden", "secret"), QString());
+        QCOMPARE(roleOf(profiles, "Ada"), "owner");
+        QCOMPARE(roleOf(profiles, "Ben"), "user");
+        const QString ada = idOf(profiles, "Ada");
+        const QString ben = idOf(profiles, "Ben");
+
+        QObject *account = find("account");
+        QVERIFY(account);
+        // Albatross starts again when somebody logs in; here it is only told.
+        const auto loggedIn = [&](const QString &id) {
+            qputenv("ALBATROSS_PROFILE", id.toLatin1());
+            QVERIFY(QMetaObject::invokeMethod(account, "changed"));
+            // Which on a Mac also turns the built-in browser on again.
+            m_window->setProperty("embeddedBrowser", false);
+            QTest::qWait(200);
+        };
+        auto *prefs = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
+        prefs->setProperty("flathub", true);
+
+        loggedIn(ada);
+        QTRY_VERIFY(find("app-Terminal") && find("app-Apps"));
+
+        loggedIn(ben);
+        QTRY_VERIFY(!find("app-Terminal"));
+        QVERIFY(find("app-Apps"));
+        QVERIFY(!profiles.owner());
+        QVERIFY(!profiles.setRole(ada, "user", "hidden").isEmpty());
+        QVERIFY(!profiles.remove(ada, "hidden").isEmpty());
+        QVERIFY(!profiles.create("Cy", "hidden", "hidden").isEmpty());
+
+        loggedIn(ada);
+        QVERIFY(!profiles.setRole(ada, "user", "secret").isEmpty()); // Not one's own.
+        QCOMPARE(profiles.setRole(ben, "restricted", "secret"), QString());
+        loggedIn(ben);
+        QTRY_VERIFY(!find("app-Apps"));
+        QVERIFY(!find("app-Terminal"));
+        QVERIFY(find("app-Diggy"));
+
+        // An owner who is not the first has the same rights, but the first one's
+        // folder is never removed.
+        loggedIn(ada);
+        QCOMPARE(profiles.setRole(ben, "owner", "secret"), QString());
+        loggedIn(ben);
+        QTRY_VERIFY(find("app-Terminal"));
+        QVERIFY(profiles.owner());
+        QVERIFY(!profiles.remove(ada, "hidden").isEmpty());
+        QCOMPARE(profiles.setRole(ada, "user", "hidden"), QString());
+        QCOMPARE(roleOf(profiles, "Ada"), "user");
+
+        prefs->setProperty("flathub", false);
+        qunsetenv("ALBATROSS_PROFILE");
+        QVERIFY(QMetaObject::invokeMethod(account, "changed"));
+        m_window->setProperty("embeddedBrowser", false);
+        qunsetenv("ALBATROSS_BASE_HOME");
+        qputenv("HOME", home);
+        QTest::qWait(200);
+    }
+
+    // What is typed goes to DuckDuckGo, here a stand-in, when that is turned on.
+    void theSearchBoxSuggestsSearchesOnTheInternet()
+    {
+        QStringList asked;
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            QTcpSocket *client = server.nextPendingConnection();
+            connect(client, &QTcpSocket::readyRead, client, [&asked, client] {
+                asked << QString::fromLatin1(client->readLine()).section(' ', 1, 1);
+                const QByteArray body = "[\"gull\",[\"gulls\",\"gull c++\",\"c\",\"d\",\"e\",\"f\"]]";
+                client->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                              "Connection: close\r\nContent-Length: "
+                              + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                client->disconnectFromHost();
+            });
+        });
+        qputenv("ALBATROSS_SUGGEST_URL",
+                QStringLiteral("http://127.0.0.1:%1/ac/").arg(server.serverPort()).toLatin1());
+
+        press(Qt::Key_Space);
+        type("g");
+        QTest::qWait(700);
+        QVERIFY(asked.isEmpty()); // One letter is not sent.
+        type("ull");
+        QTRY_VERIFY(find("result-4"));
+        QVERIFY(!find("result-5"));
+        QCOMPARE(asked, QStringList{"/ac/?type=list&q=gull"});
+        QCOMPARE(find("result-0")->property("title").toString(), "gulls");
+        screenshot("search-internet");
+
+        // Choosing one opens what DuckDuckGo finds, in the browser.
+        m_urls.clear();
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(m_urls, QStringList{"https://duckduckgo.com/?q=gull c%2B%2B"});
+        backHome();
+
+        // Turned off under Search in Settings, nothing is sent.
+        auto *prefs = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
+        clickApp("app-Settings");
+        QTRY_VERIFY(find("topic-Search"));
+        clickItem("topic-Search");
+        clickItem("toggle-webSearch");
+        QVERIFY(!prefs->property("webSearch").toBool());
+        screenshot("settings-search");
+        backHome();
+        asked.clear();
+        press(Qt::Key_Space);
+        type("gull");
+        QTest::qWait(900);
+        QVERIFY(asked.isEmpty());
+        QVERIFY(!find("result-0"));
+        press(Qt::Key_Escape);
+        prefs->setProperty("webSearch", true);
+        qputenv("ALBATROSS_SUGGEST_URL", "none");
+    }
+
+    void theSearchBoxIsReachedWithTheArrowsAndTheMouse()
+    {
+        for (int i = 0; i < 6; ++i)
+            press(Qt::Key_Up);
+        QVERIFY(find("searchBox")->property("selected").toBool());
+        QCOMPARE(find("appName")->property("text").toString(), "Search");
+        press(Qt::Key_Down);
+        QVERIFY(!find("searchBox")->property("selected").toBool());
+
+        // A pointer that comes to rest there does not take the highlight, one
+        // that moves on it does.
+        const QPoint box = centreOf("searchBox");
+        QTest::mouseMove(m_window, box + QPoint(0, 300));
+        QTest::mouseMove(m_window, box);
+        QTest::qWait(100);
+        QVERIFY(!find("searchBox")->property("selected").toBool());
+        QTest::mouseMove(m_window, box + QPoint(8, 2));
+        QTRY_VERIFY(find("searchBox")->property("selected").toBool());
+
+        clickApp("searchBox");
+        QCOMPARE(focused(), "searchInput");
+        type("tick");
+        clickItem("result-0");
+        QCOMPARE(opened(), "Tick Tock");
+        backHome();
+
+        // A click beside it closes it, and opens nothing.
+        clickApp("searchBox");
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, centreOf("app-Diggy"));
+        QTest::qWait(200);
+        QCOMPARE(opened(), "");
+        QVERIFY(focused() != "searchInput");
+    }
+
 private:
+    static QString idOf(const Profiles &profiles, const QString &name)
+    {
+        const QVariantList all = profiles.list();
+        for (const QVariant &profile : all) {
+            if (profile.toMap().value("name").toString() == name)
+                return profile.toMap().value("id").toString();
+        }
+        return {};
+    }
+
+    static QString roleOf(const Profiles &profiles, const QString &name)
+    {
+        const QVariantList all = profiles.list();
+        for (const QVariant &profile : all) {
+            if (profile.toMap().value("name").toString() == name)
+                return profile.toMap().value("role").toString();
+        }
+        return {};
+    }
+
+    // As when Home is chosen among the apps that are open.
+    void homeKeepingItOpen()
+    {
+        const QVariantMap home{{"kind", "home"}};
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goTo", Q_ARG(QVariant, home)));
+        QTest::qWait(200);
+    }
+
+    void backHome()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(200);
+    }
     void press(Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
     {
         QTest::keyClick(m_window, key, modifiers);

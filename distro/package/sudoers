@@ -1,17 +1,22 @@
 # The only things Albatross may do as administrator. The login screen makes the
 # first profile, and a profile in Settings makes the others; the program lets
-# only the owner through for those, with the owner's password. A profile can
-# change its own password, and the owner can install an update.
+# only an owner through for those, with their password. A profile can change its
+# own password.
 _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles password
+# Changing what another profile may do, and removing it. Only for an owner, with
+# their password.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles role
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles remove
 # A profile can change its own picture, which the login screen shows.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles avatar
-# Installing an update. The program itself lets only the owner through, with
-# the owner's password, and installs only what is signed.
+# Installing an update. The program itself asks for the profile's password,
+# turns away restricted profiles, and installs only what is signed.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update install
-# Debian's own packages as apps. The program lets only the owner through, with
-# the owner's password, and only apps from Debian's own archive (decisions.md).
+# Debian's own packages as apps. The program asks for the profile's password,
+# turns away restricted profiles, and takes only apps from Debian's own archive
+# (decisions.md).
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages update
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages install
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages remove

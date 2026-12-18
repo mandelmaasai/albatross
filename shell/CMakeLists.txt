@@ -43,6 +43,11 @@ qt_add_qml_module(albatross_ui
         Login.qml
         ProfileSettings.qml
         Ring.qml
+        SearchBox.qml
+        topics.js
+        roles.js
+        AddProfileSheet.qml
+        ProfileSheet.qml
         ArcText.qml
         CornerButtons.qml
         Glass.qml
@@ -115,6 +120,10 @@ qt_add_qml_module(albatross_ui
     SOURCES
         src/foldermodel.h
         src/foldermodel.cpp
+        src/finder.h
+        src/finder.cpp
+        src/suggestions.h
+        src/suggestions.cpp
         src/frost.h
         src/frost.cpp
         src/document.h

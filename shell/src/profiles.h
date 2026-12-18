@@ -19,7 +19,8 @@ class Profiles : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    // All of them, as {id, name, owner, avatar}. The owner is first. The avatar is
+    // All of them, as {id, name, owner, role, avatar}, the first made first. The
+    // role is "owner", "user" or "restricted" (system/profiles.cpp). The avatar is
     // empty, or {kind: "icon", glyph, tint}, or {kind: "image", image: the address of a
     // round picture}.
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
@@ -30,7 +31,9 @@ class Profiles : public QObject
     Q_PROPERTY(QVariantMap currentAvatar READ currentAvatar NOTIFY changed)
     // The most profiles there can be, to keep down what each takes of a small disk.
     Q_PROPERTY(int most READ most CONSTANT)
-    // Whether the one logged in is the first profile.
+    // What the one logged in may do. With no profiles, everything.
+    Q_PROPERTY(QString role READ role NOTIFY changed)
+    // Whether that is everything, also handling the other profiles.
     Q_PROPERTY(bool owner READ owner NOTIFY changed)
     // Whether what web pages store on the Mac is kept apart from the others'.
     Q_PROPERTY(bool ownWebData READ ownWebData NOTIFY changed)
@@ -54,7 +57,8 @@ public:
     QString currentId() const;
     QString currentName() const;
     QVariantMap currentAvatar() const;
-    bool owner() const;
+    QString role() const;
+    bool owner() const { return role() == QLatin1String("owner"); }
     bool ownWebData() const;
     static bool system();
     // The system's users are logged in and out by ending Albatross; the
@@ -62,10 +66,15 @@ public:
     static int exitCode() { return system() ? 0 : restart; }
     QString problem() const { return m_problem; }
 
-    // Adds a profile. When there are others, the owner's password is needed.
-    // Gives what is wrong, or nothing.
+    // Adds a profile, a "user". When there are others, an owner's password is
+    // needed. Gives what is wrong, or nothing.
     Q_INVOKABLE QString create(const QString &name, const QString &password,
                                const QString &ownerPassword = {});
+    // What an owner does to another profile, with their own password. Each gives
+    // what is wrong, or nothing. The role counts the next time it logs in.
+    Q_INVOKABLE QString setRole(const QString &id, const QString &role, const QString &password);
+    // Takes the profile away, with all that it has.
+    Q_INVOKABLE QString remove(const QString &id, const QString &password);
     // For the one logged in. Gives what is wrong, or nothing.
     Q_INVOKABLE QString changePassword(const QString &password, const QString &newPassword);
     // A picture for the one logged in, shown on the login screen: a picture and a colour
@@ -97,6 +106,12 @@ signals:
 private:
     // The system's users that are profiles, as list() gives them.
     QVariantList users() const;
+    // Whether the one logged in is the first profile, which in the stand-in has the
+    // folder that was there before there were profiles.
+    bool first() const;
+    // For setRole and remove with the system's users.
+    QString askForOther(const QString &command, const QStringList &lines,
+                        const QString &otherwise);
     // Keeps what the avatar of the one logged in is to be: "icon", "image" or "none". The
     // picture is a PNG.
     QString keepAvatar(const QString &kind, const QString &glyph, const QString &tint,

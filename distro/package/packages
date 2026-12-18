@@ -12,14 +12,14 @@
 #   packages install       through sudo: the name of the package
 #   packages remove        through sudo: the name of the package
 #
-# For the three through sudo the owner's password comes first on standard
+# For the three through sudo the profile's password comes first on standard
 # input, then the name, one value to a line. What is wrong is printed on the
 # last line, and it ends with 1.
 #
 # This is a larger right than the others in Albatross have: a Debian package
 # runs scripts as administrator when it is installed or removed, and the
 # program it brings is not shut in like an app from Flathub. So:
-#   - only the owner of the computer, who has to say who they are;
+#   - never a restricted profile, and the profile has to say who it is;
 #   - only packages from Debian's own archive, "main", never other sources;
 #   - only what is not part of the computer already, and never something that
 #     would take another package away;
@@ -154,8 +154,8 @@ list() {
     done < "$state"
 }
 
-# The owner of the computer, who says so with the password.
-only_the_owner() {
+# A profile that is allowed to, which says who it is with its password.
+who_may() {
     [ "$(id -u)" = 0 ] || fail "This has to be run as administrator."
     IFS= read -r password || fail "The password is missing."
     printf '%s\n' "$password" | /usr/libexec/albatross/profiles confirm || exit 1
@@ -228,13 +228,13 @@ apt_unit() {
 }
 
 update_lists() {
-    only_the_owner
+    who_may
     lists now
     echo "updated"
 }
 
 install_package() {
-    only_the_owner
+    who_may
     IFS= read -r name || fail "No package was named."
     valid_name "$name" || fail "That is not the name of a package."
     lists
@@ -263,7 +263,7 @@ install_package() {
 }
 
 remove_package() {
-    only_the_owner
+    who_may
     IFS= read -r name || fail "No package was named."
     valid_name "$name" || fail "That is not the name of a package."
     kept "$name" || fail "That was not installed from here."

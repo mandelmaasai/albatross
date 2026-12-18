@@ -5,6 +5,7 @@ import QtQuick.Window
 import "chats.js" as Chats
 import "drives.js" as Drives
 import "mail.js" as Mail
+import "topics.js" as Topics
 
 // Settings: topics to the left, the choices for the chosen topic to the right.
 FocusScope {
@@ -12,14 +13,12 @@ FocusScope {
 
     objectName: "settings"
 
-    // "Profile" is there when somebody has logged in.
-    readonly property var topics: (account.currentId !== "" ? ["Profile"] : [])
-            .concat(["About", "Appearance", "Controls", "Diggy", "Emails", "Squid", "App stores",
-                     "Privacy"])
+    readonly property var topics: Topics.list(account.currentId !== "", account.role)
     property string topic: topics[0]
     property string wallpaperProblem: ""
     // The disk is measured when Diggy is shown.
     onTopicChanged: {
+        page.contentY = 0
         if (topic === "Diggy")
             Storage.refresh()
     }
@@ -158,11 +157,7 @@ FocusScope {
                     Image {
                         x: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        source: row.modelData === "Squid" ? "images/apps/squid.svg"
-                                : row.modelData === "Emails" ? "images/apps/email.svg"
-                                : row.modelData === "Diggy" ? "images/apps/diggy.svg"
-                                : row.modelData === "App stores" ? "images/apps/software.svg"
-                                : "images/settings/" + row.modelData.toLowerCase() + ".svg"
+                        source: Topics.icon(row.modelData)
                         sourceSize: Qt.size(32, 32)
                     }
                     Text {
@@ -226,6 +221,8 @@ FocusScope {
                 profiles: account
                 onPictureRequested: avatarSheet.begin()
                 onPasswordRequested: passwordSheet.begin()
+                onAddRequested: addProfileSheet.begin()
+                onProfileRequested: profile => profileSheet.begin(profile)
             }
 
             Column {
@@ -524,6 +521,29 @@ FocusScope {
             Column {
                 width: parent.width
                 spacing: 12
+                visible: settings.topic === "Search"
+
+                Toggle {
+                    objectName: "toggle-webSearch"
+                    width: parent.width
+                    text: "Search the internet too"
+                    checked: Prefs.webSearch
+                    onToggled: Prefs.webSearch = !Prefs.webSearch
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: "What you type in the search box is sent to DuckDuckGo, which suggests "
+                          + "searches. That also goes for the names of your own files, when you "
+                          + "type them. Turn this off to search only this computer."
+                    color: Theme.muted
+                    font.pixelSize: 15
+                }
+            }
+
+            Column {
+                width: parent.width
+                spacing: 12
                 visible: settings.topic === "App stores"
 
                 Toggle {
@@ -559,8 +579,8 @@ FocusScope {
                           + "use the libraries the computer has already, and need less room than "
                           + "Flathub's. But they are not shut in: an app from here can reach every "
                           + "file of the profile that runs it, and it is installed for everybody on "
-                          + "the computer. Only the owner can install or remove them, with their "
-                          + "password. They are older than Flathub's, since Debian keeps its versions. "
+                          + "the computer. Installing or removing them needs your password. "
+                          + "They are older than Flathub's, since Debian keeps its versions. "
                           + "Debian's package servers see your network address and what you fetch. "
                           + "Nothing is contacted until you install or update the lists."
                     color: Theme.muted
@@ -573,6 +593,8 @@ FocusScope {
                 wrapMode: Text.Wrap
                 visible: settings.topic === "Privacy"
                 text: "Albatross sends no telemetry and no usage statistics.\n\n"
+                      + "The search box sends what you type to DuckDuckGo, unless that is turned "
+                      + "off under Search.\n\n"
                       + "Web pages, mail, chats and apps that you open connect to the companies behind them.\n\n"
                       + "Flathub, if turned on, is contacted when you search or install.\n\n"
                       + "Debian's package servers, if Debian packages are turned on, are contacted "
@@ -598,6 +620,7 @@ FocusScope {
                     font.pixelSize: 18
                 }
                 UpdateSettings {
+                    visible: account.role !== "restricted"
                     width: parent.width
                     profiles: account
                 }
@@ -612,6 +635,19 @@ FocusScope {
         profiles: account
         onChanged: profilePage.changed = true
         onClosed: profilePage.focusPassword()
+    }
+    AddProfileSheet {
+        id: addProfileSheet
+
+        profiles: account
+        onAdded: name => profilePage.added = name + " is added."
+        onClosed: profilePage.focusAdd()
+    }
+    ProfileSheet {
+        id: profileSheet
+
+        profiles: account
+        onClosed: profilePage.focusProfile(profileId)
     }
     AvatarSheet {
         id: avatarSheet

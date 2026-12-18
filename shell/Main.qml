@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import "apps.js" as Apps
 import "chats.js" as Chats
+import "topics.js" as Topics
 
 Window {
     id: window
@@ -24,9 +25,14 @@ Window {
     }
 
     // Every app there is: Albatross's own, and each app that has been installed
-    // from Flathub or Debian, which stay also when those are turned off.
+    // from Flathub or Debian, which stay also when those are turned off. Only an
+    // owner has the terminal, and a restricted profile only Albatross's own apps.
     readonly property var allApps: {
+        const role = account.role
+        const restricted = role === "restricted"
         const own = Apps.list.filter(app => !app.needs || [].concat(app.needs).some(key => Prefs[key]))
+                             .filter(app => app.view !== "terminal" || role === "owner")
+                             .filter(app => app.view !== "apps" || !restricted)
         const taken = own.map(app => app.name)
         const chosen = readJson(Prefs.appIcons, {})
         // Only an app that has no picture of its own has one that is chosen.
@@ -35,12 +41,13 @@ Window {
             return app.picture || !picked ? app
                 : Object.assign({ key: key }, app, { glyph: picked.glyph, tint: picked.tint })
         }
-        const installed = Flathub.installed.map(app => dressed({
+        const installed = (restricted ? [] : Flathub.installed).map(app => dressed({
             name: taken.includes(app.name) ? app.name + " (Flathub)" : app.name,
             icon: "software.svg", picture: app.icon, flatpak: app.id }, "flatpak:" + app.id))
         // An app from Debian can be started only if it has a window to open. One
         // for the command line is opened in Albatross's terminal.
-        const debian = Packages.installed.filter(app => app.desktop).map(app => dressed(Object.assign({
+        const debian = (restricted ? [] : Packages.installed)
+                .filter(app => app.desktop && (!app.command || role === "owner")).map(app => dressed(Object.assign({
             name: taken.includes(app.name) ? app.name + " (Debian)" : app.name,
             icon: "software.svg", picture: app.icon },
             app.command ? { view: "terminal", command: app.command } : { debian: app.id }),
@@ -83,6 +90,8 @@ Window {
     property string openedCommand: ""
     // The document chosen on the home screen, or empty for a new one.
     property string openedDocument: ""
+    // Set when a new document was asked for, also if another one is open.
+    property bool openedNew: false
     // The file or folder chosen in On Deck.
     property string openedPath: ""
     // Set when something was opened from On Deck, which is then where going
@@ -119,6 +128,8 @@ Window {
 
     Profiles {
         id: account
+
+        objectName: "account"
     }
 
     Power {
@@ -127,6 +138,7 @@ Window {
     }
 
     function open(app) {
+        putSearchAway()
         // Another program's window, which has the strip above it.
         if (app.flatpak) {
             Flathub.open(app.flatpak)
@@ -144,6 +156,8 @@ Window {
         openedTopic = app.topic ?? ""
         openedCommand = app.command ?? ""
         openedDocument = app.document ?? ""
+        // "New" among the small icons gives an empty document; only the app, none.
+        openedNew = app.document === ""
         openedPath = app.path ?? ""
         ring.closeFan()
         openedView = view
@@ -192,7 +206,7 @@ Window {
         // qmllint disable missing-property
         if (group === "files" && filesLoader.item) {
             if (openedView !== "files")
-                filesLoader.item.startEditor(openedView, openedDocument)
+                filesLoader.item.startEditor(openedView, openedDocument, openedNew)
             else if (openedPath !== "")
                 filesLoader.item.openPath(openedPath)
         } else if (group === "settings" && settingsLoader.item && openedTopic !== "") {
@@ -244,6 +258,7 @@ Window {
     }
 
     function showHome() {
+        putSearchAway()
         openedApp = ""
         openedView = ""
         openedUrl = ""
@@ -305,6 +320,7 @@ Window {
     function showSwitcher() {
         if (switcher.visible || switcherAsked)
             return
+        putSearchAway()
         switcherFocus = window.activeFocusItem
         const front = OtherWindows.list.find(found => found.front)
         const finish = () => {
@@ -424,6 +440,36 @@ Window {
         ring.openFan(index, recentLoader.item
                      ? recentLoader.item.recent(4, apps[index].endings) : [])
         // qmllint enable missing-property
+    }
+
+    // What the search box looks among: every app, and the two that have their
+    // own buttons by the bird.
+    readonly property var searchable: allApps.concat([
+        { name: "Settings", view: "settings", picture: "images/gear.svg" },
+        { name: "Wi-Fi", also: ["wifi"], view: "wifi", picture: "images/network/wifi-3.svg" }
+    ])
+
+    function putSearchAway() {
+        if (!search.expanded && !search.activeFocus)
+            return
+        search.close()
+        stage.forceActiveFocus()
+    }
+
+    // Goes straight to what was chosen in the search box.
+    function openFound(found) {
+        stage.forceActiveFocus()
+        backToDeck = false
+        if (found.kind === "app")
+            open(found.app)
+        else if (found.kind === "web")
+            // The browser, with what DuckDuckGo finds.
+            open({ name: "Web", icon: "duckduckgo.png", view: "web",
+                   url: "https://duckduckgo.com/?q=" + encodeURIComponent(found.name) })
+        else if (found.kind === "setting")
+            open({ name: "Settings", view: "settings", topic: found.topic })
+        else
+            open({ name: "Diggy", view: "files", path: found.path })
     }
 
     // Straight from the home screen to one thing on deck. A note is only there.
@@ -663,7 +709,7 @@ Window {
         // its corners.
         readonly property size edge: Qt.size((window.width / scale - width) / 2,
                                              (window.height / scale - height) / 2)
-        // Enter or Space has gone down on an icon, and not yet up.
+        // Enter has gone down on an icon, and not yet up.
         property bool pressing: false
 
         // Held a moment, Enter takes the icon up to be moved with the arrows.
@@ -686,8 +732,8 @@ Window {
         }
 
         Keys.onReleased: event => {
-            if (!pressing || event.isAutoRepeat || (event.key !== Qt.Key_Return
-                    && event.key !== Qt.Key_Enter && event.key !== Qt.Key_Space))
+            if (!pressing || event.isAutoRepeat
+                    || (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter))
                 return
             pressing = false
             hold.stop()
@@ -697,6 +743,7 @@ Window {
 
         // Past the outermost icon to the left is Settings, and downwards the
         // power button, the two ends of the arc of buttons around the bird.
+        // Above the top ones is the search box.
         function arrow(dx, dy) {
             const before = ring.currentIndex
             ring.move(dx, dy)
@@ -706,6 +753,8 @@ Window {
                 buttons.enterSettings()
             else if (dy > 0)
                 buttons.enterPower()
+            else if (dy < 0)
+                search.enter()
         }
 
         Keys.onPressed: event => {
@@ -763,7 +812,7 @@ Window {
             switch (event.key) {
             case Qt.Key_Left: stage.arrow(-1, 0); break
             case Qt.Key_Right: ring.move(1, 0); break
-            case Qt.Key_Up: ring.move(0, -1); break
+            case Qt.Key_Up: stage.arrow(0, -1); break
             case Qt.Key_Down: stage.arrow(0, 1); break
             case Qt.Key_Tab:
                 if (ring.currentIndex === ring.apps.length - 1) {
@@ -783,11 +832,14 @@ Window {
                 break
             case Qt.Key_Return:
             case Qt.Key_Enter:
-            case Qt.Key_Space:
                 if (!event.isAutoRepeat) {
                     stage.pressing = true
                     hold.restart()
                 }
+                break
+            case Qt.Key_Space:
+                if (!event.isAutoRepeat)
+                    search.open()
                 break
             case Qt.Key_F11:
                 window.visibility = window.visibility === Window.FullScreen
@@ -809,13 +861,35 @@ Window {
             // qmllint disable missing-property
             unread: (squidLoader.item ? squidLoader.item.unread : 0) + WhatsApp.unread
             // qmllint enable missing-property
-            elsewhere: buttons.activeFocus ? buttons.label : ""
+            elsewhere: search.activeFocus || search.expanded ? "Search"
+                       : buttons.activeFocus ? buttons.label : ""
             onActivated: app => window.open(app)
             onRecentRequested: index => window.showRecent(index)
             onDeckPicked: item => window.openDeckItem(item)
             onTouched: stage.forceActiveFocus()
             onMergeRequested: (dragged, target) => window.mergeApps(dragged, target)
             onGroupEditRequested: group => window.editGroup(group)
+        }
+
+        SearchBox {
+            id: search
+
+            anchors.fill: parent
+            // Above the icons and the buttons while it is open.
+            z: expanded ? 20 : 0
+            edge: stage.edge
+            apps: window.searchable
+            topics: Topics.list(account.currentId !== "", account.role)
+            web: Prefs.webSearch
+            onExpandedChanged: {
+                if (expanded) {
+                    ring.closeFan()
+                    ring.moved = -1
+                }
+            }
+            onTouched: ring.closeFan()
+            onPicked: result => window.openFound(result)
+            onHandedBack: stage.forceActiveFocus()
         }
 
         GroupSheet {

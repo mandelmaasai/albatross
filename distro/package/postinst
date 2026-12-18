@@ -5,6 +5,26 @@ set -e
 if [ "$1" = configure ]; then
     # Profiles are the members of this group.
     groupadd --force --system albatross
+    # Those of them that have only the apps that come with Albatross.
+    groupadd --force --system albatross-restricted
+
+    # The owners are Debian's administrators, the group sudo. Profiles made before
+    # that have none there, and then the first one becomes the owner.
+    owner=
+    first=
+    for user in $(getent group albatross | cut -d : -f 4 | tr ',' ' '); do
+        if id -nG "$user" 2> /dev/null | grep -qw sudo; then
+            owner=$user
+        fi
+    done
+    if [ -z "$owner" ]; then
+        first=$(for user in $(getent group albatross | cut -d : -f 4 | tr ',' ' '); do
+                getent passwd "$user" | awk -F : '$3 >= 1000 { print $3, $1 }'
+            done | sort -n | head -n 1 | cut -d ' ' -f 2)
+    fi
+    if [ -n "$first" ]; then
+        adduser "$first" sudo
+    fi
 
     # The browser with DuckDuckGo. The folder is Firefox's, so it is copied.
     mkdir -p /etc/firefox/policies

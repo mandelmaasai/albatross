@@ -13,6 +13,7 @@ No system has been built yet, so the list shows what is expected.
 | Connection | Purpose | Can be turned off |
 |---|---|---|
 | Debian package servers | Updates, and apps from Debian if turned on | Apps: yes, off until turned on. Updates: only when asked for |
+| Search suggestions from DuckDuckGo (`duckduckgo.com/ac/`) | Searches on the internet to choose from in the search box on the home screen. What is typed there is sent, also if it is the name of one's own file, when two letters or more are typed and one pauses. No cookies are sent or kept, and the program names itself only "Albatross". DuckDuckGo sees the network address | Yes: **Settings, Search**. On from the start |
 | Time server (NTP) | Correct clock | not decided |
 | Firefox background connections | Among other things protection from harmful sites and certificate checks | not investigated |
 

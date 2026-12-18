@@ -19,7 +19,8 @@ FocusScope {
     readonly property var rows: tab === "installed" ? installedRows
                                 : tab === "flathub" ? Flathub.results : Packages.results
     readonly property bool busy: Flathub.working !== "" || Packages.working !== ""
-    readonly property bool owner: account.owner || account.currentId === ""
+    // A restricted profile does not get here, but must not install if it did.
+    readonly property bool allowed: account.role !== "restricted"
     // The row the keyboard was last on. -1: not in the list.
     property int row: -1
     // What is about to be removed, as {id, name}.
@@ -173,7 +174,7 @@ FocusScope {
         debianApp = app ? { id: app.id, name: app.name } : null
         ownerPassword.text = ""
         debianSheet.visible = true
-        if (view.owner)
+        if (view.allowed)
             ownerPassword.forceActiveFocus()
         else
             cancelDebian.forceActiveFocus()
@@ -187,7 +188,7 @@ FocusScope {
     }
 
     function doDebian() {
-        if (!view.owner || ownerPassword.text === "")
+        if (!view.allowed || ownerPassword.text === "")
             return
         const password = ownerPassword.text
         if (debianAction === "install")
@@ -592,9 +593,9 @@ FocusScope {
             anchors.top: explanation.bottom
             anchors.topMargin: 14
             width: parent.width
-            visible: view.owner
+            visible: view.allowed
             secret: true
-            placeholder: "The owner's password"
+            placeholder: "Your password"
             onAccepted: view.doDebian()
             KeyNavigation.down: confirmDebian
         }
@@ -603,8 +604,8 @@ FocusScope {
             anchors.topMargin: 14
             width: parent.width
             wrapMode: Text.Wrap
-            visible: !view.owner
-            text: "Only the owner of the computer can do that."
+            visible: !view.allowed
+            text: "This profile is not allowed to do that."
             color: Theme.danger
             font.pixelSize: 16
         }
@@ -626,7 +627,7 @@ FocusScope {
                 id: confirmDebian
 
                 objectName: "confirmDebian"
-                visible: view.owner
+                visible: view.allowed
                 text: view.debianAction === "install" ? "Install"
                       : view.debianAction === "remove" ? "Remove" : "Update"
                 KeyNavigation.left: cancelDebian

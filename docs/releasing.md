@@ -75,7 +75,7 @@ It ends with `Version 0.5 is out.` From then on, installed computers can find it
 In Albatross:
 
 1. **Settings, About, Check for updates.**
-2. Type your password and press **Install**. Only the owner of the computer can do this. Do not turn the computer off meanwhile.
+2. Type your password and press **Install**. A restricted profile cannot do this. Do not turn the computer off meanwhile.
 3. Press **Restart** on the power button. Logging out is not enough if the version brings new services.
 
 **About** then shows the new number.

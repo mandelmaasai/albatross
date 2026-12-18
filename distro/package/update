@@ -4,8 +4,8 @@
 #
 #   update check     as anybody: prints "current <version>" and, if there is a
 #                    newer one, "available <version>" and "note <what is new>"
-#   update install   through sudo, for the owner, whose password comes on
-#                    standard input
+#   update install   through sudo, for a profile that is not restricted, whose
+#                    password comes on standard input
 #
 # What is wrong is printed on the last line, and it ends with 1.
 #
@@ -111,7 +111,7 @@ check() {
 install_latest() {
     [ "$(id -u)" = 0 ] || fail "This has to be run as administrator."
     IFS= read -r password || fail "The password is missing."
-    # Only the owner of the computer, who has to say who they are.
+    # Not for a restricted profile, and it has to say who it is.
     printf '%s\n' "$password" | /usr/libexec/albatross/profiles confirm || exit 1
     password=
 

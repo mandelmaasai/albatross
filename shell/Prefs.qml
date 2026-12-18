@@ -34,6 +34,8 @@ Settings {
     property bool googledrive: false
     property bool dropbox: false
     property bool protondrive: false
+    // Whether the search box also asks DuckDuckGo for searches to suggest.
+    property bool webSearch: true
     // Apps from Flathub, off until the user turns it on.
     property bool flathub: false
     // Apps from Debian's own archive, also off until the user turns it on.
