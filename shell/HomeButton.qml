@@ -110,7 +110,7 @@ Item {
         property: "progress"
         from: 0
         to: 1
-        duration: Prefs.holdSeconds * 1000
+        duration: 800
         onFinished: {
             button.stop()
             button.clicked()

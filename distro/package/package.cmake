@@ -53,6 +53,8 @@ set(needs
     labwc xwayland greetd firefox-esr xdg-utils
     # Albatross makes profiles and turns the computer off through these.
     passwd adduser perl sudo polkitd systemd dbus-user-session libpam-systemd
+    # The code from the phone at sign-in.
+    libpam-google-authenticator
     # The wireless networks, and sound.
     network-manager wpasupplicant pipewire pipewire-pulse pipewire-alsa wireplumber
     # Apps from Flathub, and pictures for the apps from Debian (apt then fetches

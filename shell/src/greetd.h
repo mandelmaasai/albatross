@@ -8,8 +8,9 @@
 namespace greetd {
 
 // Logs the user in and asks for the command to be run as them once the login
-// screen has ended. Gives what is wrong, or nothing.
+// screen has ended. The code is the one from the phone, for those who have
+// turned that on. Gives what is wrong, or nothing.
 QString startSession(const QString &socket, const QString &user, const QString &password,
-                     const QStringList &command);
+                     const QString &code, const QStringList &command);
 
 }

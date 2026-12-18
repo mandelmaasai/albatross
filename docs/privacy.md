@@ -135,7 +135,7 @@ The rest of this is about the prototype, where a profile's password keeps others
 
 | Where | What |
 |---|---|
-| `~/.config/albatross/profiles.json` of the first profile | The names of the profiles, and a salted hash of each password. Never the password itself |
+| `~/.config/albatross/profiles.json` of the first profile | The names of the profiles, and a salted hash of each password. Never the password itself. In the prototype also the secret behind the code from the phone, and the codes written down |
 | `~/.local/share/albatross-profiles` of the first profile | The home folders of the other profiles |
 | `~/.config/albatross/accounts.json` | The Gmail app password, sign-in tokens and the IDs of registered apps. Only the user can read the file |
 | `~/.local/share/albatross` | WhatsApp: the keys of the link (`whatsapp.db`), the chats with their messages (`messages.db`), and the pictures and GIFs that have been looked at or sent (`media`, at most about 300 MB). Anyone who gets these files can read the messages and use the link. Only the user can read them |
@@ -144,6 +144,8 @@ The rest of this is about the prototype, where a profile's password keeps others
 | `~/Albatross/Not uploaded` | A changed file that could not be sent back |
 
 The passwords of wireless networks are kept by NetworkManager in `/etc/NetworkManager/system-connections`, which only root can read. A network saved by one profile is there for all of them.
+
+For a profile that signs in with a code from the phone, the installed Albatross keeps the secret and the unused codes in `/var/lib/albatross/totp`, which only root can read. The code makes no network connection: the phone and the computer only count the time, and the QR picture is made on the computer.
 
 Signing out removes the password or the tokens. Mail itself is not stored. Unlinking WhatsApp removes the keys, the chats, the messages and their pictures. Disappearing messages are removed when their time is up.
 

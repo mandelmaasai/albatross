@@ -3,6 +3,13 @@
 set -e
 
 if [ "$1" = remove ]; then
+    for service in greetd login; do
+        file=/etc/pam.d/$service
+        if [ -f "$file" ]; then
+            sed -i -e '/^# Albatross: the code from the phone\.$/d' \
+                -e '\#pam_google_authenticator\.so.*/var/lib/albatross/totp/#d' "$file"
+        fi
+    done
     systemctl daemon-reload > /dev/null 2>&1 || true
     if command -v update-grub > /dev/null; then
         update-grub

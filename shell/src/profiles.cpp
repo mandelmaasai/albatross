@@ -1,6 +1,10 @@
 #include "profiles.h"
 
+#include "../system/totp.h"
 #include "greetd.h"
+#include "qrcode.h"
+
+#include <QDateTime>
 
 #include <QBuffer>
 #include <QCoreApplication>
@@ -101,6 +105,26 @@ bool matches(const QJsonObject &profile, const QString &password)
     const QByteArray salt = QByteArray::fromBase64(profile[u"salt"].toString().toLatin1());
     const QByteArray hash = QByteArray::fromBase64(profile[u"hash"].toString().toLatin1());
     return !hash.isEmpty() && hashOf(password, salt) == hash;
+}
+
+// Whether a code is right now: from the phone, or one of the reserve codes,
+// which is then used up.
+bool takeCode(QJsonObject &profile, const QString &code)
+{
+    if (totp::matches(profile[u"code"].toString().toStdString(), code.toStdString(),
+                      QDateTime::currentSecsSinceEpoch())) {
+        return true;
+    }
+    QJsonArray reserve = profile[u"reserve"].toArray();
+    const QString typed = QString::fromStdString(totp::digits(code.toStdString()));
+    for (int i = 0; i < reserve.size(); ++i) {
+        if (reserve.at(i).toString() == typed) {
+            reserve.removeAt(i);
+            profile[u"reserve"] = reserve;
+            return true;
+        }
+    }
+    return false;
 }
 
 int indexOf(const QJsonArray &profiles, const QString &id)
@@ -259,6 +283,8 @@ QVariantList Profiles::users() const
                                        {QStringLiteral("name"), parts.at(1)},
                                        {QStringLiteral("owner"), role == QLatin1String("owner")},
                                        {QStringLiteral("role"), role},
+                                       {QStringLiteral("code"),
+                                        parts.value(6) == QLatin1String("code")},
                                        {QStringLiteral("avatar"),
                                         avatarOf(parts.at(0), parts.value(2), parts.value(3), parts.value(4))}});
         }
@@ -305,6 +331,7 @@ QVariantList Profiles::list() const
                                   {QStringLiteral("name"), profile[u"name"].toString()},
                                   {QStringLiteral("owner"), role == QLatin1String("owner")},
                                   {QStringLiteral("role"), role},
+                                  {QStringLiteral("code"), !profile[u"code"].toString().isEmpty()},
                                   {QStringLiteral("avatar"),
                                    avatarOf(profile[u"id"].toString(), avatar[u"kind"].toString(),
                                             avatar[u"glyph"].toString(), avatar[u"tint"].toString())}});
@@ -366,6 +393,17 @@ QString Profiles::role() const
             return profile.toMap().value(QStringLiteral("role")).toString();
     }
     return QStringLiteral("restricted");
+}
+
+bool Profiles::code() const
+{
+    const QString id = currentId();
+    const QVariantList all = list();
+    for (const QVariant &profile : all) {
+        if (profile.toMap().value(QStringLiteral("id")).toString() == id)
+            return profile.toMap().value(QStringLiteral("code")).toBool();
+    }
+    return false;
 }
 
 bool Profiles::first() const
@@ -664,10 +702,129 @@ QString Profiles::removeAvatar()
     return keepAvatar(QStringLiteral("none"), {}, {}, {});
 }
 
-bool Profiles::logIn(const QString &id, const QString &password)
+QVariantMap Profiles::startCode(const QString &password)
 {
+    const auto wrong = [](const QString &problem) {
+        return QVariantMap{{QStringLiteral("problem"), problem}};
+    };
+    const QString failed = QStringLiteral("The phone code could not be turned on.");
+    QString secret;
+    // The name the phone shows: a user name, which is short and without accents.
+    QString account;
     if (system()) {
-        m_problem = greetd::startSession(qEnvironmentVariable("GREETD_SOCK"), id, password,
+        const Answer answer = ask(QStringLiteral("code-start"), {password}, true);
+        if (!answer.ok)
+            return wrong(answer.text.trimmed().isEmpty() ? failed : answer.text.trimmed());
+        secret = answer.text.trimmed();
+        account = currentId();
+    } else {
+        QJsonArray profiles;
+        read(&profiles);
+        const int at = indexOf(profiles, currentId());
+        if (at < 0)
+            return wrong(QStringLiteral("No profile is logged in."));
+        if (!matches(profiles[at].toObject(), password))
+            return wrong(QStringLiteral("Wrong password."));
+        if (!profiles[at].toObject()[u"code"].toString().isEmpty())
+            return wrong(QStringLiteral("The phone code is already on."));
+        std::vector<std::uint8_t> bytes(totp::secretBytes);
+        for (std::uint8_t &byte : bytes)
+            byte = static_cast<std::uint8_t>(QRandomGenerator::system()->bounded(256));
+        secret = QString::fromStdString(totp::toBase32(bytes));
+        account = userFor(currentName());
+    }
+
+    const QString address = QStringLiteral("otpauth://totp/Albatross:%1?secret=%2&issuer=Albatross")
+                                    .arg(account, secret);
+    QStringList picture;
+    for (const std::string &row : qr::make(address.toStdString()))
+        picture << QString::fromStdString(row);
+    QStringList key;
+    for (int i = 0; i < secret.size(); i += 4)
+        key << secret.mid(i, 4);
+    return {{QStringLiteral("problem"), QString()},
+            {QStringLiteral("secret"), secret},
+            {QStringLiteral("key"), key.join(u' ')},
+            {QStringLiteral("picture"), picture}};
+}
+
+QVariantMap Profiles::turnCodeOn(const QString &password, const QString &secret,
+                                 const QString &code)
+{
+    const auto wrong = [](const QString &problem) {
+        return QVariantMap{{QStringLiteral("problem"), problem}};
+    };
+    const QString failed = QStringLiteral("The phone code could not be turned on.");
+    const QString notRight = QStringLiteral(
+            "That code is not right. Check that the clocks of the phone and the computer are right.");
+    QStringList reserve;
+    if (system()) {
+        const Answer answer = ask(QStringLiteral("code-on"), {password, secret, code}, true);
+        if (!answer.ok)
+            return wrong(answer.text.trimmed().isEmpty() ? failed : answer.text.trimmed());
+        reserve = answer.text.split(u'\n', Qt::SkipEmptyParts);
+        m_read = false;
+    } else {
+        QJsonArray profiles;
+        read(&profiles);
+        const int at = indexOf(profiles, currentId());
+        if (at < 0)
+            return wrong(QStringLiteral("No profile is logged in."));
+        QJsonObject profile = profiles[at].toObject();
+        if (!matches(profile, password))
+            return wrong(QStringLiteral("Wrong password."));
+        if (!profile[u"code"].toString().isEmpty())
+            return wrong(QStringLiteral("The phone code is already on."));
+        if (!totp::matches(secret.toStdString(), code.toStdString(),
+                           QDateTime::currentSecsSinceEpoch())) {
+            return wrong(notRight);
+        }
+        for (int i = 0; i < totp::reserveCodes; ++i) {
+            reserve << QString::number(QRandomGenerator::system()->bounded(10000000u, 100000000u));
+        }
+        profile[u"code"] = secret;
+        profile[u"reserve"] = QJsonArray::fromStringList(reserve);
+        profiles[at] = profile;
+        if (!write(profiles))
+            return wrong(failed);
+    }
+    emit changed();
+    return {{QStringLiteral("problem"), QString()}, {QStringLiteral("reserve"), reserve}};
+}
+
+QString Profiles::turnCodeOff(const QString &password, const QString &code)
+{
+    const QString failed = QStringLiteral("The phone code could not be turned off.");
+    if (code.trimmed().isEmpty())
+        return QStringLiteral("Enter the code from your phone.");
+    if (system())
+        return askForOther(QStringLiteral("code-off"), {password, code}, failed);
+    QJsonArray profiles;
+    read(&profiles);
+    const int at = indexOf(profiles, currentId());
+    if (at < 0)
+        return QStringLiteral("No profile is logged in.");
+    QJsonObject profile = profiles[at].toObject();
+    if (!matches(profile, password))
+        return QStringLiteral("Wrong password.");
+    if (profile[u"code"].toString().isEmpty())
+        return QStringLiteral("The phone code is not on.");
+    if (!takeCode(profile, code))
+        return QStringLiteral("That code is not right.");
+    profile.remove(u"code");
+    profile.remove(u"reserve");
+    profiles[at] = profile;
+    if (!write(profiles))
+        return failed;
+    emit changed();
+    return {};
+}
+
+bool Profiles::logIn(const QString &id, const QString &password, const QString &code)
+{
+    m_problem.clear();
+    if (system()) {
+        m_problem = greetd::startSession(qEnvironmentVariable("GREETD_SOCK"), id, password, code,
                                          {QStringLiteral("/usr/libexec/albatross/session")});
         emit changed();
         return m_problem.isEmpty();
@@ -677,6 +834,21 @@ bool Profiles::logIn(const QString &id, const QString &password)
     const int at = indexOf(profiles, id);
     if (at < 0 || !matches(profiles[at].toObject(), password))
         return false;
+    QJsonObject profile = profiles[at].toObject();
+    if (!profile[u"code"].toString().isEmpty()) {
+        if (code.trimmed().isEmpty())
+            m_problem = QStringLiteral("Enter the code from your phone.");
+        else if (!takeCode(profile, code))
+            m_problem = QStringLiteral("That code is not right.");
+        if (!m_problem.isEmpty()) {
+            emit changed();
+            return false;
+        }
+        // A reserve code that was used is gone.
+        profiles[at] = profile;
+        if (!write(profiles))
+            return false;
+    }
     const QString base = baseHome();
     const QString home = homeOf(id);
     if (!QDir().mkpath(home))

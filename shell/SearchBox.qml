@@ -7,7 +7,9 @@ import "topics.js" as Topics
 // The search box at the top of the home screen. It is small until it is clicked,
 // touched or opened with Space. It looks for apps, for the topics of Settings,
 // and for files and folders in Diggy by their names, and below those it shows
-// searches on the internet that DuckDuckGo suggests.
+// searches on the internet that DuckDuckGo suggests. With the keyboard on the
+// screen turned on (Settings, Controls), the open search also has a button that
+// shows it, above the half circle.
 FocusScope {
     id: search
 
@@ -19,6 +21,15 @@ FocusScope {
     property bool expanded: false
     // Whether the internet is searched too.
     property bool web: false
+    // Whether a keyboard can be shown on the screen, which layout it has, where
+    // its button is, and what that button blurs behind itself.
+    property bool screenKeyboard: false
+    property string layout: "us"
+    property point keyboardSpot
+    property Image backdrop: null
+    // Whether the keyboard is shown.
+    property bool typingOnScreen: false
+    readonly property bool buttonShown: expanded && screenKeyboard
     // The highlighted result.
     property int current: 0
     // What is on this computer, then what the internet suggests, at most five of each.
@@ -66,7 +77,41 @@ FocusScope {
 
     function close() {
         expanded = false
+        typingOnScreen = false
         input.text = ""
+    }
+
+    function showKeyboard() {
+        typingOnScreen = true
+        board.shifted = false
+    }
+
+    function hideKeyboard() {
+        typingOnScreen = false
+        input.forceActiveFocus()
+    }
+
+    // Down past the last result lie the keyboard and its button.
+    function downFromResults() {
+        if (current < results.length - 1)
+            ++current
+        else if (typingOnScreen)
+            board.begin()
+        else if (buttonShown)
+            keyboardButton.forceActiveFocus()
+    }
+
+    // What is written by the keyboard on the screen goes where the writing is.
+    function write(added) {
+        input.remove(input.selectionStart, input.selectionEnd)
+        input.insert(input.cursorPosition, added)
+    }
+
+    function erase() {
+        if (input.selectionStart !== input.selectionEnd)
+            input.remove(input.selectionStart, input.selectionEnd)
+        else if (input.cursorPosition > 0)
+            input.remove(input.cursorPosition - 1, input.cursorPosition)
     }
 
     function leave() {
@@ -249,8 +294,7 @@ FocusScope {
                 switch (event.key) {
                 case Qt.Key_Down:
                 case Qt.Key_Tab:
-                    search.current = Math.max(0, Math.min(search.results.length - 1,
-                                                          search.current + 1))
+                    search.downFromResults()
                     break
                 case Qt.Key_Up:
                 case Qt.Key_Backtab:
@@ -273,12 +317,16 @@ FocusScope {
     }
 
     Rectangle {
+        id: list
+
         objectName: "searchResults"
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: pill.bottom
         anchors.topMargin: 8
         width: 440
-        height: rows.height + 12
+        // With the keyboard shown, what does not fit above it is scrolled to.
+        height: Math.min(rows.height + 12,
+                         search.typingOnScreen ? board.y - y - 8 : Number.MAX_VALUE)
         radius: 14
         color: Theme.panel
         border.color: Theme.edge
@@ -289,12 +337,37 @@ FocusScope {
             anchors.fill: parent
         }
 
+        Flickable {
+            id: scroller
+
+            anchors.fill: parent
+            anchors.margins: 6
+            contentHeight: rows.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            // Keeps the highlighted result in sight.
+            function reveal() {
+                const line = entries.itemAt(search.current)
+                if (!line)
+                    return
+                const bottom = line.y + line.height
+                contentY = Math.max(0, Math.min(Math.max(contentY, bottom - height),
+                                                search.current === 0 ? 0 : line.y))
+            }
+            onHeightChanged: reveal()
+
+            Connections {
+                target: search
+                function onCurrentChanged() {
+                    scroller.reveal()
+                }
+            }
+
         Column {
             id: rows
 
-            x: 6
-            y: 6
-            width: parent.width - 12
+            width: scroller.width
 
             Text {
                 objectName: "searchNothing"
@@ -309,6 +382,8 @@ FocusScope {
             }
 
             Repeater {
+                id: entries
+
                 model: search.results
 
                 delegate: Column {
@@ -334,7 +409,9 @@ FocusScope {
                     Rectangle {
                         id: row
 
+                        // Not while the keyboard or its button has the highlight.
                         readonly property bool selected: line.index === search.current
+                                                         && input.activeFocus
                         readonly property bool tinted: line.modelData.glyph !== undefined
                         readonly property string title: line.modelData.name
                         readonly property string detail: line.modelData.detail
@@ -402,5 +479,96 @@ FocusScope {
                 }
             }
         }
+        }
+    }
+
+    // The button for the keyboard on the screen, above the half circle.
+    FocusScope {
+        id: keyboardButton
+
+        objectName: "keyboardButton"
+        visible: search.buttonShown
+        x: search.keyboardSpot.x - 32
+        y: search.keyboardSpot.y - 32
+        width: 64
+        height: 64
+
+        function toggle() {
+            if (search.typingOnScreen) {
+                search.hideKeyboard()
+            } else {
+                search.showKeyboard()
+                board.begin()
+            }
+        }
+
+        Keys.onPressed: event => {
+            switch (event.key) {
+            case Qt.Key_Return:
+            case Qt.Key_Enter:
+            case Qt.Key_Space:
+                if (!event.isAutoRepeat)
+                    toggle()
+                break
+            case Qt.Key_Right:
+            case Qt.Key_Down:
+                if (search.typingOnScreen)
+                    board.begin()
+                break
+            case Qt.Key_Up:
+            case Qt.Key_Backtab:
+            case Qt.Key_Escape:
+                if (!event.isAutoRepeat)
+                    input.forceActiveFocus()
+                break
+            default: return
+            }
+            event.accepted = true
+        }
+
+        Glass {
+            picture: search.backdrop
+            center: Qt.point(32, 32)
+            radius: 32
+            highlighted: keyboardButton.activeFocus
+        }
+        Image {
+            anchors.centerIn: parent
+            source: "images/keyboard.svg"
+            sourceSize: Qt.size(34 * Pixels.stage, 34 * Pixels.stage)
+            width: 34
+            height: 34
+        }
+        // Clicked or touched, the writing keeps the focus.
+        MouseArea {
+            anchors.fill: parent
+            onClicked: {
+                if (search.typingOnScreen)
+                    search.hideKeyboard()
+                else
+                    search.showKeyboard()
+            }
+        }
+    }
+
+    ScreenKeyboard {
+        id: board
+
+        objectName: "screenKeyboard"
+        visible: search.typingOnScreen
+        layout: search.layout
+        room: search.width - 16
+        width: implicitWidth
+        height: implicitHeight
+        // In the middle, but beside the buttons of the half circle, which reach
+        // this far from the one for the keyboard (CornerButtons).
+        x: Math.min(search.width + search.edge.width - width - 8,
+                    Math.max((search.width - width) / 2, search.keyboardSpot.x + 196))
+        y: search.height - height - 8
+        onTyped: text => search.write(text)
+        onErased: search.erase()
+        onEntered: search.choose(search.current)
+        onClosed: search.hideKeyboard()
+        onLeftUpwards: input.forceActiveFocus()
     }
 }

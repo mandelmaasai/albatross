@@ -19,10 +19,10 @@ class Profiles : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    // All of them, as {id, name, owner, role, avatar}, the first made first. The
-    // role is "owner", "user" or "restricted" (system/profiles.cpp). The avatar is
+    // All of them, as {id, name, owner, role, avatar, code}, the first made first.
+    // The role is "owner", "user" or "restricted" (system/profiles.cpp). The avatar is
     // empty, or {kind: "icon", glyph, tint}, or {kind: "image", image: the address of a
-    // round picture}.
+    // round picture}. The code is whether one from the phone is asked for at sign-in.
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
     // The one that is logged in; empty when nobody is.
     Q_PROPERTY(QString currentId READ currentId CONSTANT)
@@ -33,6 +33,8 @@ class Profiles : public QObject
     Q_PROPERTY(int most READ most CONSTANT)
     // What the one logged in may do. With no profiles, everything.
     Q_PROPERTY(QString role READ role NOTIFY changed)
+    // Whether the one logged in also gives a code from the phone at sign-in.
+    Q_PROPERTY(bool code READ code NOTIFY changed)
     // Whether that is everything, also handling the other profiles.
     Q_PROPERTY(bool owner READ owner NOTIFY changed)
     // Whether what web pages store on the Mac is kept apart from the others'.
@@ -59,6 +61,7 @@ public:
     QVariantMap currentAvatar() const;
     QString role() const;
     bool owner() const { return role() == QLatin1String("owner"); }
+    bool code() const;
     bool ownWebData() const;
     static bool system();
     // The system's users are logged in and out by ending Albatross; the
@@ -84,9 +87,21 @@ public:
     Q_INVOKABLE QString setAvatarPicture(const QString &path);
     // Back to the first letter of the name.
     Q_INVOKABLE QString removeAvatar();
+    // The code from the phone (system/totp.h), for the one logged in. First
+    // startCode(), which asks for the password and gives {problem, secret, key,
+    // picture}: the secret, the same in groups of four to type by hand, and the
+    // rows of the QR picture that the phone's camera reads.
+    Q_INVOKABLE QVariantMap startCode(const QString &password);
+    // Turned on only once the phone shows that it has the secret. Gives
+    // {problem, reserve}: codes to write down, each of which works once.
+    Q_INVOKABLE QVariantMap turnCodeOn(const QString &password, const QString &secret,
+                                       const QString &code);
+    // With the password and a code, from the phone or a reserve code.
+    Q_INVOKABLE QString turnCodeOff(const QString &password, const QString &code);
     // Logs in. Albatross is then to end with Qt.exit(exitCode). False if the
-    // password is wrong, or with problem set.
-    Q_INVOKABLE bool logIn(const QString &id, const QString &password);
+    // password or the code is wrong, or with problem set.
+    Q_INVOKABLE bool logIn(const QString &id, const QString &password,
+                           const QString &code = {});
     // Back to nobody. Albatross is then to end the same way.
     Q_INVOKABLE void logOut();
 

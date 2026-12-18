@@ -551,9 +551,17 @@ Window {
     // Which way the mouse wheel moves a page, set in the window manager.
     readonly property bool reverseScroll: Prefs.reverseScroll
     onReverseScrollChanged: Scrolling.setReversed(reverseScroll)
+    // Written only once a keyboard has been chosen.
+    readonly property string keyboardLayout: Prefs.keyboard
+    onKeyboardLayoutChanged: {
+        if (keyboardLayout !== "")
+            Keyboards.setLayout(keyboardLayout)
+    }
 
     Component.onCompleted: {
         Scrolling.setReversed(reverseScroll)
+        if (keyboardLayout !== "")
+            Keyboards.setLayout(keyboardLayout)
         moveSavedNames()
         // Asks only the computer, which apps there are.
         Flathub.refresh()
@@ -890,6 +898,10 @@ Window {
             apps: window.searchable
             topics: Topics.list(account.currentId !== "", account.role)
             web: Prefs.webSearch
+            screenKeyboard: Prefs.screenKeyboard
+            layout: Prefs.keyboard || Keyboards.computer
+            keyboardSpot: buttons.keyboardAt
+            backdrop: wallpaper
             onExpandedChanged: {
                 if (expanded) {
                     ring.closeFan()
@@ -954,6 +966,7 @@ Window {
             anchors.fill: parent
             hub: ring.hubCentre
             backdrop: wallpaper
+            keyboardShown: search.buttonShown
             onHandedBack: stage.forceActiveFocus()
             onSettingsWanted: window.open({ name: "Settings", view: "settings" })
             onNetworkWanted: window.open({ name: "Wi-Fi", view: "wifi" })

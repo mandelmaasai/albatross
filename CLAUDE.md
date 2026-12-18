@@ -7,7 +7,7 @@ A Linux-based operating system with its own interface: a ring of app icons aroun
 Every change must satisfy all three.
 
 1. **Light on resources.** It should give new life to computers about 10 years old. It runs with 2 GB RAM and uses less than 500 MB when idle. Weigh every new dependency against that budget.
-2. **Easy to use.** Every function must be reachable with keyboard and mouse, with touch and with a gamepad. This holds for Albatross's own interface; programs that the user downloads need not work with touch or a gamepad. Only one thing is highlighted at a time. Every app has the albatross button (`shell/HomeButton.qml`) in the top left: to go back, hold it or hold Esc for 1.3 seconds while a circle closes around it; letting go cancels.
+2. **Easy to use.** Every function must be reachable with keyboard and mouse, with touch and with a gamepad. This holds for Albatross's own interface; programs that the user downloads need not work with touch or a gamepad. Only one thing is highlighted at a time. Every app has the albatross button (`shell/HomeButton.qml`) in the top left: to go back, hold it or hold Esc for 0.8 seconds while a circle closes around it; letting go cancels.
 3. **Privacy.** No telemetry or anything like it. Every network connection the system makes must be listed in `docs/privacy.md`.
 
 ## Users

@@ -12,9 +12,13 @@ Settings {
     property string wallpaper: "aurora"
     property string wallpaperFile: ""
     property bool clock24: true
-    property real holdSeconds: 1.3
     // The mouse wheel moves the page the other way.
     property bool reverseScroll: false
+    // The language of the keyboard, such as "se"; empty while the one that the
+    // computer was set up with is used.
+    property string keyboard: ""
+    // A keyboard can be shown on the screen, for touch screens.
+    property bool screenKeyboard: false
     // Chat services are off until the user turns them on.
     property bool whatsapp: false
     property bool messenger: false

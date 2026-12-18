@@ -17,6 +17,7 @@ Column {
 
     signal pictureRequested()
     signal passwordRequested()
+    signal codeRequested()
     signal addRequested()
     signal profileRequested(var profile)
 
@@ -26,6 +27,9 @@ Column {
     }
     function focusPassword() {
         changePassword.forceActiveFocus()
+    }
+    function focusCode() {
+        phoneCode.forceActiveFocus()
     }
     function focusAdd() {
         (addButton.visible ? addButton : changePassword).forceActiveFocus()
@@ -95,10 +99,7 @@ Column {
             objectName: "changePassword"
             text: "Change password"
             KeyNavigation.up: changePicture
-            Keys.onDownPressed: {
-                if (page.profiles.owner)
-                    page.move(changePassword, true)
-            }
+            KeyNavigation.down: phoneCode
             onClicked: {
                 page.changed = false
                 page.passwordRequested()
@@ -110,6 +111,32 @@ Column {
             wrapMode: Text.Wrap
             visible: page.changed
             text: "The password is changed."
+            color: Theme.muted
+            font.pixelSize: 15
+        }
+        BarButton {
+            id: phoneCode
+
+            objectName: "phoneCode"
+            danger: page.profiles.code
+            text: page.profiles.code ? "Remove the phone code" : "Add a phone code"
+            Keys.onUpPressed: changePassword.forceActiveFocus()
+            Keys.onDownPressed: {
+                if (page.profiles.owner)
+                    page.move(phoneCode, true)
+            }
+            onClicked: {
+                page.changed = false
+                page.codeRequested()
+            }
+        }
+        Text {
+            objectName: "phoneCodeState"
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: page.profiles.code
+                  ? "On. A code from your phone is asked for when you sign in."
+                  : "Also ask for a code from your phone when you sign in."
             color: Theme.muted
             font.pixelSize: 15
         }

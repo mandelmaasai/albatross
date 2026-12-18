@@ -35,7 +35,7 @@ What is deleted goes to the trash, `~/Albatross/.trash`, and is no longer among 
 
 ## Controls
 
-In every app, hold Esc, or hold down the albatross button, until the circle around it is closed (1.3 seconds). Letting go earlier cancels. Dialogs and menus close at once with Esc, and the function window of Cells also has a Close button.
+In every app, hold Esc, or hold down the albatross button, until the circle around it is closed (0.8 seconds). Letting go earlier cancels. Dialogs and menus close at once with Esc, and the function window of Cells also has a Close button.
 
 | Where | Keyboard | Mouse |
 |---|---|---|
@@ -44,6 +44,7 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | Search (at the top of the home screen) | Space, wherever one is on the home screen, or arrow up from the top icons and Enter. Type, choose with up and down, Enter goes there, Esc closes | Click or touch the box, type, click a result. Below what is on the computer are searches suggested by DuckDuckGo, which open in the browser; under **Settings, Search** one can choose Google instead or turn it off |
 | Settings, network, battery and power, around the black half circle | Left from the icons furthest left gives Settings, Down from the lowest the power button; Tab past the last icon gives all four. Arrows go along the arc. Enter opens Settings or Wi-Fi; the battery only shows how things are. On the power button Enter unfolds, Up and Down choose, and holding Enter does it; hold Enter on the power button itself to log out | Click. On the power button, click to unfold, then hold Log out, Restart or Shut down; hold the power button itself to log out |
 | Wi-Fi | Up and Down between networks, Enter connects, or disconnects the one in use; type the password and press Enter; Esc takes back the question | Click a network, then **Connect**; **Look again** looks for more |
+| Keyboard on the screen (turned on under **Settings, Controls**) | While searching: arrow down past the results to the button above the half circle, Enter, then arrows and Enter on the keys; Esc closes it | Click or touch the button, then the keys |
 | Volume keys | Raise, lower and silence; the new volume shows in the top right corner for a moment | |
 | Web | Cmd+L address bar, Enter to go | Back, address bar |
 | Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter on a folder opens it, on a file goes to **Open** and the buttons beside it; Backspace to go up; F2 renames, Delete deletes, Space opens the menu of a folder; the trash is below the last folder in the tree | Click a folder to open it. Click a file to choose it, then use Open, Rename, Move…, Delete or On Deck above the list; Select marks several. The three dots beside a folder in the tree rename, move or delete it. Drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives |
@@ -81,6 +82,8 @@ There is no gamepad support yet, and touch is untried.
 - `SignIn.qml`, `Field.qml` and `src/accounts.cpp` signing in; see `docs/accounts.md`
 - `ChatClient.qml`, `WhatsApp.qml` and `src/courier.cpp` WhatsApp
 - `Login.qml`, `ProfileSettings.qml`, `src/profiles.cpp` profiles
+- `CodeSheet.qml` turning the code from the phone on and off, with `system/totp.h` (the codes) and `src/qrcode.h` (the square for the camera)
+- `ScreenKeyboard.qml` the keyboard on the screen, `keyboards.js` the languages, and `src/keyboard.cpp` which tells the window manager
 - `src/greetd.cpp` logging in, and `system/profiles.cpp` the program that makes users, when installed
 - `UpdateSettings.qml` and `src/updater.cpp` Check for updates under Settings, About; the work is done by `distro/package/update`
 - `TerminalView.qml` and `src/terminal.cpp` the terminal. It needs libvterm; on the Mac: `arch -arm64 /opt/homebrew/bin/brew install libvterm`. In it, hold Esc to close and press it shortly for Esc; copy and paste are Ctrl+Shift+C and V (Command+C and V on the Mac)

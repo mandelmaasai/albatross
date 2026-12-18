@@ -45,7 +45,7 @@ QJsonObject receive(QLocalSocket &socket)
 }
 
 QString greetd::startSession(const QString &path, const QString &user, const QString &password,
-                             const QStringList &command)
+                             const QString &code, const QStringList &command)
 {
     const QString failed = QStringLiteral("Logging in did not work.");
     QLocalSocket socket;
@@ -61,7 +61,8 @@ QString greetd::startSession(const QString &path, const QString &user, const QSt
 
     send(socket, {{QStringLiteral("type"), QStringLiteral("create_session")},
                   {QStringLiteral("username"), user}});
-    bool answered = false;
+    // The password is asked for first, and then, by PAM, the code if it is on.
+    int answered = 0;
     // greetd asks until it is content; the system may also just tell something.
     for (int turn = 0; turn < 8; ++turn) {
         const QJsonObject reply = receive(socket);
@@ -73,9 +74,11 @@ QString greetd::startSession(const QString &path, const QString &user, const QSt
             return receive(socket)[u"type"].toString() == u"success" ? QString() : giveUp(failed);
         }
         if (type == u"error") {
-            return giveUp(reply[u"error_type"].toString() == u"auth_error"
-                                  ? QStringLiteral("Wrong password.")
-                                  : failed);
+            if (reply[u"error_type"].toString() != u"auth_error")
+                return giveUp(failed);
+            // A wrong password is refused before any code is asked for.
+            return giveUp(answered > 1 ? QStringLiteral("That code is not right.")
+                                       : QStringLiteral("Wrong password."));
         }
         if (type != u"auth_message")
             return giveUp(failed);
@@ -84,11 +87,13 @@ QString greetd::startSession(const QString &path, const QString &user, const QSt
                               QStringLiteral("post_auth_message_response")}};
         const QString kind = reply[u"auth_message_type"].toString();
         if (kind == u"secret" || kind == u"visible") {
+            ++answered;
             // Asked again, for something the login screen does not have.
-            if (answered)
+            if (answered > 2)
                 return giveUp(failed);
-            answered = true;
-            response.insert(QStringLiteral("response"), password);
+            if (answered == 2 && code.isEmpty())
+                return giveUp(QStringLiteral("Enter the code from your phone."));
+            response.insert(QStringLiteral("response"), answered == 1 ? password : code);
         }
         send(socket, response);
     }

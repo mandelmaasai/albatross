@@ -20,6 +20,9 @@
 #include "mailbox.h"
 #include "mime.h"
 #include "otherwindows.h"
+#include "../src/qrcode.h"
+#include "../system/totp.h"
+#include "greetd.h"
 #include "profiles.h"
 #include "spreadsheet.h"
 #include "terminal.h"
@@ -210,7 +213,7 @@ private slots:
         QCOMPARE(opened(), "Web");
         QCOMPARE(m_urls, QStringList{"https://duckduckgo.com/"});
         QTest::keyPress(m_window, Qt::Key_Escape);
-        QTest::qWait(600);
+        QTest::qWait(500);
         QCOMPARE(opened(), "Web");
         screenshot("closing");
         QTRY_COMPARE_WITH_TIMEOUT(opened(), "", 1500);
@@ -222,7 +225,7 @@ private slots:
         press(Qt::Key_Return);
         press(Qt::Key_Escape); // Pressed and released at once.
         QTest::keyPress(m_window, Qt::Key_Escape);
-        QTest::qWait(700);
+        QTest::qWait(500);
         QTest::keyRelease(m_window, Qt::Key_Escape);
         QTest::qWait(1500);
         QCOMPARE(opened(), "Web");
@@ -5029,6 +5032,239 @@ private slots:
         qputenv("HOME", home);
     }
 
+    // The code from the phone: turned on and off in Settings, and asked for at
+    // sign-in.
+    void aCodeFromThePhoneIsAskedForAtSignIn()
+    {
+        // The numbers of the standard's own examples (RFC 6238).
+        const auto key = totp::fromBase32("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+        QCOMPARE(QByteArray(reinterpret_cast<const char *>(key.data()), int(key.size())),
+                 QByteArray("12345678901234567890"));
+        QCOMPARE(totp::toBase32(key), std::string("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"));
+        QCOMPARE(totp::codeAt(key, 59 / 30), std::string("287082"));
+        QCOMPARE(totp::codeAt(key, 1111111109 / 30), std::string("081804"));
+        QCOMPARE(totp::codeAt(key, 2000000000 / 30), std::string("279037"));
+        // A moment early or late is right too, but not more.
+        QVERIFY(totp::matches("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "287 082", 59 + 30));
+        QVERIFY(!totp::matches("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "287082", 59 + 60));
+        QVERIFY(qr::make(std::string(135, 'x')).empty());
+
+        const QString base = m_outside + "/code-test";
+        QVERIFY(QDir().mkpath(base));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        Profiles profiles;
+        QCOMPARE(profiles.create("Ada", "secret"), QString());
+        const QString id = profiles.list().first().toMap().value("id").toString();
+        QVERIFY(profiles.logIn(id, "secret"));
+        const auto codeFor = [](const QString &secret) {
+            return QString::fromStdString(totp::codeAt(
+                    totp::fromBase32(secret.toStdString()),
+                    QDateTime::currentSecsSinceEpoch() / totp::stepSeconds));
+        };
+        // A code that is certainly not right now.
+        const auto wrongFor = [&](const QString &secret) {
+            const QString right = codeFor(secret);
+            return QString((right.at(0) == u'0' ? QStringLiteral("5") : QStringLiteral("0"))
+                           + right.mid(1, 4)
+                           + (right.at(5) == u'0' ? QStringLiteral("5") : QStringLiteral("0")));
+        };
+
+        clickApp("app-Settings");
+        QTRY_VERIFY(find("topic-Profile") && visible("changePicture"));
+        press(Qt::Key_Right);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "phoneCode");
+        QCOMPARE(find("phoneCode")->property("text").toString(), "Add a phone code");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "codePassword");
+        screenshot("code-password");
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("codePasswordProblem"), "Wrong password.");
+        clearText("codePassword");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "codeFirst");
+        const QString secret = text("codeKey").remove(u' ');
+        QCOMPARE(secret.size(), 32);
+        QVERIFY(find("codePicture")->property("width").toReal() > 150);
+        // The squares are drawn: well over a hundred runs of dark ones.
+        QVERIFY(find("codePicture")->property("runs").value<QJSValue>().property("length").toInt()
+                > 100);
+        screenshot("code-scan");
+        // Nothing is turned on before the phone shows that it has the key.
+        type(qPrintable(wrongFor(secret)));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(text("codeScanProblem").startsWith("That code is not right."));
+        QVERIFY(!profiles.list().first().toMap().value("code").toBool());
+        type(qPrintable(codeFor(secret)));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "codeWritten");
+        QVERIFY(profiles.list().first().toMap().value("code").toBool());
+        const QStringList reserve = text("reserveCodes").remove(u' ').split(u'\n');
+        QCOMPARE(reserve.size(), totp::reserveCodes);
+        screenshot("code-reserve");
+        // Esc does not lose them.
+        press(Qt::Key_Escape);
+        QVERIFY(visible("codeWritten"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "phoneCode");
+        QCOMPARE(find("phoneCode")->property("text").toString(), "Remove the phone code");
+        screenshot("code-on");
+
+        // Taking it away asks for a code too.
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "codeOffPassword");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "codeOffCode");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("codeOffProblem"), "Enter the code from your phone.");
+        type(qPrintable(wrongFor(secret)));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("codeOffProblem"), "That code is not right.");
+        screenshot("code-off");
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "phoneCode");
+        closeWithEscape();
+        profiles.logOut();
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        qputenv("HOME", home);
+
+        // Signing in takes both. A reserve code works once.
+        QVERIFY(!profiles.logIn(id, "secret"));
+        QCOMPARE(profiles.problem(), "Enter the code from your phone.");
+        QVERIFY(!profiles.logIn(id, "secret", wrongFor(secret)));
+        QCOMPARE(profiles.problem(), "That code is not right.");
+        QVERIFY(!profiles.logIn(id, "wrong", codeFor(secret)));
+        const auto leave = [&] {
+            profiles.logOut();
+            qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+            qputenv("HOME", home);
+        };
+        QVERIFY(profiles.logIn(id, "secret", reserve.at(0)));
+        leave();
+        QVERIFY(!profiles.logIn(id, "secret", reserve.at(0)));
+
+        // The login screen asks for the code under the password.
+        QObject::disconnect(&m_engine, &QQmlEngine::exit, nullptr, nullptr);
+        QSignalSpy restarts(&m_engine, &QQmlEngine::exit);
+        QQmlComponent component(&m_engine, "Albatross", "Login");
+        std::unique_ptr<QObject> login(component.create());
+        QVERIFY2(login, qPrintable(component.errorString()));
+        QQuickWindow *main = m_window;
+        m_window = qobject_cast<QQuickWindow *>(login.get());
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+        QTRY_VERIFY(find("profile-Ada"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "loginPassword");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "loginCode");
+        QVERIFY(restarts.isEmpty());
+        type(qPrintable(wrongFor(secret)));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("loginProblem"), "That code is not right.");
+        QCOMPARE(focused(), "loginCode");
+        QTest::qWait(300);
+        screenshot("code-login");
+        type(qPrintable(codeFor(secret)));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(restarts.size(), 1);
+        login.reset();
+        m_window = main;
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+
+        // With the password and a reserve code it is taken away.
+        QVERIFY(!profiles.turnCodeOff("wrong", reserve.at(1)).isEmpty());
+        QCOMPARE(profiles.turnCodeOff("secret", reserve.at(1)), QString());
+        leave();
+        QVERIFY(profiles.logIn(id, "secret"));
+        leave();
+        qunsetenv("ALBATROSS_BASE_HOME");
+    }
+
+    // Installed, PAM asks for the code after the password, through greetd.
+    void greetdIsGivenTheCodeWhenAskedForIt()
+    {
+        const QString socket = QStringLiteral("albatross-greetd-code-test");
+        QLocalServer::removeServer(socket);
+        QStringList answers;
+        QString path;
+        QSemaphore ready;
+        std::unique_ptr<QThread> greetd(QThread::create([&] {
+            QLocalServer server;
+            server.listen(socket);
+            path = server.fullServerName();
+            ready.release();
+            // A right code, a wrong one, none, and a wrong password.
+            for (int session = 0; session < 4; ++session) {
+                if (!server.waitForNewConnection(20000))
+                    return;
+                QLocalSocket *client = server.nextPendingConnection();
+                const auto read = [client](qint64 bytes) {
+                    while (client->bytesAvailable() < bytes) {
+                        if (!client->waitForReadyRead(5000))
+                            return QByteArray();
+                    }
+                    return client->read(bytes);
+                };
+                const auto reply = [client](const QJsonObject &message) {
+                    const QByteArray json = QJsonDocument(message).toJson(QJsonDocument::Compact);
+                    const quint32 length = json.size();
+                    client->write(reinterpret_cast<const char *>(&length), sizeof length);
+                    client->write(json);
+                    client->waitForBytesWritten(5000);
+                };
+                const auto ask = [&](const char *prompt) {
+                    reply({{"type", "auth_message"}, {"auth_message_type", "secret"},
+                           {"auth_message", prompt}});
+                };
+                const QJsonObject refused{{"type", "error"}, {"error_type", "auth_error"}};
+                int asked = 0;
+                for (;;) {
+                    const QByteArray header = read(4);
+                    if (header.size() != 4)
+                        break;
+                    quint32 length;
+                    memcpy(&length, header.constData(), sizeof length);
+                    const QJsonObject message = QJsonDocument::fromJson(read(length)).object();
+                    const QString type = message["type"].toString();
+                    const QString response = message["response"].toString();
+                    if (type == "create_session") {
+                        ask("Password:");
+                    } else if (type == "post_auth_message_response") {
+                        answers << response;
+                        if (++asked == 1 && response == "secret")
+                            ask("Verification code: ");
+                        else if (asked == 2 && response == "123456")
+                            reply({{"type", "success"}});
+                        else
+                            reply(refused);
+                    } else {
+                        reply({{"type", "success"}});
+                    }
+                }
+                delete client;
+            }
+        }));
+        greetd->start();
+        ready.acquire();
+
+        QCOMPARE(greetd::startSession(path, "ada", "secret", "123456", {"true"}), QString());
+        QCOMPARE(greetd::startSession(path, "ada", "secret", "000000", {"true"}),
+                 "That code is not right.");
+        QCOMPARE(greetd::startSession(path, "ada", "secret", "", {"true"}),
+                 "Enter the code from your phone.");
+        QCOMPARE(greetd::startSession(path, "ada", "wrong", "123456", {"true"}), "Wrong password.");
+        greetd->wait();
+        QCOMPARE(answers, (QStringList{"secret", "123456", "secret", "000000", "secret", "wrong"}));
+    }
+
     // A profile has a picture that the login screen shows: from the choice, or from a file.
     void aProfileHasAPicture()
     {
@@ -5120,6 +5356,7 @@ private slots:
         // cannot be pressed. The fields are in a window that it opens.
         QVERIFY(!visible("newName"));
         press(Qt::Key_Right);
+        press(Qt::Key_Down);
         press(Qt::Key_Down);
         press(Qt::Key_Down);
         QTRY_COMPARE(focused(), "addProfile");
@@ -5520,16 +5757,9 @@ private slots:
         clickItem("choice-night");
         clickItem("choice-false"); // 12-hour clock.
         press(Qt::Key_Left);
-        clickItem("topic-Controls");
-        clickItem("choice-0.8");
         QVERIFY(settingsContain("wallpaper=night"));
         QVERIFY(settingsContain("clock24=false"));
-        QVERIFY(settingsContain("holdSeconds=0.8"));
-
-        // The shorter hold time applies at once.
-        QTest::keyPress(m_window, Qt::Key_Escape);
-        QTest::qWait(1100);
-        QTest::keyRelease(m_window, Qt::Key_Escape);
+        closeWithEscape();
         QCOMPARE(opened(), "");
         goTo("app-Tick Tock");
         screenshot("night");
@@ -5553,11 +5783,8 @@ private slots:
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         clickItem("topic-Controls");
-        // The arrows go down from the choices to the switch.
+        // The switch for the mouse comes first on the page.
         press(Qt::Key_Right);
-        QCOMPARE(focused(), "choice-0.8");
-        for (int i = 0; i < 3; ++i)
-            press(Qt::Key_Down);
         QCOMPARE(focused(), "toggle-reverseScroll");
         QCOMPARE(written(), before);
         press(Qt::Key_Return);
@@ -5568,8 +5795,8 @@ private slots:
         press(Qt::Key_Return);
         QVERIFY(written().contains("<naturalScroll>no</naturalScroll>"));
         QCOMPARE(written().count("<libinput>"), 1);
-        press(Qt::Key_Up);
-        QCOMPARE(focused(), "choice-2");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "toggle-screenKeyboard");
 
         for (const char *topic : {"About", "Appearance", "Diggy", "Emails", "Squid",
                                   "App stores", "Search", "Privacy"}) {
@@ -5656,6 +5883,124 @@ private slots:
         QVERIFY(visible("searchNothing"));
         QVERIFY(!find("result-0"));
         press(Qt::Key_Escape);
+    }
+
+    // Turned on under Settings, Controls, a keyboard can be shown on the screen
+    // while searching.
+    void theKeyboardOnTheScreenWritesInTheSearch()
+    {
+        QTemporaryDir folder;
+        qputenv("ALBATROSS_LABWC", folder.path().toLocal8Bit());
+        qunsetenv("LABWC_PID");
+        const auto environment = [&] {
+            QFile file(folder.filePath("environment"));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        backHome();
+        press(Qt::Key_Space);
+        QVERIFY(!visible("keyboardButton")); // Off until it is turned on.
+        press(Qt::Key_Escape);
+        const QPoint settingsBefore = centreOf("app-Settings");
+
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Controls");
+        clickItem("toggle-screenKeyboard");
+        QCOMPARE(environment(), QByteArray()); // No keyboard has been chosen.
+        clickItem("choice-se");
+        QCOMPARE(environment(), QByteArray("XKB_DEFAULT_LAYOUT=se\nXKB_DEFAULT_VARIANT=\n"));
+        screenshot("keyboard-settings");
+        closeWithEscape();
+        backHome();
+
+        // The button appears above the half circle, and the others move aside.
+        press(Qt::Key_Space);
+        QVERIFY(visible("keyboardButton"));
+        QTest::qWait(300);
+        QVERIFY(centreOf("app-Settings").y() > settingsBefore.y());
+        QVERIFY(centreOf("keyboardButton").y() < centreOf("app-Settings").y());
+        QVERIFY(!visible("screenKeyboard"));
+        screenshot("keyboard-button");
+
+        // With the mouse or a finger. The writing keeps the focus.
+        clickItem("keyboardButton");
+        QVERIFY(visible("screenKeyboard"));
+        QCOMPARE(focused(), "searchInput");
+        // It leaves the buttons of the half circle in sight.
+        QVERIFY(find("screenKeyboard")->property("x").toReal()
+                > centreOf("powerButton").x() + 32);
+        clickItem("key-shift");
+        clickItem("key-a");
+        clickItem("key-p");
+        clickItem("key-å");
+        clickItem("key-space");
+        clickItem("key-1");
+        QCOMPARE(text("searchInput"), "Apå 1");
+        clickItem("key-back");
+        clickItem("key-back");
+        clickItem("key-back");
+        clickItem("key-p");
+        QCOMPARE(text("searchInput"), "App");
+        screenshot("keyboard");
+        clickItem("key-close");
+        QVERIFY(!visible("screenKeyboard"));
+        QCOMPARE(focused(), "searchInput");
+
+        // With the arrows or a gamepad: down past the results to the button.
+        press(Qt::Key_Escape);
+        press(Qt::Key_Space);
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "keyboardButton");
+        press(Qt::Key_Return);
+        QVERIFY(visible("screenKeyboard"));
+        QVERIFY(find("key-q")->property("selected").toBool());
+        press(Qt::Key_Right);
+        press(Qt::Key_Right);
+        press(Qt::Key_Return); // e
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        press(Qt::Key_Up);
+        QCOMPARE(text("searchInput").size(), 2);
+        QVERIFY(text("searchInput").startsWith(u'e'));
+        // A real keyboard still writes.
+        press(Qt::Key_Backspace);
+        press(Qt::Key_Backspace);
+        type("dig");
+        QCOMPARE(text("searchInput"), "dig");
+        // Only one thing is highlighted.
+        QVERIFY(find("result-0"));
+        QVERIFY(!find("result-0")->property("selected").toBool());
+        // What does not fit above the keyboard is scrolled to.
+        QVERIFY(find("searchResults")->property("y").toReal()
+                        + find("searchResults")->property("height").toReal()
+                <= find("screenKeyboard")->property("y").toReal());
+        screenshot("keyboard-arrows");
+        press(Qt::Key_Up);
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "searchInput");
+        QVERIFY(find("result-0")->property("selected").toBool());
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("screenKeyboard"));
+        QVERIFY(!visible("keyboardButton"));
+
+        // Enter on the screen chooses as Enter does.
+        press(Qt::Key_Space);
+        type("appear");
+        clickItem("keyboardButton");
+        clickItem("key-enter");
+        QCOMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "Appearance");
+
+        // Off again, and the buttons are back where they were.
+        clickItem("topic-Controls");
+        clickItem("toggle-screenKeyboard");
+        clickItem("choice-us");
+        QVERIFY(environment().contains("XKB_DEFAULT_LAYOUT=us\n"));
+        closeWithEscape();
+        backHome();
+        QTest::qWait(300);
+        QCOMPARE(centreOf("app-Settings"), settingsBefore);
+        qunsetenv("ALBATROSS_LABWC");
     }
 
     void aTopicOfSettingsIsReachedFromTheSearch()
@@ -5982,7 +6327,7 @@ private:
     void closeWithEscape()
     {
         QTest::keyPress(m_window, Qt::Key_Escape);
-        QTest::qWait(1700);
+        QTest::qWait(1200);
         QTest::keyRelease(m_window, Qt::Key_Escape);
         QTest::qWait(100);
     }

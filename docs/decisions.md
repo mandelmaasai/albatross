@@ -35,7 +35,7 @@ The prototype on Mac shows web pages inside its own window with Apple's web engi
 | Decision | Reason |
 |---|---|
 | An albatross button in every app instead of Home and close buttons | One way back that looks the same everywhere |
-| To close, hold Esc or the albatross button for 1.3 seconds; letting go cancels | Nothing closes by accident, and it works the same with keyboard, mouse and touch |
+| To close, hold Esc or the albatross button for 0.8 seconds; letting go cancels. The time cannot be set (the developer's choice, 2026-12-18: it works best) | Nothing closes by accident, and it works the same with keyboard, mouse and touch |
 | The time is shown in the Clock icon, the date under the bird when Clock is highlighted | A calmer home screen |
 | Web has Firefox's icon (2026-12-18; before that DuckDuckGo's). The search engine in Firefox is still DuckDuckGo | The developer's choice: it shows which program opens |
 | Writer saves HTML files marked as made by Albatross | Opens in any browser, and other HTML files are never rewritten |
@@ -514,3 +514,26 @@ What is typed in the box is then sent to DuckDuckGo, also the name of one's own 
 | Open: a list of the folder with a type filter (if the program gives some, also by file kind), one file or several (✓), or a folder. Save: a name, with a warning and a button **Write over it** (reddish) if the file is there already. Plain words as in the rest of the interface | The same rules as for the rest of the interface. A program that is asked to save over something must not do it by mistake |
 | `xdg-desktop-portal` and `xdg-desktop-portal-gtk` are named in the package and in the ISO lists, and Qt D-Bus (`Qt6::DBus`) is a new library for the shell | The portal was installed by Flatpak's dependencies only. GTK's backend stays for the other portals until it has been tried to remove it, which would give back its memory |
 | Not done yet: programs from Debian that are not shut in (GTK ones can be sent to the portal with `GTK_USE_PORTAL=1`, which depends on each program), a new folder in the window, and the other portals (links, appearance, printing) | Step by step |
+
+## 2026-12-18: A code from the phone at sign-in
+
+| Decision | Reason |
+|---|---|
+| Those who want it give a six-digit code from an authenticator app after their password (TOTP, RFC 6238, with `libpam-google-authenticator`). It is off until it is turned on under **Settings, Profile**, and installing or updating changes nothing for anybody | The developer's choice over Duo: an open standard, no account or key anywhere, no connection, and it works with Google Authenticator and Microsoft Authenticator among others |
+| Turning it on is a guide inside Albatross: the password, a QR picture for the phone's camera (made by `shell/src/qrcode.h`, so there is no new library), the first code, and five codes to write down that each work once | Anything that needs setting up is set up and explained in Albatross (the developer's choice) |
+| Taking it away asks for the password and a code | The developer's choice |
+| The secret lies in `/var/lib/albatross/totp/<user>`, which only root can read, and only the program that runs as administrator writes there (`profiles code-start`, `code-on`, `code-off`) | So that a program running as the user can neither read it nor remove it |
+| PAM asks for it at the login screen and on the text consoles (`/etc/pam.d/greetd` and `login`, lines added by the package), not at `sudo` | Signing in is what it protects. Should the module be missing, the password alone lets everybody in rather than nobody |
+| Not covered: SSH, if somebody installs it, and somebody who takes the disk or is an administrator | Albatross installs no SSH server. The files are not encrypted |
+| Both clocks have to be right, within about half a minute | On an old computer without a network the clock can be wrong; then the codes on paper are the way in |
+
+## 2026-12-18: A keyboard on the screen, and the language of the keyboard
+
+| Decision | Reason |
+|---|---|
+| **Settings, Controls, Keyboards** turns on a keyboard on the screen (off from the start). While searching, a button for it stands straight above the black half circle and the other buttons move aside | The developer's design. Searching is where it starts; other places to write come later |
+| The keyboard is Albatross's own, in QML: letters, numbers, Shift, Enter, Space, erase and close. It is also walked with arrows and Enter | No new program, and reachable with touch, mouse, keyboard and gamepad |
+| The language chosen there goes for every keyboard and program: it is written to the profile's `labwc/environment` as `XKB_DEFAULT_LAYOUT`, and labwc reads it again | One choice, as people expect |
+| The login screen keeps the keyboard that the computer was set up with | It belongs to nobody. A password with letters such as å is typed as on the computer's own keyboard there |
+| The setting for how long to hold to close is gone; it is always 0.8 seconds | The developer's choice |
+

@@ -50,6 +50,7 @@ Window {
             const field = tiles.currentItem?.passwordField
             if (field) {
                 field.text = ""
+                tiles.currentItem.codeField.text = ""
                 field.forceActiveFocus()
             }
         })
@@ -70,11 +71,16 @@ Window {
         newName.forceActiveFocus()
     }
 
-    function logIn(id, secret) {
-        if (!profiles.logIn(id, secret)) {
+    function logIn(id, secret, code) {
+        if (!profiles.logIn(id, secret, code ?? "")) {
             problem = profiles.problem || "Wrong password."
-            const field = tiles.currentItem?.passwordField
+            const password = tiles.currentItem?.passwordField
+            const codeField = tiles.currentItem?.codeField
+            // A wrong code does not make the password be typed again.
+            const field = /code/.test(problem) ? codeField : password
             if (field) {
+                if (field === password)
+                    codeField.text = ""
                 field.text = ""
                 field.forceActiveFocus()
             }
@@ -373,11 +379,21 @@ Window {
                         required property int index
                         readonly property bool current: ListView.isCurrentItem
                         readonly property bool asking: current && window.step === "password"
+                        // Whether a code from the phone is asked for too.
+                        readonly property bool coded: modelData.code === true
                         property alias passwordField: pw
+                        property alias codeField: phoneCode
+
+                        function enter() {
+                            if (coded && phoneCode.text.trim() === "")
+                                phoneCode.forceActiveFocus()
+                            else
+                                window.logIn(modelData.id, pw.text, phoneCode.text)
+                        }
 
                         objectName: "profile-" + modelData.name
                         width: tiles.width
-                        height: 88 + (asking ? 76 : 0)
+                        height: 88 + (asking ? (coded ? 134 : 76) : 0)
                         radius: 12
                         clip: true
                         // The chosen profile is a little lighter.
@@ -474,10 +490,15 @@ Window {
                                 width: parent.width - 66
                                 secret: true
                                 placeholder: "Password"
-                                onAccepted: window.logIn(tile.modelData.id, text)
-                                KeyNavigation.tab: go
+                                onAccepted: tile.enter()
+                                KeyNavigation.tab: tile.coded ? phoneCode : go
                                 Keys.onUpPressed: window.move(-1)
-                                Keys.onDownPressed: window.move(1)
+                                Keys.onDownPressed: {
+                                    if (tile.coded)
+                                        phoneCode.forceActiveFocus()
+                                    else
+                                        window.move(1)
+                                }
                             }
                             BarButton {
                                 id: go
@@ -487,7 +508,28 @@ Window {
                                 primary: true
                                 text: "→"
                                 KeyNavigation.tab: pw
-                                onClicked: window.logIn(tile.modelData.id, pw.text)
+                                onClicked: tile.enter()
+                            }
+                        }
+                        Field {
+                            id: phoneCode
+
+                            inputName: "loginCode"
+                            visible: tile.coded && (tile.asking || opacity > 0)
+                            opacity: tile.asking ? 1 : 0
+                            x: 16
+                            y: 146
+                            width: parent.width - 32 - 66
+                            placeholder: "Code from your phone"
+                            onAccepted: tile.enter()
+                            KeyNavigation.tab: go
+                            Keys.onUpPressed: pw.forceActiveFocus()
+                            Keys.onDownPressed: window.move(1)
+
+                            Behavior on opacity {
+                                NumberAnimation {
+                                    duration: 200
+                                }
                             }
                         }
                     }

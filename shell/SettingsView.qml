@@ -6,6 +6,7 @@ import "chats.js" as Chats
 import "drives.js" as Drives
 import "mail.js" as Mail
 import "topics.js" as Topics
+import "keyboards.js" as Layouts
 
 // Settings: topics to the left, the choices for the chosen topic to the right.
 FocusScope {
@@ -248,6 +249,7 @@ FocusScope {
                 profiles: account
                 onPictureRequested: avatarSheet.begin()
                 onPasswordRequested: passwordSheet.begin()
+                onCodeRequested: codeSheet.begin()
                 onAddRequested: addProfileSheet.begin()
                 onProfileRequested: profile => profileSheet.begin(profile)
             }
@@ -327,23 +329,6 @@ FocusScope {
 
                 SettingsBlock {
                     width: parent.width
-                    title: "Closing apps"
-                    icon: "images/settings/controls.svg"
-
-                    Options {
-                        width: parent.width
-                        title: "How long to hold Esc or the albatross to close"
-                        value: Prefs.holdSeconds
-                        choices: [
-                            { label: "0.8 seconds", value: 0.8 },
-                            { label: "1.3 seconds", value: 1.3 },
-                            { label: "2 seconds", value: 2 }
-                        ]
-                        onChosen: value => Prefs.holdSeconds = value
-                    }
-                }
-                SettingsBlock {
-                    width: parent.width
                     title: "Mouse"
                     icon: "images/settings/mouse.svg"
 
@@ -367,6 +352,40 @@ FocusScope {
                         wrapMode: Text.Wrap
                         visible: !Scrolling.available
                         text: "This works in the installed Albatross."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+                SettingsBlock {
+                    width: parent.width
+                    title: "Keyboards"
+                    icon: "images/settings/keyboard.svg"
+
+                    Toggle {
+                        objectName: "toggle-screenKeyboard"
+                        width: parent.width
+                        text: "Keyboard on the screen, for touch screens"
+                        checked: Prefs.screenKeyboard
+                        onToggled: Prefs.screenKeyboard = !Prefs.screenKeyboard
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "A button for it shows by the albatross when you search."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                    Options {
+                        width: parent.width
+                        title: "Language of the keyboard"
+                        value: Prefs.keyboard || Keyboards.computer
+                        choices: Layouts.all.map(entry => ({ label: entry.name, value: entry.code }))
+                        onChosen: value => Prefs.keyboard = value
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "The sign-in screen keeps the keyboard that the computer was set up with."
                         color: Theme.muted
                         font.pixelSize: 15
                     }
@@ -802,6 +821,12 @@ FocusScope {
         profiles: account
         onChanged: profilePage.changed = true
         onClosed: profilePage.focusPassword()
+    }
+    CodeSheet {
+        id: codeSheet
+
+        profiles: account
+        onClosed: profilePage.focusCode()
     }
     AddProfileSheet {
         id: addProfileSheet

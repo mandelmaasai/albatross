@@ -11,6 +11,9 @@ _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles remove
 # A profile can change its own picture, which the login screen shows.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles avatar
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles code-start
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles code-on
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles code-off
 # Installing an update. The program itself asks for the profile's password,
 # turns away restricted profiles, and installs only what is signed.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update install

@@ -47,6 +47,7 @@ qt_add_qml_module(albatross_ui
         Ring.qml
         SearchBox.qml
         topics.js
+        keyboards.js
         roles.js
         AddProfileSheet.qml
         ProfileSheet.qml
@@ -69,6 +70,8 @@ qt_add_qml_module(albatross_ui
         Avatar.qml
         AvatarSheet.qml
         PasswordSheet.qml
+        ScreenKeyboard.qml
+        CodeSheet.qml
         DeckLever.qml
         SortHeader.qml
         TaskSheet.qml
@@ -186,6 +189,8 @@ qt_add_qml_module(albatross_ui
         src/fonts.cpp
         src/scrolling.h
         src/scrolling.cpp
+        src/keyboard.h
+        src/keyboard.cpp
     # intro.mp4 is the film that opens the login screen, see Login.qml.
     RESOURCES ${images} ${fonts} registered-apps.json images/intro.mp4
 )

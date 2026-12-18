@@ -36,6 +36,7 @@ Without `git`, copy from the Mac instead: `rsync -az --exclude build --exclude .
 - **After a change:** run `distro/vm/install.sh` again and restart.
 - **With the graphics card** (tried 2026-12-18): shut the machine down and, in UTM, choose **Edit, Display, virtio-gpu-gl-pci (GPU Supported)**. Albatross draws without a graphics card in virtual machines, so also empty the file that says so, and restart: `echo '# Draws with the graphics card.' | sudo tee /etc/albatross/environment`. Do not remove the file, or the next update makes it again.
 - **Something is wrong on the screen:** log in over SSH or on another console (Ctrl+Alt+F2), and look at `sudo journalctl -t albatross`.
+- **The phone with the sign-in codes is lost**, and the codes written down too: an owner signs in and runs `sudo rm /var/lib/albatross/totp/USER` in the terminal. If that is the only owner, start the computer from a USB stick with Linux and remove the file from its disk (Debian's recovery mode does not let anybody in, as there is no root password).
 - **Back to the text console:** `sudo systemctl disable greetd && sudo reboot`.
 - What `install.sh` builds is version `0.0.0~dev`, and any released version replaces it.
 - **Only try it, without installing:** `distro/vm/setup.sh`, then `labwc -s "$PWD/build/albatross"`, with `WLR_RENDERER=pixman QT_QUICK_BACKEND=software` in front.
