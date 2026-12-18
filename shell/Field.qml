@@ -8,6 +8,8 @@ FocusScope {
     // What a test or a screen reader finds it by.
     property alias inputName: input.objectName
     property string placeholder
+    // What is written can be seen but not changed.
+    property alias readOnly: input.readOnly
     property bool secret: false
 
     signal accepted()

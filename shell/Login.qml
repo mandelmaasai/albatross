@@ -5,7 +5,9 @@ import QtQuick.Window
 
 // What is met before anybody has logged in: the wordmark at the left, and a card
 // at the right with a button for each profile. Enter on a profile asks for its
-// password under it, and Esc goes back. The first profile is made in the same card;
+// password under it, and Esc goes back. With a code from the phone turned on it
+// is two steps: the password, which gets a green mark when it is right, and then
+// the code in a field of its own. The first profile is made in the same card;
 // the others are added by the owner in Settings.
 Window {
     id: window
@@ -23,11 +25,20 @@ Window {
     // The profile whose password is asked for.
     property var profile: null
     property string problem
+    // The password has been accepted, and the code from the phone is asked for.
+    property bool verified: false
 
     readonly property bool first: profiles.list.length === 0
 
 
+    // Back to before the password.
+    function startOver() {
+        verified = false
+        profiles.cancelLogIn()
+    }
+
     function choose() {
+        startOver()
         problem = ""
         step = "choose"
         if (profile)
@@ -43,6 +54,7 @@ Window {
 
     // The password is asked for under the profile.
     function ask(wanted) {
+        startOver()
         problem = ""
         profile = wanted
         step = "password"
@@ -71,16 +83,33 @@ Window {
         newName.forceActiveFocus()
     }
 
+    // The first step for those with a code.
+    function checkPassword(id, secret) {
+        const field = tiles.currentItem?.passwordField
+        if (!profiles.checkPassword(id, secret)) {
+            problem = profiles.problem || "Wrong password."
+            if (field) {
+                field.text = ""
+                field.forceActiveFocus()
+            }
+            return
+        }
+        problem = ""
+        if (!profiles.codeAsked) {
+            leaving.start()
+            return
+        }
+        verified = true
+        Qt.callLater(() => tiles.currentItem?.codeField.forceActiveFocus())
+    }
+
     function logIn(id, secret, code) {
         if (!profiles.logIn(id, secret, code ?? "")) {
             problem = profiles.problem || "Wrong password."
-            const password = tiles.currentItem?.passwordField
-            const codeField = tiles.currentItem?.codeField
             // A wrong code does not make the password be typed again.
-            const field = /code/.test(problem) ? codeField : password
+            const field = verified ? tiles.currentItem?.codeField
+                                   : tiles.currentItem?.passwordField
             if (field) {
-                if (field === password)
-                    codeField.text = ""
                 field.text = ""
                 field.forceActiveFocus()
             }
@@ -384,8 +413,14 @@ Window {
                         property alias passwordField: pw
                         property alias codeField: phoneCode
 
+                        readonly property bool verified: asking && window.verified
+
                         function enter() {
-                            if (coded && phoneCode.text.trim() === "")
+                            if (!coded)
+                                window.logIn(modelData.id, pw.text)
+                            else if (!verified)
+                                window.checkPassword(modelData.id, pw.text)
+                            else if (phoneCode.text.trim() === "")
                                 phoneCode.forceActiveFocus()
                             else
                                 window.logIn(modelData.id, pw.text, phoneCode.text)
@@ -393,7 +428,7 @@ Window {
 
                         objectName: "profile-" + modelData.name
                         width: tiles.width
-                        height: 88 + (asking ? (coded ? 134 : 76) : 0)
+                        height: 88 + (asking ? (verified ? 134 : 76) : 0)
                         radius: 12
                         clip: true
                         // The chosen profile is a little lighter.
@@ -490,11 +525,13 @@ Window {
                                 width: parent.width - 66
                                 secret: true
                                 placeholder: "Password"
+                                // Accepted, it is left as it is.
+                                readOnly: tile.verified
                                 onAccepted: tile.enter()
-                                KeyNavigation.tab: tile.coded ? phoneCode : go
+                                KeyNavigation.tab: tile.verified ? phoneCode : go
                                 Keys.onUpPressed: window.move(-1)
                                 Keys.onDownPressed: {
-                                    if (tile.coded)
+                                    if (tile.verified)
                                         phoneCode.forceActiveFocus()
                                     else
                                         window.move(1)
@@ -504,32 +541,59 @@ Window {
                                 id: go
 
                                 objectName: "logIn"
+                                visible: !tile.verified
                                 implicitWidth: 56
                                 primary: true
                                 text: "→"
                                 KeyNavigation.tab: pw
                                 onClicked: tile.enter()
                             }
-                        }
-                        Field {
-                            id: phoneCode
+                            // The password was right.
+                            Rectangle {
+                                objectName: "passwordRight"
+                                visible: tile.verified
+                                width: 56
+                                height: 48
+                                radius: 24
+                                color: Theme.ok
 
-                            inputName: "loginCode"
-                            visible: tile.coded && (tile.asking || opacity > 0)
-                            opacity: tile.asking ? 1 : 0
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "✓"
+                                    color: Theme.onDark
+                                    font.pixelSize: 26
+                                    font.bold: true
+                                }
+                            }
+                        }
+                        // The second step, with an arrow of its own.
+                        Row {
+                            visible: tile.verified
                             x: 16
                             y: 146
-                            width: parent.width - 32 - 66
-                            placeholder: "Code from your phone"
-                            onAccepted: tile.enter()
-                            KeyNavigation.tab: go
-                            Keys.onUpPressed: pw.forceActiveFocus()
-                            Keys.onDownPressed: window.move(1)
+                            width: parent.width - 32
+                            spacing: 10
 
-                            Behavior on opacity {
-                                NumberAnimation {
-                                    duration: 200
-                                }
+                            Field {
+                                id: phoneCode
+
+                                inputName: "loginCode"
+                                width: parent.width - 66
+                                placeholder: "Code from your phone"
+                                onAccepted: tile.enter()
+                                KeyNavigation.tab: goCode
+                                Keys.onUpPressed: window.move(-1)
+                                Keys.onDownPressed: window.move(1)
+                            }
+                            BarButton {
+                                id: goCode
+
+                                objectName: "logInCode"
+                                implicitWidth: 56
+                                primary: true
+                                text: "→"
+                                KeyNavigation.tab: phoneCode
+                                onClicked: tile.enter()
                             }
                         }
                     }

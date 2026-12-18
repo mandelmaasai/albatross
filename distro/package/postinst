@@ -30,9 +30,15 @@ if [ "$1" = configure ]; then
     # others nothing changes). At the login screen and the text consoles, not at
     # sudo. module_unknown=ignore: should the module ever be gone, the password
     # alone still lets everybody in.
+    # Debian's greetd takes in all of login. There the line is only in login: two
+    # would ask for the code twice, and the same code is not taken again.
     for service in greetd login; do
         file=/etc/pam.d/$service
-        if [ -f "$file" ] && ! grep -q /var/lib/albatross/totp/ "$file"; then
+        if [ "$service" = greetd ] && [ -f "$file" ] \
+            && grep -Eq '^@include[[:space:]]+login([[:space:]]|$)' "$file"; then
+            sed -i -e '/^# Albatross: the code from the phone\.$/d' \
+                -e '\#pam_google_authenticator\.so.*/var/lib/albatross/totp/#d' "$file"
+        elif [ -f "$file" ] && ! grep -q /var/lib/albatross/totp/ "$file"; then
             printf '%s\n%s\n' '# Albatross: the code from the phone.' \
                 'auth [success=ok ignore=ignore module_unknown=ignore default=die] pam_google_authenticator.so nullok user=root secret=/var/lib/albatross/totp/${USER}' \
                 >> "$file"

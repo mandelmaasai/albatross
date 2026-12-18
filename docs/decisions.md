@@ -523,8 +523,10 @@ What is typed in the box is then sent to DuckDuckGo, also the name of one's own 
 | Turning it on is a guide inside Albatross: the password, a QR picture for the phone's camera (made by `shell/src/qrcode.h`, so there is no new library), the first code, and five codes to write down that each work once | Anything that needs setting up is set up and explained in Albatross (the developer's choice) |
 | Taking it away asks for the password and a code | The developer's choice |
 | The secret lies in `/var/lib/albatross/totp/<user>`, which only root can read, and only the program that runs as administrator writes there (`profiles code-start`, `code-on`, `code-off`) | So that a program running as the user can neither read it nor remove it |
-| PAM asks for it at the login screen and on the text consoles (`/etc/pam.d/greetd` and `login`, lines added by the package), not at `sudo` | Signing in is what it protects. Should the module be missing, the password alone lets everybody in rather than nobody |
+| PAM asks for it at the login screen and on the text consoles, not at `sudo`. The package adds the line to `/etc/pam.d/login`, which Debian 13's `greetd` file takes in whole; it goes into `greetd` itself only where that is not so | Signing in is what it protects. Should the module be missing, the password alone lets everybody in rather than nobody |
 | Not covered: SSH, if somebody installs it, and somebody who takes the disk or is an administrator | Albatross installs no SSH server. The files are not encrypted |
+| Signing in is two steps: the password, which gets a green mark when it is right, and then the code in a field with an arrow of its own | The developer's choice (2026-12-18): one field at a time is clearer. PAM asks for the code only after a right password, so the mark tells nothing to somebody without it |
+| Spaces in a code are taken away before PAM gets it | Authenticator apps and Albatross's own reserve codes show them in groups, and `libpam-google-authenticator` takes only digits |
 | Both clocks have to be right, within about half a minute | On an old computer without a network the clock can be wrong; then the codes on paper are the way in |
 
 ## 2026-12-18: A keyboard on the screen, and the language of the keyboard

@@ -820,12 +820,61 @@ QString Profiles::turnCodeOff(const QString &password, const QString &code)
     return {};
 }
 
+namespace {
+const QStringList sessionCommand{QStringLiteral("/usr/libexec/albatross/session")};
+}
+
+bool Profiles::checkPassword(const QString &id, const QString &password)
+{
+    cancelLogIn();
+    m_problem.clear();
+    if (system()) {
+        m_problem = m_session.start(qEnvironmentVariable("GREETD_SOCK"), id, password,
+                                    sessionCommand);
+        m_codeAsked = m_session.asksCode();
+    } else {
+        QJsonArray profiles;
+        read(&profiles);
+        const int at = indexOf(profiles, id);
+        if (at < 0 || !matches(profiles[at].toObject(), password))
+            m_problem = QStringLiteral("Wrong password.");
+        else
+            m_codeAsked = !profiles[at].toObject()[u"code"].toString().isEmpty();
+    }
+    const bool right = m_problem.isEmpty();
+    if (right)
+        m_passed = id;
+    emit changed();
+    // Without a code, this was all there was to it.
+    if (right && !m_codeAsked && !system())
+        return logIn(id, password);
+    return right;
+}
+
+void Profiles::cancelLogIn()
+{
+    m_session.cancel();
+    m_passed.clear();
+    m_codeAsked = false;
+}
+
 bool Profiles::logIn(const QString &id, const QString &password, const QString &code)
 {
     m_problem.clear();
     if (system()) {
-        m_problem = greetd::startSession(qEnvironmentVariable("GREETD_SOCK"), id, password, code,
-                                         {QStringLiteral("/usr/libexec/albatross/session")});
+        // Between the two steps greetd is waiting for the code. After a wrong one
+        // it starts over, with the password again.
+        const bool passed = m_passed == id;
+        if (!passed || !m_session.asksCode()) {
+            m_problem = m_session.start(qEnvironmentVariable("GREETD_SOCK"), id, password,
+                                        sessionCommand);
+            // The password was right a moment ago: PAM has had too many codes,
+            // and takes three in half a minute.
+            if (passed && m_problem == QLatin1String("Wrong password."))
+                m_problem = QStringLiteral("Too many tries. Wait half a minute and try again.");
+        }
+        if (m_problem.isEmpty() && m_session.asksCode())
+            m_problem = m_session.giveCode(code, sessionCommand);
         emit changed();
         return m_problem.isEmpty();
     }

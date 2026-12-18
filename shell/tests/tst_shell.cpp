@@ -5161,18 +5161,39 @@ private slots:
         QTRY_VERIFY(find("profile-Ada"));
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "loginPassword");
+        // One step at a time: no code field until the password is right.
+        QVERIFY(!visible("loginCode"));
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("loginProblem"), "Wrong password.");
+        QVERIFY(!visible("loginCode"));
+        QVERIFY(!visible("passwordRight"));
         type("secret");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "loginCode");
+        QVERIFY(visible("passwordRight"));
+        QVERIFY(!visible("logIn"));
+        QVERIFY(visible("logInCode"));
         QVERIFY(restarts.isEmpty());
+        QTest::qWait(300);
+        screenshot("code-login-second-step");
+        // Esc goes back to the profiles, and the password is asked for anew.
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("passwordRight"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "loginPassword");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "loginCode");
         type(qPrintable(wrongFor(secret)));
         press(Qt::Key_Return);
         QTRY_COMPARE(text("loginProblem"), "That code is not right.");
         QCOMPARE(focused(), "loginCode");
+        QVERIFY(visible("passwordRight"));
         QTest::qWait(300);
         screenshot("code-login");
         type(qPrintable(codeFor(secret)));
-        press(Qt::Key_Return);
+        clickItem("logInCode");
         QTRY_COMPARE(restarts.size(), 1);
         login.reset();
         m_window = main;
@@ -5201,8 +5222,9 @@ private slots:
             server.listen(socket);
             path = server.fullServerName();
             ready.release();
-            // A right code, a wrong one, none, and a wrong password.
-            for (int session = 0; session < 4; ++session) {
+            // A right code, a wrong one, none, a wrong password, and the two
+            // steps one at a time; then PAM after too many codes.
+            for (int session = 0; session < 7; ++session) {
                 if (!server.waitForNewConnection(20000))
                     return;
                 QLocalSocket *client = server.nextPendingConnection();
@@ -5239,7 +5261,8 @@ private slots:
                         ask("Password:");
                     } else if (type == "post_auth_message_response") {
                         answers << response;
-                        if (++asked == 1 && response == "secret")
+                        // In the last session no code is asked for at all.
+                        if (++asked == 1 && response == "secret" && session < 6)
                             ask("Verification code: ");
                         else if (asked == 2 && response == "123456")
                             reply({{"type", "success"}});
@@ -5255,14 +5278,37 @@ private slots:
         greetd->start();
         ready.acquire();
 
-        QCOMPARE(greetd::startSession(path, "ada", "secret", "123456", {"true"}), QString());
+        // Typed as the app shows it, with a space: PAM is given only the digits.
+        QCOMPARE(greetd::startSession(path, "ada", "secret", " 123 456 ", {"true"}), QString());
         QCOMPARE(greetd::startSession(path, "ada", "secret", "000000", {"true"}),
                  "That code is not right.");
         QCOMPARE(greetd::startSession(path, "ada", "secret", "", {"true"}),
                  "Enter the code from your phone.");
         QCOMPARE(greetd::startSession(path, "ada", "wrong", "123456", {"true"}), "Wrong password.");
+        greetd::Session steps;
+        QCOMPARE(steps.start(path, "ada", "secret", {"true"}), QString());
+        QVERIFY(steps.asksCode());
+        QCOMPARE(steps.giveCode("123456", {"true"}), QString());
+        QVERIFY(!steps.asksCode());
+
+        // As the login screen does it.
+        qputenv("ALBATROSS_SYSTEM", "1");
+        qputenv("GREETD_SOCK", path.toLocal8Bit());
+        {
+            Profiles profiles;
+            QVERIFY(profiles.checkPassword("ada", "secret"));
+            QVERIFY(profiles.codeAsked());
+            QVERIFY(!profiles.logIn("ada", "secret", "000000"));
+            QCOMPARE(profiles.problem(), "That code is not right.");
+            // The password was right a moment ago, so it is not what is wrong.
+            QVERIFY(!profiles.logIn("ada", "secret", "123456"));
+            QCOMPARE(profiles.problem(), "Too many tries. Wait half a minute and try again.");
+        }
+        qunsetenv("ALBATROSS_SYSTEM");
+        qunsetenv("GREETD_SOCK");
         greetd->wait();
-        QCOMPARE(answers, (QStringList{"secret", "123456", "secret", "000000", "secret", "wrong"}));
+        QCOMPARE(answers, (QStringList{"secret", "123456", "secret", "000000", "secret", "wrong",
+                                       "secret", "123456", "secret", "000000", "secret"}));
     }
 
     // A profile has a picture that the login screen shows: from the choice, or from a file.

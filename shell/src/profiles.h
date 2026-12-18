@@ -1,5 +1,7 @@
 #pragma once
 
+#include "greetd.h"
+
 #include <QJsonArray>
 #include <QObject>
 #include <QVariant>
@@ -43,6 +45,8 @@ class Profiles : public QObject
     Q_PROPERTY(bool system READ system CONSTANT)
     // What Albatross is to end with after logging in or out.
     Q_PROPERTY(int exitCode READ exitCode CONSTANT)
+    // Whether checkPassword() found that the code from the phone is wanted too.
+    Q_PROPERTY(bool codeAsked READ codeAsked NOTIFY changed)
     // Why the last logging in did not work.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
 
@@ -68,6 +72,7 @@ public:
     // stand-in starts it again.
     static int exitCode() { return system() ? 0 : restart; }
     QString problem() const { return m_problem; }
+    bool codeAsked() const { return m_codeAsked; }
 
     // Adds a profile, a "user". When there are others, an owner's password is
     // needed. Gives what is wrong, or nothing.
@@ -98,6 +103,12 @@ public:
                                        const QString &code);
     // With the password and a code, from the phone or a reserve code.
     Q_INVOKABLE QString turnCodeOff(const QString &password, const QString &code);
+    // The first of the two steps for one with a code: whether the password is
+    // right, or problem is set. If codeAsked, logIn() with the code is next;
+    // otherwise this has logged in.
+    Q_INVOKABLE bool checkPassword(const QString &id, const QString &password);
+    // Gives up between the two steps.
+    Q_INVOKABLE void cancelLogIn();
     // Logs in. Albatross is then to end with Qt.exit(exitCode). False if the
     // password or the code is wrong, or with problem set.
     Q_INVOKABLE bool logIn(const QString &id, const QString &password,
@@ -135,4 +146,9 @@ private:
     mutable QVariantList m_users;
     mutable bool m_read = false;
     QString m_problem;
+    // Between the two steps of signing in: what greetd is in the middle of, whose
+    // password has been accepted, and whether the code is wanted.
+    greetd::Session m_session;
+    QString m_passed;
+    bool m_codeAsked = false;
 };
