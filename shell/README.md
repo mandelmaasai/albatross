@@ -19,7 +19,7 @@ Then, from the root of the repository:
 
 Quit with Cmd+Q.
 
-At the first start you create your profile: a name and a password. It takes over the documents, settings and linked services that are already there. Later you log in at the start, and log out under **Settings, Profile**. The first profile is an owner. An owner adds the others, up to 5, under **Settings, Profile**, with their own password, and presses one there to choose what it may do (**Owner**, **User** or **Restricted user**) or to remove it. Each has its own documents, settings, accounts and chats.
+At the first start you create your profile: a name and a password. It takes over the documents, settings and linked services that are already there. Later you log in at the start, and log out with the power button on the home screen. The first profile is an owner. An owner adds the others, up to 5, under **Settings, Profile**, with their own password, and presses one there to choose what it may do (**Owner**, **User** or **Restricted user**) or to remove it. Each has its own documents, settings, accounts and chats.
 
 Installed on Linux, each profile is a user of the system (see `distro/README.md`). On the Mac and from a build folder it is a stand-in: the password closes Albatross, not the files. If you forget it, remove `~/.config/albatross/profiles.json` and the profiles are made anew. The first one gets the same files back; the files of the others stay in `~/.local/share/albatross-profiles` but have to be moved by hand.
 
@@ -40,8 +40,9 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | Where | Keyboard | Mouse |
 |---|---|---|
 | Home screen | Arrows or Tab to move, Enter to open. Hold Enter until the icon lifts, move it with the arrows, Enter puts it down and Esc takes it back. Put on another icon, it asks to make a group; Enter on a group opens its apps in small icons | Point and click. Hold an icon down for a moment, or drag it, to move it; put on another it makes a group; **Settings, Appearance** puts them back in the ring |
-| Search (at the top of the home screen) | Space, or arrow up from the top icons and Enter. Type, choose with up and down, Enter goes there, Esc closes | Click or touch the box, type, click a result. Below what is on the computer are searches suggested by DuckDuckGo, which open in the browser; **Settings, Search** turns that off |
-| Settings, network, battery and power, by the bird | Left from the icons furthest left gives Settings, Down from the lowest the power button; Tab past the last icon gives all four. Arrows go along the arc. Enter opens Settings or Wi-Fi; the battery only shows how things are. On the power button Enter unfolds, Up and Down choose, and holding Enter does it; hold Enter on the power button itself to log out | Click. On the power button, click to unfold, then hold Log out, Restart or Shut down; hold the power button itself to log out |
+| Scrolling | | If the page moves the wrong way: **Settings, Controls, Scroll the other way**. In the installed Albatross |
+| Search (at the top of the home screen) | Space, wherever one is on the home screen, or arrow up from the top icons and Enter. Type, choose with up and down, Enter goes there, Esc closes | Click or touch the box, type, click a result. Below what is on the computer are searches suggested by DuckDuckGo, which open in the browser; under **Settings, Search** one can choose Google instead or turn it off |
+| Settings, network, battery and power, around the black half circle | Left from the icons furthest left gives Settings, Down from the lowest the power button; Tab past the last icon gives all four. Arrows go along the arc. Enter opens Settings or Wi-Fi; the battery only shows how things are. On the power button Enter unfolds, Up and Down choose, and holding Enter does it; hold Enter on the power button itself to log out | Click. On the power button, click to unfold, then hold Log out, Restart or Shut down; hold the power button itself to log out |
 | Wi-Fi | Up and Down between networks, Enter connects, or disconnects the one in use; type the password and press Enter; Esc takes back the question | Click a network, then **Connect**; **Look again** looks for more |
 | Volume keys | Raise, lower and silence; the new volume shows in the top right corner for a moment | |
 | Web | Cmd+L address bar, Enter to go | Back, address bar |
@@ -103,6 +104,7 @@ There is no gamepad support yet, and touch is untried.
 - `Software.qml` Apps, with `src/flathub.cpp`, which runs `flatpak` and limits what the apps reach, and `src/packages.cpp`, which asks `distro/package/packages` for Debian's own apps (installing needs the profile's password)
 - `IconChooser.qml`, `GroupSheet.qml` and `images/glyphs/` the colour and symbol for a group or an app without an icon
 - `RenameSheet.qml` the window of the pencil in Inks and Cells: name, kind of file and what a change would lose
+- `PortalDialog.qml` and `src/filechooser.*` Open and Save for programs from Flathub, as the portal's FileChooser (see decisions.md, 2026-12-18)
 - `images/services/debian.svg` a package box drawn for Albatross; it is not Debian's logo
 - `src/created.cpp` when a file was made
 - `SettingsView.qml` Settings, with `Toggle.qml` and `Options.qml`; `Prefs.qml` what is chosen

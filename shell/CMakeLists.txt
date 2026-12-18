@@ -11,8 +11,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # 6.8 is the Qt version in Debian stable.
-# Network is for mail and cloud drives. Qt Qml uses it too.
-find_package(Qt6 6.8 REQUIRED COMPONENTS Gui Network Qml Quick)
+# Network is for mail and cloud drives. Qt Qml uses it too. DBus is for the
+# window that opens and saves files for programs from Flathub (the portal).
+find_package(Qt6 6.8 REQUIRED COMPONENTS DBus Gui Network Qml Quick)
 qt_standard_project_setup(REQUIRES 6.8)
 # For the zip files that DOCX and XLSX are. Qt uses zlib too.
 find_package(ZLIB REQUIRED)
@@ -42,6 +43,7 @@ qt_add_qml_module(albatross_ui
         Theme.qml
         Login.qml
         ProfileSettings.qml
+        SettingsBlock.qml
         Ring.qml
         SearchBox.qml
         topics.js
@@ -72,6 +74,7 @@ qt_add_qml_module(albatross_ui
         TaskSheet.qml
         GroupSheet.qml
         RenameSheet.qml
+        PortalDialog.qml
         Editor.qml
         InkTable.qml
         InkPicture.qml
@@ -171,6 +174,8 @@ qt_add_qml_module(albatross_ui
         src/otherwindows.cpp
         src/flathub.h
         src/flathub.cpp
+        src/filechooser.h
+        src/filechooser.cpp
         src/packages.h
         src/packages.cpp
         src/storage.h
@@ -179,11 +184,13 @@ qt_add_qml_module(albatross_ui
         src/created.cpp
         src/fonts.h
         src/fonts.cpp
+        src/scrolling.h
+        src/scrolling.cpp
     # intro.mp4 is the film that opens the login screen, see Login.qml.
     RESOURCES ${images} ${fonts} registered-apps.json images/intro.mp4
 )
 target_include_directories(albatross_ui PUBLIC src)
-target_link_libraries(albatross_ui PUBLIC Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick
+target_link_libraries(albatross_ui PUBLIC Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick
                       PRIVATE ZLIB::ZLIB)
 if(VTERM_INCLUDE AND VTERM_LIBRARY)
     target_include_directories(albatross_ui PRIVATE ${VTERM_INCLUDE})

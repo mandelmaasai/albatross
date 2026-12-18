@@ -2,16 +2,15 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// The buttons that belong to the bird in the lower left corner of the home
-// screen, in an arc around it: from above it to the right of it Settings, the
-// network, the battery and power. They cannot be moved. A short press on power unfolds what can be done around it. Each of those has
+// The buttons that belong to the black half circle at the lower left of the home
+// screen, in an arc over it: from left to right Settings, the network, the
+// battery and power. They cannot be moved. A short press on power unfolds what can be done around it. Each of those has
 // to be held, as the albatross does to close an app, and so does the power
 // button itself to log out at once.
 FocusScope {
     id: corner
 
-    // The middle of the circle around the bird, in the coordinates of the home
-    // screen.
+    // The middle of the half circle, in the coordinates of the home screen.
     property point hub
     // The picture behind the home screen, seen blurred around the two buttons.
     property Image backdrop: null
@@ -31,20 +30,20 @@ FocusScope {
                                                       : "Plugged in")
             : list.activeFocus ? choices[current].name : "Power"
 
-    // Evenly spread a little apart from the bird's circle, from straight above
-    // it to straight to the right.
-    readonly property point settingsAt: Qt.point(hub.x, hub.y - 133)
-    readonly property point networkAt: Qt.point(hub.x + 66, hub.y - 115)
-    readonly property point batteryAt: Qt.point(hub.x + 115, hub.y - 66)
-    readonly property point powerAt: Qt.point(hub.x + 133, hub.y)
+    // Evenly spread a little apart from the half circle, two to each side of
+    // straight above its middle.
+    readonly property point settingsAt: Qt.point(hub.x - 134, hub.y - 98)
+    readonly property point networkAt: Qt.point(hub.x - 51, hub.y - 158)
+    readonly property point batteryAt: Qt.point(hub.x + 51, hub.y - 158)
+    readonly property point powerAt: Qt.point(hub.x + 134, hub.y - 98)
     readonly property real ringRadius: 32
 
     // Further out than the other buttons, from the top down, counted from the
-    // bird.
+    // middle of the half circle.
     readonly property var choices: [
-        { key: "logout", name: "Log out", icon: "images/power/logout.svg", x: 164, y: -137 },
-        { key: "restart", name: "Restart", icon: "images/power/restart.svg", x: 194, y: -87 },
-        { key: "shutdown", name: "Shut down", icon: "images/power/shutdown.svg", x: 211, y: -30 }
+        { key: "logout", name: "Log out", icon: "images/power/logout.svg", x: 130, y: -198 },
+        { key: "restart", name: "Restart", icon: "images/power/restart.svg", x: 180, y: -142 },
+        { key: "shutdown", name: "Shut down", icon: "images/power/shutdown.svg", x: 200, y: -76 }
     ]
 
     signal chosen(string key)
@@ -257,6 +256,7 @@ FocusScope {
                     activeFocusOnTab: false
                     bare: true
                     escapeHolds: false
+                    spaceHolds: false
                     picture: choice.modelData.icon
                     pictureSize: Qt.size(26, 26)
                     // Not while they move: that is not the pointer moving.
@@ -292,6 +292,7 @@ FocusScope {
         pictureSize: Qt.size(32, 32)
         taps: true
         escapeHolds: false
+        spaceHolds: false
         onPointedAtChanged: {
             if (pointedAt)
                 forceActiveFocus()
@@ -315,8 +316,7 @@ FocusScope {
         height: width
 
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                    || event.key === Qt.Key_Space) {
+            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                 if (!event.isAutoRepeat)
                     round.used()
                 event.accepted = true

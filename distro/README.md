@@ -34,6 +34,7 @@ It then starts straight into Albatross, with no boot menu. Your Debian user is t
 Without `git`, copy from the Mac instead: `rsync -az --exclude build --exclude .claude ./ USER@ADDRESS:albatross/`.
 
 - **After a change:** run `distro/vm/install.sh` again and restart.
+- **With the graphics card** (tried 2026-12-18): shut the machine down and, in UTM, choose **Edit, Display, virtio-gpu-gl-pci (GPU Supported)**. Albatross draws without a graphics card in virtual machines, so also empty the file that says so, and restart: `echo '# Draws with the graphics card.' | sudo tee /etc/albatross/environment`. Do not remove the file, or the next update makes it again.
 - **Something is wrong on the screen:** log in over SSH or on another console (Ctrl+Alt+F2), and look at `sudo journalctl -t albatross`.
 - **Back to the text console:** `sudo systemctl disable greetd && sudo reboot`.
 - What `install.sh` builds is version `0.0.0~dev`, and any released version replaces it.

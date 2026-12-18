@@ -8,4 +8,12 @@ export USER
 # Where apps from Flathub tell of themselves.
 XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export XDG_DATA_DIRS
-exec systemd-cat -t albatross labwc -C /etc/albatross/labwc -S /usr/libexec/albatross/albatross
+# The profile's own copy of the window manager's settings, made anew at each login.
+# Albatross writes there which way the mouse wheel moves (Settings, Controls).
+labwc=$HOME/.config/albatross/labwc
+if mkdir -p "$labwc" && cp /etc/albatross/labwc/rc.xml "$labwc/rc.xml"; then
+    export ALBATROSS_LABWC="$labwc"
+else
+    labwc=/etc/albatross/labwc
+fi
+exec systemd-cat -t albatross labwc -C "$labwc" -S /usr/libexec/albatross/albatross

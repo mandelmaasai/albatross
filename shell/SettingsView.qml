@@ -154,11 +154,22 @@ FocusScope {
                     border.color: Theme.focus
                     border.width: current && topicList.activeFocus ? 3 : 0
 
+                    // Profile has the picture of the one who is logged in.
                     Image {
                         x: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        source: Topics.icon(row.modelData)
+                        visible: row.modelData !== "Profile"
+                        source: visible ? Topics.icon(row.modelData) : ""
                         sourceSize: Qt.size(32, 32)
+                    }
+                    Avatar {
+                        objectName: "topicPicture"
+                        x: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: row.modelData === "Profile"
+                        size: 32
+                        name: account.currentName
+                        picture: account.currentAvatar
                     }
                     Text {
                         x: 52
@@ -213,6 +224,22 @@ FocusScope {
             width: Math.min(640, parent.width)
             height: childrenRect.height
 
+            // Down and Right go to the next choice on the page, and Up back. What a
+            // choice does with them itself comes first.
+            Keys.onPressed: event => {
+                const forward = event.key === Qt.Key_Down || event.key === Qt.Key_Right
+                if (!forward && event.key !== Qt.Key_Up)
+                    return
+                const next = settings.Window.activeFocusItem.nextItemInFocusChain(forward)
+                for (let item = next; item; item = item.parent) {
+                    if (item === pages) {
+                        next.forceActiveFocus()
+                        break
+                    }
+                }
+                event.accepted = true
+            }
+
             ProfileSettings {
                 id: profilePage
 
@@ -227,53 +254,69 @@ FocusScope {
 
             Column {
                 width: parent.width
-                spacing: 24
+                spacing: 16
                 visible: settings.topic === "Appearance"
 
-                Options {
+                SettingsBlock {
                     width: parent.width
                     title: "Background"
-                    value: Prefs.wallpaper
-                    // "My picture" is there once one has been chosen.
-                    choices: [
-                        { label: "Aurora", value: "aurora" },
-                        { label: "Dawn", value: "dawn" },
-                        { label: "Night", value: "night" },
-                        { label: "Forest", value: "forest" }
-                    ].concat(Prefs.wallpaperFile !== "" ? [{ label: "My picture", value: "custom" }] : [])
-                    onChosen: value => Prefs.wallpaper = value
-                }
-                BarButton {
-                    id: chooseWallpaper
+                    icon: "images/settings/appearance.svg"
 
-                    objectName: "chooseWallpaper"
-                    text: "Choose a picture from Diggy…"
-                    onClicked: wallpaperPicker.openAt(wallpaperFolder.documentsPath)
+                    Options {
+                        width: parent.width
+                        value: Prefs.wallpaper
+                        // "My picture" is there once one has been chosen.
+                        choices: [
+                            { label: "Aurora", value: "aurora" },
+                            { label: "Dawn", value: "dawn" },
+                            { label: "Night", value: "night" },
+                            { label: "Forest", value: "forest" }
+                        ].concat(Prefs.wallpaperFile !== "" ? [{ label: "My picture", value: "custom" }] : [])
+                        onChosen: value => Prefs.wallpaper = value
+                    }
+                    BarButton {
+                        id: chooseWallpaper
+
+                        objectName: "chooseWallpaper"
+                        text: "Choose a picture from Diggy…"
+                        onClicked: wallpaperPicker.openAt(wallpaperFolder.documentsPath)
+                    }
+                    Text {
+                        objectName: "wallpaperProblem"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        visible: text !== ""
+                        text: settings.wallpaperProblem
+                        color: Theme.danger
+                        font.pixelSize: 15
+                    }
                 }
-                Text {
-                    objectName: "wallpaperProblem"
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    visible: text !== ""
-                    text: settings.wallpaperProblem
-                    color: Theme.danger
-                    font.pixelSize: 15
-                }
-                Options {
+                SettingsBlock {
                     width: parent.width
                     title: "Clock"
-                    value: Prefs.clock24
-                    choices: [
-                        { label: "24-hour", value: true },
-                        { label: "12-hour", value: false }
-                    ]
-                    onChosen: value => Prefs.clock24 = value
+                    icon: "images/apps/clock.svg"
+
+                    Options {
+                        width: parent.width
+                        value: Prefs.clock24
+                        choices: [
+                            { label: "24-hour", value: true },
+                            { label: "12-hour", value: false }
+                        ]
+                        onChosen: value => Prefs.clock24 = value
+                    }
                 }
-                BarButton {
-                    objectName: "resetIcons"
+                SettingsBlock {
+                    width: parent.width
+                    title: "Home screen"
+                    icon: "images/settings/home.svg"
                     visible: Prefs.iconPlaces !== "{}"
-                    text: "Put the icons back in the ring"
-                    onClicked: Prefs.iconPlaces = "{}"
+
+                    BarButton {
+                        objectName: "resetIcons"
+                        text: "Put the icons back in the ring"
+                        onClicked: Prefs.iconPlaces = "{}"
+                    }
                 }
             }
 
@@ -282,347 +325,471 @@ FocusScope {
                 spacing: 16
                 visible: settings.topic === "Controls"
 
-                Options {
+                SettingsBlock {
                     width: parent.width
-                    title: "How long to hold Esc or the albatross to close"
-                    value: Prefs.holdSeconds
-                    choices: [
-                        { label: "0.8 seconds", value: 0.8 },
-                        { label: "1.3 seconds", value: 1.3 },
-                        { label: "2 seconds", value: 2 }
-                    ]
-                    onChosen: value => Prefs.holdSeconds = value
+                    title: "Closing apps"
+                    icon: "images/settings/controls.svg"
+
+                    Options {
+                        width: parent.width
+                        title: "How long to hold Esc or the albatross to close"
+                        value: Prefs.holdSeconds
+                        choices: [
+                            { label: "0.8 seconds", value: 0.8 },
+                            { label: "1.3 seconds", value: 1.3 },
+                            { label: "2 seconds", value: 2 }
+                        ]
+                        onChosen: value => Prefs.holdSeconds = value
+                    }
+                }
+                SettingsBlock {
+                    width: parent.width
+                    title: "Mouse"
+                    icon: "images/settings/mouse.svg"
+
+                    Toggle {
+                        objectName: "toggle-reverseScroll"
+                        width: parent.width
+                        text: "Scroll the other way"
+                        checked: Prefs.reverseScroll
+                        onToggled: Prefs.reverseScroll = !Prefs.reverseScroll
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Turn this on if the page moves the wrong way when you scroll. It goes "
+                              + "for every program, and for a touchpad too."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        visible: !Scrolling.available
+                        text: "This works in the installed Albatross."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
                 }
             }
 
             Column {
                 width: parent.width
-                spacing: 12
+                spacing: 16
                 visible: settings.topic === "Diggy"
 
-                Repeater {
-                    model: Drives.list
+                SettingsBlock {
+                    width: parent.width
+                    title: "Cloud drives"
+                    icon: "images/apps/diggy.svg"
 
-                    delegate: Toggle {
-                        required property var modelData
+                    Repeater {
+                        model: Drives.list
 
-                        objectName: "toggle-" + modelData.key
+                        delegate: Toggle {
+                            required property var modelData
+
+                            objectName: "toggle-" + modelData.key
+                            width: parent.width
+                            text: modelData.name
+                            icon: modelData.icon
+                            checked: Prefs[modelData.key]
+                            onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
+                        }
+                    }
+                    Text {
                         width: parent.width
-                        text: modelData.name
-                        icon: modelData.icon
-                        checked: Prefs[modelData.key]
-                        onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
+                        wrapMode: Text.Wrap
+                        text: "A drive that is on appears in Diggy, where it shows the service's own web "
+                              + "page. Nothing is contacted until you open it there."
+                        color: Theme.muted
+                        font.pixelSize: 15
                     }
                 }
-                Text {
+                SettingsBlock {
                     width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "A drive that is on appears in Diggy, where it shows the service's own web "
-                          + "page. Nothing is contacted until you open it there."
-                    color: Theme.muted
-                    font.pixelSize: 15
-                }
+                    title: "Storage"
+                    icon: "images/services/harddrive.svg"
 
-                Text {
-                    topPadding: 12
-                    text: "Storage"
-                    color: Theme.text
-                    font.pixelSize: 20
-                    font.bold: true
-                }
-                Row {
-                    id: storage
+                    Row {
+                        id: storage
 
-                    objectName: "storage"
-                    spacing: 28
+                        objectName: "storage"
+                        spacing: 28
 
-                    readonly property var parts: [
-                        { name: "Free", key: "free", color: "#d4d4d6" },
-                        { name: "Albatross", key: "albatross", color: Theme.accent },
-                        { name: "Diggy", key: "diggy", color: Theme.ok },
-                        { name: "Apps", key: "apps", color: "#d98c2b" }
-                    ]
+                        readonly property var parts: [
+                            { name: "Free", key: "free", color: "#d4d4d6" },
+                            { name: "Albatross", key: "albatross", color: Theme.accent },
+                            { name: "Diggy", key: "diggy", color: Theme.ok },
+                            { name: "Apps", key: "apps", color: "#d98c2b" }
+                        ]
 
-                    function human(bytes) {
-                        if (bytes >= 1e9)
-                            return (bytes / 1e9).toFixed(1) + " GB"
-                        if (bytes >= 1e6)
-                            return Math.round(bytes / 1e6) + " MB"
-                        return Math.round(bytes / 1e3) + " kB"
-                    }
-
-                    // The pie: each part as large as its share of the disk.
-                    Canvas {
-                        id: pie
-
-                        objectName: "storagePie"
-                        width: 190
-                        height: 190
-                        onPaint: {
-                            const c = getContext("2d")
-                            c.reset()
-                            const total = Storage.total
-                            const middle = width / 2
-                            if (total <= 0) {
-                                c.fillStyle = "#d4d4d6"
-                                c.beginPath()
-                                c.arc(middle, middle, middle - 2, 0, 2 * Math.PI)
-                                c.fill()
-                                return
-                            }
-                            let from = -Math.PI / 2
-                            for (const part of storage.parts) {
-                                const share = Math.max(0, Storage[part.key]) / total
-                                if (share <= 0)
-                                    continue
-                                const to = from + share * 2 * Math.PI
-                                c.fillStyle = part.color
-                                c.beginPath()
-                                c.moveTo(middle, middle)
-                                c.arc(middle, middle, middle - 2, from, to)
-                                c.closePath()
-                                c.fill()
-                                c.strokeStyle = "#ffffff"
-                                c.lineWidth = 2
-                                c.stroke()
-                                from = to
-                            }
+                        function human(bytes) {
+                            if (bytes >= 1e9)
+                                return (bytes / 1e9).toFixed(1) + " GB"
+                            if (bytes >= 1e6)
+                                return Math.round(bytes / 1e6) + " MB"
+                            return Math.round(bytes / 1e3) + " kB"
                         }
-                        Connections {
-                            target: Storage
 
-                            function onChanged() {
-                                pie.requestPaint()
-                            }
-                        }
-                        Component.onCompleted: requestPaint()
-                    }
+                        // The pie: each part as large as its share of the disk.
+                        Canvas {
+                            id: pie
 
-                    Column {
-                        anchors.verticalCenter: pie.verticalCenter
-                        spacing: 10
-
-                        Text {
-                            objectName: "storageTotal"
-                            text: Storage.total > 0 ? "Disk: " + storage.human(Storage.total) : "The disk could not be read"
-                            color: Theme.text
-                            font.pixelSize: 17
-                            font.bold: true
-                        }
-                        Repeater {
-                            model: storage.parts
-
-                            delegate: Row {
-                                id: legend
-
-                                required property var modelData
-
-                                spacing: 10
-
-                                Rectangle {
-                                    width: 18
-                                    height: 18
-                                    radius: 4
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    color: legend.modelData.color
+                            objectName: "storagePie"
+                            width: 190
+                            height: 190
+                            onPaint: {
+                                const c = getContext("2d")
+                                c.reset()
+                                const total = Storage.total
+                                const middle = width / 2
+                                if (total <= 0) {
+                                    c.fillStyle = "#d4d4d6"
+                                    c.beginPath()
+                                    c.arc(middle, middle, middle - 2, 0, 2 * Math.PI)
+                                    c.fill()
+                                    return
                                 }
-                                Text {
-                                    objectName: "storage-" + legend.modelData.key
-                                    text: legend.modelData.name + ": " + (Storage.measuring
-                                          && legend.modelData.key !== "free"
-                                          ? "…" : storage.human(Storage[legend.modelData.key]))
-                                    color: Theme.text
-                                    font.pixelSize: 16
+                                let from = -Math.PI / 2
+                                for (const part of storage.parts) {
+                                    const share = Math.max(0, Storage[part.key]) / total
+                                    if (share <= 0)
+                                        continue
+                                    const to = from + share * 2 * Math.PI
+                                    c.fillStyle = part.color
+                                    c.beginPath()
+                                    c.moveTo(middle, middle)
+                                    c.arc(middle, middle, middle - 2, from, to)
+                                    c.closePath()
+                                    c.fill()
+                                    c.strokeStyle = "#ffffff"
+                                    c.lineWidth = 2
+                                    c.stroke()
+                                    from = to
+                                }
+                            }
+                            Connections {
+                                target: Storage
+
+                                function onChanged() {
+                                    pie.requestPaint()
+                                }
+                            }
+                            Component.onCompleted: requestPaint()
+                        }
+
+                        Column {
+                            anchors.verticalCenter: pie.verticalCenter
+                            spacing: 10
+
+                            Text {
+                                objectName: "storageTotal"
+                                text: Storage.total > 0 ? "Disk: " + storage.human(Storage.total) : "The disk could not be read"
+                                color: Theme.text
+                                font.pixelSize: 17
+                                font.bold: true
+                            }
+                            Repeater {
+                                model: storage.parts
+
+                                delegate: Row {
+                                    id: legend
+
+                                    required property var modelData
+
+                                    spacing: 10
+
+                                    Rectangle {
+                                        width: 18
+                                        height: 18
+                                        radius: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: legend.modelData.color
+                                    }
+                                    Text {
+                                        objectName: "storage-" + legend.modelData.key
+                                        text: legend.modelData.name + ": " + (Storage.measuring
+                                              && legend.modelData.key !== "free"
+                                              ? "…" : storage.human(Storage[legend.modelData.key]))
+                                        color: Theme.text
+                                        font.pixelSize: 16
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                Text {
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "Albatross is the system and its settings. Diggy is your documents and "
-                          + "the other files in the Albatross folder. Apps are those installed from "
-                          + "Flathub, with what they need."
-                    color: Theme.muted
-                    font.pixelSize: 15
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Albatross is the system and its settings. Diggy is your documents and "
+                              + "the other files in the Albatross folder. Apps are those installed from "
+                              + "Flathub, with what they need."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
                 }
             }
 
             Column {
                 width: parent.width
-                spacing: 12
+                spacing: 16
                 visible: settings.topic === "Emails"
 
-                Repeater {
-                    model: Mail.list
-
-                    delegate: Toggle {
-                        required property var modelData
-
-                        objectName: "toggle-" + modelData.key
-                        width: parent.width
-                        text: modelData.name
-                        icon: modelData.icon
-                        checked: Prefs[modelData.key]
-                        onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
-                    }
-                }
-                Text {
+                SettingsBlock {
                     width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "A service that is on appears in Emails, where it shows its own web "
-                          + "mail. You sign in there. Nothing is contacted until you open it."
-                    color: Theme.muted
-                    font.pixelSize: 15
+                    title: "Mail services"
+                    icon: "images/apps/email.svg"
+
+                    Repeater {
+                        model: Mail.list
+
+                        delegate: Toggle {
+                            required property var modelData
+
+                            objectName: "toggle-" + modelData.key
+                            width: parent.width
+                            text: modelData.name
+                            icon: modelData.icon
+                            checked: Prefs[modelData.key]
+                            onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "A service that is on appears in Emails, where it shows its own web "
+                              + "mail. You sign in there. Nothing is contacted until you open it."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
                 }
             }
 
             Column {
                 width: parent.width
-                spacing: 12
+                spacing: 16
                 visible: settings.topic === "Squid"
 
-                Repeater {
-                    model: Chats.list
+                SettingsBlock {
+                    width: parent.width
+                    title: "Chats"
+                    icon: "images/apps/squid.svg"
 
-                    delegate: Toggle {
-                        required property var modelData
+                    Repeater {
+                        model: Chats.list
 
-                        objectName: "toggle-" + modelData.key
+                        delegate: Toggle {
+                            required property var modelData
+
+                            objectName: "toggle-" + modelData.key
+                            width: parent.width
+                            text: modelData.name
+                            icon: modelData.icon
+                            checked: Prefs[modelData.key]
+                            onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
+                        }
+                    }
+                    Toggle {
+                        objectName: "toggle-notices"
                         width: parent.width
-                        text: modelData.name
-                        icon: modelData.icon
-                        checked: Prefs[modelData.key]
-                        onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
+                        text: "Show new messages on the home screen"
+                        checked: Prefs.showUnread
+                        onToggled: Prefs.showUnread = !Prefs.showUnread
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Each chat belongs to a company that can collect data when you use it. "
+                              + "WhatsApp and Messenger belong to Meta. "
+                              + (Prefs.showUnread
+                                 ? "The chats that are on connect as soon as Albatross starts, and stay "
+                                   + "connected to count new messages. This uses more memory."
+                                 : "A chat is not contacted until Squid is opened.")
+                        color: Theme.muted
+                        font.pixelSize: 15
                     }
                 }
-                Toggle {
-                    objectName: "toggle-notices"
-                    width: parent.width
-                    text: "Show new messages on the home screen"
-                    checked: Prefs.showUnread
-                    onToggled: Prefs.showUnread = !Prefs.showUnread
-                }
-                Text {
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "Each chat belongs to a company that can collect data when you use it. "
-                          + "WhatsApp and Messenger belong to Meta. "
-                          + (Prefs.showUnread
-                             ? "The chats that are on connect as soon as Albatross starts, and stay "
-                               + "connected to count new messages. This uses more memory."
-                             : "A chat is not contacted until Squid is opened.")
-                    color: Theme.muted
-                    font.pixelSize: 15
-                }
             }
 
             Column {
+                id: searchPage
+
+                readonly property string engine: Prefs.searchEngine === "google" ? "Google"
+                                                                                 : "DuckDuckGo"
+
                 width: parent.width
-                spacing: 12
+                spacing: 16
                 visible: settings.topic === "Search"
 
-                Toggle {
-                    objectName: "toggle-webSearch"
+                SettingsBlock {
                     width: parent.width
-                    text: "Search the internet too"
-                    checked: Prefs.webSearch
-                    onToggled: Prefs.webSearch = !Prefs.webSearch
-                }
-                Text {
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "What you type in the search box is sent to DuckDuckGo, which suggests "
-                          + "searches. That also goes for the names of your own files, when you "
-                          + "type them. Turn this off to search only this computer."
-                    color: Theme.muted
-                    font.pixelSize: 15
+                    title: "Search"
+                    icon: "images/settings/search.svg"
+
+                    Toggle {
+                        objectName: "toggle-webSearch"
+                        width: parent.width
+                        text: "Search the internet too"
+                        checked: Prefs.webSearch
+                        onToggled: Prefs.webSearch = !Prefs.webSearch
+                    }
+                    Options {
+                        width: parent.width
+                        visible: Prefs.webSearch
+                        title: "Search with"
+                        value: searchPage.engine === "Google" ? "google" : "duckduckgo"
+                        choices: [
+                            { label: "DuckDuckGo", value: "duckduckgo",
+                              picture: "images/apps/duckduckgo.png" },
+                            { label: "Google", value: "google", picture: "images/services/google.svg" }
+                        ]
+                        onChosen: value => Prefs.searchEngine = value
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        objectName: "searchExplanation"
+                        text: "What you type in the search box is sent to " + searchPage.engine
+                              + ", which suggests searches. That also goes for the names of your own "
+                              + "files, when you type them. "
+                              + (searchPage.engine === "Google"
+                                 ? "Google is a company that can collect data when you use it. " : "")
+                              + "Turn this off to search only this computer."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
                 }
             }
 
             Column {
                 width: parent.width
-                spacing: 12
+                spacing: 16
                 visible: settings.topic === "App stores"
 
-                Toggle {
-                    objectName: "toggle-flathub"
+                SettingsBlock {
                     width: parent.width
-                    text: "Flathub"
-                    icon: "flathub.svg"
-                    checked: Prefs.flathub
-                    onToggled: Prefs.flathub = !Prefs.flathub
-                }
-                Text {
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "Turning on Flathub adds Apps to the home screen. The apps there are made "
-                          + "by others, and only reach the files in Diggy. Flathub sees your network "
-                          + "address and what you fetch. Nothing is contacted until you search or "
-                          + "install. Apps you have installed stay when it is turned off."
-                    color: Theme.muted
-                    font.pixelSize: 15
-                }
-                Toggle {
-                    objectName: "toggle-debian"
-                    width: parent.width
-                    text: "Debian packages"
-                    icon: "debian.svg"
-                    checked: Prefs.debian
-                    onToggled: Prefs.debian = !Prefs.debian
-                }
-                Text {
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "The apps in Debian's own archive. They are checked and signed by Debian, "
-                          + "use the libraries the computer has already, and need less room than "
-                          + "Flathub's. But they are not shut in: an app from here can reach every "
-                          + "file of the profile that runs it, and it is installed for everybody on "
-                          + "the computer. Installing or removing them needs your password. "
-                          + "They are older than Flathub's, since Debian keeps its versions. "
-                          + "Debian's package servers see your network address and what you fetch. "
-                          + "Nothing is contacted until you install or update the lists."
-                    color: Theme.muted
-                    font.pixelSize: 15
-                }
-            }
+                    title: "Flathub"
+                    icon: "images/services/flathub.svg"
 
-            Text {
-                width: parent.width
-                wrapMode: Text.Wrap
-                visible: settings.topic === "Privacy"
-                text: "Albatross sends no telemetry and no usage statistics.\n\n"
-                      + "The search box sends what you type to DuckDuckGo, unless that is turned "
-                      + "off under Search.\n\n"
-                      + "Web pages, mail, chats and apps that you open connect to the companies behind them.\n\n"
-                      + "Flathub, if turned on, is contacted when you search or install.\n\n"
-                      + "Debian's package servers, if Debian packages are turned on, are contacted "
-                      + "when you install, remove or update the lists.\n\n"
-                      + "Under About, Check for updates connects to GitHub, and installing also to "
-                      + "Debian. Nothing is looked for until you ask."
-                color: Theme.text
-                font.pixelSize: 18
+                    Toggle {
+                        objectName: "toggle-flathub"
+                        width: parent.width
+                        text: "Get apps from Flathub"
+                        checked: Prefs.flathub
+                        onToggled: Prefs.flathub = !Prefs.flathub
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Turning on Flathub adds Apps to the home screen. The apps there are made "
+                              + "by others, and only reach the files in Diggy. Flathub sees your network "
+                              + "address and what you fetch. Nothing is contacted until you search or "
+                              + "install. Apps you have installed stay when it is turned off."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+                SettingsBlock {
+                    width: parent.width
+                    title: "Debian packages"
+                    icon: "images/services/debian.svg"
+
+                    Toggle {
+                        objectName: "toggle-debian"
+                        width: parent.width
+                        text: "Get apps from Debian"
+                        checked: Prefs.debian
+                        onToggled: Prefs.debian = !Prefs.debian
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "The apps in Debian's own archive. They are checked and signed by Debian, "
+                              + "use the libraries the computer has already, and need less room than "
+                              + "Flathub's. But they are not shut in: an app from here can reach every "
+                              + "file of the profile that runs it, and it is installed for everybody on "
+                              + "the computer. Installing or removing them needs your password. "
+                              + "They are older than Flathub's, since Debian keeps its versions. "
+                              + "Debian's package servers see your network address and what you fetch. "
+                              + "Nothing is contacted until you install or update the lists."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
             }
 
             Column {
                 width: parent.width
-                spacing: 24
+                spacing: 16
+                visible: settings.topic === "Privacy"
+
+                SettingsBlock {
+                    width: parent.width
+                    title: "Privacy"
+                    icon: "images/settings/privacy.svg"
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Albatross sends no telemetry and no usage statistics."
+                        color: Theme.text
+                        font.pixelSize: 17
+                    }
+                }
+                SettingsBlock {
+                    width: parent.width
+                    title: "What connects to the internet"
+                    icon: "images/settings/internet.svg"
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "The search box sends what you type to "
+                              + (Prefs.searchEngine === "google" ? "Google" : "DuckDuckGo")
+                              + ", unless that is turned off under Search.\n\n"
+                              + "Web pages, mail, chats and apps that you open connect to the companies behind them.\n\n"
+                              + "Flathub, if turned on, is contacted when you search or install.\n\n"
+                              + "Debian's package servers, if Debian packages are turned on, are contacted "
+                              + "when you install, remove or update the lists.\n\n"
+                              + "Under About, Check for updates connects to GitHub, and installing also to "
+                              + "Debian. Nothing is looked for until you ask."
+                        color: Theme.text
+                        font.pixelSize: 17
+                    }
+                }
+            }
+
+            Column {
+                width: parent.width
+                spacing: 16
                 visible: settings.topic === "About"
 
-                Text {
+                SettingsBlock {
                     width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "Albatross, an early prototype.\n"
-                          + "Version " + (Qt.application.version || "unknown") + "\n\n"
-                          + "Your documents are in the folder Albatross in your home folder."
-                    color: Theme.text
-                    font.pixelSize: 18
+                    title: "About"
+                    icon: "images/settings/about.svg"
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Albatross, an early prototype.\n"
+                              + "Version " + (Qt.application.version || "unknown") + "\n\n"
+                              + "Your documents are in the folder Albatross in your home folder."
+                        color: Theme.text
+                        font.pixelSize: 17
+                    }
                 }
-                UpdateSettings {
-                    visible: account.role !== "restricted"
+                SettingsBlock {
                     width: parent.width
-                    profiles: account
+                    title: "Updates"
+                    icon: "images/settings/updates.svg"
+                    visible: account.role !== "restricted"
+
+                    UpdateSettings {
+                        width: parent.width
+                        profiles: account
+                    }
                 }
             }
         }

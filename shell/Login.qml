@@ -115,6 +115,8 @@ Window {
     }
 
     Image {
+        id: backdrop
+
         anchors.fill: parent
         source: "images/background-aurora.jpg"
         fillMode: Image.PreserveAspectCrop
@@ -129,6 +131,11 @@ Window {
     // picture: the albatross flies, the film goes dark, and then the picture is what is
     // left. The card below is there all the time, so nobody has to wait for it.
     property bool intro: true
+    // Without a graphics card, as in a virtual machine, Qt draws no video: the film
+    // would be a white screen. Then it is not loaded at all.
+    readonly property bool filming: intro
+                                    && backdrop.GraphicsInfo.api !== GraphicsInfo.Unknown
+                                    && backdrop.GraphicsInfo.api !== GraphicsInfo.Software
     // Set when the first picture of the film has been shown.
     property bool started: false
     readonly property int filmLength: 9000
@@ -160,7 +167,7 @@ Window {
         id: curtain
 
         anchors.fill: parent
-        visible: window.intro
+        visible: window.filming
         // The colour of the first picture, so that nothing is seen to change. Until the
         // film has begun there is nothing over the background, which is shown at once.
         color: window.started ? "#f9f9f9" : "transparent"
@@ -186,7 +193,7 @@ Window {
             id: film
 
             anchors.fill: parent
-            active: window.intro
+            active: window.filming
             opacity: window.started ? 1 : 0
             source: "VideoClip.qml"
             Behavior on opacity {
@@ -210,8 +217,9 @@ Window {
                 target: film.item
 
                 // qmllint disable missing-property
-                function onPositionChanged() {
-                    if (film.item.position > 0)
+                // Not when it says that it plays, but when there is something to see.
+                function onPicturedChanged() {
+                    if (film.item.pictured)
                         window.started = true
                 }
                 function onFailedChanged() {

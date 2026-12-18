@@ -14,6 +14,7 @@ Item {
     property real from: -60
     property real to: 60
     property int pixelSize: 26
+    property color color: Theme.text
 
     readonly property var letters: Array.from(text)
     // How far along the line each letter begins, and where the last one ends.
@@ -85,7 +86,7 @@ Item {
             rotation: angle
             text: arc.letters[index] ?? ""
             textFormat: Text.PlainText
-            color: Theme.text
+            color: arc.color
             font.pixelSize: arc.pixelSize
         }
     }

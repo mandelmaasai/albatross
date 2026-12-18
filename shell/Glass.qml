@@ -1,7 +1,7 @@
 import QtQuick
 
 // A round window of frosted glass, tinted light grey, with a thin rim:
-// what the bird, Settings and the power button sit in.
+// what Settings, the power button and the others by the half circle sit in.
 Frost {
     id: glass
 

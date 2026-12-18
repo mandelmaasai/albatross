@@ -158,6 +158,8 @@ FocusScope {
     }
     Suggestions {
         id: suggestions
+
+        engine: Prefs.searchEngine
     }
 
     // While it is open, a click beside it closes it, and the pointer does not

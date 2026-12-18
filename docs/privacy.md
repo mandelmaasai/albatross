@@ -13,7 +13,7 @@ No system has been built yet, so the list shows what is expected.
 | Connection | Purpose | Can be turned off |
 |---|---|---|
 | Debian package servers | Updates, and apps from Debian if turned on | Apps: yes, off until turned on. Updates: only when asked for |
-| Search suggestions from DuckDuckGo (`duckduckgo.com/ac/`) | Searches on the internet to choose from in the search box on the home screen. What is typed there is sent, also if it is the name of one's own file, when two letters or more are typed and one pauses. No cookies are sent or kept, and the program names itself only "Albatross". DuckDuckGo sees the network address | Yes: **Settings, Search**. On from the start |
+| Search suggestions from DuckDuckGo (`duckduckgo.com/ac/`), or from Google (`suggestqueries.google.com`) if that is chosen | Searches on the internet to choose from in the search box on the home screen. What is typed there is sent, also if it is the name of one's own file, when two letters or more are typed and one pauses. No cookies are sent or kept, and the program names itself only "Albatross". DuckDuckGo, or Google, sees the network address | Yes: **Settings, Search**. On from the start, with DuckDuckGo |
 | Time server (NTP) | Correct clock | not decided |
 | Firefox background connections | Among other things protection from harmful sites and certificate checks | not investigated |
 
@@ -61,6 +61,10 @@ Off until Debian packages is turned on under Settings, App stores. Turning it on
 With the package `appstream` installed, `apt` also fetches AppStream's data when it updates the lists: a list of the apps (`dep11`) and their icons. They come from the same Debian servers as the lists, so there is no new connection. Albatross only reads them, to show a picture with each search result. This has not been measured on a running system, and `appstream` brings no timer of its own that calls out; that is to be checked.
 
 Debian and those who carry its downloads see the computer's network address and what is fetched. Albatross adds no other source of packages. An installed Debian app is not shut in and makes its own connections, which Albatross does not control.
+
+### The window for Open and Save
+
+When a program from Flathub asks to open or save a file, Albatross shows its own window for it. It is only on the computer: it reads the folder that is shown, talks to `xdg-desktop-portal` on the computer's own message bus, and connects to nothing.
 
 ### Albatross's own views
 

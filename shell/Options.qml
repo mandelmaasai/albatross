@@ -17,6 +17,7 @@ Column {
     Text {
         id: heading
 
+        visible: text !== ""
         color: Theme.muted
         font.pixelSize: 16
     }
@@ -32,6 +33,7 @@ Column {
 
                 objectName: "choice-" + modelData.value
                 text: modelData.label
+                picture: modelData.picture ?? ""
                 checked: options.value === modelData.value
                 onClicked: options.chosen(modelData.value)
             }

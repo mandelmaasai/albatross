@@ -15,10 +15,13 @@ constexpr int longest = 200;
 // An answer is a few hundred bytes.
 constexpr qint64 largest = 64 * 1024;
 
-QString address()
+QString address(bool google)
 {
     const QString own = qEnvironmentVariable("ALBATROSS_SUGGEST_URL");
-    return own.isEmpty() ? QStringLiteral("https://duckduckgo.com/ac/") : own;
+    if (!own.isEmpty())
+        return own;
+    return google ? QStringLiteral("https://suggestqueries.google.com/complete/search")
+                  : QStringLiteral("https://duckduckgo.com/ac/");
 }
 
 } // namespace
@@ -42,6 +45,18 @@ void Suggestions::drop()
     }
 }
 
+void Suggestions::setEngine(const QString &engine)
+{
+    if (engine == m_engine)
+        return;
+    // What the other one answered is forgotten, and it is asked anew.
+    drop();
+    m_engine = engine;
+    m_text.clear();
+    m_list.clear();
+    emit changed();
+}
+
 void Suggestions::ask(const QString &text)
 {
     const QString wanted = text.trimmed().left(longest);
@@ -50,16 +65,19 @@ void Suggestions::ask(const QString &text)
     drop();
     m_text = wanted;
     m_list.clear();
-    if (wanted.size() >= shortest && address() != QLatin1String("none"))
+    if (wanted.size() >= shortest && address(false) != QLatin1String("none"))
         m_timer.start();
     emit changed();
 }
 
 void Suggestions::send()
 {
-    QUrl url(address());
-    // Every sign is written out, or a "+" would be read as a space.
-    url.setQuery(QStringLiteral("type=list&q=")
+    const bool google = m_engine == QLatin1String("google");
+    QUrl url(address(google));
+    // Both answer in the form that Firefox reads. Every sign is written out, or a
+    // "+" would be read as a space.
+    url.setQuery((google ? QStringLiteral("client=firefox&ie=utf-8&oe=utf-8&q=")
+                         : QStringLiteral("type=list&q="))
                          + QString::fromLatin1(QUrl::toPercentEncoding(m_text)),
                  QUrl::StrictMode);
     QNetworkRequest request(url);

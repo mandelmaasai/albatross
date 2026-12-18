@@ -15,11 +15,23 @@ VideoOutput {
     // How far it has come, in milliseconds. Zero until the first picture is shown.
     readonly property int position: player.position
     readonly property bool failed: player.error !== MediaPlayer.NoError
+    // Set when the first picture is there to be drawn.
+    property bool pictured: false
 
     // Played as many times as asked for, and to its end.
     signal ended
 
     fillMode: cover ? VideoOutput.PreserveAspectCrop : VideoOutput.PreserveAspectFit
+
+    Connections {
+        target: clip.videoSink
+        enabled: !clip.pictured
+
+        function onVideoFrameChanged() {
+            if (clip.videoSink.videoSize.width > 0)
+                clip.pictured = true
+        }
+    }
 
     MediaPlayer {
         id: player

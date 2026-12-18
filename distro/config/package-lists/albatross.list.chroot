@@ -30,3 +30,7 @@ flatpak
 liblayershellqtinterface6
 # Pictures for the apps from Debian: apt then fetches AppStream's data with its lists.
 appstream
+# What programs from Flathub ask the system for, such as Open and Save. Albatross
+# answers Open and Save itself, and GTK's part answers the rest.
+xdg-desktop-portal
+xdg-desktop-portal-gtk

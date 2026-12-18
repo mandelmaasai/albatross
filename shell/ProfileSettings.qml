@@ -51,87 +51,79 @@ Column {
             next.forceActiveFocus()
     }
 
-    spacing: 12
+    spacing: 16
 
-    Row {
-        spacing: 16
+    SettingsBlock {
+        id: ownBlock
 
-        Avatar {
-            objectName: "profilePicture"
-            anchors.verticalCenter: parent.verticalCenter
-            size: 72
-            name: page.profiles.currentName
-            picture: page.profiles.currentAvatar
+        objectName: "ownBlock"
+        width: parent.width
+        title: "Your profile"
+        icon: "images/settings/profile.svg"
+
+        Row {
+            spacing: 16
+
+            Avatar {
+                objectName: "profilePicture"
+                anchors.verticalCenter: parent.verticalCenter
+                size: 72
+                name: page.profiles.currentName
+                picture: page.profiles.currentAvatar
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: ownBlock.contentWidth - 72 - 16
+                elide: Text.ElideRight
+                text: "Logged in as " + page.profiles.currentName
+                textFormat: Text.PlainText
+                color: Theme.text
+                font.pixelSize: 22
+            }
+        }
+        BarButton {
+            id: changePicture
+
+            objectName: "changePicture"
+            text: "Change picture"
+            KeyNavigation.down: changePassword
+            onClicked: page.pictureRequested()
+        }
+        BarButton {
+            id: changePassword
+
+            objectName: "changePassword"
+            text: "Change password"
+            KeyNavigation.up: changePicture
+            Keys.onDownPressed: {
+                if (page.profiles.owner)
+                    page.move(changePassword, true)
+            }
+            onClicked: {
+                page.changed = false
+                page.passwordRequested()
+            }
         }
         Text {
-            anchors.verticalCenter: parent.verticalCenter
-            width: page.width - 72 - 16
-            elide: Text.ElideRight
-            text: "Logged in as " + page.profiles.currentName
-            textFormat: Text.PlainText
-            color: Theme.text
-            font.pixelSize: 22
+            objectName: "passwordResult"
+            width: parent.width
+            wrapMode: Text.Wrap
+            visible: page.changed
+            text: "The password is changed."
+            color: Theme.muted
+            font.pixelSize: 15
         }
-    }
-    BarButton {
-        id: logOut
-
-        objectName: "logOut"
-        text: "Log out"
-        KeyNavigation.down: changePicture
-        onClicked: {
-            page.profiles.logOut()
-            Qt.exit(page.profiles.exitCode)
-        }
-    }
-    BarButton {
-        id: changePicture
-
-        objectName: "changePicture"
-        text: "Change picture"
-        KeyNavigation.up: logOut
-        KeyNavigation.down: changePassword
-        onClicked: page.pictureRequested()
-    }
-    BarButton {
-        id: changePassword
-
-        objectName: "changePassword"
-        text: "Change password"
-        KeyNavigation.up: changePicture
-        Keys.onDownPressed: {
-            if (page.profiles.owner)
-                page.move(changePassword, true)
-        }
-        onClicked: {
-            page.changed = false
-            page.passwordRequested()
-        }
-    }
-    Text {
-        objectName: "passwordResult"
-        width: parent.width
-        wrapMode: Text.Wrap
-        visible: page.changed
-        text: "The password is changed."
-        color: Theme.muted
-        font.pixelSize: 15
     }
 
     // The profiles on this computer. The owner adds more, up to the most there can be.
-    Column {
+    SettingsBlock {
         id: profileBlock
 
         objectName: "profileBlock"
         width: parent.width
-        topPadding: 20
-        spacing: 10
+        title: "Profiles on this computer"
+        icon: "images/settings/profiles.svg"
 
-        Text {
-            text: "Profiles on this computer"
-            color: Theme.text
-            font.pixelSize: 22
-        }
         // An owner presses another profile to choose what it may do, or to
         // remove it.
         Repeater {
@@ -148,7 +140,7 @@ Column {
                 readonly property string role: modelData.role
 
                 objectName: "profileEntry-" + modelData.name
-                width: profileBlock.width
+                width: profileBlock.contentWidth
                 height: 52
                 radius: 12
                 color: pressable && area.containsMouse ? Theme.hover : Theme.panel
@@ -254,19 +246,19 @@ Column {
                 page.addRequested()
             }
         }
-    }
 
-    Text {
-        topPadding: 20
-        width: parent.width
-        wrapMode: Text.Wrap
-        text: "Each profile has its own documents, settings, accounts and chats.\n\n"
-              + (page.profiles.system
-                 ? "Each profile is a user of its own on this computer, so the others cannot read "
-                   + "its files. An administrator, or anyone who takes the disk, still can."
-                 : "In this prototype the password closes Albatross, not the files: they can still "
-                   + "be read on the computer.")
-        color: Theme.muted
-        font.pixelSize: 15
+        Text {
+            topPadding: 8
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "Each profile has its own documents, settings, accounts and chats.\n\n"
+                  + (page.profiles.system
+                     ? "Each profile is a user of its own on this computer, so the others cannot read "
+                       + "its files. An administrator, or anyone who takes the disk, still can."
+                     : "In this prototype the password closes Albatross, not the files: they can still "
+                       + "be read on the computer.")
+            color: Theme.muted
+            font.pixelSize: 15
+        }
     }
 }

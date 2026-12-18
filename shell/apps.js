@@ -3,7 +3,7 @@
 // The apps in the ring, clockwise from the top. Settings is not among them: it
 // has a place of its own by the bird.
 const list = [
-    { name: "Web", icon: "duckduckgo.png", view: "web", url: "https://duckduckgo.com/" },
+    { name: "Web", icon: "firefox.png", view: "web", url: "https://duckduckgo.com/" },
     // The bird has no disc of its own, so it is drawn a little larger.
     { name: "Emails", icon: "email.svg", size: 80, view: "mail" },
     { name: "Squid", icon: "squid.svg", view: "chat" },

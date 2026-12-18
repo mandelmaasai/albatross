@@ -13,6 +13,8 @@ Settings {
     property string wallpaperFile: ""
     property bool clock24: true
     property real holdSeconds: 1.3
+    // The mouse wheel moves the page the other way.
+    property bool reverseScroll: false
     // Chat services are off until the user turns them on.
     property bool whatsapp: false
     property bool messenger: false
@@ -34,8 +36,10 @@ Settings {
     property bool googledrive: false
     property bool dropbox: false
     property bool protondrive: false
-    // Whether the search box also asks DuckDuckGo for searches to suggest.
+    // Whether the search box also asks on the internet for searches to suggest,
+    // and whom: "duckduckgo" or "google".
     property bool webSearch: true
+    property string searchEngine: "duckduckgo"
     // Apps from Flathub, off until the user turns it on.
     property bool flathub: false
     // Apps from Debian's own archive, also off until the user turns it on.

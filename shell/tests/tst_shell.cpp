@@ -4,7 +4,10 @@
 #include <QClipboard>
 #include <QCursor>
 #include <QScreen>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QDesktopServices>
 #include "accounts.h"
 #include "courier.h"
@@ -120,19 +123,16 @@ private slots:
 
     // --- Home screen ---
 
-    void theLogoIsOnBlurredBackground()
+    void theNameIsInABlackHalfCircle()
     {
-        // In the circle, below and to the right of the bird.
-        const QPoint glass = centreOf("logo") + QPoint(55, 25);
-        QTRY_VERIFY(m_window->grabWindow().pixelColor(glass).isValid());
-        QVERIFY(find("frost")->property("source").toUrl().toString().endsWith("background-aurora.jpg"));
-        QTest::qWait(300);
-        const QColor blurred = m_window->grabWindow().pixelColor(glass);
-        find("frost")->setProperty("visible", false);
-        QTest::qWait(300);
-        const QColor bare = m_window->grabWindow().pixelColor(glass);
-        find("frost")->setProperty("visible", true);
-        QVERIFY(blurred != bare);
+        QVERIFY(find("logo")->property("source").toUrl().toString().endsWith("wordmark.png"));
+        // In the half circle, to the right of the name.
+        const QPoint inside = centreOf("logo") + QPoint(90, 4);
+        QTRY_COMPARE(m_window->grabWindow().pixelColor(inside), QColor(Qt::black));
+        // It stands on the lower edge: only its upper half is seen.
+        auto *hub = m_window->findChild<QQuickItem *>("hub");
+        QVERIFY(hub);
+        QCOMPARE(hub->mapToScene(QPointF(0, hub->height() / 2)).y(), qreal(m_window->height()));
     }
 
     // The home screen is drawn on 1280×720 and stretched. What is on it must be
@@ -147,7 +147,7 @@ private slots:
 
         m_window->resize(2560, 1440);
         QTRY_COMPARE(pixels->property("stage").toDouble(), 2.0);
-        QTRY_COMPARE(logo->property("textureSize").toSize().width(), 2 * qCeil(logo->width()));
+        QTRY_COMPARE(logo->property("sourceSize").toSize().width(), 2 * qCeil(logo->width()));
         QTest::qWait(300);
         screenshot("enlarged");
 
@@ -156,7 +156,7 @@ private slots:
 
         m_window->resize(before);
         QTRY_COMPARE(pixels->property("stage").toDouble(), 1.0);
-        QTRY_COMPARE(logo->property("textureSize").toSize().width(), qCeil(logo->width()));
+        QTRY_COMPARE(logo->property("sourceSize").toSize().width(), qCeil(logo->width()));
     }
 
     // What was saved while the mail app was called Robin Email follows it.
@@ -1503,6 +1503,191 @@ private slots:
     }
 
     // The script that does it as administrator checks before it does anything.
+    // A program from Flathub that wants to open or save a file gets Albatross's
+    // window for it, in the document area and nowhere else.
+    void programsOpenAndSaveFilesInAlbatrossDialog()
+    {
+        QObject *chooser = singleton("FileChooser");
+        QSignalSpy finished(chooser, SIGNAL(finished(int,int,QStringList)));
+        // A folder of its own, so that what is looked for is in view of the list.
+        const QString here = m_root + "/Portal test";
+        QVERIFY(QDir(m_root).mkpath("Portal test/Sub"));
+        const auto write = [&here](const QString &name) {
+            QFile file(here + '/' + name);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("x");
+        };
+        write("draw.drawio");
+        write("notes.txt");
+        write("Sub/inner.drawio");
+        const auto ask = [chooser](const QVariantMap &request) {
+            int id = 0;
+            QMetaObject::invokeMethod(chooser, "ask", Q_RETURN_ARG(int, id),
+                                      Q_ARG(QVariantMap, request));
+            return id;
+        };
+        const auto uri = [&here](const QString &name) {
+            return QUrl::fromLocalFile(here + '/' + name).toString(QUrl::FullyEncoded);
+        };
+        const QVariantList filters{
+            QVariantMap{{"name", "Diagrams"}, {"patterns", QStringList{"*.drawio"}}},
+            QVariantMap{{"name", "All files"}, {"patterns", QStringList{"*"}}}};
+
+        // A folder outside the document area is not shown. The window starts at
+        // the top of the area instead.
+        ask({{"kind", "open"}, {"folder", "/etc"}});
+        QTRY_VERIFY(visible("portalSheet"));
+        QCOMPARE(find("portalSheet")->property("folder").toString(), m_root);
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(finished.last().at(1).toInt(), 1);
+        QTRY_VERIFY(!visible("portalSheet"));
+
+        // Opening: only what the filter lets through, and a folder to go into.
+        const int open = ask({{"kind", "open"}, {"appId", "com.example.Draw"}, {"title", "Open diagram"},
+                              {"filters", filters}, {"filter", 0}, {"folder", here}});
+        QTRY_VERIFY(visible("portalSheet"));
+        QTRY_VERIFY(visible("portalRow-draw.drawio"));
+        QVERIFY(!find("portalRow-notes.txt"));
+        QVERIFY(find("portalRow-Sub"));
+        QCOMPARE(text("portalOk"), "Open");
+        QTest::qWait(300);
+        screenshot("portal-open");
+        QVERIFY(QMetaObject::invokeMethod(find("portalType"), "pick", Q_ARG(QVariant, 1)));
+        QTRY_VERIFY(visible("portalRow-notes.txt"));
+        QVERIFY(QMetaObject::invokeMethod(find("portalType"), "pick", Q_ARG(QVariant, 0)));
+        QTRY_VERIFY(!find("portalRow-notes.txt"));
+        QTest::qWait(600);
+        clickItem("portalRow-Sub");
+        QTRY_VERIFY(visible("portalRow-inner.drawio"));
+        QTest::qWait(600);
+        clickItem("crumb-Portal test");
+        QTRY_VERIFY(visible("portalRow-draw.drawio"));
+        QTest::qWait(600);
+        clickItem("portalOk"); // Nothing is chosen yet.
+        QVERIFY(visible("portalSheet"));
+        QVERIFY(text("portalProblem").contains("Choose"));
+        QCOMPARE(finished.count(), 1);
+        QTest::qWait(600);
+        clickItem("portalRow-draw.drawio");
+        QTest::qWait(600);
+        clickItem("portalOk");
+        QCOMPARE(finished.count(), 2);
+        QCOMPARE(finished.last().at(0).toInt(), open);
+        QCOMPARE(finished.last().at(1).toInt(), 0);
+        QCOMPARE(finished.last().at(2).toStringList(), QStringList{uri("draw.drawio")});
+        QTRY_VERIFY(!visible("portalSheet"));
+
+        // Saving: the name is asked for, and writing over a file is warned about.
+        ask({{"kind", "save"}, {"appId", "com.example.Draw"}, {"name", "draw.drawio"}, {"folder", here}});
+        QTRY_VERIFY(visible("portalName"));
+        QCOMPARE(find("portalNameInput")->property("text").toString(), "draw.drawio");
+        QCOMPARE(text("portalOk"), "Save");
+        // A second click soon after the first is a double click, which a button ignores.
+        QTest::qWait(600);
+        clickItem("portalOk");
+        QCOMPARE(finished.count(), 2);
+        QVERIFY(text("portalProblem").contains("there already"));
+        QCOMPARE(text("portalOk"), "Write over it");
+        QTest::qWait(300);
+        screenshot("portal-save");
+        QTest::qWait(600);
+        clickItem("portalOk");
+        QCOMPARE(finished.count(), 3);
+        QCOMPARE(finished.last().at(2).toStringList(), QStringList{uri("draw.drawio")});
+        QTRY_VERIFY(!visible("portalSheet"));
+
+        // A new name goes straight through, also in a folder.
+        ask({{"kind", "save"}, {"name", "Picture.drawio"}, {"folder", here + "/Sub"}});
+        QTRY_VERIFY(visible("portalName"));
+        QTest::qWait(600);
+        clickItem("portalOk");
+        QCOMPARE(finished.count(), 4);
+        QCOMPARE(finished.last().at(2).toStringList(), QStringList{uri("Sub/Picture.drawio")});
+        QTRY_VERIFY(!visible("portalSheet"));
+
+        // Esc says no, and a program that is asked twice is answered one by one.
+        const int first = ask({{"kind", "open"}, {"folder", here}});
+        const int second = ask({{"kind", "open"}, {"folder", here}});
+        QTRY_VERIFY(visible("portalSheet"));
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(finished.count(), 5);
+        QCOMPARE(finished.last().at(0).toInt(), first);
+        QCOMPARE(finished.last().at(1).toInt(), 1);
+        QTRY_VERIFY(visible("portalSheet"));
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(finished.count(), 6);
+        QCOMPARE(finished.last().at(0).toInt(), second);
+        QTRY_VERIFY(!visible("portalSheet"));
+
+        // Nothing outside the document area is ever handed out.
+        const int outside = ask({{"kind", "open"}, {"folder", here}});
+        QTRY_VERIFY(visible("portalSheet"));
+        QVERIFY(QMetaObject::invokeMethod(chooser, "answer", Q_ARG(int, outside),
+                                          Q_ARG(QStringList, QStringList{"/etc/passwd"})));
+        QCOMPARE(finished.last().at(1).toInt(), 1);
+        QVERIFY(finished.last().at(2).toStringList().isEmpty());
+        QTRY_VERIFY(visible("portalSheet")); // The window waits for its own answer.
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("portalSheet"));
+        QDir(here).removeRecursively();
+    }
+
+    // The same on the session bus, as the portal asks. It needs a bus and
+    // gdbus, so it is only run where there are both: on Linux with dbus-run-session,
+    // on the Mac with a dbus-daemon of one's own that listens on a socket, and
+    // DBUS_SESSION_BUS_ADDRESS set.
+    void theBusAsksTheDialogAndGetsTheAnswer()
+    {
+        if (!QDBusConnection::sessionBus().isConnected())
+            QSKIP("There is no session bus.");
+        const QString gdbus = QStandardPaths::findExecutable("gdbus");
+        if (gdbus.isEmpty())
+            QSKIP("gdbus is missing.");
+        QTRY_VERIFY(QDBusConnection::sessionBus().interface()->isServiceRegistered(
+                "org.freedesktop.impl.portal.desktop.albatross"));
+        const QString here = m_root + "/Bus test";
+        QVERIFY(QDir(m_root).mkpath("Bus test"));
+        const auto call = [&](const QString &method, const QString &options, const QString &handle) {
+            auto *process = new QProcess(this);
+            process->start(gdbus, {"call", "--session", "--dest",
+                                   "org.freedesktop.impl.portal.desktop.albatross",
+                                   "--object-path", "/org/freedesktop/portal/desktop",
+                                   "--method", "org.freedesktop.impl.portal.FileChooser." + method,
+                                   handle, "com.jgraph.drawio.desktop", "x11:1", "Save as", options});
+            return process;
+        };
+        const QString options = "{'modal': <true>, 'current_name': <'plan.drawio'>, "
+                                "'filters': <[('draw.io', [(uint32 0, '*.drawio'), (uint32 1, 'image/png')])]>, "
+                                "'current_filter': <('draw.io', [(uint32 0, '*.drawio')])>, "
+                                "'accept_label': <'_Save'>, "
+                                "'choices': <[('enc', 'Encoding', [('utf8', 'UTF-8'), ('l1', 'Latin-1')], 'utf8')]>, "
+                                "'current_folder': <b'" + here + "'>}";
+        QProcess *save = call("SaveFile", options, "/org/freedesktop/portal/desktop/request/1_1/t1");
+        QTRY_VERIFY(visible("portalName"));
+        QCOMPARE(find("portalNameInput")->property("text").toString(), "plan.drawio");
+        QCOMPARE(find("portalSheet")->property("folder").toString(), here);
+        QCOMPARE(text("portalOk"), "Save"); // "_Save" as GTK writes it.
+        QTest::qWait(600);
+        clickItem("portalOk");
+        QTRY_VERIFY_WITH_TIMEOUT(save->state() == QProcess::NotRunning, 10000);
+        const QString answer = QString::fromUtf8(save->readAllStandardOutput());
+        QVERIFY2(answer.contains("uint32 0") && answer.contains("plan.drawio"), qPrintable(answer));
+        QTRY_VERIFY(!visible("portalSheet"));
+        delete save;
+
+        // Said no, and given up by the program.
+        QProcess *open = call("OpenFile", "{'multiple': <true>}", "/org/freedesktop/portal/desktop/request/1_1/t2");
+        QTRY_VERIFY(visible("portalSheet"));
+        QTest::qWait(300);
+        press(Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(open->state() == QProcess::NotRunning, 10000);
+        QVERIFY2(QString::fromUtf8(open->readAllStandardOutput()).contains("uint32 1"), "no");
+        delete open;
+        QTRY_VERIFY(!visible("portalSheet"));
+        QDir(here).removeRecursively();
+    }
+
     void theDebianScriptRefusesWhatItShould()
     {
         const auto run = [](const QStringList &arguments) {
@@ -3933,21 +4118,22 @@ private slots:
         QCOMPARE(find("appName")->property("text").toString(), "Settings");
         QVERIFY(visible("settingsGlass") && visible("powerGlass"));
         QVERIFY(visible("networkGlass") && visible("batteryGlass"));
-        // In the lower left corner, the bird at the very bottom and the two
-        // buttons mirroring each other around it.
-        const QPoint bird = centreOf("logo");
-        QVERIFY(bird.x() < 100 && m_window->height() - bird.y() < 65);
-        const QPoint toSettings = centreOf("app-Settings") - bird;
-        const QPoint toPower = centreOf("powerButton") - bird;
-        QVERIFY(qAbs(toSettings.x() + toPower.y()) <= 1);
-        QVERIFY(qAbs(toSettings.y() + toPower.x()) <= 1);
+        // In the lower left corner, the name at the very bottom and the buttons
+        // in an arc over it, two mirroring the other two.
+        const QPoint middle = centreOf("logo");
+        QVERIFY(middle.x() < 200 && m_window->height() - middle.y() < 40);
+        const QPoint toSettings = centreOf("app-Settings") - middle;
+        const QPoint toPower = centreOf("powerButton") - middle;
+        QVERIFY(qAbs(toSettings.x() + toPower.x()) <= 1);
+        QVERIFY(qAbs(toSettings.y() - toPower.y()) <= 1);
+        QVERIFY(centreOf("app-Settings").x() - 32 > 0); // Whole on the screen.
         // The pointer may still rest on the power button from before.
         QCOMPARE(find("powerButton")->property("sweep").toReal(), 0.0);
-        // Between them the other two, which mirror each other too.
-        const QPoint toNetwork = centreOf("network") - bird;
-        const QPoint toBattery = centreOf("battery") - bird;
-        QVERIFY(qAbs(toNetwork.x() + toBattery.y()) <= 1);
-        QVERIFY(qAbs(toNetwork.y() + toBattery.x()) <= 1);
+        const QPoint toNetwork = centreOf("network") - middle;
+        const QPoint toBattery = centreOf("battery") - middle;
+        QVERIFY(qAbs(toNetwork.x() + toBattery.x()) <= 1);
+        QVERIFY(qAbs(toNetwork.y() - toBattery.y()) <= 1);
+        QVERIFY(toNetwork.y() < toSettings.y());
         screenshot("settings-highlighted");
         // Along the arc from Settings to power.
         press(Qt::Key_Down);
@@ -3968,6 +4154,28 @@ private slots:
         QCOMPARE(opened(), "Settings");
         closeWithEscape();
         QCOMPARE(opened(), "");
+
+        // Space presses none of them: it opens the search.
+        for (int down = 0; down < 4; ++down) {
+            goTo("app-Terminal");
+            press(Qt::Key_Left);
+            for (int i = 0; i < down; ++i)
+                press(Qt::Key_Down);
+            press(Qt::Key_Space);
+            QCOMPARE(focused(), "searchInput");
+            QCOMPARE(opened(), "");
+            QCOMPARE(text("searchInput"), "");
+            press(Qt::Key_Escape);
+        }
+        // Also with the choices around the power button unfolded.
+        goTo("app-Tick Tock");
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("power-logout"));
+        press(Qt::Key_Space);
+        QCOMPARE(focused(), "searchInput");
+        QTRY_VERIFY(!visible("power-logout"));
+        press(Qt::Key_Escape);
 
         // Holding them moves nothing.
         const QPoint place = centreOf("app-Settings");
@@ -4787,6 +4995,9 @@ private slots:
         m_window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(m_window));
         QTRY_VERIFY(find("profile-Ada"));
+        // Drawn without a graphics card, as here and in a virtual machine, the
+        // film cannot be shown, and must not leave the screen white meanwhile.
+        QVERIFY(!login->property("filming").toBool());
         // Others are added in Settings, so there is no button for it here.
         QVERIFY(!find("addProfile"));
         QCOMPARE(find("profileList")->property("activeFocus").toBool(), true);
@@ -4897,11 +5108,9 @@ private slots:
         Profiles profiles;
         QCOMPARE(profiles.create("Ada", "secret"), QString());
         QVERIFY(profiles.logIn(profiles.list().first().toMap().value("id").toString(), "secret"));
-        QSignalSpy restarts(&m_engine, &QQmlEngine::exit);
-        QObject::disconnect(&m_engine, &QQmlEngine::exit, QCoreApplication::instance(), nullptr);
 
         clickApp("app-Settings");
-        QTRY_VERIFY(find("topic-Profile") && visible("logOut"));
+        QTRY_VERIFY(find("topic-Profile") && visible("changePicture"));
         QTRY_VERIFY(visible("profileBlock"));
         QCOMPARE(text("profileCount"), "1 of 5 profiles.");
         QVERIFY(!visible("ownerOnly"));
@@ -4911,7 +5120,6 @@ private slots:
         // cannot be pressed. The fields are in a window that it opens.
         QVERIFY(!visible("newName"));
         press(Qt::Key_Right);
-        press(Qt::Key_Down);
         press(Qt::Key_Down);
         press(Qt::Key_Down);
         QTRY_COMPARE(focused(), "addProfile");
@@ -4999,9 +5207,8 @@ private slots:
         QTRY_VERIFY(!find("profileEntry-Ben"));
         QTRY_COMPARE(focused(), "addProfile");
 
-        clickItem("logOut");
-        QTRY_COMPARE(restarts.size(), 1);
         closeWithEscape();
+        profiles.logOut();
         qunsetenv("ALBATROSS_BASE_HOME");
         qputenv("HOME", home);
     }
@@ -5015,14 +5222,13 @@ private slots:
         Profiles profiles;
         QCOMPARE(profiles.create("Ada", "secret"), QString());
         QVERIFY(profiles.logIn(profiles.list().first().toMap().value("id").toString(), "secret"));
-        QSignalSpy restarts(&m_engine, &QQmlEngine::exit);
-        QObject::disconnect(&m_engine, &QQmlEngine::exit, QCoreApplication::instance(), nullptr);
 
         clickApp("app-Settings");
-        QTRY_VERIFY(find("topic-Profile") && visible("logOut"));
+        QTRY_VERIFY(find("topic-Profile") && visible("changePicture"));
+        // Logging out is done with the power button, not here.
+        QVERIFY(!find("logOut"));
+        QVERIFY(visible("ownBlock") && visible("profileBlock"));
         press(Qt::Key_Right);
-        QCOMPARE(focused(), "logOut");
-        press(Qt::Key_Down);
         QCOMPARE(focused(), "changePicture");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "changePassword");
@@ -5073,11 +5279,12 @@ private slots:
         QCOMPARE(chosen.value("glyph").toString(), "heart");
         QCOMPARE(chosen.value("tint").toString(), "#3a78d8");
         QCOMPARE(find("profilePicture")->property("kind").toString(), "icon");
+        // The same picture stands for Profile among the topics.
+        QCOMPARE(find("topicPicture")->property("kind").toString(), "icon");
+        screenshot("profile-blocks");
 
-        clickItem("logOut");
-        QTRY_COMPARE(restarts.size(), 1);
-        QVERIFY(qEnvironmentVariableIsEmpty("ALBATROSS_PROFILE"));
         closeWithEscape();
+        profiles.logOut();
         qunsetenv("ALBATROSS_BASE_HOME");
         qputenv("HOME", home);
     }
@@ -5326,6 +5533,52 @@ private slots:
         QCOMPARE(opened(), "");
         goTo("app-Tick Tock");
         screenshot("night");
+    }
+
+    // Under Controls the wheel can be turned round. It is written into the
+    // window manager's settings, here a copy of those that are installed.
+    void settingsTurnTheScrollingRound()
+    {
+        QTemporaryDir folder;
+        const QString path = folder.filePath("rc.xml");
+        QVERIFY(QFile::copy(ALBATROSS_SOURCE "/distro/package/rc.xml", path));
+        qputenv("ALBATROSS_LABWC", folder.path().toLocal8Bit());
+        qunsetenv("LABWC_PID");
+        const auto written = [path] {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray before = written();
+
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Controls");
+        // The arrows go down from the choices to the switch.
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "choice-0.8");
+        for (int i = 0; i < 3; ++i)
+            press(Qt::Key_Down);
+        QCOMPARE(focused(), "toggle-reverseScroll");
+        QCOMPARE(written(), before);
+        press(Qt::Key_Return);
+        QVERIFY(written().contains("<naturalScroll>yes</naturalScroll>"));
+        QVERIFY(written().contains("A-Tab")); // The rest is as it was.
+        screenshot("settings-controls");
+        // Turned back, "no" is written out, or the mouse would stay turned.
+        press(Qt::Key_Return);
+        QVERIFY(written().contains("<naturalScroll>no</naturalScroll>"));
+        QCOMPARE(written().count("<libinput>"), 1);
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "choice-2");
+
+        for (const char *topic : {"About", "Appearance", "Diggy", "Emails", "Squid",
+                                  "App stores", "Search", "Privacy"}) {
+            clickItem(qPrintable(QStringLiteral("topic-%1").arg(topic)));
+            QTest::qWait(300);
+            screenshot(qPrintable(QString("settings-%1").arg(topic).toLower().replace(' ', '-')));
+        }
+        closeWithEscape();
+        qunsetenv("ALBATROSS_LABWC");
     }
 
     void addressBarTellsAddressesFromSearches_data()
@@ -5584,14 +5837,44 @@ private slots:
         QTRY_COMPARE(m_urls, QStringList{"https://duckduckgo.com/?q=gull c%2B%2B"});
         backHome();
 
-        // Turned off under Search in Settings, nothing is sent.
+        // Under Search in Settings, Google can be chosen instead. The arrows
+        // reach it from the switch above.
         auto *prefs = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
+        clickApp("app-Settings");
+        QTRY_VERIFY(find("topic-Search"));
+        clickItem("topic-Search");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "toggle-webSearch");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "choice-duckduckgo");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "choice-google");
+        press(Qt::Key_Return);
+        QCOMPARE(prefs->property("searchEngine").toString(), "google");
+        QVERIFY(text("searchExplanation").contains("sent to Google"));
+        screenshot("settings-search");
+        press(Qt::Key_Up);
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "toggle-webSearch");
+        backHome();
+        asked.clear();
+        press(Qt::Key_Space);
+        type("gull");
+        QTRY_VERIFY(find("result-4"));
+        QCOMPARE(asked, QStringList{"/ac/?client=firefox&ie=utf-8&oe=utf-8&q=gull"});
+        m_urls.clear();
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(m_urls, QStringList{"https://www.google.com/search?q=gull c%2B%2B"});
+        backHome();
+
+        // Turned off under Search in Settings, nothing is sent.
         clickApp("app-Settings");
         QTRY_VERIFY(find("topic-Search"));
         clickItem("topic-Search");
         clickItem("toggle-webSearch");
         QVERIFY(!prefs->property("webSearch").toBool());
-        screenshot("settings-search");
+        QVERIFY(!visible("choice-google"));
         backHome();
         asked.clear();
         press(Qt::Key_Space);
@@ -5601,6 +5884,7 @@ private slots:
         QVERIFY(!find("result-0"));
         press(Qt::Key_Escape);
         prefs->setProperty("webSearch", true);
+        prefs->setProperty("searchEngine", "duckduckgo");
         qputenv("ALBATROSS_SUGGEST_URL", "none");
     }
 

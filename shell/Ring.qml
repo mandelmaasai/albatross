@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// The app icons in a ring, and the bird in the lower left corner of the window
-// with the name of what is highlighted above it. Exactly one icon is
+// The app icons in a ring, and a black half circle at the lower left of the window
+// with the name of what is highlighted in it, above "albatross". Exactly one icon is
 // highlighted. An icon that is held can be moved.
 Item {
     id: ring
@@ -25,16 +25,15 @@ Item {
     readonly property real radiusX: 330
     readonly property real radiusY: 250
 
-    // The window's lower left corner, in these coordinates. The circle around
-    // the bird is centred so near it that its left and lower edges are outside
-    // the window, and the name under the bird is at the very bottom. Settings
-    // and the power button are around it.
+    // The window's lower left corner, in these coordinates. The half circle stands
+    // on the lower edge, far enough in that Settings, the network, the battery and
+    // power have room in an arc around it.
     property point corner: Qt.point(0, height)
-    readonly property point hubCentre: Qt.point(corner.x + 86, corner.y - 43)
-    readonly property real hubRadius: 85
+    readonly property point hubCentre: Qt.point(corner.x + 180, corner.y)
+    readonly property real hubRadius: 120
 
     // Set when the highlight is on something else than the icons; what that
-    // calls itself is then written above the bird.
+    // calls itself is then written in the half circle.
     property string elsewhere
 
     // Where icons have been moved to, by name.
@@ -276,14 +275,14 @@ Item {
     }
 
     // Keeps a place on the screen, clear of the search box at the top, and of
-    // the corner with the bird and the buttons around it.
+    // the corner with the half circle and the buttons around it.
     function allowed(at) {
         let x = Math.max(50, Math.min(width - 50, at.x))
         let y = Math.max(50, Math.min(height - 50, at.y))
         if (Math.abs(x - width / 2) < 160)
             y = Math.max(105, y)
-        const right = corner.x + 320
-        const top = corner.y - 270
+        const right = corner.x + 390
+        const top = corner.y - 235
         if (x < right && y > top) {
             // Out the shorter way.
             if (right - x < y - top)
@@ -384,62 +383,36 @@ Item {
         onClicked: ring.closeFan()
     }
 
-    Glass {
-        objectName: "frost"
-        picture: ring.backdrop
-        center: ring.hubCentre
+    // Only its upper half is on the screen.
+    Rectangle {
+        objectName: "hub"
+        x: ring.hubCentre.x - ring.hubRadius
+        y: ring.hubCentre.y - ring.hubRadius
+        width: 2 * ring.hubRadius
+        height: width
         radius: ring.hubRadius
+        color: "black"
     }
 
-    // The circle round the bird: a thin ring in the blue of the logo, and a
-    // short stretch of its red.
-    Canvas {
-        objectName: "logoRing"
-        x: ring.hubCentre.x - 60
-        y: ring.hubCentre.y - 60
-        width: 120
-        height: 120
-        // Drawn as fine as the screen shows it, so that the line is not blurred.
-        readonly property real fine: Pixels.stage * Screen.devicePixelRatio
-        canvasSize: Qt.size(width * fine, height * fine)
-        onFineChanged: requestPaint()
-        onPaint: {
-            const context = getContext("2d")
-            context.reset()
-            context.scale(fine, fine)
-            context.clearRect(0, 0, width, height)
-            context.lineCap = "round"
-            context.lineWidth = 2.2
-            context.strokeStyle = "#12409e"
-            context.beginPath()
-            context.arc(60, 60, 53, 0, 2 * Math.PI)
-            context.stroke()
-            context.lineWidth = 4.2
-            context.strokeStyle = "#e3557e"
-            context.beginPath()
-            context.arc(60, 60, 53, -1.5, -0.25)
-            context.stroke()
-        }
-    }
-
-    // The short logo, the bird alone, in the middle of the circle. It is a window:
-    // through the bird the background picture is seen, sharp.
-    Frost {
+    // The name, written out in white at the bottom of it.
+    Image {
         objectName: "logo"
         x: ring.hubCentre.x - width / 2
-        y: ring.hubCentre.y - height / 2
-        width: 63
-        height: 71
-        backdrop: ring.backdrop
-        source: ring.backdrop ? Qt.resolvedUrl(ring.backdrop.source) : ""
-        mask: Qt.resolvedUrl("images/short_logo.png")
+        y: ring.hubCentre.y - height - 16
+        width: 140
+        height: 24
+        source: "images/wordmark.png"
+        sourceSize: Qt.size(width * Pixels.stage, height * Pixels.stage)
+        fillMode: Image.PreserveAspectFit
+        smooth: true
     }
 
     ArcText {
         objectName: "appName"
         center: ring.hubCentre
-        radius: 71
-        pixelSize: 16
+        radius: 100
+        pixelSize: 17
+        color: Theme.onDark
         text: ring.elsewhere !== "" ? ring.elsewhere
               : ring.fanCurrent >= 0
               ? (ring.fanItems[ring.fanCurrent].path === "" ? ring.apps[ring.fanIndex].newLabel
@@ -451,8 +424,9 @@ Item {
     ArcText {
         objectName: "dateLabel"
         center: ring.hubCentre
-        radius: 59
-        pixelSize: 12
+        radius: 80
+        pixelSize: 13
+        color: Theme.onDark
         visible: ring.onClock && ring.elsewhere === "" && ring.fanCurrent < 0
         text: ring.now.toLocaleDateString(Qt.locale("en_GB"), "dddd d MMMM")
     }

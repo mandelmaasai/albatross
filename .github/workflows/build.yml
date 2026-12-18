@@ -81,6 +81,8 @@ jobs:
           test -x /usr/libexec/albatross/volume
           test -f /usr/share/polkit-1/rules.d/50-albatross.rules
           test -f /usr/share/albatross/release-signers
+          test -f /usr/share/xdg-desktop-portal/portals/albatross.portal
+          test -f /usr/share/xdg-desktop-portal/albatross-portals.conf
           test -f /etc/albatross/greetd.toml
           test -f /usr/lib/systemd/system/greetd.service.d/albatross.conf
           test "$(stat -c '%U %a' /etc/sudoers.d/albatross)" = "root 440"

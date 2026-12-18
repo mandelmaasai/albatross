@@ -1,0 +1,51 @@
+import QtQuick
+
+// A part of a page in Settings, on a card of its own with a picture and a heading,
+// as on the system card in Moleant Discover.
+Rectangle {
+    id: block
+
+    property alias title: heading.text
+    property url icon
+    // The room there is for what lies on the card.
+    readonly property real contentWidth: column.width
+    default property alias content: body.data
+
+    height: column.height + 32
+    radius: 6
+    color: Theme.panel
+    border.color: Theme.line
+    border.width: 2
+
+    Column {
+        id: column
+
+        x: 16
+        y: 16
+        width: parent.width - 32
+        spacing: 16
+
+        Row {
+            spacing: 12
+
+            Image {
+                source: block.icon
+                sourceSize: Qt.size(48, 48)
+            }
+            Text {
+                id: heading
+
+                anchors.verticalCenter: parent.verticalCenter
+                color: Theme.text
+                font.pixelSize: 22
+                font.bold: true
+            }
+        }
+        Column {
+            id: body
+
+            width: parent.width
+            spacing: 12
+        }
+    }
+}

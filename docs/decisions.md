@@ -37,12 +37,12 @@ The prototype on Mac shows web pages inside its own window with Apple's web engi
 | An albatross button in every app instead of Home and close buttons | One way back that looks the same everywhere |
 | To close, hold Esc or the albatross button for 1.3 seconds; letting go cancels | Nothing closes by accident, and it works the same with keyboard, mouse and touch |
 | The time is shown in the Clock icon, the date under the bird when Clock is highlighted | A calmer home screen |
-| Web has DuckDuckGo's own icon | Shows where it goes |
+| Web has Firefox's icon (2026-12-18; before that DuckDuckGo's). The search engine in Firefox is still DuckDuckGo | The developer's choice: it shows which program opens |
 | Writer saves HTML files marked as made by Albatross | Opens in any browser, and other HTML files are never rewritten |
 | Pictures are stored inside the document, and pasted or opened text may not fetch anything | A document is complete in itself and causes no network traffic |
 | New documents are created in Files | One place for files |
 
-The DuckDuckGo icon (`shell/images/apps/duckduckgo.png`) is their trademark, downloaded unchanged from duckduckgo.com. Check their terms before Albatross is given to the public.
+The icons of Firefox (`shell/images/apps/firefox.png`, from Mozilla's source code), DuckDuckGo (`shell/images/apps/duckduckgo.png`, from duckduckgo.com) and Google (`shell/images/services/google.svg`, drawn after theirs) are trademarks. The first two are unchanged. Check their terms before Albatross is given to the public.
 
 ## 2026-12-12: Documents, Inky and Tick Tock
 
@@ -467,3 +467,50 @@ Not tried on Linux: `activate` and `close` of other windows through labwc (only 
 
 What is typed in the box is then sent to DuckDuckGo, also the name of one's own file. It is listed in `docs/privacy.md`.
 
+## 2026-12-18: Google in the search, the Profile page and the film
+
+| Decision | Reason |
+|---|---|
+| Under **Settings, Search** one can choose **DuckDuckGo** or **Google** for the suggestions, and a chosen one opens in the browser with the same. DuckDuckGo from the start. The page says that Google can collect data | The developer's wish. Nothing goes to Google unless it is chosen |
+| The **Log out** button is gone from **Settings, Profile**. One logs out with the power button on the home screen | The developer's choice: one place is enough |
+| The Profile page has two blocks, **Your profile** and **Profiles on this computer**, each on a card with a picture and a heading (`SettingsBlock.qml`) | As the system card in Moleant Discover: what is one's own and what is about everybody is told apart |
+| The picture of the one who is logged in stands for **Profile** in the list to the left | One sees at once whose settings these are |
+| Without a graphics card the film at login is not loaded, and the background is there at once. Where it is played, the white behind it comes only with its first picture | Qt's software drawing, used in virtual machines, shows no video: the screen was white for as long as the film lasted |
+
+**Not done:** for the same reason a GIF in Squid is probably not seen without a graphics card. This has not been tried.
+
+## 2026-12-18: Blocks in Settings, and which way the wheel scrolls
+
+| Decision | Reason |
+|---|---|
+| Every page of Settings is made of the same blocks as Profile: a card with a picture and a heading for each thing | The developer liked the Profile page. It looks the same everywhere, and what belongs together is seen |
+| The arrows move among the choices on every page: Down and Right forward, Up back, and Left to the topics | Before, only some choices could be reached without Tab |
+| **Settings, Controls, Mouse** has **Scroll the other way**. Off from the start, which is Debian's way | The wheel moved the page the wrong way for the developer |
+| It is set in the window manager (libinput's natural scrolling), so it goes for every program, also Firefox, and for a touchpad. `distro/package/session` copies `rc.xml` to `~/.config/albatross/labwc` at each login, and Albatross writes the choice there and asks labwc to read it again (`src/scrolling.cpp`) | Turning it in Albatross only would leave the browser as it was. The system's `rc.xml` is for all, and each profile has its own choice |
+| The login screen is not turned, and neither is a run that does not go through `session` (the Mac, `labwc -s` in `distro/vm`) | There is no copy to write in |
+
+**Not tried on Linux:** that labwc turns the wheel after `--reconfigure`, with a mouse, a touchpad and in a virtual machine.
+
+## 2026-12-18: Space is only the search
+
+| Decision | Reason |
+|---|---|
+| On the home screen **Space** opens the search, wherever the highlight is: an icon, a group that is open, an icon being moved, or Settings, the network, the battery and power by the bird. **Enter** presses them. An icon being moved goes back to where it was | The developer's choice: one key, one thing |
+
+## 2026-12-18: The corner of the home screen
+
+| Decision | Reason |
+|---|---|
+| The frosted circle with the bird in the lower left corner is now a **black half circle** standing on the lower edge, with **albatross** written out in white at the bottom, and the name of what is highlighted and the date in white above it. Settings, the network, the battery and power lie in an arc over it | The developer was not pleased with the large circle. The whole arc has room, and white on black is easy to read on every background |
+
+
+## 2026-12-18: Open and Save for programs from Flathub
+
+| Decision | Reason |
+|---|---|
+| When a program from Flathub asks to open or save a file, the window is Albatross's (`shell/PortalDialog.qml`), not GTK's. It is done as a backend of `xdg-desktop-portal` for the one interface `org.freedesktop.impl.portal.FileChooser`: the shell takes the name `org.freedesktop.impl.portal.desktop.albatross` on the session bus (`shell/src/filechooser.cpp`, Qt D-Bus), and `albatross-portals.conf` says that Albatross answers it and GTK's backend answers the rest (printing and so on) | The developer saw GTK's own window in draw.io, which does not look like Albatross and cannot be used with touch or a gamepad. The portal was already running, with GTK's backend (about 43 MB of memory) |
+| The window shows only the document area, `~/Albatross`, even if the program asks for another folder, and hands out nothing outside it | It is all the program may see (`flatpak override`), and the only other way to a file is this window. The portal passes on what is chosen |
+| The window is part of the shell, on its main surface. When the program's window is in front, Albatross is brought to the front for it, and the program's window is brought back when the window is answered or closed. Several requests are shown one by one. Esc says no | It uses what exists (the switching between windows) and is tested on the Mac. A window over the program's own, seen through, would need the layer shell and more testing in the virtual machine, and can come later |
+| Open: a list of the folder with a type filter (if the program gives some, also by file kind), one file or several (✓), or a folder. Save: a name, with a warning and a button **Write over it** (reddish) if the file is there already. Plain words as in the rest of the interface | The same rules as for the rest of the interface. A program that is asked to save over something must not do it by mistake |
+| `xdg-desktop-portal` and `xdg-desktop-portal-gtk` are named in the package and in the ISO lists, and Qt D-Bus (`Qt6::DBus`) is a new library for the shell | The portal was installed by Flatpak's dependencies only. GTK's backend stays for the other portals until it has been tried to remove it, which would give back its memory |
+| Not done yet: programs from Debian that are not shut in (GTK ones can be sent to the portal with `GTK_USE_PORTAL=1`, which depends on each program), a new folder in the window, and the other portals (links, appearance, printing) | Step by step |

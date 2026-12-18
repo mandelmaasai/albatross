@@ -281,7 +281,7 @@ Window {
                 kind: "other", id: found.id, used: found.used, current: found.front, thumb: "",
                 // A page is known by its title, as in a browser's own tabs.
                 name: found.title !== "" ? found.title : web ? "Web" : found.appId,
-                picture: "images/apps/" + (web ? "duckduckgo.png" : "software.svg")
+                picture: "images/apps/" + (web ? "firefox.png" : "software.svg")
             }
         }))
         entries.sort((a, b) => b.used - a.used)
@@ -462,11 +462,13 @@ Window {
         backToDeck = false
         if (found.kind === "app")
             open(found.app)
-        else if (found.kind === "web")
-            // The browser, with what DuckDuckGo finds.
-            open({ name: "Web", icon: "duckduckgo.png", view: "web",
-                   url: "https://duckduckgo.com/?q=" + encodeURIComponent(found.name) })
-        else if (found.kind === "setting")
+        else if (found.kind === "web") {
+            // The browser, with what is found by the one chosen under Settings, Search.
+            const address = Prefs.searchEngine === "google" ? "https://www.google.com/search?q="
+                                                            : "https://duckduckgo.com/?q="
+            open({ name: "Web", icon: "firefox.png", view: "web",
+                   url: address + encodeURIComponent(found.name) })
+        } else if (found.kind === "setting")
             open({ name: "Settings", view: "settings", topic: found.topic })
         else
             open({ name: "Diggy", view: "files", path: found.path })
@@ -546,7 +548,12 @@ Window {
     }
 
     // Installed, Albatross is all there is on the screen.
+    // Which way the mouse wheel moves a page, set in the window manager.
+    readonly property bool reverseScroll: Prefs.reverseScroll
+    onReverseScrollChanged: Scrolling.setReversed(reverseScroll)
+
     Component.onCompleted: {
+        Scrolling.setReversed(reverseScroll)
         moveSavedNames()
         // Asks only the computer, which apps there are.
         Flathub.refresh()
@@ -758,11 +765,19 @@ Window {
         }
 
         Keys.onPressed: event => {
+            // On the home screen Space opens the search, wherever the highlight
+            // is: nothing else there is pressed with it.
+            if (event.key === Qt.Key_Space && window.openedApp === "") {
+                if (!event.isAutoRepeat)
+                    search.open()
+                event.accepted = true
+                return
+            }
             if (window.openedApp !== "") {
                 if (!event.isAutoRepeat && event.key === Qt.Key_Escape)
                     placeholderHome.startClosing()
                 else if (!event.isAutoRepeat && (event.key === Qt.Key_Return
-                         || event.key === Qt.Key_Enter || event.key === Qt.Key_Space))
+                         || event.key === Qt.Key_Enter))
                     window.goHome()
                 event.accepted = true
                 return
@@ -782,7 +797,6 @@ Window {
                     break
                 case Qt.Key_Return:
                 case Qt.Key_Enter:
-                case Qt.Key_Space:
                     if (!event.isAutoRepeat)
                         ring.activate()
                     break
@@ -801,7 +815,6 @@ Window {
                 case Qt.Key_Escape: ring.moved = -1; break
                 case Qt.Key_Return:
                 case Qt.Key_Enter:
-                case Qt.Key_Space:
                     if (!event.isAutoRepeat)
                         ring.drop()
                     break
@@ -836,10 +849,6 @@ Window {
                     stage.pressing = true
                     hold.restart()
                 }
-                break
-            case Qt.Key_Space:
-                if (!event.isAutoRepeat)
-                    search.open()
                 break
             case Qt.Key_F11:
                 window.visibility = window.visibility === Window.FullScreen
@@ -1208,6 +1217,87 @@ Window {
                 item.open()
         }
         // qmllint enable missing-property
+    }
+
+    // A program from Flathub asks to open or save a file. Albatross comes in
+    // front for it, and the program's window is brought back when it is answered.
+    property int portalFrom: 0
+    property var portalQueue: []
+    property int portalShown: 0
+
+    function portalName(appId) {
+        const app = Flathub.installed.find(found => found.id === appId)
+        return app ? app.name : ""
+    }
+
+    function askForFile(request) {
+        if (portalShown !== 0) {
+            portalQueue = portalQueue.concat([request])
+            return
+        }
+        const front = OtherWindows.list.find(found => found.front)
+        if (front && portalFrom === 0)
+            portalFrom = front.id
+        if (front) {
+            OtherWindows.showAlbatross()
+            window.requestActivate()
+        }
+        portalShown = request.id
+        portalLoader.active = true
+        portalLoader.item.begin(request, portalName(request.appId))
+    }
+
+    // The dialog was answered, or the program gave up.
+    function portalDone() {
+        portalShown = 0
+        if (portalQueue.length > 0) {
+            const next = portalQueue[0]
+            portalQueue = portalQueue.slice(1)
+            Qt.callLater(() => window.askForFile(next))
+            return
+        }
+        Qt.callLater(() => {
+            // Another program may have asked in the meantime.
+            if (portalShown !== 0)
+                return
+            portalLoader.active = false
+            if (portalFrom !== 0)
+                OtherWindows.activate(portalFrom)
+            portalFrom = 0
+        })
+    }
+
+    Connections {
+        target: FileChooser
+
+        function onAsked(request) {
+            window.askForFile(request)
+        }
+
+        function onWithdrawn(id) {
+            if (id === window.portalShown && portalLoader.item)
+                portalLoader.item.cancel()
+            else
+                window.portalQueue = window.portalQueue.filter(request => request.id !== id)
+        }
+    }
+
+    Loader {
+        id: portalLoader
+
+        anchors.fill: parent
+        z: 50
+        active: false
+        sourceComponent: PortalDialog {
+            onChosen: (id, paths) => {
+                FileChooser.answer(id, paths)
+                window.portalDone()
+            }
+            onCancelled: id => {
+                FileChooser.cancel(id)
+                window.portalDone()
+            }
+        }
     }
 
     Switcher {

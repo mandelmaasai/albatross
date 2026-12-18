@@ -16,6 +16,9 @@ install(FILES ${files}/release-signers DESTINATION share/albatross)
 install(FILES ${files}/../../shell/fonts/OFL.txt
         DESTINATION share/albatross RENAME poppins-OFL.txt)
 install(FILES ${files}/network.rules DESTINATION share/polkit-1/rules.d RENAME 50-albatross.rules)
+# Open and Save for programs from Flathub is answered by Albatross, not by GTK.
+install(FILES ${files}/portal/albatross.portal DESTINATION share/xdg-desktop-portal/portals)
+install(FILES ${files}/portal/albatross-portals.conf DESTINATION share/xdg-desktop-portal)
 install(FILES ${files}/rc.xml DESTINATION /etc/albatross/labwc)
 install(FILES ${files}/greetd.toml DESTINATION /etc/albatross)
 install(FILES ${files}/grub.cfg DESTINATION /etc/default/grub.d RENAME albatross.cfg)
@@ -54,7 +57,7 @@ set(needs
     network-manager wpasupplicant pipewire pipewire-pulse pipewire-alsa wireplumber
     # Apps from Flathub, and pictures for the apps from Debian (apt then fetches
     # AppStream's data with its lists).
-    flatpak appstream
+    flatpak appstream xdg-desktop-portal xdg-desktop-portal-gtk
     # For updates: fetching them and checking their signature.
     curl openssh-client)
 list(JOIN needs ", " CPACK_DEBIAN_PACKAGE_DEPENDS)

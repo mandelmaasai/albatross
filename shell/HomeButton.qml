@@ -18,6 +18,8 @@ Item {
     // there also shows the highlight. The circle then appears only when held.
     property bool bare: false
     property bool escapeHolds: true
+    // Not on the home screen, where Space opens the search.
+    property bool spaceHolds: true
     readonly property alias pointedAt: area.containsMouse
 
     // A button that also takes a short press shares its screen with other things
@@ -66,7 +68,7 @@ Item {
 
     function holds(key) {
         return (escapeHolds && key === Qt.Key_Escape) || key === Qt.Key_Return
-                || key === Qt.Key_Enter || key === Qt.Key_Space
+                || key === Qt.Key_Enter || (spaceHolds && key === Qt.Key_Space)
     }
 
     implicitWidth: 52
