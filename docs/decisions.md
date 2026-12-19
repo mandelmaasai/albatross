@@ -560,3 +560,16 @@ What is typed in the box is then sent to DuckDuckGo, also the name of one's own 
 | Files on cloud drives have no preview and no **Open with…** | They would have to be fetched first. **Copy to this computer** gives both |
 
 Not tried on Linux: opening a file in a real app. Pictures that Qt cannot read, such as HEIC and, without `qt6-image-formats-plugins`, WebP, are shown with their details only.
+
+## 2026-12-19: Steam
+
+| Decision | Reason |
+|---|---|
+| Under Settings, App stores, **Steam** is a switch of its own, off from the start. Turning it on opens a window that says how large it is and what it means, and nothing is downloaded before **OK** | The developer's idea. Steam is large and closed, and goes against the principles if it comes unasked |
+| Steam comes from Flathub (`com.valvesoftware.Steam`), not Debian's `steam-installer` | Debian's is in `contrib`, which the Debian store does not allow, and needs 32-bit packages added to the whole system. Flathub brings them in a runtime of its own, and Steam is shut in as other apps from there. The package is not made by Valve |
+| The switch shows only on x86 | Steam is not made for ARM, so it cannot be tried in the virtual machine on the Mac |
+| The sizes in the window (about 1 GB to download, 3 GB of room) are written in, not asked of Flathub | Asking would contact Flathub before the user has said yes, and Flathub only knows the first part: Steam fetches the rest itself. **Estimated, not measured.** Flathub says the package and its runtime are about 320 MB to download and 780 MB on the disk, before 32-bit libraries, drivers and Steam's own program |
+| Turning it off removes Steam and keeps the downloaded games | Games are large to fetch again, and nothing the user has is deleted without being asked. But the room they take is not freed |
+
+Not tried with the real Steam, which needs an x86 computer. To try there: that it is added and starts with the limits on apps; that the sizes hold; a controller in Big Picture; that the albatross strip can be reached over a game that fills the screen; that closing really ends Steam, which tends to go on in the background when its window is closed; a Windows game through Proton; and memory use.
+

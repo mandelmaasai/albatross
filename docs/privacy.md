@@ -50,6 +50,17 @@ An installed app is made by someone else and makes its own connections, which Al
 
 Before an app is installed or opened, Albatross limits what it reaches: of the user's files only `~/Albatross`, and no talking to other programs on the computer's message buses. This keeps a well-behaved app away from accounts, chats and settings. It is not a promise against an app that is made to get out.
 
+### Steam
+
+Only on x86. Off until Steam is turned on under Settings, App stores, and OK is pressed in the window that follows. Looking at that window contacts nothing. Steam is then installed from Flathub, as any app from there, and can be used without the Flathub switch being on.
+
+| Connects to | When |
+|---|---|
+| dl.flathub.org | Adding Steam: how to reach Flathub, the Steam package and what it needs |
+| Valve's servers (among them steampowered.com, steamcommunity.com and steamcontent.com) | Whenever Steam is running: it fetches its own program the first time, and then sign-in, the shop, games, chat and updates |
+
+Steam is a closed program made by Valve. Valve sees the computer's network address and what is done in Steam, which needs an account with Valve. Albatross does not control what it sends, and the list above has not been checked against the traffic. The limits on apps from Flathub apply to it too.
+
 ### Apps from Debian
 
 Off until Debian packages is turned on under Settings, App stores. Turning it on contacts nothing, and nor does searching (which reads the lists already on the computer), looking at what is installed or opening an app. The work is done by `apt` as administrator, through `/usr/libexec/albatross/packages`, and only for the owner of the computer, with their password.

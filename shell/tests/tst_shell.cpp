@@ -1524,6 +1524,97 @@ private slots:
         qunsetenv("ALBATROSS_FLATPAK");
     }
 
+    void steamIsAddedFromSettings()
+    {
+        // A stand-in for flatpak, which writes down what it is asked.
+        const QString here = m_home.path() + "/steam";
+        QVERIFY(QDir().mkpath(here));
+        QFile file(here + "/flatpak");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("#!/bin/sh\n"
+                   "here=$(dirname \"$0\")\n"
+                   "echo \"$@\" >> \"$here/flatpak.log\"\n"
+                   "case $1 in\n"
+                   "list) [ -f \"$here/has\" ] && "
+                   "printf 'com.valvesoftware.Steam\\tSteam\\t1.0\\t54 MB\\n' ;;\n"
+                   "install) touch \"$here/has\" ;;\n"
+                   "uninstall) rm -f \"$here/has\" ;;\n"
+                   "esac\n"
+                   "exit 0\n");
+        file.close();
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_FLATPAK", file.fileName().toLocal8Bit());
+        const auto asked = [&here] {
+            QFile log(here + "/flatpak.log");
+            return log.open(QIODevice::ReadOnly) ? QString::fromUtf8(log.readAll()) : QString();
+        };
+        const auto toSteam = [this] {
+            QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+            QTest::qWait(300);
+            clickApp("app-Settings");
+            clickItem("topic-App stores");
+        };
+
+        // Steam is only made for x86, and is not offered on another processor.
+        qputenv("ALBATROSS_ARCH", "arm64");
+        toSteam();
+        QVERIFY(find("toggle-flathub"));
+        QVERIFY(!qobject_cast<QQuickItem *>(find("toggle-steam"))->isVisible());
+
+        qputenv("ALBATROSS_ARCH", "x86_64");
+        toSteam();
+        auto *steam = qobject_cast<QQuickItem *>(find("toggle-steam"));
+        QVERIFY(steam && steam->isVisible());
+        steam->forceActiveFocus();
+        QTest::qWait(200);
+
+        // It asks first, and nothing is contacted before the answer.
+        press(Qt::Key_Space);
+        QCOMPARE(focused(), "cancelSteam");
+        screenshot("steam-add");
+        press(Qt::Key_Escape);
+        QCOMPARE(focused(), "toggle-steam");
+        press(Qt::Key_Space);
+        press(Qt::Key_Return); // Cancel
+        QCOMPARE(focused(), "toggle-steam");
+        QVERIFY(!asked().contains("remote-add"));
+        QVERIFY(!asked().contains("install"));
+
+        press(Qt::Key_Space);
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "confirmSteam");
+        press(Qt::Key_Return);
+        QCOMPARE(focused(), "toggle-steam");
+        QTRY_COMPARE(text("steamNote"), "Steam is on the home screen.");
+        QVERIFY(steam->property("checked").toBool());
+        QVERIFY(asked().contains("install --user --noninteractive flathub com.valvesoftware.Steam"));
+        screenshot("steam-added");
+
+        // It has its own icon, also with Flathub's store turned off.
+        closeWithEscape();
+        QTRY_VERIFY(find("app-Steam"));
+        QVERIFY(!find("app-Apps"));
+
+        toSteam();
+        steam = qobject_cast<QQuickItem *>(find("toggle-steam"));
+        QVERIFY(steam);
+        steam->forceActiveFocus();
+        QTest::qWait(200);
+        press(Qt::Key_Space);
+        QCOMPARE(focused(), "cancelSteam");
+        screenshot("steam-remove");
+        press(Qt::Key_Right);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(asked().contains("uninstall --user --noninteractive --unused"));
+        QTRY_VERIFY(!steam->property("checked").toBool());
+        // The games are left where they are.
+        QVERIFY(!asked().contains("--delete-data"));
+        closeWithEscape();
+        QTRY_VERIFY(!find("app-Steam"));
+        qunsetenv("ALBATROSS_ARCH");
+        qunsetenv("ALBATROSS_FLATPAK");
+    }
+
     // Icons that others have made are of every shape, and are made round.
     void theIconsOfOtherAppsAreMadeRound()
     {

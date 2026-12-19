@@ -739,6 +739,52 @@ FocusScope {
                         font.pixelSize: 15
                     }
                 }
+                // Steam is one app from Flathub, with a switch of its own. It is
+                // on when Steam is on the computer.
+                SettingsBlock {
+                    id: steamBlock
+
+                    readonly property string app: "com.valvesoftware.Steam"
+                    readonly property bool installed: Flathub.installed.some(found => found.id === app)
+                    readonly property bool busy: Flathub.working === app
+                    // Added or removed from here, so that what went wrong is told.
+                    property bool asked: false
+
+                    width: parent.width
+                    visible: Flathub.steamRuns
+                    title: "Steam"
+
+                    // Above the switch, so that it is seen when the switch is in view.
+                    Text {
+                        objectName: "steamNote"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: steamBlock.busy
+                              ? (steamBlock.installed ? "Removing…"
+                                 : "Downloading… This takes a while. You can go on using the computer.")
+                              : Flathub.working !== "" ? "Wait until the other app is ready."
+                              : steamBlock.asked && Flathub.problem !== ""
+                                ? "That did not work. Check that you are online and that there is "
+                                  + "room on the computer."
+                              : steamBlock.installed ? "Steam is on the home screen."
+                              : "A shop for games. Nothing is downloaded until you say OK."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                    Toggle {
+                        id: steamToggle
+
+                        objectName: "toggle-steam"
+                        width: parent.width
+                        text: "Get games from Steam"
+                        // Already as it is going to be while the work is done.
+                        checked: steamBlock.installed !== steamBlock.busy
+                        onToggled: {
+                            if (Flathub.working === "")
+                                steamSheet.begin(steamBlock.installed)
+                        }
+                    }
+                }
             }
 
             Column {
@@ -818,6 +864,18 @@ FocusScope {
     }
 
     // Over the whole of Settings, which the page cannot be.
+    SteamSheet {
+        id: steamSheet
+
+        onAccepted: removing => {
+            steamBlock.asked = true
+            if (removing)
+                Flathub.remove(steamBlock.app)
+            else
+                Flathub.install(steamBlock.app)
+        }
+        onClosed: steamToggle.forceActiveFocus()
+    }
     PasswordSheet {
         id: passwordSheet
 

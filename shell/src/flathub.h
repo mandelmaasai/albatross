@@ -23,6 +23,8 @@ class Flathub : public QObject
     QML_SINGLETON
     // Whether flatpak is on the computer.
     Q_PROPERTY(bool available READ available CONSTANT)
+    // Whether Steam can be had: it is only made for x86.
+    Q_PROPERTY(bool steamRuns READ steamRuns CONSTANT)
     // Each as {id, name, icon, version, size}.
     Q_PROPERTY(QVariantList installed READ installed NOTIFY installedChanged)
     // What the last search found, each as {id, name, icon, summary, installed}.
@@ -38,6 +40,7 @@ public:
     using QObject::QObject;
 
     bool available() const;
+    bool steamRuns() const;
     QVariantList installed() const { return m_installed; }
     QVariantList results() const;
     QString searched() const { return m_searched; }

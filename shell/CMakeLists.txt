@@ -80,6 +80,7 @@ qt_add_qml_module(albatross_ui
         Avatar.qml
         AvatarSheet.qml
         PasswordSheet.qml
+        SteamSheet.qml
         ScreenKeyboard.qml
         CodeSheet.qml
         DeckLever.qml

@@ -6,6 +6,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QSysInfo>
 #include <QUrl>
 
 namespace {
@@ -72,6 +73,14 @@ QList<QStringList> rows(const QString &output, int columns)
 } // namespace
 
 bool Flathub::available() const { return !program().isEmpty(); }
+
+bool Flathub::steamRuns() const
+{
+    // The tests say which kind of processor the computer has.
+    const QString own = qEnvironmentVariable("ALBATROSS_ARCH");
+    const QString processor = own.isEmpty() ? QSysInfo::currentCpuArchitecture() : own;
+    return available() && processor == QStringLiteral("x86_64");
+}
 
 void Flathub::setProblem(const QString &problem)
 {
