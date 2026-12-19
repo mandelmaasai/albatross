@@ -192,24 +192,16 @@ FocusScope {
             objectName: "pictureMove-" + picture.number
             icon: "images/editor/move.svg"
 
-            DragHandler {
-                property real fromX
-                property real fromY
-
-                target: null
-                onActiveChanged: {
-                    if (active) {
-                        fromX = picture.relX
-                        fromY = picture.relY
-                    } else {
-                        picture.edited()
-                    }
-                }
-                onTranslationChanged: {
-                    if (active)
-                        picture.moveTo(fromX + translation.x, fromY + translation.y)
-                }
+            handle: true
+            ground: picture.parent
+            property real fromX
+            property real fromY
+            onDragStarted: {
+                fromX = picture.relX
+                fromY = picture.relY
             }
+            onDragged: (across, down) => picture.moveTo(fromX + across, fromY + down)
+            onDragEnded: picture.edited()
         }
         ToolButton {
             objectName: "pictureRemove-" + picture.number

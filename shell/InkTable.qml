@@ -676,25 +676,17 @@ FocusScope {
                 event.accepted = true
             }
 
-            DragHandler {
-                property real fromX
-                property real fromY
-
-                target: null
-                onActiveChanged: {
-                    if (active) {
-                        table.finishTyping()
-                        fromX = table.relX
-                        fromY = table.relY
-                    } else {
-                        table.edited()
-                    }
-                }
-                onTranslationChanged: {
-                    if (active)
-                        table.moveTo(fromX + translation.x, fromY + translation.y)
-                }
+            handle: true
+            ground: table.parent
+            property real fromX
+            property real fromY
+            onDragStarted: {
+                table.finishTyping()
+                fromX = table.relX
+                fromY = table.relY
             }
+            onDragged: (across, down) => table.moveTo(fromX + across, fromY + down)
+            onDragEnded: table.edited()
         }
         ToolButton {
             objectName: "tableFunctions-" + table.number

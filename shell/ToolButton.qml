@@ -11,8 +11,17 @@ Rectangle {
     // Shown as switched on, like Bold when the text is bold.
     property bool checked: false
     property bool primary: false
+    // Dragged to move something. A DragHandler on a button does not do: before
+    // Qt 6.12 or so, a page that can be scrolled takes the drag for itself.
+    property bool handle: false
+    // The item in whose measures the drag is told, such as the page.
+    property Item ground: null
 
     signal clicked()
+    signal dragStarted()
+    // How far from where the button was pressed.
+    signal dragged(real across, real down)
+    signal dragEnded()
 
     implicitWidth: primary ? content.implicitWidth + 40 : 44
     implicitHeight: 44
@@ -64,6 +73,40 @@ Rectangle {
 
         anchors.fill: parent
         hoverEnabled: true
+        preventStealing: button.handle
         onClicked: button.clicked()
+
+        property point from
+        property bool dragging: false
+
+        function where(mouse) {
+            return mapToItem(button.ground, mouse.x, mouse.y)
+        }
+
+        function letGo() {
+            if (dragging) {
+                dragging = false
+                button.dragEnded()
+            }
+        }
+
+        onPressed: mouse => from = where(mouse)
+        onPositionChanged: mouse => {
+            if (!button.handle || !pressed)
+                return
+            const at = where(mouse)
+            const across = at.x - from.x
+            const down = at.y - from.y
+            // A shaky finger is not a drag.
+            if (!dragging) {
+                if (Math.hypot(across, down) < Qt.styleHints.startDragDistance)
+                    return
+                dragging = true
+                button.dragStarted()
+            }
+            button.dragged(across, down)
+        }
+        onReleased: letGo()
+        onCanceled: letGo()
     }
 }
