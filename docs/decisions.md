@@ -130,7 +130,9 @@ The icons of Firefox (`shell/images/apps/firefox.png`, from Mozilla's source cod
 | The circles are blurred glass with no colour of their own and a thin rim; the icons are thin white lines | They stand out from the picture without hiding it |
 | The faint bird in the upper left corner of the home screen is gone. The albatross buttons in the apps remain | The bird is already on the home screen |
 | Settings is no longer in the ring, and neither it nor the power button can be moved. Icons cannot be moved into that corner | What concerns the computer itself is in one place, and is always found there |
-| The power button unfolds Log out, Restart and Shut down around it, and each of them has to be held. Holding the power button itself logs out | The same hold as for closing an app, so that nothing is turned off by mistake |
+| Log out, Restart and Shut down wait behind the power button, smaller and without their symbols, with only a rim of each sticking out. A press on the button (which cannot be held) brings them out, evenly on a circle around it, and each of them has to be held | The developer's choice (2026-12-19): one can see that there is a next step. The same hold as for closing an app, so that nothing is turned off by mistake |
+| An app that is open has a thick ring of three parts around its icon, turning clockwise once in twenty seconds (it was eight, which the developer found too fast). One that plays sound sends out small notes. Both are drawn twenty times a second, and only while the home screen is seen | The developer's choice (2026-12-19). Twenty times a second is smooth enough for something this slow, and lighter on an old computer than sixty. Not measured on one |
+| What is playing is asked of PipeWire every other second with `pw-dump`, which comes with PipeWire, and only while the home screen is seen and something is open. A program is matched to its icon by what it calls itself | Nothing new to install, and nothing runs while there is nothing to show. A program that calls itself something else than expected gets no notes. Albatross's own apps play no sound. Not tried on Linux |
 | Restart and shut down use `systemctl` | It is in Debian already, and asks no administrator's password of the person at the computer |
 | Icons are moved by holding and dragging, or by holding Enter and using the arrows. One put on another changes places with it. The places are kept per profile, and Settings puts the ring back | Every way of steering can do it, and no icon can hide another |
 | Enter and Space open an icon when the key is let go | Holding the key has to be told apart from pressing it |
@@ -419,7 +421,8 @@ Not tried on Linux: `activate` and `close` of other windows through labwc (only 
 
 | Decision | Reason |
 |---|---|
-| The mail app is called **Emails**, no longer Robin Email, and has the developer's drawing of an albatross with an envelope (`shell/images/apps/email.svg`). What was saved under the old name (groups, the chosen picture and where an icon was moved to) is moved to the new one when Albatross starts | The developer's choice: a plain name that says what it is. Nobody should lose their groups or places |
+| The mail app is called **Emails**, no longer Robin Email. What was saved under the old name (groups, the chosen picture and where an icon was moved to) is moved to the new one when Albatross starts | The developer's choice: a plain name that says what it is. Nobody should lose their groups or places |
+| The icon of Emails is a large envelope with a postmark that has a flying bird in it, and the icon of Diggy a folder with papers sticking up and the shape of a mole on it (before: an albatross with an envelope, and a mole looking over a folder) | The developer's choice (2026-12-19): simpler, and seen at once to be mail and files |
 | The home screen is drawn on 1280×720 and stretched to the window. What is on it is now made as fine as it is shown: the icons (`Pixels.stage`, in steps of a half), the circle round the bird, the frosted glass (`Frost` makes its picture as fine as the screen, including the bird, through which the background is seen) and the drawn backgrounds | They were drawn at 1280×720 and then enlarged two times or more on a large screen, which made them soft |
 | **Not done:** the photograph of the aurora is 1360×768 pixels and is blurred on a large screen. It needs a larger picture, 1920×1080 or more. A 2560×1440 picture takes about 15 MB when it is open, against 4 MB for this one, so the size must be weighed against the memory goal | A small picture cannot be made sharp |
 
@@ -542,3 +545,18 @@ What is typed in the box is then sent to DuckDuckGo, also the name of one's own 
 | The language chosen there goes for every keyboard and program: it is written to the profile's `labwc/environment` as `XKB_DEFAULT_LAYOUT`, and labwc reads it again | One choice, as people expect |
 | The login screen keeps the keyboard that the computer was set up with | It belongs to nobody. A password with letters such as å is typed as on the computer's own keyboard there |
 | The setting for how long to hold to close is gone; it is always 0.8 seconds | The developer's choice |
+
+## 2026-12-19: Diggy on cards, a preview, and Open with
+
+| Decision | Reason |
+|---|---|
+| Diggy lies on cards, as the blocks in Settings (`shell/Pane.qml`): the folders, the files and, to the right, **Preview**. Cloud drives have the first two. Only Preview and the trash have a heading; **Computer** (or the name of the drive) is the top of the folders | The developer's choice (2026-12-19): the same look as Settings, and no words that say what one already sees |
+| **Rename** is a pencil after the name on the Preview card, and **Move…** and **Remove** are at the bottom of it. Above the list are only **Open**, **Open with…**, **On Deck** and **+ Create**. Right from the list goes to them | The developer's choice (2026-12-19): what is done with a file is where the file is shown, and fewer buttons above the list |
+| The pictures of apps from Flathub and Debian are made round (`shell/src/roundicons.cpp`): one that fills the circle is cut to it, and one of another shape is made smaller and put on a light grey disc | A square picture stuck out of the circle it was shown in. Done once, so that it goes everywhere the picture is shown |
+| The preview shows a picture, and of every file its name, kind, size and dates (`shell/FilePreview.qml`). Only the start of a file is read, and only of pictures; a picture is drawn at most 640 pixels large and not kept in memory afterwards. In the trash it shows what is chosen there | One sees what a file is before opening it, without the memory that a large photograph would take in full size. Not measured |
+| The preview is there also in a narrow window, where the list gets less room | Rename, Move and Remove are on it |
+| A file that Inks and Cells cannot open, pictures too, has **Open with…**. It lists the browser and the apps installed from Flathub or Debian that have a window. The choice is kept in `settings.ini` for the ending, such as `.drawio`, and the next such file has **Open** | The developer's choice. A restricted profile gets only the browser, as it has no installed apps |
+| An app from Flathub gets the file as an argument of `flatpak run`; it already reaches `~/Albatross`. An app from Debian gets it where its `.desktop` file has `%f` or `%U`. Only the user's own files are handed over | No new program, and the limits on apps stay as they are |
+| Files on cloud drives have no preview and no **Open with…** | They would have to be fetched first. **Copy to this computer** gives both |
+
+Not tried on Linux: opening a file in a real app. Pictures that Qt cannot read, such as HEIC and, without `qt6-image-formats-plugins`, WebP, are shown with their details only.

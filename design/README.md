@@ -8,4 +8,4 @@ Sketches and icons.
 
 The sketch shows the direction, not the final content. Other companies' icons are placeholders.
 
-`robin.jpg` was the first picture for the mail app, which was then called Robin Email. The interface now uses `shell/images/apps/email.svg`, an albatross with a red envelope, made with ElevenLabs according to the content credentials in the file. The copy in the interface has no white background and no credentials, and its view is cut to the picture.
+`robin.jpg` was the first picture for the mail app, which was then called Robin Email. The interface now uses `shell/images/apps/email.svg`, an envelope with a postmark, drawn for Albatross.

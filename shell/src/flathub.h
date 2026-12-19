@@ -53,6 +53,8 @@ public:
     Q_INVOKABLE void remove(const QString &id);
     // Starts an installed app, in a window of its own.
     Q_INVOKABLE void open(const QString &id);
+    // Starts it with one of the user's files. False if that cannot be done.
+    Q_INVOKABLE bool openFile(const QString &id, const QString &path);
 
 signals:
     void installedChanged();
@@ -65,6 +67,7 @@ private:
     using Done = std::function<void(bool ok, const QString &output)>;
 
     void run(const QStringList &arguments, const Done &done);
+    void start(const QString &id, const QString &file);
     // Sets what apps may reach, and then goes on.
     void shutIn(const std::function<void()> &then, const std::function<void()> &otherwise = {});
     // Adds Flathub if it is not there, and then shuts in.

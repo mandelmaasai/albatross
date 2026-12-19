@@ -38,6 +38,15 @@ public:
     // Invalid if the disk does not tell.
     Q_INVOKABLE QDateTime createdAt(const QString &path) const;
 
+    // What there is to tell about a file, as {name, kind, size, image, width,
+    // height, created, changed}; empty if it is not there or outside the
+    // document area. Only the start of a picture is read.
+    Q_INVOKABLE QVariantMap details(const QString &path) const;
+
+    // Something the user can see in the document area, so not the area itself,
+    // nothing hidden and no link.
+    static bool isUsers(const QString &path);
+
     // Tells Firefox and other programs that what they download and write goes
     // to the document area, so that it is seen in Diggy.
     static void pointAppsHere();
@@ -74,9 +83,6 @@ public:
 private:
     // Why a name cannot be used, or an empty string.
     QString nameProblem(const QString &name) const;
-    // Something the user can see in the document area, so not the area itself,
-    // nothing hidden and no link.
-    static bool isUsers(const QString &path);
     // The trash folder, or an empty string if it cannot be used.
     static QString trashFolder();
     // Something that lies directly in the trash.

@@ -2,18 +2,16 @@ import QtQuick
 import QtQuick.Shapes
 
 // The albatross in the corner of every app. Hold it down, or hold Esc, until the
-// circle around it is closed. Letting go earlier keeps the app open. The power
-// button on the home screen is held the same way, with its own picture.
+// circle around it is closed. Letting go earlier keeps the app open. Log out,
+// Restart and Shut down on the home screen are held the same way, each with its
+// own picture.
 Item {
     id: button
 
     signal clicked()
-    // A short press, for a button that also does something then.
-    signal tapped()
 
     property url picture: "images/bird.svg"
     property size pictureSize: Qt.size(38, 19)
-    property bool taps: false
     // Only the picture, with no disc behind it: whoever puts something else
     // there also shows the highlight. The circle then appears only when held.
     property bool bare: false
@@ -22,15 +20,10 @@ Item {
     property bool spaceHolds: true
     readonly property alias pointedAt: area.containsMouse
 
-    // A button that also takes a short press shares its screen with other things
-    // that can be highlighted, and a pointer left resting on it must not be a
-    // second highlight.
-    readonly property bool pointedOut: area.containsMouse && (!taps || activeFocus)
-
     property real progress: 0
     readonly property bool closing: countdown.running
     // How much of the circle is drawn, in degrees. Pointing at the button shows all of it.
-    readonly property real sweep: closing ? 360 * progress : pointedOut && !bare ? 360 : 0
+    readonly property real sweep: closing ? 360 * progress : pointedAt && !bare ? 360 : 0
     property Item returnTo: null
 
     function start() {
@@ -48,15 +41,6 @@ Item {
         returnTo = Window.activeFocusItem
         forceActiveFocus()
         start()
-    }
-
-    // Let go before the circle closed.
-    function release() {
-        // "short" is a reserved word to Qt 6.8, which Debian has.
-        const brief = closing && progress < 0.25
-        stop()
-        if (brief && taps)
-            tapped()
     }
 
     // Stops and gives the keyboard back.
@@ -94,12 +78,8 @@ Item {
     Keys.onReleased: event => {
         if (!holds(event.key) || event.isAutoRepeat)
             return
-        if (closing) {
-            if (taps)
-                release()
-            else
-                cancel()
-        }
+        if (closing)
+            cancel()
         event.accepted = true
     }
 
@@ -121,7 +101,7 @@ Item {
         anchors.fill: parent
         anchors.margins: 4
         radius: width / 2
-        color: button.bare ? "transparent" : button.pointedOut ? Theme.text : Theme.button
+        color: button.bare ? "transparent" : button.pointedAt ? Theme.text : Theme.button
         border.color: Theme.focus
         border.width: button.activeFocus && !button.closing && !button.bare ? 3 : 0
 
@@ -156,7 +136,7 @@ Item {
 
     Shape {
         anchors.fill: parent
-        visible: button.closing || button.pointedOut && !button.bare
+        visible: button.closing || button.pointedAt && !button.bare
 
         Circle {
             size: button.width
@@ -182,7 +162,7 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         onPressed: button.start()
-        onReleased: button.release()
+        onReleased: button.stop()
         onCanceled: button.stop()
         // Sliding off the button also lets go.
         onContainsMouseChanged: {

@@ -13,6 +13,11 @@ Item {
     property int unread: 0
     // Things left to do, shown on the On Deck icon.
     property int onDeck: 0
+    // The names of the apps that are open, and of those that are playing sound.
+    property var openApps: []
+    property var playingApps: []
+    // Set while the home screen is what is seen: nothing moves otherwise.
+    property bool awake: true
     property int currentIndex: 0
     // Shown in the Tick Tock icon, and as a date when it is highlighted.
     property date now: new Date()
@@ -77,6 +82,30 @@ Item {
     readonly property real fanClearBelow: 138
     // The free angle on each side of the app whose documents are shown.
     readonly property real fanGap: (fanItems.length > 5 ? 50 : 42) * Math.PI / 180
+
+    // A group counts as open, or playing, when one of its apps is.
+    function among(names, app) {
+        return app.members ? app.members.some(member => names.includes(member.name))
+                           : names.includes(app.name)
+    }
+
+    // How far the rings around open apps have turned, in degrees, and how far
+    // the notes have come, from 0 to 1. Twenty steps a second, and none at all
+    // when there is nothing to show: an old computer has better things to do.
+    property real turn: 0
+    property real beat: 0
+
+    Timer {
+        interval: 50
+        running: ring.awake && ring.visible && ring.apps.some(
+                     app => ring.among(ring.openApps, app) || ring.among(ring.playingApps, app))
+        repeat: true
+        onTriggered: {
+            // Once round in twenty seconds, and a note is on its way for two.
+            ring.turn = (ring.turn + 0.9) % 360
+            ring.beat = (ring.beat + 0.025) % 1
+        }
+    }
 
     // An icon can come and go, as Apps does.
     onAppsChanged: {
@@ -379,6 +408,18 @@ Item {
             activated(apps[currentIndex])
     }
 
+    // The thick ring around an app that is open, which turns slowly clockwise.
+    component OpenRing: Image {
+        property int size: 104
+
+        anchors.centerIn: parent
+        width: size
+        height: size
+        source: visible ? "images/open-ring.svg" : ""
+        sourceSize: Qt.size(size * Pixels.stage, size * Pixels.stage)
+        rotation: ring.turn
+    }
+
     // A click beside the icons closes the small ones.
     MouseArea {
         anchors.fill: parent
@@ -473,6 +514,39 @@ Item {
             Behavior on scale { NumberAnimation { duration: 90 } }
 
             readonly property bool isClock: modelData.icon === "clock"
+            readonly property bool open: ring.among(ring.openApps, modelData)
+            readonly property bool playing: ring.among(ring.playingApps, modelData)
+
+            OpenRing {
+                objectName: "open-" + bubble.modelData.name
+                visible: bubble.open
+                size: 104
+            }
+
+            // Small notes that leave the icon one after another, to each side and
+            // upwards.
+            Repeater {
+                model: bubble.playing ? 3 : 0
+
+                delegate: Image {
+                    id: note
+
+                    required property int index
+                    readonly property real along: (ring.beat + index / 3) % 1
+                    readonly property real angle: [-55, 60, 5][index] * Math.PI / 180
+                    readonly property real far: 44 + 40 * along
+
+                    objectName: "note-" + bubble.modelData.name + "-" + index
+                    x: bubble.width / 2 + far * Math.sin(angle) - width / 2
+                    y: bubble.height / 2 - far * Math.cos(angle) - height / 2
+                    width: 22
+                    height: 22
+                    // There at once, and fading towards the end.
+                    opacity: Math.min(1, along * 8, (1 - along) * 2.5)
+                    source: "images/note.svg"
+                    sourceSize: Qt.size(width * Pixels.stage, height * Pixels.stage)
+                }
+            }
 
             Image {
                 anchors.centerIn: parent
@@ -482,7 +556,7 @@ Item {
                         : bubble.modelData.picture ? bubble.modelData.picture
                         : "images/apps/" + bubble.modelData.icon
                 // Fills the circle, leaving a grey rim.
-                readonly property int size: bubble.modelData.picture ? 54 : bubble.modelData.size ?? 70
+                readonly property int size: bubble.modelData.size ?? 70
                 sourceSize: Qt.size(size * Pixels.stage, size * Pixels.stage)
                 width: size
                 height: size
@@ -671,6 +745,13 @@ Item {
             scale: selected ? 1.18 : 1
 
             Behavior on scale { NumberAnimation { duration: 90 } }
+
+            // Also on an open app of a group.
+            OpenRing {
+                visible: small.modelData.app !== undefined
+                         && ring.among(ring.openApps, small.modelData.app)
+                size: 76
+            }
 
             Text {
                 anchors.centerIn: parent

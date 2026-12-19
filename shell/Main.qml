@@ -43,16 +43,33 @@ Window {
         }
         const installed = (restricted ? [] : Flathub.installed).map(app => dressed({
             name: taken.includes(app.name) ? app.name + " (Flathub)" : app.name,
-            icon: "software.svg", picture: app.icon, flatpak: app.id }, "flatpak:" + app.id))
+            icon: "software.svg", picture: RoundIcons.of(app.icon), flatpak: app.id },
+            "flatpak:" + app.id))
         // An app from Debian can be started only if it has a window to open. One
         // for the command line is opened in Albatross's terminal.
         const debian = (restricted ? [] : Packages.installed)
                 .filter(app => app.desktop && (!app.command || role === "owner")).map(app => dressed(Object.assign({
             name: taken.includes(app.name) ? app.name + " (Debian)" : app.name,
-            icon: "software.svg", picture: app.icon },
-            app.command ? { view: "terminal", command: app.command } : { debian: app.id }),
+            icon: "software.svg", picture: RoundIcons.of(app.icon) },
+            app.command ? { view: "terminal", command: app.command }
+                        // Its window usually goes by the name of its .desktop file.
+                        : { debian: app.id, windowId: app.desktop.split("/").pop()
+                                                             .replace(/\.desktop$/, "") }),
             "debian:" + app.id))
         return own.concat(installed, debian)
+    }
+
+    // The apps that Diggy can hand a file to: the browser, and those installed
+    // from Flathub or Debian that have a window of their own.
+    readonly property var openers: {
+        const installed = allApps.filter(app => app.flatpak || app.debian).map(app => ({
+            key: app.flatpak ? "flatpak:" + app.flatpak : "debian:" + app.debian,
+            name: app.name, picture: app.picture || "images/apps/software.svg",
+            flatpak: app.flatpak ?? "", debian: app.debian ?? "" }))
+        return Packages.hasBrowser()
+                ? [{ key: "web", name: "Web", picture: "images/apps/firefox.png",
+                     flatpak: "", debian: "" }].concat(installed)
+                : installed
     }
 
     // The groups that are shown. One that has lost apps and has fewer than two
@@ -79,6 +96,32 @@ Window {
             }
         }
         return result
+    }
+
+    // Which app a window of another program, or what is playing, belongs to, by
+    // what it calls itself (in small letters). Empty if to none.
+    function appCalled(id) {
+        if (id.startsWith("firefox"))
+            return "Web"
+        const found = allApps.find(app => [app.flatpak, app.debian, app.windowId,
+                                           app.command && app.command.split(" ")[0]]
+                .some(own => own && own.toLowerCase() === id))
+        return found ? found.name : ""
+    }
+
+    // The apps that are open, which have a turning ring on the home screen.
+    readonly property var openApps: sessions.map(session => session.name)
+            .concat(OtherWindows.list.map(found => appCalled(found.appId.toLowerCase())))
+    // The ones that are playing sound, which send out notes there.
+    readonly property var playingApps: Sound.playing.map(appCalled)
+    // The home screen is what is seen.
+    readonly property bool homeSeen: openedApp === "" && !OtherWindows.inFront
+                                     && visibility !== Window.Minimized
+
+    Binding {
+        target: Sound
+        property: "listening"
+        value: window.homeSeen && window.openApps.some(name => name !== "")
     }
 
     // The name of the opened app. Empty means the home screen is shown.
@@ -872,6 +915,9 @@ Window {
 
             anchors.fill: parent
             apps: window.apps
+            openApps: window.openApps
+            playingApps: window.playingApps
+            awake: window.homeSeen
             backdrop: wallpaper
             floorY: stage.height + stage.edge.height
             onDeck: Deck.count
@@ -1088,6 +1134,7 @@ Window {
         // qmllint disable missing-property
         onLoaded: {
             item.embedded = window.embeddedBrowser
+            item.openers = Qt.binding(() => window.openers)
             item.homeClicked.connect(() => window.leave("files"))
             window.arrive("files")
         }

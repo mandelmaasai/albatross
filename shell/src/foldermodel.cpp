@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
@@ -35,6 +36,44 @@ void writeOrigins(const QString &bin, const QJsonObject &origins)
         file.write(QJsonDocument(origins).toJson());
         file.commit();
     }
+}
+
+// What a file is, in everyday words, by the ending of its name.
+QString kindOf(const QString &ending)
+{
+    static const QHash<QString, QString> kinds = [] {
+        const QList<std::pair<QString, QString>> words = {
+            {QStringLiteral("Picture"), QStringLiteral("png jpg jpeg gif bmp webp svg heic tif tiff")},
+            {QStringLiteral("Video"), QStringLiteral("mp4 mov mkv webm avi")},
+            {QStringLiteral("Music or sound"), QStringLiteral("mp3 ogg oga wav flac m4a aac opus")},
+            {QStringLiteral("Document"), QStringLiteral("docx doc odt rtf html htm pages")},
+            {QStringLiteral("Spreadsheet"), QStringLiteral("xlsx xls ods csv numbers")},
+            {QStringLiteral("Text"), QStringLiteral("txt md")},
+            {QStringLiteral("PDF"), QStringLiteral("pdf")},
+            {QStringLiteral("Packed files"), QStringLiteral("zip tar gz tgz bz2 xz 7z rar")}};
+        QHash<QString, QString> result;
+        for (const auto &[kind, endings] : words) {
+            const QStringList all = endings.split(u' ');
+            for (const QString &one : all)
+                result.insert(one, kind);
+        }
+        return result;
+    }();
+    if (ending.isEmpty())
+        return QStringLiteral("File");
+    const auto found = kinds.constFind(ending.toLower());
+    return found != kinds.constEnd() ? *found : ending.toUpper() + QStringLiteral(" file");
+}
+
+QString sizeText(qint64 bytes)
+{
+    if (bytes < 1000)
+        return bytes == 1 ? QStringLiteral("1 byte") : QStringLiteral("%1 bytes").arg(bytes);
+    if (bytes < 999500)
+        return QStringLiteral("%1 KB").arg((bytes + 500) / 1000);
+    if (bytes < 999950000)
+        return QStringLiteral("%1 MB").arg(bytes / 1e6, 0, 'f', 1);
+    return QStringLiteral("%1 GB").arg(bytes / 1e9, 0, 'f', 1);
 }
 
 } // namespace
@@ -111,6 +150,33 @@ QDateTime FolderModel::modifiedAt(const QString &path) const
 QDateTime FolderModel::createdAt(const QString &path) const
 {
     return Created::of(path);
+}
+
+QVariantMap FolderModel::details(const QString &path) const
+{
+    const QFileInfo file(path);
+    if (!file.isFile() || !isInside(path))
+        return {};
+    const QString kind = kindOf(file.suffix());
+    bool image = false;
+    QSize size;
+    // Only what is named as a picture is looked into.
+    if (kind == u"Picture") {
+        QImageReader reader(path);
+        image = reader.canRead();
+        size = image ? reader.size() : QSize();
+        // Turned on its side by the camera.
+        if (reader.transformation() & QImageIOHandler::TransformationRotate90)
+            size.transpose();
+    }
+    return {{QStringLiteral("name"), file.fileName()},
+            {QStringLiteral("kind"), kind},
+            {QStringLiteral("size"), sizeText(file.size())},
+            {QStringLiteral("image"), image},
+            {QStringLiteral("width"), qMax(0, size.width())},
+            {QStringLiteral("height"), qMax(0, size.height())},
+            {QStringLiteral("created"), createdAt(path)},
+            {QStringLiteral("changed"), file.lastModified()}};
 }
 
 QString FolderModel::nameProblem(const QString &name) const

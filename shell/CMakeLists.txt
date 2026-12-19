@@ -65,6 +65,8 @@ qt_add_qml_module(albatross_ui
         RecentDocuments.qml
         Browser.qml
         FileManager.qml
+        Pane.qml
+        FilePreview.qml
         BarButton.qml
         HomeButton.qml
         SwitchButton.qml
@@ -132,6 +134,8 @@ qt_add_qml_module(albatross_ui
         apps.js
         address.js
     SOURCES
+        src/roundicons.h
+        src/roundicons.cpp
         src/foldermodel.h
         src/foldermodel.cpp
         src/finder.h

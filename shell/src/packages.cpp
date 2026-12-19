@@ -1,5 +1,6 @@
 #include "packages.h"
 
+#include "foldermodel.h"
 #include "profiles.h"
 
 #include <QDateTime>
@@ -8,6 +9,7 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QUrl>
 
 namespace {
@@ -18,6 +20,16 @@ QString own() { return qEnvironmentVariable("ALBATROSS_PACKAGES"); }
 QString program()
 {
     return own().isEmpty() ? QStringLiteral("/usr/libexec/albatross/packages") : own();
+}
+
+// The tests name a browser of their own, or "none".
+QString browserProgram()
+{
+    const QString named = qEnvironmentVariable("ALBATROSS_BROWSER");
+    if (!named.isEmpty())
+        return named == u"none" ? QString() : named;
+    const QString esr = QStandardPaths::findExecutable(QStringLiteral("firefox-esr"));
+    return esr.isEmpty() ? QStandardPaths::findExecutable(QStringLiteral("firefox")) : esr;
 }
 
 // Such as gnome-calculator. Anything else is not passed on to a program.
@@ -45,6 +57,38 @@ QString plainCommand(const QString &exec)
     command.remove(QRegularExpression(QStringLiteral("%[a-zA-Z]")));
     command.replace(QStringLiteral("%%"), QStringLiteral("%"));
     return command.simplified();
+}
+
+// The program and what it is given, to open a file: the file goes where the
+// menu would put one (%f, %F, %u or %U), and last if there is no such place.
+QStringList commandWith(const QString &exec, const QString &file)
+{
+    static const QRegularExpression code(QStringLiteral("%([a-zA-Z%])"));
+    QStringList result;
+    bool placed = false;
+    const QStringList parts = QProcess::splitCommand(exec);
+    for (const QString &part : parts) {
+        QString filled;
+        qsizetype from = 0;
+        for (auto found = code.globalMatch(part); found.hasNext();) {
+            const QRegularExpressionMatch match = found.next();
+            filled += part.mid(from, match.capturedStart() - from);
+            from = match.capturedEnd();
+            const QChar letter = match.captured(1).at(0);
+            if (letter == u'%') {
+                filled += u'%';
+            } else if (QStringLiteral("fFuU").contains(letter) && !placed) {
+                filled += file;
+                placed = true;
+            }
+        }
+        filled += part.mid(from);
+        if (!filled.isEmpty())
+            result.append(filled);
+    }
+    if (!placed && !result.isEmpty())
+        result.append(file);
+    return result;
 }
 
 Entry readEntry(const QString &path)
@@ -315,29 +359,51 @@ void Packages::updateLists(const QString &password)
 
 void Packages::open(const QString &name)
 {
-    if (!isName(name))
-        return;
+    if (isName(name))
+        start(name, {});
+}
+
+bool Packages::openFile(const QString &name, const QString &path)
+{
+    return isName(name) && FolderModel::isUsers(path) && start(name, path);
+}
+
+bool Packages::hasBrowser() const { return !browserProgram().isEmpty(); }
+
+bool Packages::browse(const QString &path)
+{
+    return hasBrowser() && FolderModel::isUsers(path)
+            && QProcess::startDetached(browserProgram(), {path});
+}
+
+bool Packages::start(const QString &name, const QString &file)
+{
     // An app takes a while to show. A second press would start a second one.
+    const QString what = name + u'\n' + file;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (name == m_opened && now - m_openedAt < 4000)
-        return;
+    if (what == m_opened && now - m_openedAt < 4000)
+        return true;
     for (const QVariant &found : std::as_const(m_installed)) {
         const QVariantMap app = found.toMap();
         if (app.value(QStringLiteral("id")).toString() != name)
             continue;
         const QString desktop = app.value(QStringLiteral("desktop")).toString();
         if (desktop.isEmpty())
-            return;
+            return false;
         const Entry entry = readEntry(desktop);
-        QStringList parts = QProcess::splitCommand(plainCommand(entry.exec));
+        QStringList parts = file.isEmpty() ? QProcess::splitCommand(plainCommand(entry.exec))
+                                           : commandWith(entry.exec, file);
         if (parts.isEmpty())
-            return;
-        m_opened = name;
+            return false;
+        m_opened = what;
         m_openedAt = now;
         setProblem({});
         const QString first = parts.takeFirst();
-        if (!QProcess::startDetached(first, parts))
+        if (!QProcess::startDetached(first, parts)) {
             setProblem(QStringLiteral("“%1” could not be started.").arg(first));
-        return;
+            return false;
+        }
+        return true;
     }
+    return false;
 }

@@ -7,9 +7,10 @@ import "drives.js" as Drives
 import "paths.js" as Paths
 
 // Diggy, the file manager: a tab for each drive at the top. On the hard drive the
-// folders are to the left, with the trash below them, and the contents of the
-// current folder to the right. Choosing a file shows what can be done with it;
-// Inks and Cells open on top of Diggy.
+// folders are on a card to the left, with the trash below them, the contents of
+// the current folder on one in the middle, and the chosen file on one to the
+// right. Choosing a file shows what can be done with it; Inks and Cells open on
+// top of Diggy, and other apps in windows of their own.
 FocusScope {
     id: files
 
@@ -46,6 +47,21 @@ FocusScope {
     property var chosen: []
 
     readonly property alias folderModel: folders
+    // The apps that a file can be handed to, set by Main, as
+    // {key, name, picture, flatpak, debian}.
+    property var openers: []
+    // Whether the chosen file is one that Albatross cannot open itself.
+    readonly property bool foreign: marked.length === 0 && selected !== "" && !openable
+    // The app chosen before for files with the same ending, if it is still there.
+    readonly property var remembered: {
+        try {
+            return JSON.parse(Prefs.openWith) ?? {}
+        } catch (error) {
+            return {}
+        }
+    }
+    readonly property var opener: foreign
+            ? openers.find(app => app.key === remembered[ending(selected)]) : undefined
     // Set by Main: whether web pages can be shown inside the window.
     property bool embedded: false
     // The cloud drives that are added, and the one shown. Empty: the hard drive.
@@ -73,6 +89,30 @@ FocusScope {
         return path.substring(path.lastIndexOf("/") + 1)
     }
 
+    // Such as ".drawio", in small letters; empty for a name without one.
+    function ending(path) {
+        const name = fileName(path)
+        const dot = name.lastIndexOf(".")
+        return dot > 0 ? name.substring(dot).toLowerCase() : ""
+    }
+
+    function openWith(app, path) {
+        const started = app.flatpak !== "" ? Flathub.openFile(app.flatpak, path)
+                : app.debian !== "" ? Packages.openFile(app.debian, path)
+                : Packages.browse(path)
+        message = started ? "Opening in " + app.name + "…" : app.name + " could not be started."
+    }
+
+    // The app chosen in "Open with…", which is remembered for the ending.
+    function openAndRemember(app, path) {
+        if (ending(path) !== "") {
+            const kept = Object.assign({}, remembered)
+            kept[ending(path)] = app.key
+            Prefs.openWith = JSON.stringify(kept)
+        }
+        openWith(app, path)
+    }
+
     function clearSelection() {
         selected = ""
         marked = []
@@ -81,7 +121,7 @@ FocusScope {
     // Chooses a file; with an empty path nothing is chosen.
     function choose(path) {
         selected = path
-        message = path === "" || openable ? "" : "Albatross cannot open this kind of file yet."
+        message = ""
     }
 
     // Keeps showing the current folder when it, or one above it, has a new path.
@@ -194,9 +234,14 @@ FocusScope {
         }
         const renamed = renaming.substring(0, renaming.lastIndexOf("/") + 1) + name + ending
         Deck.moved(renaming, renamed)
+        const wasChosen = selected === renaming
         clearSelection()
         closeDialog()
         relocate(renaming, renamed)
+        if (wasChosen) {
+            choose(renamed)
+            list.forceActiveFocus()
+        }
     }
 
     function askWhereToMove(paths) {
@@ -572,7 +617,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.panel
+        color: Theme.page
 
         // Keeps the home screen underneath from reacting to the mouse.
         MouseArea {
@@ -591,7 +636,7 @@ FocusScope {
         icon: "images/apps/diggy.svg"
         homeObjectName: "homeButton"
         following: hardDriveTab
-        previous: list
+        previous: preview.removeButton
         onHomeClicked: files.homeClicked()
 
         // A tab for each drive, and "+". They scroll sideways when the window is
@@ -675,14 +720,15 @@ FocusScope {
         }
     }
 
-    Rectangle {
+    Pane {
         id: sidebar
 
         enabled: !files.editing
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
-        width: Math.min(280, parent.width * 0.4)
-        color: Theme.page
+        anchors.left: parent.left
+        anchors.margins: 12
+        width: Math.min(280, parent.width * 0.24)
         visible: files.drive === ""
 
         Rectangle {
@@ -693,9 +739,8 @@ FocusScope {
 
             objectName: "hardDrive"
             x: 4
-            y: 4
             width: parent.width - 8
-            height: 48
+            height: 56
             radius: 8
             color: homeDrop.containsDrag ? Theme.selection : current ? Theme.accentSoft : "transparent"
             border.color: Theme.focus
@@ -708,17 +753,17 @@ FocusScope {
                 onDropped: files.moveTo(files.dragged, folders.documentsPath)
             }
             Image {
-                x: 10
+                x: 8
                 anchors.verticalCenter: parent.verticalCenter
                 source: "images/services/harddrive.svg"
-                sourceSize: Qt.size(30, 30)
+                sourceSize: Qt.size(36, 36)
             }
             Text {
-                x: 48
+                x: 56
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Computer"
                 color: Theme.text
-                font.pixelSize: 18
+                font.pixelSize: 22
                 font.bold: true
             }
             MouseArea {
@@ -734,7 +779,7 @@ FocusScope {
 
             objectName: "folderTree"
             anchors.fill: parent
-            anchors.topMargin: 56
+            anchors.topMargin: 64
             anchors.bottomMargin: 60
             anchors.leftMargin: 4
             anchors.rightMargin: 4
@@ -991,14 +1036,60 @@ FocusScope {
         }
     }
 
+    // The card in the middle, which the list or the trash lies on.
+    Pane {
+        id: filesCard
+
+        anchors.top: sidebar.top
+        anchors.bottom: sidebar.bottom
+        anchors.left: sidebar.right
+        anchors.right: preview.left
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        title: files.inTrash ? "Trash" : ""
+        icon: "images/trash.svg"
+        visible: files.drive === ""
+    }
+
+    FilePreview {
+        id: preview
+
+        // In the trash, the thing that is chosen there.
+        readonly property var thrown: files.inTrash
+                ? files.trashItems[trashList.currentIndex] : undefined
+
+        objectName: "preview"
+        enabled: !files.editing
+        anchors.top: sidebar.top
+        anchors.bottom: sidebar.bottom
+        anchors.right: parent.right
+        anchors.rightMargin: 12
+        width: Math.max(220, Math.min(320, parent.width * 0.26))
+        visible: files.drive === ""
+        folderModel: folders
+        chosen: files.inTrash ? 0 : files.targets.length
+        before: list
+        after: topBar.homeButton
+        onRenameRequested: files.askForNewName(files.targets[0])
+        onMoveRequested: files.askWhereToMove(files.targets)
+        onRemoveRequested: files.askToDelete(files.targets)
+        onLeftRequested: list.forceActiveFocus()
+        path: !visible ? "" : files.inTrash ? thrown?.path ?? "" : files.selected
+        count: files.inTrash ? 0 : files.marked.length
+        note: !files.foreign || files.inTrash || info.image === true ? ""
+              : files.opener ? "Opens in " + files.opener.name + "."
+              : "Press “Open with…” to choose an app for it."
+    }
+
     // Above the list: what can be done with the chosen file, and Create.
     Item {
         id: actions
 
         enabled: !files.editing
-        anchors.top: topBar.bottom
-        anchors.left: sidebar.right
-        anchors.right: parent.right
+        anchors.top: filesCard.top
+        anchors.topMargin: 8
+        anchors.left: filesCard.left
+        anchors.right: filesCard.right
         height: buttons.height + crumbs.height + 16
         visible: files.drive === "" && !files.inTrash
 
@@ -1032,44 +1123,25 @@ FocusScope {
                 readonly property bool sheet: Paths.isSpreadsheet(files.selected)
 
                 objectName: "openButton"
-                visible: files.openable
+                visible: files.openable || files.opener !== undefined
                 text: "Open"
-                picture: sheet ? "images/apps/cells.svg" : "images/apps/inks.svg"
+                picture: files.opener ? files.opener.picture
+                         : sheet ? "images/apps/cells.svg" : "images/apps/inks.svg"
                 primary: true
-                KeyNavigation.tab: renameButton
+                KeyNavigation.tab: openWithButton
                 KeyNavigation.backtab: tree
-                onClicked: files.openDocument(files.selected, false)
+                onClicked: files.opener ? files.openWith(files.opener, files.selected)
+                                        : files.openDocument(files.selected, false)
             }
             BarButton {
-                id: renameButton
+                id: openWithButton
 
-                objectName: "renameButton"
-                visible: files.targets.length === 1
-                text: "Rename"
-                KeyNavigation.tab: moveButton
-                KeyNavigation.backtab: openButton
-                onClicked: files.askForNewName(files.targets[0])
-            }
-            BarButton {
-                id: moveButton
-
-                objectName: "moveButton"
-                visible: files.targets.length > 0
-                text: "Move…"
-                KeyNavigation.tab: deleteButton
-                KeyNavigation.backtab: renameButton
-                onClicked: files.askWhereToMove(files.targets)
-            }
-            BarButton {
-                id: deleteButton
-
-                objectName: "deleteButton"
-                visible: files.targets.length > 0
-                danger: true
-                text: "Remove"
+                objectName: "openWithButton"
+                visible: files.foreign
+                text: "Open with…"
                 KeyNavigation.tab: deckButton
-                KeyNavigation.backtab: moveButton
-                onClicked: files.askToDelete(files.targets)
+                KeyNavigation.backtab: openButton
+                onClicked: openSheet.ask(files.selected)
             }
             BarButton {
                 id: deckButton
@@ -1080,7 +1152,7 @@ FocusScope {
                 text: files.targets.length === 1 && Deck.has(files.targets[0])
                       ? "Take off deck" : "On Deck"
                 KeyNavigation.tab: createButton
-                KeyNavigation.backtab: deleteButton
+                KeyNavigation.backtab: openWithButton
                 onClicked: files.toggleDeck()
             }
             BarButton {
@@ -1089,7 +1161,7 @@ FocusScope {
                 objectName: "createButton"
                 text: "+ Create"
                 KeyNavigation.tab: crumbs
-                KeyNavigation.backtab: files.targets.length > 0 ? deckButton : renameButton
+                KeyNavigation.backtab: deckButton
                 onClicked: menu.visible ? files.closeMenu() : files.openMenu(createButton)
             }
         }
@@ -1131,6 +1203,7 @@ FocusScope {
         }
         Text {
             objectName: "createdHeading"
+            visible: list.dates
             anchors.right: parent.right
             anchors.rightMargin: 16
             anchors.verticalCenter: parent.verticalCenter
@@ -1153,16 +1226,18 @@ FocusScope {
         enabled: !files.editing
         objectName: "fileList"
         anchors.top: columns.bottom
-        anchors.bottom: parent.bottom
-        anchors.left: sidebar.right
-        anchors.right: parent.right
+        anchors.bottom: filesCard.bottom
+        anchors.left: filesCard.left
+        anchors.right: filesCard.right
         anchors.margins: 8
+        // In a narrow list the name gets the room of the date.
+        readonly property bool dates: width >= 420
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
         visible: files.drive === "" && !files.inTrash
 
-        KeyNavigation.tab: topBar.homeButton
+        KeyNavigation.tab: preview.renameButton
         KeyNavigation.backtab: crumbs
 
         // Opens a folder. A file is chosen, and the keyboard goes to what can be
@@ -1177,10 +1252,10 @@ FocusScope {
                 files.mark(row.filePath)
             } else {
                 files.choose(row.filePath)
-                if (files.openable)
+                if (openButton.visible)
                     openButton.forceActiveFocus()
                 else
-                    renameButton.forceActiveFocus()
+                    openWithButton.forceActiveFocus()
             }
         }
 
@@ -1222,6 +1297,12 @@ FocusScope {
             case Qt.Key_Left:
                 tree.forceActiveFocus()
                 break
+            case Qt.Key_Right:
+                if (files.targets.length === 1)
+                    preview.renameButton.forceActiveFocus()
+                else if (files.targets.length > 1)
+                    preview.moveButton.forceActiveFocus()
+                break
             case Qt.Key_Space:
             case Qt.Key_Menu:
                 if (currentItem && !event.isAutoRepeat) {
@@ -1249,6 +1330,11 @@ FocusScope {
         }
 
         model: FolderListModel {
+            // Another program may have changed what the preview shows.
+            onDataChanged: preview.reload()
+            onRowsInserted: preview.reload()
+            onRowsRemoved: preview.reload()
+
             folder: folders.urlOf(files.currentPath)
             showDirsFirst: true
             showHidden: false
@@ -1289,7 +1375,7 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: 54
-            anchors.rightMargin: 206
+            anchors.rightMargin: list.dates ? 206 : 66
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideMiddle
             text: fileRow.fileName
@@ -1350,6 +1436,7 @@ FocusScope {
         }
         Text {
             objectName: "created-" + fileRow.fileName
+            visible: list.dates
             anchors.right: parent.right
             anchors.rightMargin: 16
             anchors.verticalCenter: parent.verticalCenter
@@ -1360,7 +1447,7 @@ FocusScope {
         }
         Text {
             anchors.right: parent.right
-            anchors.rightMargin: 142
+            anchors.rightMargin: list.dates ? 142 : 12
             anchors.verticalCenter: parent.verticalCenter
             visible: fileRow.marked
             text: "✓"
@@ -1371,7 +1458,7 @@ FocusScope {
         Image {
             objectName: "onDeck-" + fileRow.fileName
             anchors.right: parent.right
-            anchors.rightMargin: 170
+            anchors.rightMargin: list.dates ? 170 : 40
             anchors.verticalCenter: parent.verticalCenter
             visible: Deck.has(fileRow.filePath)
             source: "images/apps/ondeck.svg"
@@ -1383,10 +1470,11 @@ FocusScope {
         id: trashView
 
         enabled: !files.editing
-        anchors.top: topBar.bottom
-        anchors.bottom: parent.bottom
-        anchors.left: sidebar.right
-        anchors.right: parent.right
+        anchors.top: filesCard.top
+        anchors.topMargin: 60
+        anchors.bottom: filesCard.bottom
+        anchors.left: filesCard.left
+        anchors.right: filesCard.right
         visible: files.drive === "" && files.inTrash
 
         Flow {
@@ -1979,6 +2067,138 @@ FocusScope {
                 text: "Done"
                 onClicked: files.closeDriveList()
             }
+        }
+    }
+
+    // Which app to open a file with that Albatross cannot open itself.
+    Sheet {
+        id: openSheet
+
+        property string path
+
+        function ask(file) {
+            path = file
+            visible = true
+            openList.currentIndex = Math.max(0, files.openers.indexOf(files.opener))
+            if (files.openers.length > 0)
+                openList.forceActiveFocus()
+            else
+                openCancel.forceActiveFocus()
+        }
+
+        function choose(app) {
+            const file = path
+            files.closeOverlay(openSheet)
+            files.openAndRemember(app, file)
+            if (openButton.visible)
+                openButton.forceActiveFocus()
+        }
+
+        objectName: "openSheet"
+        title: "Open with"
+        panelHeight: 460
+        onDismissed: files.closeOverlay(openSheet)
+
+        Text {
+            id: openAbout
+
+            width: parent.width
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: files.openers.length === 0
+                  ? "There is no app to open it with yet. You can get more in Apps, "
+                    + "which is turned on in Settings, App stores."
+                  : files.ending(openSheet.path) !== ""
+                    ? "Albatross will remember the app for all files that end in "
+                      + files.ending(openSheet.path) + "."
+                    : ""
+            color: Theme.label
+            font.pixelSize: 16
+        }
+        ListView {
+            id: openList
+
+            objectName: "openList"
+            anchors.top: openAbout.bottom
+            anchors.topMargin: 12
+            anchors.bottom: openCancel.top
+            anchors.bottomMargin: 12
+            width: parent.width
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            activeFocusOnTab: true
+            keyNavigationEnabled: false
+            model: files.openers
+            KeyNavigation.tab: openCancel
+
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Up) {
+                    currentIndex = Math.max(0, currentIndex - 1)
+                } else if (event.key === Qt.Key_Down) {
+                    if (currentIndex < count - 1)
+                        currentIndex++
+                    else
+                        openCancel.forceActiveFocus()
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                    if (!event.isAutoRepeat && count > 0)
+                        openSheet.choose(files.openers[currentIndex])
+                } else {
+                    return
+                }
+                event.accepted = true
+            }
+
+            delegate: Rectangle {
+                id: choice
+
+                required property var modelData
+                required property int index
+
+                objectName: "openWith-" + modelData.name
+                width: ListView.view.width
+                height: 48
+                radius: 8
+                color: ListView.isCurrentItem && openList.activeFocus ? Theme.accentSoft
+                       : choiceArea.containsMouse ? Theme.hover : "transparent"
+                border.color: Theme.focus
+                border.width: ListView.isCurrentItem && openList.activeFocus ? 3 : 0
+
+                Image {
+                    x: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: choice.modelData.picture
+                    sourceSize: Qt.size(32, 32)
+                }
+                Text {
+                    anchors.fill: parent
+                    anchors.leftMargin: 54
+                    anchors.rightMargin: 8
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: choice.modelData.name
+                    color: Theme.text
+                    font.pixelSize: 18
+                }
+                MouseArea {
+                    id: choiceArea
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: openSheet.choose(choice.modelData)
+                }
+            }
+        }
+        BarButton {
+            id: openCancel
+
+            objectName: "openCancel"
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            text: "Cancel"
+            KeyNavigation.up: openList
+            KeyNavigation.backtab: openList
+            onClicked: files.closeOverlay(openSheet)
         }
     }
 

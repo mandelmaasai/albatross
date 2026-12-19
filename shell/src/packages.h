@@ -59,6 +59,12 @@ public:
     Q_INVOKABLE void updateLists(const QString &password);
     // Starts an installed app, in a window of its own.
     Q_INVOKABLE void open(const QString &name);
+    // Starts it with one of the user's files. False if it did not start.
+    Q_INVOKABLE bool openFile(const QString &name, const QString &path);
+    // The browser that comes with Albatross, which shows such as a PDF. It is
+    // there also where no apps can be installed.
+    Q_INVOKABLE bool hasBrowser() const;
+    Q_INVOKABLE bool browse(const QString &path);
 
 signals:
     void installedChanged();
@@ -75,6 +81,7 @@ private:
     void run(const QStringList &arguments, const QByteArray &input, bool asAdministrator,
              const Done &done);
     void change(const QString &command, const QString &name, const QString &password);
+    bool start(const QString &name, const QString &file);
     void setProblem(const QString &problem);
     void setWorking(const QString &what);
     bool isInstalled(const QString &name) const;

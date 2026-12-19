@@ -19,7 +19,7 @@ Then, from the root of the repository:
 
 Quit with Cmd+Q.
 
-At the first start you create your profile: a name and a password. It takes over the documents, settings and linked services that are already there. Later you log in at the start, and log out with the power button on the home screen. The first profile is an owner. An owner adds the others, up to 5, under **Settings, Profile**, with their own password, and presses one there to choose what it may do (**Owner**, **User** or **Restricted user**) or to remove it. Each has its own documents, settings, accounts and chats.
+At the first start you create your profile: a name and a password. It takes over the documents, settings and linked services that are already there. Later you log in at the start, and log out from the power button on the home screen. The first profile is an owner. An owner adds the others, up to 5, under **Settings, Profile**, with their own password, and presses one there to choose what it may do (**Owner**, **User** or **Restricted user**) or to remove it. Each has its own documents, settings, accounts and chats.
 
 Installed on Linux, each profile is a user of the system (see `distro/README.md`). On the Mac and from a build folder it is a stand-in: the password closes Albatross, not the files. If you forget it, remove `~/.config/albatross/profiles.json` and the profiles are made anew. The first one gets the same files back; the files of the others stay in `~/.local/share/albatross-profiles` but have to be moved by hand.
 
@@ -42,12 +42,12 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | Home screen | Arrows or Tab to move, Enter to open. Hold Enter until the icon lifts, move it with the arrows, Enter puts it down and Esc takes it back. Put on another icon, it asks to make a group; Enter on a group opens its apps in small icons | Point and click. Hold an icon down for a moment, or drag it, to move it; put on another it makes a group; **Settings, Appearance** puts them back in the ring |
 | Scrolling | | If the page moves the wrong way: **Settings, Controls, Scroll the other way**. In the installed Albatross |
 | Search (at the top of the home screen) | Space, wherever one is on the home screen, or arrow up from the top icons and Enter. Type, choose with up and down, Enter goes there, Esc closes | Click or touch the box, type, click a result. Below what is on the computer are searches suggested by DuckDuckGo, which open in the browser; under **Settings, Search** one can choose Google instead or turn it off |
-| Settings, network, battery and power, around the black half circle | Left from the icons furthest left gives Settings, Down from the lowest the power button; Tab past the last icon gives all four. Arrows go along the arc. Enter opens Settings or Wi-Fi; the battery only shows how things are. On the power button Enter unfolds, Up and Down choose, and holding Enter does it; hold Enter on the power button itself to log out | Click. On the power button, click to unfold, then hold Log out, Restart or Shut down; hold the power button itself to log out |
+| Settings, network, battery and power, around the black half circle | Left from the icons furthest left gives Settings, Down from the lowest the power button; Tab past the last icon gives all four. Arrows go along the arc. Enter opens Settings or Wi-Fi; the battery only shows how things are. On the power button Enter brings out what waits behind it, Up and Down choose, and holding Enter does it | Click. On the power button, click to bring out Log out, Restart and Shut down, then hold one |
 | Wi-Fi | Up and Down between networks, Enter connects, or disconnects the one in use; type the password and press Enter; Esc takes back the question | Click a network, then **Connect**; **Look again** looks for more |
 | Keyboard on the screen (turned on under **Settings, Controls**) | While searching: arrow down past the results to the button above the half circle, Enter, then arrows and Enter on the keys; Esc closes it | Click or touch the button, then the keys |
 | Volume keys | Raise, lower and silence; the new volume shows in the top right corner for a moment | |
 | Web | Cmd+L address bar, Enter to go | Back, address bar |
-| Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter on a folder opens it, on a file goes to **Open** and the buttons beside it; Backspace to go up; F2 renames, Delete deletes, Space opens the menu of a folder; the trash is below the last folder in the tree | Click a folder to open it. Click a file to choose it, then use Open, Rename, Move…, Delete or On Deck above the list; Select marks several. The three dots beside a folder in the tree rename, move or delete it. Drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives |
+| Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter on a folder opens it, on a file goes to **Open** or **Open with…** and the buttons beside them; Right from the list goes to the pencil, **Move…** and **Remove** on the Preview card; Backspace to go up; F2 renames, Delete deletes, Space opens the menu of a folder; the trash is below the last folder in the tree | Click a folder to open it. Click a file to choose it and see it on the Preview card. Open, Open with… and On Deck are above the list; the pencil after the name renames, and Move… and Remove are at the bottom of the card; Ctrl and a click marks several. The three dots beside a folder in the tree rename, move or delete it. Drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives |
 | Cells | Arrows to move, Shift+arrows to mark several, type or Enter to write in a cell, Tab to the right, Esc takes back, Cmd+Z, Cmd+C, Cmd+V, Cmd+B, Cmd+I, Cmd+U; Shift+F3 for the functions; Shift+Tab from the first column to the toolbar | Click a cell, click again to write. Drag, Shift+click or pull the dot in the corner to mark several. The toolbar formats what is marked |
 | Apps | Arrows between the tabs, the search, the rows and their buttons; Enter presses | Click Install or Remove. An installed app is opened from its icon on the home screen |
 | On Deck on the home screen | Enter shows the six latest things, arrows or Tab between them, Esc closes them | Click On Deck, then a thing to go to it, or All |
@@ -69,7 +69,7 @@ There is no gamepad support yet, and touch is untried.
 - `Main.qml` window, home screen and the opening of apps
 - `Theme.qml` the colours of the interface; `fonts/` and `src/fonts.cpp` its typeface, Poppins
 - `SearchBox.qml` the search box at the top of the home screen (apps, Settings topics, the names of files in Diggy, and with `src/suggestions.cpp` searches on the internet)
-- `Ring.qml` the ring of apps (listed in `apps.js`), the bird in the corner and the small icons for recent documents and things on deck
+- `Ring.qml` the ring of apps (listed in `apps.js`), the half circle with the name in it, the small icons for recent documents and things on deck, and the turning ring and notes of apps that are open or playing (`src/sound.cpp` asks PipeWire what plays)
 - `ArcText.qml` the name, and the date, written in an arc at the top of the circle around the bird
 - `CornerButtons.qml` Settings, network, battery and the power button by the bird, with `src/power.cpp` for restart and shut down. Only on Linux is the computer itself turned off or restarted; on the Mac, Shut down quits Albatross and Restart starts it again
 - `src/status.cpp` whether there is a network and how the computer is powered
@@ -97,7 +97,8 @@ There is no gamepad support yet, and touch is untried.
 - `HomeButton.qml` the albatross button and its circle
 - `SwitchButton.qml` the button beside it, which asks (through `Switching.qml`) for the list of open apps; `Switcher.qml` is that list, a row of cards. `Main.qml` keeps the open apps (`sessions`, at most `mostOpen`) and, with `OtherWindows`, the windows of other programs
 - `Browser.qml` web page with address bar (prototype on Mac only)
-- `FileManager.qml` Diggy
+- `FileManager.qml` Diggy, with `Pane.qml` (its cards) and `FilePreview.qml` (the chosen file)
+- `src/roundicons.cpp` makes the pictures of apps from others round
 - `InkTable.qml` a table in Inks, with its own Spreadsheet, and `InkPicture.qml` a picture that floats
 - `Login.qml` the login screen, with `images/wordmark.png`
 - `src/storage.cpp` the sizes behind the pie of the disk in Settings

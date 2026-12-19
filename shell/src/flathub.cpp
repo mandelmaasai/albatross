@@ -294,15 +294,32 @@ void Flathub::remove(const QString &id)
 
 void Flathub::open(const QString &id)
 {
-    if (!isId(id) || !available())
-        return;
+    if (isId(id) && available())
+        start(id, {});
+}
+
+bool Flathub::openFile(const QString &id, const QString &path)
+{
+    if (!isId(id) || !available() || !FolderModel::isUsers(path))
+        return false;
+    start(id, path);
+    return true;
+}
+
+void Flathub::start(const QString &id, const QString &file)
+{
     // An app takes a while to show. A second press would start a second one.
-    if (id == m_opened && m_sinceOpened.isValid() && m_sinceOpened.elapsed() < 4000)
+    const QString what = id + u'\n' + file;
+    if (what == m_opened && m_sinceOpened.isValid() && m_sinceOpened.elapsed() < 4000)
         return;
-    m_opened = id;
+    m_opened = what;
     m_sinceOpened.start();
     setProblem({});
-    shutIn([id] {
-        QProcess::startDetached(program(), {QStringLiteral("run"), QStringLiteral("--user"), id});
+    shutIn([id, file] {
+        QStringList arguments{QStringLiteral("run"), QStringLiteral("--user"), id};
+        // The app reaches the document area, where the file is.
+        if (!file.isEmpty())
+            arguments.append(file);
+        QProcess::startDetached(program(), arguments);
     });
 }

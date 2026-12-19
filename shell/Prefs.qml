@@ -35,6 +35,8 @@ Settings {
     property bool yahoomail: false
     // Where the Outlook inbox turned up after signing in.
     property string outlookAddress: ""
+    // Which app Diggy opens the files of an ending with, as {".drawio": "flatpak:..."}.
+    property string openWith: "{}"
     // Cloud drives shown in Diggy, also off until added.
     property bool onedrive: false
     property bool googledrive: false

@@ -24,6 +24,8 @@
 #include "../system/totp.h"
 #include "greetd.h"
 #include "profiles.h"
+#include "roundicons.h"
+#include "sound.h"
 #include "spreadsheet.h"
 #include "terminal.h"
 
@@ -81,6 +83,10 @@ private slots:
         qputenv("ALBATROSS_SUGGEST_URL", "none");
         // Nor turn this computer off.
         qputenv("ALBATROSS_POWER", "pretend");
+        // Nor ask what is playing on it.
+        qputenv("ALBATROSS_PWDUMP", "none");
+        // Nor start the browser that may be on it.
+        qputenv("ALBATROSS_BROWSER", "none");
         // Nor use the apps that are registered for real.
         Accounts::setRegisteredForTest({});
         // The same shell in the terminal wherever the tests run, and the
@@ -618,8 +624,18 @@ private slots:
         QCOMPARE(focused(), "openButton");
         screenshot("open-button");
         press(Qt::Key_Right);
+        QCOMPARE(focused(), "deckButton");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "row-Keys.html");
+        // Right from the list goes to the preview: the pencil, Move and Remove.
+        press(Qt::Key_Right);
         QCOMPARE(focused(), "renameButton");
         press(Qt::Key_Down);
+        QCOMPARE(focused(), "moveButton");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "deleteButton");
+        press(Qt::Key_Left);
+        press(Qt::Key_Left);
         QCOMPARE(focused(), "row-Keys.html");
         press(Qt::Key_F2);
         QTRY_COMPARE(focused(), "nameInput");
@@ -1506,6 +1522,212 @@ private slots:
         QTRY_VERIFY(!find("app-Apps"));
         QVERIFY(settingsContain("flathub=false"));
         qunsetenv("ALBATROSS_FLATPAK");
+    }
+
+    // Icons that others have made are of every shape, and are made round.
+    void theIconsOfOtherAppsAreMadeRound()
+    {
+        QImage square(64, 64, QImage::Format_ARGB32);
+        square.fill(Qt::red);
+        QImage made = RoundIcons::rounded(square, 64);
+        QCOMPARE(made.pixelColor(2, 2).alpha(), 0); // Nothing outside the circle.
+        QCOMPARE(made.pixelColor(32, 2), QColor(Qt::red));
+
+        // A narrow one is put whole on a light disc.
+        QImage narrow(64, 64, QImage::Format_ARGB32);
+        narrow.fill(Qt::transparent);
+        QPainter painter(&narrow);
+        painter.fillRect(24, 0, 16, 64, Qt::red);
+        painter.end();
+        made = RoundIcons::rounded(narrow, 64);
+        QCOMPARE(made.pixelColor(2, 2).alpha(), 0);
+        QCOMPARE(made.pixelColor(32, 32), QColor(Qt::red));
+        QCOMPARE(made.pixelColor(10, 32), QColor(0xec, 0xec, 0xeb));
+        QCOMPARE(made.pixelColor(32, 2), QColor(0xec, 0xec, 0xeb));
+    }
+
+    // To the right in Diggy is the chosen file: a picture is shown, and of every
+    // file what there is to tell. A file that Albatross cannot open itself is
+    // handed to an app chosen with "Open with…", which is remembered.
+    void theChosenFileIsPreviewedAndCanBeOpenedInAnotherApp()
+    {
+        const QString look = m_root + "/Look";
+        QVERIFY(QDir().mkpath(look));
+        QImage picture(40, 30, QImage::Format_RGB32);
+        picture.fill(Qt::darkGreen);
+        QVERIFY(picture.save(look + "/photo.png"));
+        writeFile("Look/a.drawio", QByteArray(2500, 'x'));
+        writeFile("Look/b.drawio", "b");
+        writeFile("Look/c.xyz", "c");
+        writeFile("Look/d.pdf", "d");
+        writeFile("Look/not a picture.png", "words");
+
+        // Stand-ins for flatpak, Debian's apps and the browser, which write down
+        // what they were asked.
+        const QString here = m_home.path() + "/openers";
+        QVERIFY(QDir().mkpath(here));
+        const auto program = [&here](const QString &name, const QByteArray &body) {
+            QFile file(here + "/" + name);
+            if (!file.open(QIODevice::WriteOnly))
+                return QString();
+            file.write("#!/bin/sh\nhere=$(dirname \"$0\")\n" + body);
+            file.close();
+            file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            return file.fileName();
+        };
+        const auto asked = [&here](const QString &log) {
+            QFile file(here + "/" + log);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        const QString flatpak = program("flatpak",
+                "echo \"$@\" >> \"$here/flatpak.log\"\n"
+                "[ \"$1\" = list ] && [ ! -f \"$here/gone\" ] && "
+                "printf 'org.example.Draw\\tDraw\\t1.0\\t5 MB\\n'\nexit 0\n");
+        // A square picture, as drawio's: it has to come out round.
+        QImage orange(128, 128, QImage::Format_ARGB32);
+        orange.fill(QColor(0xf0, 0x87, 0x05));
+        QVERIFY(orange.save(here + "/paint.png"));
+        const QString editor = program("editor", "echo \"$@\" >> \"$here/editor.log\"\n");
+        program("editor.desktop", "");
+        QFile desktop(here + "/editor.desktop");
+        QVERIFY(desktop.open(QIODevice::WriteOnly));
+        desktop.write("[Desktop Entry]\nType=Application\nName=Plain Editor\n"
+                      "Exec=" + editor.toUtf8() + " --new %F\nIcon=" + here.toUtf8()
+                      + "/paint.png\n");
+        desktop.close();
+        const QString packages = program("packages",
+                "[ \"$1\" = list ] && [ ! -f \"$here/gone\" ] && "
+                "printf 'editor\\t1.0\\t%s\\n' \"$here/editor.desktop\"\nexit 0\n");
+        qputenv("ALBATROSS_FLATPAK", flatpak.toLocal8Bit());
+        qputenv("ALBATROSS_PACKAGES", packages.toLocal8Bit());
+        qputenv("ALBATROSS_BROWSER",
+                program("browser", "echo \"$@\" >> \"$here/browser.log\"\n").toLocal8Bit());
+        QVERIFY(QMetaObject::invokeMethod(singleton("Flathub"), "refresh"));
+        QVERIFY(QMetaObject::invokeMethod(singleton("Packages"), "refresh"));
+        QTRY_COMPARE(singleton("Flathub")->property("installed").toList().size(), 1);
+        QTRY_COMPARE(singleton("Packages")->property("installed").toList().size(), 1);
+
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Diggy");
+        QObject *view = find("files");
+        QVERIFY(view);
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, look)));
+        QTRY_VERIFY(find("row-photo.png"));
+        QTest::qWait(300);
+        QVERIFY(visible("previewHint"));
+
+        // A picture is shown, with its size. It too can be opened in another app.
+        clickItem("row-photo.png");
+        QTRY_VERIFY(visible("previewPicture"));
+        QCOMPARE(text("preview-Kind"), "Picture");
+        QCOMPARE(text("preview-Width × height"), "40 × 30");
+        QVERIFY(visible("openWithButton"));
+        QVERIFY(!visible("openButton"));
+        QTest::qWait(300);
+        screenshot("preview-picture");
+        // What only calls itself a picture is not shown as one.
+        clickItem("row-not a picture.png");
+        QVERIFY(!visible("previewPicture"));
+
+        // Of other files, what there is to tell.
+        clickItem("row-a.drawio");
+        QVERIFY(!visible("previewPicture"));
+        QCOMPARE(text("preview-Kind"), "DRAWIO file");
+        QCOMPARE(text("preview-Size"), "3 KB");
+        QVERIFY(text("previewNote").contains("Open with"));
+        screenshot("preview-file");
+
+        // The keyboard: Enter on the file goes to "Open with…", and Enter in the
+        // list of apps opens it there.
+        QVERIFY(QMetaObject::invokeMethod(find("fileList"), "forceActiveFocus"));
+        press(Qt::Key_Return);
+        QCOMPARE(focused(), "openWithButton");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "openWith-Web");
+        QVERIFY(find("openWith-Web"));
+        QVERIFY(find("openWith-Draw"));
+        QVERIFY(find("openWith-Plain Editor"));
+        QTest::qWait(300);
+        screenshot("open-with");
+        press(Qt::Key_Escape); // Closes the list, not Diggy.
+        QCOMPARE(opened(), "Diggy");
+        QVERIFY(!visible("openList"));
+        clickItem("openWithButton");
+        QTRY_COMPARE(focused(), "openWith-Web");
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(asked("flatpak.log").contains("run --user org.example.Draw " + look + "/a.drawio"));
+        QVERIFY(asked("flatpak.log").indexOf("override --user") < asked("flatpak.log").indexOf("run --user"));
+        QVERIFY(settingsContain("openWith="));
+
+        // Remembered for the ending: the next such file has Open.
+        clickItem("row-b.drawio");
+        QVERIFY(visible("openButton"));
+        QVERIFY(visible("openWithButton"));
+        QCOMPARE(text("previewNote"), "Opens in Draw.");
+        screenshot("preview-remembered");
+        clickItem("openButton");
+        QTRY_VERIFY(asked("flatpak.log").contains("run --user org.example.Draw " + look + "/b.drawio"));
+        // But not for other endings.
+        clickItem("row-c.xyz");
+        QVERIFY(!visible("openButton"));
+
+        // An app from Debian gets the file where its command says.
+        clickItem("openWithButton");
+        QTRY_VERIFY(find("openWith-Plain Editor"));
+        QTest::qWait(300);
+        clickItem("openWith-Plain Editor");
+        QTRY_COMPARE(asked("editor.log"), "--new " + look + "/c.xyz\n");
+
+        // And the browser the file.
+        clickItem("row-d.pdf");
+        QCOMPARE(text("preview-Kind"), "PDF");
+        clickItem("openWithButton");
+        QTRY_VERIFY(find("openWith-Web"));
+        QTest::qWait(300);
+        clickItem("openWith-Web");
+        QTRY_COMPARE(asked("browser.log"), look + "/d.pdf\n");
+
+        // Nothing outside the document area is handed over or told about.
+        bool started = true;
+        QVERIFY(QMetaObject::invokeMethod(singleton("Packages"), "openFile", Q_RETURN_ARG(bool, started),
+                                          Q_ARG(QString, "editor"), Q_ARG(QString, m_outside + "/secret.txt")));
+        QVERIFY(!started);
+        QVariantMap told;
+        QObject *model = view->property("folderModel").value<QObject *>();
+        QVERIFY(QMetaObject::invokeMethod(model, "details", Q_RETURN_ARG(QVariantMap, told),
+                                          Q_ARG(QString, m_outside + "/secret.txt")));
+        QVERIFY(told.isEmpty());
+
+        // The pencil after the name renames, and the file stays chosen.
+        clickItem("renameButton");
+        QTRY_COMPARE(focused(), "nameInput");
+        type("e");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(QFile::exists(look + "/e"));
+        QTRY_COMPARE(text("previewName"), "e");
+        QTRY_VERIFY(find("row-e"));
+        QTest::qWait(300);
+
+        // Without the apps, what was remembered gives no Open.
+        QFile gone(here + "/gone");
+        QVERIFY(gone.open(QIODevice::WriteOnly));
+        gone.close();
+        QVERIFY(QMetaObject::invokeMethod(singleton("Flathub"), "refresh"));
+        QVERIFY(QMetaObject::invokeMethod(singleton("Packages"), "refresh"));
+        QTRY_VERIFY(singleton("Flathub")->property("installed").toList().isEmpty());
+        QTRY_VERIFY(singleton("Packages")->property("installed").toList().isEmpty());
+        clickItem("row-a.drawio");
+        QVERIFY(!visible("openButton"));
+
+        singleton("Prefs")->setProperty("openWith", "{}");
+        qunsetenv("ALBATROSS_FLATPAK");
+        qunsetenv("ALBATROSS_PACKAGES");
+        qputenv("ALBATROSS_BROWSER", "none");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QVERIFY(QDir(look).removeRecursively());
     }
 
     // The script that does it as administrator checks before it does anything.
@@ -4015,7 +4237,7 @@ private slots:
         QTest::qWait(300);
     }
 
-    void thePowerButtonUnfoldsAndLogsOutWhenHeld()
+    void thePowerButtonUnfoldsItsChoicesWhichAreHeld()
     {
         QObject *machine = m_window->findChild<QObject *>("power");
         QVERIFY(machine);
@@ -4023,22 +4245,59 @@ private slots:
         // Asking to be started again would end the tests.
         QObject::disconnect(&m_engine, &QQmlEngine::exit, QCoreApplication::instance(), nullptr);
         QSignalSpy restarts(&m_engine, &QQmlEngine::exit);
+        const auto out = [this](const char *choice) {
+            return find(choice)->property("enabled").toBool();
+        };
 
-        // A short press unfolds, and nothing happens yet.
-        QVERIFY(!visible("power-shutdown"));
-        clickItem("powerButton");
-        QTRY_VERIFY(visible("power-shutdown") && visible("power-restart") && visible("power-logout"));
+        // The choices wait behind the button, a rim of each sticking out, without
+        // its symbol.
+        screenshot("power-waiting");
+        QVERIFY(!out("power-shutdown"));
+        for (const char *choice : {"power-logout", "power-restart", "power-shutdown"}) {
+            auto *glass = qobject_cast<QQuickItem *>(find(choice));
+            QVERIFY(glass && glass->isVisible());
+            const QPointF at = glass->mapToScene(QPointF(glass->width() / 2, glass->height() / 2));
+            const QPointF from = at - QPointF(centreOf("powerButton"));
+            const double far = std::hypot(from.x(), from.y());
+            const double sticksOut = far + glass->width() * glass->scale() / 2 - 32;
+            QVERIFY2(sticksOut > 10 && sticksOut < 18, qPrintable(QString::number(sticksOut)));
+        }
+        for (const char *symbol : {"hold-logout", "hold-restart", "hold-shutdown"})
+            QCOMPARE(find(symbol)->property("opacity").toDouble(), 0.0);
+
+        // Holding the button does nothing but what a press does.
+        const QPoint button = centreOf("powerButton");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, button);
+        QTest::qWait(1500);
+        QVERIFY(restarts.isEmpty() && asked.isEmpty());
+        QVERIFY(!out("power-logout"));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, button);
+        QTRY_VERIFY(out("power-shutdown") && out("power-restart") && out("power-logout"));
         QTest::qWait(300); // They come out from behind the button.
         QVERIFY(!find("app-Web")->property("selected").toBool()); // One highlight.
         QCOMPARE(focused(), "powerButton"); // The pointer rests on it.
         QVERIFY(!find("power-logout")->property("selected").toBool());
         screenshot("power-menu");
+        // Out, they are as far from the button and from each other.
+        const auto middle = [this](const char *name) {
+            auto *item = qobject_cast<QQuickItem *>(find(name));
+            return item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        };
+        const QPointF power = middle("powerButton");
+        for (const char *choice : {"power-logout", "power-restart", "power-shutdown"}) {
+            const QPointF from = middle(choice) - power;
+            QVERIFY(qAbs(std::hypot(from.x(), from.y()) - 72) < 1.5);
+        }
+        const QPointF above = middle("power-logout") - middle("power-restart");
+        const QPointF below = middle("power-shutdown") - middle("power-restart");
+        QVERIFY(qAbs(std::hypot(above.x(), above.y()) - std::hypot(below.x(), below.y())) < 1.5);
+        QCOMPARE(find("hold-shutdown")->property("opacity").toDouble(), 1.0);
         // A short press is not enough for any of them.
         for (const char *choice : {"power-logout", "power-restart", "power-shutdown"}) {
             clickItem(choice);
             QTest::qWait(1500);
             QVERIFY(asked.isEmpty() && restarts.isEmpty());
-            QVERIFY(visible(choice));
+            QVERIFY(out(choice));
         }
         const QPoint off = centreOf("power-shutdown");
         QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, off);
@@ -4048,15 +4307,25 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(asked.size(), 1, 2500);
         QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, off);
         QCOMPARE(asked.last().first().toString(), "poweroff");
-        QTRY_VERIFY(!visible("power-shutdown"));
+        QTRY_VERIFY(!out("power-shutdown"));
+
+        // A press on what sticks out brings them out too.
+        press(Qt::Key_Escape);
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
+                          centreOf("powerButton") + QPoint(0, -42));
+        QTRY_VERIFY(out("power-logout"));
+        clickItem("powerButton");
+        QTRY_VERIFY(!out("power-logout"));
 
         // With the keyboard: past the last icon and Settings, Enter, and right.
+        // Out of the pointer's way, or the highlight stays under it.
+        QTest::mouseMove(m_window, QPoint(m_window->width() - 5, 5));
         press(Qt::Key_Escape);
         for (int i = 0; i < 20 && focused() != "powerButton"; ++i)
             press(Qt::Key_Tab);
         QCOMPARE(focused(), "powerButton");
         press(Qt::Key_Return);
-        QTRY_VERIFY(visible("power-restart"));
+        QTRY_VERIFY(out("power-restart"));
         press(Qt::Key_Down); // From Log out, at the top, to Restart.
         // Only the circle by the bird says what it is.
         QCOMPARE(find("appName")->property("text").toString(), "Restart");
@@ -4069,22 +4338,76 @@ private slots:
         QCOMPARE(asked.last().first().toString(), "reboot");
         QVERIFY(restarts.isEmpty());
 
-        // Held long enough it logs out; let go early it does not.
-        const QPoint button = centreOf("powerButton");
-        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, button);
-        QTest::qWait(700);
-        QCOMPARE(find("appName")->property("text").toString(), "Log out");
-        screenshot("power-holding");
-        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, button);
-        QTest::qWait(1000);
-        QVERIFY(restarts.isEmpty());
-        QVERIFY(!visible("power-logout"));
-        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, button);
+        // Log out is one of them, held like the others.
+        QTRY_VERIFY(!out("power-logout"));
+        clickItem("powerButton");
+        QTRY_VERIFY(out("power-logout"));
+        QTest::qWait(300);
+        const QPoint logOut = centreOf("power-logout");
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, logOut);
         QTRY_COMPARE_WITH_TIMEOUT(restarts.size(), 1, 2500);
-        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, button);
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, logOut);
         QCOMPARE(restarts.first().first().toInt(), Profiles::restart);
         press(Qt::Key_Left);
         goTo("app-Web");
+    }
+
+    void anOpenAppHasATurningRingAndSendsOutNotesWhenItPlays()
+    {
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        auto *sound = m_engine.singletonInstance<Sound *>("Albatross", "Sound");
+        QVERIFY(others && sound);
+        const auto ringed = [this](const char *name) {
+            auto *ring = qobject_cast<QQuickItem *>(find(name));
+            return ring && ring->isVisible();
+        };
+        QVERIFY(!ringed("open-Web") && !sound->listening());
+
+        // The browser's window is open, but not in front.
+        others->update(1, "albatross", "Albatross", true);
+        others->update(2, "firefox-esr", "A film", false);
+        QTRY_VERIFY(ringed("open-Web"));
+        QVERIFY(!ringed("open-Emails"));
+        const double before = find("open-Web")->property("rotation").toDouble();
+        // It turns clockwise.
+        QTRY_VERIFY(find("open-Web")->property("rotation").toDouble() > before);
+        QVERIFY(sound->listening());
+        QVERIFY(!find("note-Web-0"));
+
+        // What PipeWire tells about a browser that plays, and one that is paused.
+        const QByteArray dump = R"([
+            {"id": 30, "type": "PipeWire:Interface:Client",
+             "info": {"props": {"application.process.binary": "firefox-esr"}}},
+            {"id": 31, "type": "PipeWire:Interface:Node",
+             "info": {"state": "running", "props": {"media.class": "Stream/Output/Audio",
+                      "client.id": 30, "application.name": "Firefox"}}},
+            {"id": 32, "type": "PipeWire:Interface:Node",
+             "info": {"state": "idle", "props": {"media.class": "Stream/Output/Audio",
+                      "application.name": "Quiet"}}}
+        ])";
+        QCOMPARE(Sound::playingIn(dump), QStringList({"firefox", "firefox-esr"}));
+        QVERIFY(Sound::playingIn("not json").isEmpty());
+
+        // The same, asked for by Albatross itself.
+        writeSystemFile("dump.json", dump);
+        const QString program = m_home.path() + "/pw-dump";
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(("#!/bin/sh\ncat '" + m_home.path() + "/system/dump.json'\n").toUtf8());
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_PWDUMP", program.toLocal8Bit());
+        QTRY_VERIFY_WITH_TIMEOUT(find("note-Web-0"), 5000);
+        QTest::qWait(400);
+        screenshot("open-and-playing");
+
+        // It stops playing, and then it is closed.
+        writeSystemFile("dump.json", "[]");
+        QTRY_VERIFY_WITH_TIMEOUT(!find("note-Web-0"), 5000);
+        others->remove(2);
+        QTRY_VERIFY(!ringed("open-Web"));
+        others->remove(1);
+        qputenv("ALBATROSS_PWDUMP", "none");
     }
 
     void theTerminalRunsAShell()
@@ -4175,8 +4498,6 @@ private slots:
         QVERIFY(qAbs(toSettings.x() + toPower.x()) <= 1);
         QVERIFY(qAbs(toSettings.y() - toPower.y()) <= 1);
         QVERIFY(centreOf("app-Settings").x() - 32 > 0); // Whole on the screen.
-        // The pointer may still rest on the power button from before.
-        QCOMPARE(find("powerButton")->property("sweep").toReal(), 0.0);
         const QPoint toNetwork = centreOf("network") - middle;
         const QPoint toBattery = centreOf("battery") - middle;
         QVERIFY(qAbs(toNetwork.x() + toBattery.x()) <= 1);
@@ -4219,10 +4540,10 @@ private slots:
         goTo("app-Tick Tock");
         press(Qt::Key_Down);
         press(Qt::Key_Return);
-        QTRY_VERIFY(visible("power-logout"));
+        QTRY_VERIFY(find("power-logout")->property("enabled").toBool());
         press(Qt::Key_Space);
         QCOMPARE(focused(), "searchInput");
-        QTRY_VERIFY(!visible("power-logout"));
+        QTRY_VERIFY(!find("power-logout")->property("enabled").toBool());
         press(Qt::Key_Escape);
 
         // Holding them moves nothing.

@@ -1,0 +1,220 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import "paths.js" as Paths
+
+// To the right in Diggy: the chosen file. A picture is shown, and of every file
+// what there is to tell about it. Here it is also renamed, with the pencil after
+// its name, moved and removed.
+Pane {
+    id: preview
+
+    property FolderModel folderModel
+    // The file shown, or empty.
+    property string path
+    // How many files are marked together.
+    property int count: 0
+    // Said below what is told about the file.
+    property string note
+    // How many files can be renamed, moved or removed here: none, one or several.
+    property int chosen: 0
+    // What the keyboard goes to before and after the buttons here.
+    property Item before: null
+    property Item after: null
+    property alias renameButton: pencil
+    property alias moveButton: moving
+    property alias removeButton: removing
+    // Counted up to look at the file again, when the folder has changed.
+    property int revision: 0
+    readonly property var info: path !== "" && revision >= 0 ? folderModel.details(path) : ({})
+    readonly property bool known: info.name !== undefined
+
+    signal renameRequested()
+    signal moveRequested()
+    signal removeRequested()
+    signal leftRequested()
+
+    function reload() {
+        revision++
+    }
+
+    function dateText(date, format) {
+        return !date || isNaN(date.getTime()) ? "" : Qt.formatDateTime(date, format)
+    }
+
+    title: "Preview"
+    icon: "images/file.svg"
+
+    Text {
+        objectName: "previewHint"
+        anchors.centerIn: parent
+        width: parent.width - 16
+        visible: !preview.known
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        text: preview.count > 1 ? preview.count + " files chosen" : "Click a file to see it here."
+        color: Theme.muted
+        font.pixelSize: 17
+    }
+
+    Flickable {
+        id: scroller
+
+        anchors.fill: parent
+        anchors.margins: 8
+        anchors.bottomMargin: buttons.visible ? buttons.height + 16 : 8
+        contentHeight: column.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        visible: preview.known
+
+        Column {
+            id: column
+
+            width: parent.width
+            spacing: 10
+
+            Image {
+                objectName: "previewPicture"
+                width: parent.width
+                // As high as the picture is, up to a third of the card.
+                height: Math.min(preview.height * 0.35, preview.info.width > 0
+                        ? width * preview.info.height / preview.info.width : width)
+                visible: preview.info.image === true
+                source: visible ? preview.folderModel.urlOf(preview.path) : ""
+                // A large photograph is not kept in memory in its full size.
+                sourceSize: Qt.size(640, 640)
+                fillMode: Image.PreserveAspectFit
+                asynchronous: true
+                autoTransform: true
+                cache: false
+            }
+            Image {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: preview.info.image !== true
+                source: preview.known ? Paths.fileIcon(preview.info.name) : ""
+                sourceSize: Qt.size(96, 96)
+            }
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 8
+
+                Text {
+                    objectName: "previewName"
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, column.width - (pencil.visible ? 56 : 0))
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: preview.info.name ?? ""
+                    color: Theme.text
+                    font.pixelSize: 18
+                    font.bold: true
+                }
+                BarButton {
+                    id: pencil
+
+                    objectName: "renameButton"
+                    implicitWidth: 48
+                    visible: preview.chosen === 1 && preview.known
+                    text: "✎"
+                    KeyNavigation.tab: moving
+                    KeyNavigation.backtab: preview.before
+                    KeyNavigation.down: moving
+                    Keys.onLeftPressed: preview.leftRequested()
+                    onClicked: preview.renameRequested()
+                    // In a low window the card scrolls to show it.
+                    onActiveFocusChanged: {
+                        if (activeFocus)
+                            scroller.contentY = Math.max(0, Math.min(scroller.contentHeight - scroller.height,
+                                                                     parent.y))
+                    }
+                }
+            }
+            Repeater {
+                model: !preview.known ? [] : [
+                    { label: "Kind", value: preview.info.kind },
+                    { label: "Size", value: preview.info.size },
+                    { label: "Width × height", value: preview.info.width > 0
+                          ? preview.info.width + " × " + preview.info.height : "" },
+                    { label: "Created", value: preview.dateText(preview.info.created, "yyyy-MM-dd") },
+                    { label: "Changed", value: preview.dateText(preview.info.changed,
+                          Prefs.clock24 ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd h:mm ap") }
+                ].filter(row => row.value !== "")
+
+                delegate: Column {
+                    id: fact
+
+                    required property var modelData
+
+                    width: column.width
+
+                    Text {
+                        text: fact.modelData.label
+                        color: Theme.muted
+                        font.pixelSize: 13
+                    }
+                    Text {
+                        objectName: "preview-" + fact.modelData.label
+                        width: parent.width
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: fact.modelData.value
+                        color: Theme.text
+                        font.pixelSize: 16
+                    }
+                }
+            }
+            Text {
+                objectName: "previewNote"
+                width: parent.width
+                visible: text !== ""
+                wrapMode: Text.Wrap
+                text: preview.note
+                color: Theme.label
+                font.pixelSize: 15
+            }
+        }
+    }
+
+    Flow {
+        id: buttons
+
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 8
+        spacing: 8
+        visible: preview.chosen > 0
+
+        BarButton {
+            id: moving
+
+            objectName: "moveButton"
+            visible: preview.chosen > 0
+            text: "Move…"
+            KeyNavigation.tab: removing
+            KeyNavigation.backtab: pencil
+            KeyNavigation.up: pencil
+            KeyNavigation.right: removing
+            KeyNavigation.down: removing
+            Keys.onLeftPressed: preview.leftRequested()
+            onClicked: preview.moveRequested()
+        }
+        BarButton {
+            id: removing
+
+            objectName: "deleteButton"
+            visible: preview.chosen > 0
+            danger: true
+            text: "Remove"
+            KeyNavigation.tab: preview.after
+            KeyNavigation.backtab: moving
+            KeyNavigation.left: moving
+            KeyNavigation.up: moving
+            onClicked: preview.removeRequested()
+        }
+    }
+}

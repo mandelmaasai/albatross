@@ -141,7 +141,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.panel
+        color: view.ready ? Theme.page : Theme.panel
     }
 
     SignIn {
@@ -187,41 +187,41 @@ FocusScope {
     }
 
     // The folders, to the left as on the computer.
-    Rectangle {
+    Pane {
         id: sidebar
 
         visible: view.ready
-        width: Math.min(280, parent.width * 0.4)
-        height: parent.height
-        color: Theme.page
+        x: 12
+        y: 12
+        width: Math.min(280, parent.width * 0.24)
+        height: parent.height - 24
 
         Rectangle {
             id: topRow
 
             objectName: "cloudTop"
             x: 4
-            y: 4
             width: parent.width - 8
-            height: 48
+            height: 56
             radius: 8
             color: view.currentFolder === "" ? Theme.accentSoft : "transparent"
             border.color: Theme.focus
             border.width: view.currentFolder === "" && tree.activeFocus ? 3 : 0
 
             Image {
-                x: 10
+                x: 8
                 anchors.verticalCenter: parent.verticalCenter
                 source: view.icon === "" ? "" : "images/services/" + view.icon
-                sourceSize: Qt.size(30, 30)
+                sourceSize: Qt.size(36, 36)
             }
             Text {
-                x: 48
+                x: 56
                 width: parent.width - x - 8
                 anchors.verticalCenter: parent.verticalCenter
                 elide: Text.ElideRight
                 text: view.name
                 color: Theme.text
-                font.pixelSize: 18
+                font.pixelSize: 22
                 font.bold: true
             }
             MouseArea {
@@ -237,7 +237,7 @@ FocusScope {
 
             objectName: "cloudTree"
             anchors.fill: parent
-            anchors.topMargin: 56
+            anchors.topMargin: 64
             anchors.leftMargin: 4
             anchors.rightMargin: 4
             clip: true
@@ -374,11 +374,12 @@ FocusScope {
         }
     }
 
-    Item {
+    Pane {
         anchors.left: sidebar.right
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
+        anchors.margins: 12
         visible: view.ready
 
         Flow {

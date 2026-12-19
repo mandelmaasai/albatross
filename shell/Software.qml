@@ -204,7 +204,10 @@ FocusScope {
     onRowsChanged: {
         if (row >= 0)
             Qt.callLater(() => {
-                if (view.row >= 0 && !sheet.visible && !view.focusRow(view.row))
+                // Not from the albatross: a list that is read anew while Esc is
+                // held must not stop the app from closing.
+                if (view.row >= 0 && !sheet.visible && !topBar.homeButton.activeFocus
+                        && !view.focusRow(view.row))
                     view.toTabs()
             })
     }
@@ -435,7 +438,7 @@ FocusScope {
                 x: 12
                 anchors.verticalCenter: parent.verticalCenter
                 visible: entry.chosen === undefined
-                source: entry.app.icon || "images/apps/software.svg"
+                source: entry.app.icon ? RoundIcons.of(entry.app.icon) : "images/apps/software.svg"
                 sourceSize: Qt.size(44, 44)
                 width: 44
                 height: 44
