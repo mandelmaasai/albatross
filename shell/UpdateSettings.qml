@@ -41,12 +41,46 @@ Column {
               : page.step === "current" ? "You have the latest version."
               : page.step === "found" ? "Version " + Updater.version + " is available."
               : page.step === "installing"
-                ? "Installing version " + Updater.version + ". Do not turn off the computer."
+                ? (Updater.percent >= 0 && Updater.percent < 40 ? "Getting version "
+                                                                : "Installing version ")
+                  + Updater.version + ". Do not turn off the computer."
               : page.step === "installed"
                 ? "Version " + Updater.version + " is installed. Log in again to use it."
               : ""
         color: Theme.text
         font.pixelSize: 18
+    }
+
+    // How far the update has come.
+    Row {
+        visible: page.step === "installing"
+        width: parent.width
+        spacing: 12
+
+        Rectangle {
+            id: track
+
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - 60
+            height: 14
+            radius: 7
+            color: Theme.line
+
+            Rectangle {
+                objectName: "updateBar"
+                width: parent.width * Math.max(0, Updater.percent) / 100
+                height: parent.height
+                radius: parent.radius
+                color: "#12409e"
+            }
+        }
+        Text {
+            objectName: "updatePercent"
+            anchors.verticalCenter: parent.verticalCenter
+            text: Updater.percent >= 0 ? Updater.percent + "%" : "…"
+            color: Theme.text
+            font.pixelSize: 16
+        }
     }
 
     Text {

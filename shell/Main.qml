@@ -43,14 +43,14 @@ Window {
         }
         const installed = (restricted ? [] : Flathub.installed).map(app => dressed({
             name: taken.includes(app.name) ? app.name + " (Flathub)" : app.name,
-            icon: "software.svg", picture: RoundIcons.of(app.icon), flatpak: app.id },
-            "flatpak:" + app.id))
+            icon: "software.svg", picture: RoundIcons.of(app.icon), flatpak: app.id,
+            job: "flatpak:" + app.id }, "flatpak:" + app.id))
         // An app from Debian can be started only if it has a window to open. One
         // for the command line is opened in Albatross's terminal.
         const debian = (restricted ? [] : Packages.installed)
                 .filter(app => app.desktop && (!app.command || role === "owner")).map(app => dressed(Object.assign({
             name: taken.includes(app.name) ? app.name + " (Debian)" : app.name,
-            icon: "software.svg", picture: RoundIcons.of(app.icon) },
+            icon: "software.svg", picture: RoundIcons.of(app.icon), job: "debian:" + app.id },
             app.command ? { view: "terminal", command: app.command }
                         // Its window usually goes by the name of its .desktop file.
                         : { debian: app.id, windowId: app.desktop.split("/").pop()
@@ -95,7 +95,8 @@ Window {
                                                    .filter(app => app !== undefined) })
             }
         }
-        return result
+        // And those that are on their way, or could not be added.
+        return result.concat(Jobs.placeholders)
     }
 
     // Which app a window of another program, or what is playing, belongs to, by
@@ -182,6 +183,14 @@ Window {
 
     function open(app) {
         putSearchAway()
+        // One that is not there yet: there is nothing to open. By the bird it is
+        // written how far it has come.
+        if (app.pending) {
+            const failed = Jobs.failedJob(app.job)
+            if (failed)
+                failedSheet.begin(failed)
+            return
+        }
         // Another program's window, which has the strip above it.
         if (app.flatpak) {
             Flathub.open(app.flatpak)
@@ -626,6 +635,37 @@ Window {
     // The most apps a group holds.
     readonly property int mostInAGroup: 7
 
+    // Tries once more to add an app. One of Debian's needs the password, which
+    // is given in Apps.
+    function addAgain(job) {
+        if (job.source === "debian") {
+            Jobs.forget(job.key)
+            open(Apps.list.find(app => app.view === "apps"))
+        } else if (Flathub.working !== "") {
+            say("Wait until the other app is ready.")
+        } else {
+            Flathub.install(job.id)
+        }
+    }
+
+    // Log out, Restart or Shut down.
+    function power(key) {
+        if (key === "logout") {
+            account.logOut()
+            Qt.exit(account.exitCode)
+        } else if (key === "restart") {
+            machine.restart()
+        } else {
+            machine.shutDown()
+        }
+    }
+
+    Binding {
+        target: Jobs
+        property: "onHome"
+        value: window.homeSeen
+    }
+
     function say(text) {
         notice.text = text
         noticeTimer.restart()
@@ -1017,15 +1057,25 @@ Window {
             onSettingsWanted: window.open({ name: "Settings", view: "settings" })
             onNetworkWanted: window.open({ name: "Wi-Fi", view: "wifi" })
             onChosen: key => {
-                if (key === "logout") {
-                    account.logOut()
-                    Qt.exit(account.exitCode)
-                } else if (key === "restart") {
-                    machine.restart()
-                } else {
-                    machine.shutDown()
-                }
+                if (Jobs.busy)
+                    busySheet.begin(key)
+                else
+                    window.power(key)
             }
+        }
+
+        FailedSheet {
+            id: failedSheet
+
+            onRetry: job => window.addAgain(job)
+            onClosed: stage.forceActiveFocus()
+        }
+
+        BusySheet {
+            id: busySheet
+
+            onAccepted: key => window.power(key)
+            onClosed: stage.forceActiveFocus()
         }
 
         Rectangle {
@@ -1365,6 +1415,16 @@ Window {
 
         onDismissed: window.closeSwitcher()
         onPicked: entry => window.goTo(entry)
+    }
+
+    // Above all of Albatross's own, so that it is seen also inside an app.
+    JobNotice {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        z: 60
+        scale: stage.scale
+        transformOrigin: Item.BottomRight
     }
 
     // Above all of Albatross's own: it shows when the volume keys are used.

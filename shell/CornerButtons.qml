@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 
 // The buttons that belong to the black half circle at the bottom of the home
 // screen, in an arc over it: from left to right Settings, the network, the
@@ -21,7 +22,9 @@ FocusScope {
     property real spread: open ? 1 : 0
     Behavior on spread { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     // What is highlighted, for the name by the bird.
-    readonly property string label: settings.activeFocus ? "Settings"
+    readonly property string label: settings.activeFocus
+            ? (!Jobs.updating ? "Settings"
+               : "Updating" + (Updater.percent >= 0 ? " · " + Updater.percent + "%" : "…"))
             : network.activeFocus ? (Status.online ? "Connected" : "No network")
             : battery.activeFocus ? (!Status.pluggedIn ? "Battery " + Status.charge + "%"
                                      : Status.battery ? "Plugged in " + Status.charge + "%"
@@ -355,6 +358,20 @@ FocusScope {
             width: 34
             height: 34
             fillMode: Image.PreserveAspectFit
+        }
+
+        // Updates are found under Settings.
+        Loader {
+            anchors.centerIn: parent
+            width: parent.width + 14
+            height: parent.height + 14
+            active: Jobs.updating
+
+            sourceComponent: ProgressCircle {
+                objectName: "progress-Settings"
+                percent: Updater.percent
+                moving: corner.visible && Window.visibility !== Window.Minimized
+            }
         }
     }
 

@@ -69,12 +69,19 @@ Window {
             anchors.right: parent.right
             anchors.margins: 16
             anchors.verticalCenter: parent.verticalCenter
-            text: button.closing ? "Keep holding to close" : OtherWindows.title
+            text: button.closing ? "Keep holding to close"
+                  : Jobs.message !== "" ? Jobs.message : OtherWindows.title
             // A web page chooses its title, which must not be read as anything else.
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Theme.text
             font.pixelSize: 20
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: Jobs.message !== "" && Jobs.failure
+                onClicked: Jobs.dismiss()
+            }
         }
 
         // The same line as under the bar of an app.

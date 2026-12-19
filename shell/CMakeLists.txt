@@ -21,7 +21,7 @@ find_package(ZLIB REQUIRED)
 file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png images/*.jpg)
 
 set_source_files_properties(Theme.qml Prefs.qml Deck.qml Cloud.qml WhatsApp.qml Switching.qml Pixels.qml
-                            PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+                            Jobs.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # Poppins, the typeface of the interface, under the licence in fonts/OFL.txt.
 set(fonts fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf)
@@ -81,6 +81,11 @@ qt_add_qml_module(albatross_ui
         AvatarSheet.qml
         PasswordSheet.qml
         SteamSheet.qml
+        Jobs.qml
+        ProgressCircle.qml
+        JobNotice.qml
+        FailedSheet.qml
+        BusySheet.qml
         ScreenKeyboard.qml
         CodeSheet.qml
         DeckLever.qml
@@ -281,6 +286,24 @@ else()
     message(STATUS "Go 1.26 or newer not found: building without the WhatsApp helper")
 endif()
 
+# Installs apps from Flathub and says how far it has come, which the flatpak
+# program does not. Without Flatpak's library, which is only for Linux, the
+# program is used and that is not shown.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(PkgConfig)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(FLATPAK IMPORTED_TARGET flatpak)
+    endif()
+    if(FLATPAK_FOUND)
+        enable_language(C)
+        add_executable(albatross-flatpak system/flatpak-install.c)
+        set_target_properties(albatross-flatpak PROPERTIES AUTOMOC OFF)
+        target_link_libraries(albatross-flatpak PRIVATE PkgConfig::FLATPAK)
+    else()
+        message(STATUS "libflatpak not found: installing from Flathub shows no percent")
+    endif()
+endif()
+
 # Installed on Linux (cmake --install), Albatross lies in /usr/libexec/albatross,
 # with the program that handles the system's users beside it.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -288,6 +311,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(albatross-profiles PRIVATE crypt)
     set_target_properties(albatross-profiles PROPERTIES OUTPUT_NAME profiles)
     install(TARGETS albatross albatross-profiles RUNTIME DESTINATION libexec/albatross)
+    if(TARGET albatross-flatpak)
+        install(TARGETS albatross-flatpak RUNTIME DESTINATION libexec/albatross)
+    endif()
     if(TARGET albatross_courier)
         install(PROGRAMS ${CMAKE_CURRENT_BINARY_DIR}/albatross-courier
                 DESTINATION libexec/albatross)

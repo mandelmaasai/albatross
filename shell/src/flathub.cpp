@@ -1,5 +1,8 @@
 #include "flathub.h"
 #include "foldermodel.h"
+#include "progress.h"
+
+#include <QCoreApplication>
 
 #include <QDir>
 #include <QFile>
@@ -9,6 +12,8 @@
 #include <QSysInfo>
 #include <QUrl>
 
+#include <memory>
+
 namespace {
 
 // The tests name a program of their own.
@@ -17,6 +22,23 @@ QString program()
     const QString own = qEnvironmentVariable("ALBATROSS_FLATPAK");
     return own.isEmpty() ? QStandardPaths::findExecutable(QStringLiteral("flatpak")) : own;
 }
+
+// Albatross's own installer, which says how far it has come. Without it, and in
+// the tests, flatpak does the work and that is not known.
+QString installer()
+{
+    const QString own = qEnvironmentVariable("ALBATROSS_FLATPAK_INSTALL");
+    if (!own.isEmpty())
+        return own;
+    if (!qEnvironmentVariable("ALBATROSS_FLATPAK").isEmpty())
+        return {};
+    const QString beside = QCoreApplication::applicationDirPath()
+            + QLatin1String("/albatross-flatpak");
+    return QFile::exists(beside) ? beside : QString();
+}
+
+// What the installer ends with if it did not get as far as fetching anything.
+constexpr int notBegun = 3;
 
 // Such as org.gnome.TextEditor. Anything else is not passed on to a program.
 bool isId(const QString &text)
@@ -90,10 +112,50 @@ void Flathub::setProblem(const QString &problem)
     emit problemChanged();
 }
 
-void Flathub::setWorking(const QString &id)
+void Flathub::setPercent(int percent)
 {
+    if (m_percent == percent)
+        return;
+    m_percent = percent;
+    emit percentChanged();
+}
+
+void Flathub::begin(const QString &id, bool removing)
+{
+    // As it is called where it was chosen from, or else the last part of its id.
+    QString name = id.section(u'.', -1);
+    QString icon = iconOf(id);
+    for (const QVariantList &list : {m_results, m_installed}) {
+        for (const QVariant &found : list) {
+            const QVariantMap app = found.toMap();
+            if (app.value(QStringLiteral("id")).toString() != id)
+                continue;
+            name = app.value(QStringLiteral("name")).toString();
+            icon = app.value(QStringLiteral("icon")).toString();
+        }
+    }
     m_working = id;
+    m_workingName = name;
+    m_workingIcon = icon;
+    m_removing = removing;
+    setPercent(-1);
     emit workingChanged();
+}
+
+void Flathub::end(bool ok)
+{
+    // The icon that is shown while it is done must not go before the app's own
+    // is there.
+    readInstalled([this, ok] {
+        const QString id = m_working;
+        const QString name = m_workingName;
+        const QString icon = m_workingIcon;
+        const bool removed = m_removing;
+        m_working.clear();
+        setPercent(-1);
+        emit workingChanged();
+        emit finished(id, name, icon, removed, ok);
+    });
 }
 
 void Flathub::setSearching(bool searching)
@@ -102,7 +164,7 @@ void Flathub::setSearching(bool searching)
     emit searchingChanged();
 }
 
-void Flathub::run(const QStringList &arguments, const Done &done)
+void Flathub::run(const QStringList &arguments, const Done &done, const QString &with)
 {
     auto *process = new QProcess(this);
     connect(process, &QProcess::finished, this,
@@ -127,7 +189,7 @@ void Flathub::run(const QStringList &arguments, const Done &done)
                 process->deleteLater();
                 done(false, {});
             });
-    process->start(program(), arguments);
+    process->start(with.isEmpty() ? program() : with, arguments);
 }
 
 void Flathub::shutIn(const std::function<void()> &then, const std::function<void()> &otherwise)
@@ -193,13 +255,24 @@ QVariantList Flathub::results() const
 
 void Flathub::refresh()
 {
-    if (!available())
+    readInstalled({});
+}
+
+void Flathub::readInstalled(const std::function<void()> &then)
+{
+    if (!available()) {
+        if (then)
+            then();
         return;
+    }
     run({QStringLiteral("list"), QStringLiteral("--user"), QStringLiteral("--app"),
          QStringLiteral("--columns=application,name,version,size")},
-        [this](bool ok, const QString &output) {
-            if (!ok)
+        [this, then](bool ok, const QString &output) {
+            if (!ok) {
+                if (then)
+                    then();
                 return;
+            }
             QVariantList list;
             const QList<QStringList> found = rows(output, 4);
             for (const QStringList &fields : found) {
@@ -212,6 +285,8 @@ void Flathub::refresh()
             m_installed = list;
             emit installedChanged();
             emit resultsChanged();
+            if (then)
+                then();
         });
 }
 
@@ -267,15 +342,55 @@ void Flathub::install(const QString &id)
     if (!m_working.isEmpty() || !isId(id) || !available())
         return;
     setProblem({});
-    setWorking(id);
+    begin(id, false);
     connectFirst([this, id] {
-        run({QStringLiteral("install"), QStringLiteral("--user"),
-             QStringLiteral("--noninteractive"), QStringLiteral("flathub"), id},
-            [this](bool, const QString &) {
-                setWorking({});
-                refresh();
-            });
-    }, [this] { setWorking({}); });
+        const QString own = installer();
+        if (own.isEmpty()) {
+            installWithFlatpak(id);
+            return;
+        }
+        auto *process = new QProcess(this);
+        // The last of what it says is wrong is shown.
+        auto rest = std::make_shared<QByteArray>();
+        connect(process, &QProcess::readyReadStandardOutput, this, [this, process, rest] {
+            const QList<QByteArray> lines = progress::lines(*rest, process->readAllStandardOutput());
+            for (const QByteArray &line : lines) {
+                const int percent = progress::own(line);
+                if (percent >= 0)
+                    setPercent(qMax(m_percent, percent));
+            }
+        });
+        connect(process, &QProcess::finished, this,
+                [this, process, id](int code, QProcess::ExitStatus status) {
+                    const QStringList lines = QString::fromUtf8(process->readAllStandardError())
+                                                      .split(u'\n', Qt::SkipEmptyParts);
+                    process->deleteLater();
+                    const bool ok = status == QProcess::NormalExit && code == 0;
+                    if (status == QProcess::NormalExit && code == notBegun) {
+                        installWithFlatpak(id);
+                        return;
+                    }
+                    if (!ok)
+                        setProblem(lines.isEmpty() ? QStringLiteral("That did not work.")
+                                                   : lines.last());
+                    end(ok);
+                });
+        connect(process, &QProcess::errorOccurred, this,
+                [this, process, id](QProcess::ProcessError error) {
+                    if (error != QProcess::FailedToStart)
+                        return;
+                    process->deleteLater();
+                    installWithFlatpak(id);
+                });
+        process->start(own, {id});
+    }, [this] { end(false); });
+}
+
+void Flathub::installWithFlatpak(const QString &id)
+{
+    run({QStringLiteral("install"), QStringLiteral("--user"), QStringLiteral("--noninteractive"),
+         QStringLiteral("flathub"), id},
+        [this](bool ok, const QString &) { end(ok); });
 }
 
 void Flathub::remove(const QString &id)
@@ -283,21 +398,18 @@ void Flathub::remove(const QString &id)
     if (!m_working.isEmpty() || !isId(id) || !available())
         return;
     setProblem({});
-    setWorking(id);
+    begin(id, true);
     run({QStringLiteral("uninstall"), QStringLiteral("--user"), QStringLiteral("--noninteractive"),
          id},
         [this](bool ok, const QString &) {
             if (!ok) {
-                setWorking({});
+                end(false);
                 return;
             }
             // Also what only that app needed, which can be large.
             run({QStringLiteral("uninstall"), QStringLiteral("--user"),
                  QStringLiteral("--noninteractive"), QStringLiteral("--unused")},
-                [this](bool, const QString &) {
-                    setWorking({});
-                    refresh();
-                });
+                [this](bool, const QString &) { end(true); });
         });
 }
 
@@ -324,6 +436,7 @@ void Flathub::start(const QString &id, const QString &file)
     m_opened = what;
     m_sinceOpened.start();
     setProblem({});
+    emit opened(id);
     shutIn([id, file] {
         QStringList arguments{QStringLiteral("run"), QStringLiteral("--user"), id};
         // The app reaches the document area, where the file is.

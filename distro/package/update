@@ -7,7 +7,10 @@
 #   update install   through sudo, for a profile that is not restricted, whose
 #                    password comes on standard input
 #
-# What is wrong is printed on the last line, and it ends with 1.
+# What is wrong is printed on the last line, and it ends with 1. Installing
+# prints "begun" when the password has been accepted, then how much of the new
+# version has been fetched ("progress 45", in percent), and then what apt says of
+# how far it has come ("dlstatus:..." and "pmstatus:...").
 #
 # A version is made known by a small file, "latest", with its number and the
 # checksums of its packages, and a signature of that file made with a key that
@@ -44,7 +47,28 @@ fetch() {
         ;;
     esac
     curl --silent --show-error --fail --location --proto "$protocols" --max-time 600 \
-        --max-filesize "$3" --output "$2" "$1"
+        --max-filesize "$3" --dump-header "${4:-/dev/null}" --output "$2" "$1"
+}
+
+# As fetch, and says along the way how much of the file has come. How large it
+# is to be, the server has said before sending it.
+fetch_shown() {
+    : > "$2.headers"
+    fetch "$1" "$2" "$3" "$2.headers" &
+    download=$!
+    while kill -0 "$download" 2> /dev/null; do
+        sleep 1
+        fetched "$2"
+    done
+    wait "$download"
+}
+
+fetched() {
+    # The last is that of the file; those before it send one elsewhere.
+    total=$(tr -d '\r' < "$1.headers" |
+        awk 'tolower($1) == "content-length:" { length_said = $2 } END { print length_said + 0 }')
+    [ "$total" -gt 0 ] && [ -f "$1" ] || return 0
+    echo "progress $(($(wc -c < "$1") * 100 / total))"
 }
 
 # Whether the first version is higher than the second.
@@ -114,6 +138,7 @@ install_latest() {
     # Not for a restricted profile, and it has to say who it is.
     printf '%s\n' "$password" | /usr/libexec/albatross/profiles confirm || exit 1
     password=
+    echo begun
 
     # A folder that only the administrator can write in.
     folder=/var/cache/albatross-update
@@ -127,7 +152,7 @@ install_latest() {
     package=albatross_${latest}_$(dpkg --print-architecture).deb
     wanted=$(awk -v name="$package" '$1 == "file" && $3 == name { print $2 }' "$folder/latest")
     [ -n "$wanted" ] || fail "That version has no package for this computer."
-    fetch "$packages_address/v$latest/$package" "$folder/$package" 209715200 ||
+    fetch_shown "$packages_address/v$latest/$package" "$folder/$package" 209715200 ||
         fail "The package could not be fetched."
     [ "$(checksum "$folder/$package")" = "$wanted" ] ||
         fail "The package is not the one that was signed. Nothing was installed."
@@ -135,10 +160,12 @@ install_latest() {
     # What a new version needs comes from Debian.
     apt-get update >&2 || true
     # As a unit of its own, so that it is finished also if one logs out.
+    # How far apt has come goes to standard output, as in packages.
     systemd-run --quiet --wait --collect --pipe --unit=albatross-update \
-        --setenv=DEBIAN_FRONTEND=noninteractive \
-        apt-get install --yes --no-install-recommends \
-        --option Dpkg::Options::=--force-confold "$folder/$package" >&2 ||
+        --setenv=DEBIAN_FRONTEND=noninteractive --expand-environment=no \
+        /bin/sh -c 'exec apt-get --option APT::Status-Fd=3 "$@" 3>&1 >&2' apt-get \
+        install --yes --no-install-recommends \
+        --option Dpkg::Options::=--force-confold "$folder/$package" ||
         fail "The installation did not work. See journalctl -u albatross-update."
     rm -rf "$folder"
     echo "installed $latest"

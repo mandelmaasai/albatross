@@ -1615,6 +1615,161 @@ private slots:
         qunsetenv("ALBATROSS_FLATPAK");
     }
 
+    // While an app is added it has an icon with a circle that fills, and it is
+    // told when it is ready, or did not work.
+    void installingIsShownOnTheHomeScreen()
+    {
+        const QString here = m_home.path() + "/jobs";
+        QVERIFY(QDir().mkpath(here));
+        const auto program = [&here](const QString &name, const QByteArray &body) {
+            QFile file(here + "/" + name);
+            if (!file.open(QIODevice::WriteOnly))
+                return QByteArray();
+            file.write("#!/bin/sh\nhere=$(dirname \"$0\")\n" + body);
+            file.close();
+            file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            return file.fileName().toLocal8Bit();
+        };
+        const auto touch = [&here](const char *name) {
+            QFile file(here + "/" + name);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        };
+        // Waits until the test lets it go on.
+        const QByteArray wait = "wait_for() { i=0; while [ ! -f \"$here/$1\" ] && [ $i -lt 400 ]; "
+                                "do sleep 0.05; i=$((i + 1)); done; rm -f \"$here/$1\"; }\n";
+        qputenv("ALBATROSS_FLATPAK", program("flatpak",
+                "[ \"$1\" = list ] && [ -f \"$here/has\" ] && "
+                "printf 'org.example.Game\\tGame\\t1.0\\t5 MB\\n'\nexit 0\n"));
+        qputenv("ALBATROSS_FLATPAK_INSTALL", program("installer", wait +
+                "echo 'progress 30'\nwait_for go\n"
+                "[ -f \"$here/break\" ] && { echo 'No room.' >&2; exit 1; }\n"
+                "touch \"$here/has\"\n"));
+        QObject *flathub = singleton("Flathub");
+        QObject *jobs = singleton("Jobs");
+        const auto install = [flathub] {
+            QVERIFY(QMetaObject::invokeMethod(flathub, "install",
+                                              Q_ARG(QString, "org.example.Game")));
+        };
+
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        QVERIFY(QMetaObject::invokeMethod(jobs, "dismiss"));
+
+        // An icon at once, with a circle as far as it has come.
+        install();
+        QTRY_VERIFY(find("app-Game"));
+        QTRY_COMPARE(flathub->property("percent").toInt(), 30);
+        QTRY_COMPARE(find("progress-Game")->property("percent").toInt(), 30);
+        QTest::qWait(300);
+        // Pressing it opens nothing; by the bird it says how far it has come.
+        clickApp("app-Game");
+        QCOMPARE(opened(), "");
+        QCOMPARE(text("appName"), "Adding Game · 30%");
+        screenshot("installing");
+
+        // Shutting down asks first.
+        QVERIFY(QMetaObject::invokeMethod(find("hold-shutdown"), "clicked"));
+        QTRY_COMPARE(focused(), "waitForJob");
+        QVERIFY(text("busyExplanation").startsWith("Adding Game is not finished."));
+        screenshot("shutdown-while-installing");
+        press(Qt::Key_Return);
+        QVERIFY(!visible("busySheet"));
+
+        touch("go");
+        QTRY_COMPARE(text("jobNoticeText"), "Game is ready.");
+        QVERIFY(visible("jobNotice"));
+        QTRY_VERIFY(find("app-Game") && !find("progress-Game"));
+        QCOMPARE(flathub->property("percent").toInt(), -1);
+        screenshot("installed");
+
+        QVERIFY(QMetaObject::invokeMethod(flathub, "remove", Q_ARG(QString, "org.example.Game")));
+        QFile::remove(here + "/has");
+        QTRY_COMPARE(text("jobNoticeText"), "Game is removed.");
+        QTRY_VERIFY(!find("app-Game"));
+
+        // What did not work stays, until it is tried again or taken away.
+        touch("break");
+        install();
+        QTRY_VERIFY(find("app-Game"));
+        touch("go");
+        QTRY_COMPARE(text("jobNoticeText"), "Game could not be added.");
+        QTRY_VERIFY(find("progress-Game") && find("progress-Game")->property("failed").toBool());
+        QTest::qWait(300);
+        screenshot("install-failed");
+        clickApp("app-Game");
+        QTRY_COMPARE(focused(), "retryFailed");
+        screenshot("install-failed-sheet");
+        QFile::remove(here + "/break");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("progress-Game") && !find("progress-Game")->property("failed").toBool());
+        touch("break");
+        touch("go");
+        QTRY_VERIFY(find("progress-Game") && find("progress-Game")->property("failed").toBool());
+        QTest::qWait(300);
+        clickApp("app-Game");
+        QTRY_COMPARE(focused(), "retryFailed");
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "removeFailed");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!find("app-Game"));
+        QFile::remove(here + "/break");
+
+        // A started app has a circle that goes round until a window shows.
+        touch("go");
+        install();
+        QTRY_VERIFY(find("app-Game") && !find("progress-Game"));
+        QTest::qWait(300);
+        clickApp("app-Game");
+        QTRY_VERIFY(find("progress-Game"));
+        QCOMPARE(find("progress-Game")->property("percent").toInt(), -1);
+        QCOMPARE(text("appName"), "Starting Game…");
+        screenshot("starting");
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        others->update(901, "game", "Game", true);
+        QTRY_VERIFY(!find("progress-Game"));
+        others->remove(901);
+        QTRY_VERIFY(!others->inFront());
+
+        QFile::remove(here + "/has");
+        QVERIFY(QMetaObject::invokeMethod(flathub, "refresh"));
+        QTRY_VERIFY(!find("app-Game"));
+        QVERIFY(QMetaObject::invokeMethod(jobs, "dismiss"));
+
+        // Debian's: shown once the password is accepted, with what apt says.
+        qputenv("ALBATROSS_PACKAGES", program("packages", wait +
+                "case $1 in\n"
+                "list) [ -f \"$here/has-deb\" ] && printf 'sketch\\t2.0\\t\\n' ;;\n"
+                "install) read -r password; read -r name\n"
+                "    [ \"$password\" = secret ] || { echo 'Wrong password.'; exit 1; }\n"
+                "    echo begun; echo 'dlstatus:1:100:x'; echo 'pmstatus:sketch:50.5:x'\n"
+                "    wait_for go; touch \"$here/has-deb\"; echo 'installed sketch' ;;\n"
+                "esac\nexit 0\n"));
+        QObject *packages = singleton("Packages");
+        const auto add = [packages](const char *password) {
+            QVERIFY(QMetaObject::invokeMethod(packages, "install", Q_ARG(QString, "sketch"),
+                                              Q_ARG(QString, password)));
+        };
+        add("wrong");
+        QTRY_COMPARE(packages->property("problem").toString(), "Wrong password.");
+        QTRY_COMPARE(packages->property("working").toString(), "");
+        QVERIFY(!find("app-sketch"));
+        QVERIFY(!visible("jobNotice"));
+        add("secret");
+        QTRY_VERIFY(find("app-sketch"));
+        QTRY_COMPARE(packages->property("percent").toInt(), 75);
+        touch("go");
+        QTRY_COMPARE(text("jobNoticeText"), "sketch is ready.");
+        QCOMPARE(packages->property("problem").toString(), "");
+
+        QFile::remove(here + "/has-deb");
+        QVERIFY(QMetaObject::invokeMethod(packages, "refresh"));
+        QTRY_VERIFY(packages->property("installed").toList().isEmpty());
+        QVERIFY(QMetaObject::invokeMethod(jobs, "dismiss"));
+        qunsetenv("ALBATROSS_PACKAGES");
+        qunsetenv("ALBATROSS_FLATPAK_INSTALL");
+        qunsetenv("ALBATROSS_FLATPAK");
+    }
+
     // Icons that others have made are of every shape, and are made round.
     void theIconsOfOtherAppsAreMadeRound()
     {
@@ -5371,6 +5526,9 @@ private slots:
                      "check) echo 'current 0.2'; echo 'available 0.3'; echo 'note A clock' ;;\n"
                      "install) read -r password\n"
                      "    [ \"$password\" = secret ] || { echo 'Wrong password.'; exit 1; }\n"
+                     "    echo begun; echo 'progress 50'\n"
+                     "    i=0; while [ ! -f \"$(dirname \"$0\")/go\" ] && [ $i -lt 400 ]; "
+                     "do sleep 0.05; i=$((i + 1)); done\n"
                      "    echo 'installed 0.3' ;;\n"
                      "esac\n");
         script.close();
@@ -5401,7 +5559,19 @@ private slots:
         QVERIFY(visible("installUpdate"));
         type("secret");
         press(Qt::Key_Return);
+        // A bar fills as far as it has come.
+        QTRY_COMPARE(text("updatePercent"), "20%");
+        QCOMPARE(text("updateStatus"),
+                 "Getting version 0.3. Do not turn off the computer.");
+        screenshot("update-installing");
+        {
+            QFile go(base + "/go");
+            QVERIFY(go.open(QIODevice::WriteOnly));
+        }
         QTRY_VERIFY(visible("restartAlbatross"));
+        QTRY_COMPARE(text("jobNoticeText"),
+                     "Albatross 0.3 is installed. Log in again to use it.");
+        QVERIFY(QMetaObject::invokeMethod(singleton("Jobs"), "dismiss"));
         QCOMPARE(text("updateStatus"), "Version 0.3 is installed. Log in again to use it.");
         screenshot("update-installed");
         closeWithEscape();

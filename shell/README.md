@@ -105,6 +105,7 @@ There is no gamepad support yet, and touch is untried.
 - `Editor.qml` Inks, with `ToolButton.qml`, `Choice.qml`, `Sheet.qml` and `ImagePicker.qml`
 - `BarButton.qml` button for bars and dialogs
 - `images/services/flathub.svg` the Flathub logo, unchanged, from Flathub's website repository (github.com/flathub-infra/website), licence CC BY-SA 4.0
+- `Jobs.qml` what is being added, removed, updated or started, shown by the ring (`ProgressCircle.qml`), the notice (`JobNotice.qml`) and before shutting down (`BusySheet.qml`, `FailedSheet.qml`). How far it has come is read from apt (`src/progress.h`) and, for Flathub, from `system/flatpak-install.c`
 - `Software.qml` Apps, with `src/flathub.cpp`, which runs `flatpak` and limits what the apps reach, and `src/packages.cpp`, which asks `distro/package/packages` for Debian's own apps (installing needs the profile's password)
 - `IconChooser.qml`, `GroupSheet.qml` and `images/glyphs/` the colour and symbol for a group or an app without an icon
 - `RenameSheet.qml` the window of the pencil in Inks and Cells: name, kind of file and what a change would lose

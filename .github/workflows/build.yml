@@ -87,6 +87,7 @@ jobs:
         run: |
           apt-get install -y ./build/albatross_*.deb
           test -x /usr/libexec/albatross/albatross
+          test -x /usr/libexec/albatross/albatross-flatpak
           test -x /usr/libexec/albatross/greeter
           test -x /usr/libexec/albatross/session
           test -x /usr/libexec/albatross/update

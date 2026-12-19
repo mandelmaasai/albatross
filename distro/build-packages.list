@@ -9,6 +9,9 @@ libvterm-dev
 # For the strip over other programs' windows.
 liblayershellqtinterface-dev
 libwayland-dev
+# For saying how far installing from Flathub has come.
+libflatpak-dev
+pkg-config
 # For making the package.
 dpkg-dev
 file

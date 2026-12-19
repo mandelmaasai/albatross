@@ -34,6 +34,12 @@ class Flathub : public QObject
     Q_PROPERTY(bool searching READ searching NOTIFY searchingChanged)
     // The app that is being installed or removed, or empty.
     Q_PROPERTY(QString working READ working NOTIFY workingChanged)
+    // Its name and picture, and whether it is being removed.
+    Q_PROPERTY(QString workingName READ workingName NOTIFY workingChanged)
+    Q_PROPERTY(QString workingIcon READ workingIcon NOTIFY workingChanged)
+    Q_PROPERTY(bool removing READ removing NOTIFY workingChanged)
+    // How far installing it has come, or -1 if that is not known.
+    Q_PROPERTY(int percent READ percent NOTIFY percentChanged)
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
 
 public:
@@ -46,6 +52,10 @@ public:
     QString searched() const { return m_searched; }
     bool searching() const { return m_searching; }
     QString working() const { return m_working; }
+    QString workingName() const { return m_workingName; }
+    QString workingIcon() const { return m_workingIcon; }
+    bool removing() const { return m_removing; }
+    int percent() const { return m_percent; }
     QString problem() const { return m_problem; }
 
     // Looks up what is installed. Nothing is contacted.
@@ -64,26 +74,41 @@ signals:
     void resultsChanged();
     void searchingChanged();
     void workingChanged();
+    void percentChanged();
     void problemChanged();
+    // An installation or a removal has ended.
+    void finished(const QString &id, const QString &name, const QString &icon, bool removed, bool ok);
+    // An app was started, and has no window yet.
+    void opened(const QString &id);
 
 private:
     using Done = std::function<void(bool ok, const QString &output)>;
 
-    void run(const QStringList &arguments, const Done &done);
+    // "with" is another program than flatpak to run.
+    void run(const QStringList &arguments, const Done &done, const QString &with = {});
+    void installWithFlatpak(const QString &id);
+    void begin(const QString &id, bool removing);
+    // Reads anew what is installed, and then says that the work has ended.
+    void end(bool ok);
+    void setPercent(int percent);
     void start(const QString &id, const QString &file);
     // Sets what apps may reach, and then goes on.
     void shutIn(const std::function<void()> &then, const std::function<void()> &otherwise = {});
     // Adds Flathub if it is not there, and then shuts in.
     void connectFirst(const std::function<void()> &then, const std::function<void()> &otherwise);
     void setProblem(const QString &problem);
-    void setWorking(const QString &id);
     void setSearching(bool searching);
     bool isInstalled(const QString &id) const;
+    void readInstalled(const std::function<void()> &then);
 
     QVariantList m_installed;
     QVariantList m_results;
     QString m_searched;
     QString m_working;
+    QString m_workingName;
+    QString m_workingIcon;
+    bool m_removing = false;
+    int m_percent = -1;
     QString m_problem;
     bool m_searching = false;
     bool m_connected = false;

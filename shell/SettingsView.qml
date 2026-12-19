@@ -761,7 +761,9 @@ FocusScope {
                         wrapMode: Text.Wrap
                         text: steamBlock.busy
                               ? (steamBlock.installed ? "Removing…"
-                                 : "Downloading… This takes a while. You can go on using the computer.")
+                                 : "Downloading… "
+                                   + (Flathub.percent >= 0 ? Flathub.percent + "%. " : "")
+                                   + "This takes a while. You can go on using the computer.")
                               : Flathub.working !== "" ? "Wait until the other app is ready."
                               : steamBlock.asked && Flathub.problem !== ""
                                 ? "That did not work. Check that you are online and that there is "

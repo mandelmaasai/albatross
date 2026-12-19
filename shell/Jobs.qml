@@ -1,0 +1,234 @@
+pragma Singleton
+
+import QtQuick
+
+// What is being added, removed, updated or started, for whoever shows it: the
+// ring, the notice and the buttons. A percent of -1 means it is not known. Each
+// app has a key, "flatpak:id" or "debian:id".
+Item {
+    id: jobs
+
+    // Apps being added or removed: {key, id, name, picture, source, removing}.
+    // One of Debian's only once the password has been accepted. Without the
+    // percent, so that the home screen is not made anew at every step.
+    readonly property var working: {
+        const result = []
+        if (Flathub.working !== "")
+            result.push({ key: "flatpak:" + Flathub.working, id: Flathub.working,
+                          name: Flathub.workingName, picture: Flathub.workingIcon,
+                          source: "flathub", removing: Flathub.removing })
+        if (Packages.begun)
+            result.push({ key: "debian:" + Packages.working, id: Packages.working,
+                          name: Packages.workingName, picture: Packages.workingIcon,
+                          source: "debian", removing: Packages.removing })
+        return result
+    }
+    // Those that could not be added, kept until tried again or taken away.
+    property var failed: []
+    // Those that were started and have no window yet: {key, name, windows, since, told}.
+    property var starting: []
+    // Something is being changed that shutting down would cut off.
+    readonly property bool updating: Updater.state === "installing"
+    readonly property bool busy: updating || working.length > 0
+
+    // The icons of the home screen for apps that are not there yet.
+    readonly property var placeholders: working
+            .filter(job => !job.removing)
+            .concat(failed)
+            .filter(job => !installed(job.key))
+            .map(job => ({ name: job.name, job: job.key, pending: true, icon: "software.svg",
+                           picture: RoundIcons.of(job.picture) }))
+
+    // What is said for a moment, and whether it is that something went wrong.
+    property string message: ""
+    property bool failure: false
+    // The home screen is seen, where what went wrong has an icon of its own.
+    property bool onHome: true
+    // After this long without a window it is said that it takes a while, and
+    // after much longer it is not waited for any more.
+    property int slowAfter: 8000
+    property int patience: 180000
+
+    onOnHomeChanged: {
+        if (onHome && message !== "" && failure)
+            fade.restart()
+    }
+
+    function say(text, wrong) {
+        failure = wrong
+        message = text
+        // What went wrong stays until it has been seen.
+        if (!wrong || onHome)
+            fade.restart()
+        else
+            fade.stop()
+    }
+
+    function dismiss() {
+        fade.stop()
+        message = ""
+    }
+
+    function installed(key) {
+        return Flathub.installed.some(app => "flatpak:" + app.id === key)
+               || Packages.installed.some(app => "debian:" + app.id === key)
+    }
+
+    function failedJob(key) {
+        return failed.find(job => job.key === key) ?? null
+    }
+
+    function forget(key) {
+        failed = failed.filter(job => job.key !== key)
+    }
+
+    // What is being done with the app: {kind, percent}, where kind is "install",
+    // "remove", "start" or "failed". Null if nothing is.
+    function doing(key) {
+        if (!key)
+            return null
+        const work = working.find(job => job.key === key)
+        if (work)
+            return { kind: work.removing ? "remove" : "install",
+                     percent: work.source === "flathub" ? Flathub.percent : Packages.percent }
+        if (failedJob(key))
+            return { kind: "failed", percent: -1 }
+        return starting.some(job => job.key === key) ? { kind: "start", percent: -1 } : null
+    }
+
+    // The same for an icon of the ring, which can be a group.
+    function doingWith(app) {
+        if (!app)
+            return null
+        if (!app.members)
+            return doing(app.job)
+        for (const member of app.members) {
+            const found = doing(member.job)
+            if (found)
+                return found
+        }
+        return null
+    }
+
+    // What is written by the bird for an icon that something is done with.
+    function label(app) {
+        const now = doingWith(app)
+        if (!now)
+            return ""
+        const name = app.name.length > 18 ? app.name.slice(0, 17) + "…" : app.name
+        if (now.kind === "failed")
+            return name + " was not added"
+        const verb = now.kind === "install" ? "Adding " : now.kind === "remove" ? "Removing "
+                                                                                : "Starting "
+        return verb + name + (now.percent >= 0 ? " · " + now.percent + "%" : "…")
+    }
+
+    function ended(key, id, name, picture, source, removed, ok) {
+        forget(key)
+        if (ok) {
+            say(removed ? name + " is removed." : name + " is ready.", false)
+        } else if (removed) {
+            say(name + " could not be removed.", true)
+        } else {
+            failed = failed.concat([{ key: key, id: id, name: name, picture: picture,
+                                      source: source }])
+            say(name + " could not be added.", true)
+        }
+    }
+
+    function started(key) {
+        const app = Flathub.installed.find(found => "flatpak:" + found.id === key)
+                    ?? Packages.installed.find(found => "debian:" + found.id === key)
+        // One that has a window already is only brought forward. Some, such as
+        // Steam, call their windows by the last part of their id.
+        const names = app ? [app.id.toLowerCase(), app.id.split(".").pop().toLowerCase()] : []
+        if (!app || OtherWindows.list.some(found => names.includes(found.appId.toLowerCase())))
+            return
+        starting = starting.filter(job => job.key !== key).concat([{
+            key: key, name: app.name, windows: OtherWindows.list.map(found => found.id),
+            since: Date.now(), told: false }])
+    }
+
+    // What is being worked on anew is no longer what failed.
+    onWorkingChanged: {
+        for (const job of working) {
+            if (failedJob(job.key))
+                forget(job.key)
+            if (job.removing)
+                starting = starting.filter(one => one.key !== job.key)
+        }
+    }
+
+    Connections {
+        target: Flathub
+
+        function onFinished(id, name, icon, removed, ok) {
+            jobs.ended("flatpak:" + id, id, name, icon, "flathub", removed, ok)
+        }
+
+        function onOpened(id) {
+            jobs.started("flatpak:" + id)
+        }
+    }
+
+    Connections {
+        target: Packages
+
+        function onFinished(id, name, icon, removed, ok) {
+            jobs.ended("debian:" + id, id, name, icon, "debian", removed, ok)
+        }
+
+        function onOpened(name) {
+            jobs.started("debian:" + name)
+        }
+    }
+
+    Connections {
+        target: Updater
+
+        function onFinishedInstalling(ok) {
+            jobs.say(ok ? "Albatross " + Updater.version + " is installed. Log in again to use it."
+                        : "The update did not work.", !ok)
+        }
+    }
+
+    // A window that was not there before, or one that comes to the front, is
+    // taken to be the one waited for: what a program calls itself is not always
+    // what it was started as.
+    Connections {
+        target: OtherWindows
+
+        function onListChanged() {
+            const still = jobs.starting.filter(job => OtherWindows.list.every(
+                    found => !found.front && job.windows.includes(found.id)))
+            if (still.length !== jobs.starting.length)
+                jobs.starting = still
+        }
+    }
+
+    Timer {
+        interval: Math.min(1000, jobs.slowAfter)
+        running: jobs.starting.length > 0
+        repeat: true
+        onTriggered: {
+            const now = Date.now()
+            for (const job of jobs.starting) {
+                if (!job.told && now - job.since >= jobs.slowAfter) {
+                    job.told = true
+                    jobs.say(job.name + " is still starting. The first time can take a while.",
+                             false)
+                }
+            }
+            const still = jobs.starting.filter(job => now - job.since < jobs.patience)
+            if (still.length !== jobs.starting.length)
+                jobs.starting = still
+        }
+    }
+
+    Timer {
+        id: fade
+
+        interval: 5000
+        onTriggered: jobs.message = ""
+    }
+}

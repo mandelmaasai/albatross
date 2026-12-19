@@ -2,6 +2,7 @@
 
 #include "foldermodel.h"
 #include "profiles.h"
+#include "progress.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -11,6 +12,8 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
+
+#include <memory>
 
 namespace {
 
@@ -187,8 +190,29 @@ void Packages::setWorking(const QString &what)
     emit workingChanged();
 }
 
+void Packages::setPercent(int percent)
+{
+    if (m_percent == percent)
+        return;
+    m_percent = percent;
+    emit percentChanged();
+}
+
+void Packages::follow(const QByteArray &line)
+{
+    if (line == "begun") {
+        m_begun = true;
+        emit workingChanged();
+        return;
+    }
+    const int percent = progress::fromApt(line);
+    // Removing is short, and what comes with the app goes one at a time.
+    if (percent >= 0 && m_begun && !m_removing)
+        setPercent(qMax(m_percent, percent));
+}
+
 void Packages::run(const QStringList &arguments, const QByteArray &input, bool asAdministrator,
-                   const Done &done)
+                   const Done &done, bool followed)
 {
     QString command = program();
     QStringList all = arguments;
@@ -201,9 +225,27 @@ void Packages::run(const QStringList &arguments, const QByteArray &input, bool a
     auto *process = new QProcess(this);
     // What apt says goes on to the journal.
     process->setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    auto all_of_it = std::make_shared<QByteArray>();
+    auto rest = std::make_shared<QByteArray>();
+    if (followed) {
+        connect(process, &QProcess::readyReadStandardOutput, this, [this, process, all_of_it, rest] {
+            const QByteArray more = process->readAllStandardOutput();
+            *all_of_it += more;
+            const QList<QByteArray> lines = progress::lines(*rest, more);
+            for (const QByteArray &line : lines)
+                follow(line);
+        });
+    }
     connect(process, &QProcess::finished, this,
-            [process, done](int code, QProcess::ExitStatus status) {
-                const QString output = QString::fromUtf8(process->readAllStandardOutput());
+            [this, process, done, followed, all_of_it, rest](int code, QProcess::ExitStatus status) {
+                // What was written just before it ended.
+                const QByteArray last = process->readAllStandardOutput();
+                if (followed) {
+                    const QList<QByteArray> lines = progress::lines(*rest, last);
+                    for (const QByteArray &line : lines)
+                        follow(line);
+                }
+                const QString output = QString::fromUtf8(*all_of_it + last);
                 process->deleteLater();
                 done(status == QProcess::NormalExit && code == 0, output);
             });
@@ -243,11 +285,22 @@ QVariantList Packages::results() const
 
 void Packages::refresh()
 {
-    if (!available())
+    readInstalled({});
+}
+
+void Packages::readInstalled(const std::function<void()> &then)
+{
+    if (!available()) {
+        if (then)
+            then();
         return;
-    run({QStringLiteral("list")}, {}, false, [this](bool ok, const QString &output) {
-        if (!ok)
+    }
+    run({QStringLiteral("list")}, {}, false, [this, then](bool ok, const QString &output) {
+        if (!ok) {
+            if (then)
+                then();
             return;
+        }
         QVariantList list;
         const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
         for (const QString &line : lines) {
@@ -272,6 +325,8 @@ void Packages::refresh()
         m_installed = list;
         emit installedChanged();
         emit resultsChanged();
+        if (then)
+            then();
     });
 }
 
@@ -327,19 +382,42 @@ void Packages::change(const QString &command, const QString &name, const QString
     if (command != u"update" && !isName(name))
         return;
     setProblem({});
-    setWorking(command == u"update" ? QStringLiteral("lists") : name);
+    const bool lists = command == u"update";
+    // As it is called where it was chosen from.
+    m_workingName = name;
+    m_workingIcon.clear();
+    for (const QVariantList &list : {m_results, m_installed}) {
+        for (const QVariant &found : list) {
+            const QVariantMap app = found.toMap();
+            if (app.value(QStringLiteral("id")).toString() != name)
+                continue;
+            m_workingName = app.value(QStringLiteral("name")).toString();
+            m_workingIcon = app.value(QStringLiteral("icon")).toString();
+        }
+    }
+    m_removing = command == u"remove";
+    m_begun = false;
+    setPercent(-1);
+    setWorking(lists ? QStringLiteral("lists") : name);
     QByteArray input = password.toUtf8() + '\n';
-    if (command != u"update")
+    if (!lists)
         input += name.toUtf8() + '\n';
     run({command}, input, true, [this](bool ok, const QString &output) {
         if (!ok) {
-            const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
             // What is wrong comes last.
-            setProblem(lines.isEmpty() ? QStringLiteral("That did not work.") : lines.last());
+            const QString words = progress::lastWords(output);
+            setProblem(words.isEmpty() ? QStringLiteral("That did not work.") : words);
         }
-        setWorking({});
-        refresh();
-    });
+        readInstalled([this, ok] {
+            const QString id = m_working;
+            const bool begun = m_begun;
+            m_begun = false;
+            setPercent(-1);
+            setWorking({});
+            if (begun)
+                emit finished(id, m_workingName, m_workingIcon, m_removing, ok);
+        });
+    }, !lists);
 }
 
 void Packages::install(const QString &name, const QString &password)
@@ -403,6 +481,9 @@ bool Packages::start(const QString &name, const QString &file)
             setProblem(QStringLiteral("“%1” could not be started.").arg(first));
             return false;
         }
+        // One for the command line is opened in Albatross, not in a window.
+        if (!entry.terminal)
+            emit opened(name);
         return true;
     }
     return false;

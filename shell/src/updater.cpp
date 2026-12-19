@@ -1,6 +1,7 @@
 #include "updater.h"
 
 #include "profiles.h"
+#include "progress.h"
 
 #include <QProcess>
 
@@ -19,6 +20,29 @@ void Updater::setState(const QString &state)
     emit changed();
 }
 
+void Updater::setPercent(int percent)
+{
+    if (m_percent == percent)
+        return;
+    m_percent = percent;
+    emit percentChanged();
+}
+
+// Fetching Albatross is the first two fifths, and installing it the rest.
+void Updater::follow(const QByteArray &line)
+{
+    if (line == "begun") {
+        m_begun = true;
+        return;
+    }
+    const int fetched = progress::own(line);
+    const int installed = progress::fromApt(line);
+    if (fetched >= 0)
+        setPercent(qMax(m_percent, fetched * 2 / 5));
+    else if (installed >= 0)
+        setPercent(qMax(m_percent, 40 + installed * 3 / 5));
+}
+
 void Updater::check()
 {
     if (m_process)
@@ -35,6 +59,8 @@ void Updater::install(const QString &password)
     if (m_process || m_state != u"found")
         return;
     m_problem.clear();
+    m_begun = false;
+    setPercent(-1);
     setState(QStringLiteral("installing"));
     run(QStringLiteral("install"), password);
 }
@@ -52,9 +78,23 @@ void Updater::run(const QString &command, const QString &password)
     m_process = new QProcess(this);
     // What apt and the like say goes on to the journal.
     m_process->setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    m_written.clear();
+    m_line.clear();
+    connect(m_process, &QProcess::readyReadStandardOutput, this, [this] {
+        const QByteArray more = m_process->readAllStandardOutput();
+        m_written += more;
+        const QList<QByteArray> lines = progress::lines(m_line, more);
+        for (const QByteArray &line : lines)
+            follow(line);
+    });
     connect(m_process, &QProcess::finished, this,
             [this, command](int code, QProcess::ExitStatus status) {
-                const QString output = QString::fromUtf8(m_process->readAllStandardOutput());
+                // What was written just before it ended.
+                const QByteArray last = m_process->readAllStandardOutput();
+                const QList<QByteArray> lines = progress::lines(m_line, last);
+                for (const QByteArray &line : lines)
+                    follow(line);
+                const QString output = QString::fromUtf8(m_written + last);
                 m_process->deleteLater();
                 m_process = nullptr;
                 finished(command, status == QProcess::NormalExit && code == 0, output);
@@ -76,15 +116,23 @@ void Updater::run(const QString &command, const QString &password)
 void Updater::finished(const QString &command, bool ok, const QString &output)
 {
     const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
+    const bool begun = m_begun;
+    m_begun = false;
+    setPercent(-1);
     if (!ok) {
         // What is wrong comes last.
-        m_problem = lines.isEmpty() ? QStringLiteral("That did not work.") : lines.last();
+        const QString words = progress::lastWords(output);
+        m_problem = words.isEmpty() ? QStringLiteral("That did not work.") : words;
         // After a wrong password one can try again.
         setState(command == u"install" ? QStringLiteral("found") : QString());
+        if (begun)
+            emit finishedInstalling(false);
         return;
     }
     if (command == u"install") {
         setState(QStringLiteral("installed"));
+        if (begun)
+            emit finishedInstalling(true);
         return;
     }
     for (const QString &line : lines) {

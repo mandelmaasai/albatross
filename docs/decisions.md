@@ -573,3 +573,16 @@ Not tried on Linux: opening a file in a real app. Pictures that Qt cannot read, 
 
 Not tried with the real Steam, which needs an x86 computer. To try there: that it is added and starts with the limits on apps; that the sizes hold; a controller in Big Picture; that the albatross strip can be reached over a game that fills the screen; that closing really ends Steam, which tends to go on in the background when its window is closed; a Windows game through Proton; and memory use.
 
+
+## 2026-12-19: Seeing that something is happening
+
+| Decision | Why |
+|---|---|
+| An app that is being added has a faint icon in the ring at once, with an empty circle that fills. By the bird it says "Adding X · 45%" | The developer's idea. Steam started, but nothing told that something was going on. The words by the bird are read with touch, keyboard and gamepad too, not only with the mouse |
+| A circle that fills means that it is known how far it has come; a part of one that goes round, that it is not. An app that is started has the latter until a window shows | A number that is made up is worse than none. What Steam fetches when first started is not told to anybody |
+| A short notice says when something is ready. It never takes the highlight. What went wrong has a red circle until it is tried again or removed | Only one thing is highlighted at a time |
+| Updating Albatross is a bar under Settings, About, and a circle around the Settings button | It concerns the whole computer, and is not one app's |
+| Log out, Restart and Shut down ask first while something is added, removed or updated | It would be cut off |
+| Albatross draws the notices itself, without a notification service | Nothing more to run |
+| How far Flathub has come is told by a small program of Albatross's own with Flatpak's library (`albatross-flatpak`). If it cannot begin, the `flatpak` program does the work, without a number | `flatpak` does not write it in a way that can be read. The library is on the computer with Flatpak already; only building needs `libflatpak-dev` |
+| Debian's apps and updates take the number from apt (`APT::Status-Fd`), passed on by the scripts | It is what apt has for this |

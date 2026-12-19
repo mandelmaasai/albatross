@@ -402,6 +402,8 @@ FocusScope {
             readonly property bool installed: view.tab === "installed" || app.installed === true
             readonly property bool busy: app.id !== undefined
                                          && (Flathub.working === app.id || Packages.working === app.id)
+            readonly property int percent: Flathub.working === app.id ? Flathub.percent
+                                                                      : Packages.percent
 
             function take() {
                 mainButton.forceActiveFocus()
@@ -500,7 +502,9 @@ FocusScope {
                     id: mainButton
 
                     objectName: "act-" + entry.app.id
-                    text: entry.busy ? (entry.installed ? "Removing…" : "Installing…")
+                    text: entry.busy ? (entry.installed ? "Removing…"
+                                        : entry.percent >= 0 ? "Installing… " + entry.percent + "%"
+                                                             : "Installing…")
                           : entry.installed ? "Remove" : "Install"
                     onActiveFocusChanged: {
                         if (activeFocus)

@@ -299,6 +299,9 @@ Item {
 
     // Takes up icon number i, to be moved.
     function lift(i) {
+        // One that is not there yet stays where it is.
+        if (apps[i].pending)
+            return
         closeFan()
         currentIndex = i
         movedTo = position(i)
@@ -337,7 +340,7 @@ Item {
         const next = Object.assign({}, places)
         for (let other = 0; other < apps.length; ++other) {
             const there = position(other)
-            if (other !== i && Math.hypot(there.x - at.x, there.y - at.y) < 70) {
+            if (other !== i && !apps[other].pending && Math.hypot(there.x - at.x, there.y - at.y) < 70) {
                 // An app on another makes a group, or joins one. The icon goes
                 // back to where it was until that is decided.
                 if (!apps[i].members) {
@@ -462,7 +465,7 @@ Item {
               ? (ring.fanItems[ring.fanCurrent].path === "" ? ring.apps[ring.fanIndex].newLabel
                  : ring.fanItems[ring.fanCurrent].all ? "All of On Deck"
                  : ring.fanItems[ring.fanCurrent].name)
-              : ring.apps[ring.currentIndex]?.name ?? ""
+              : Jobs.label(ring.apps[ring.currentIndex]) || (ring.apps[ring.currentIndex]?.name ?? "")
     }
 
     ArcText {
@@ -516,6 +519,8 @@ Item {
             readonly property bool isClock: modelData.icon === "clock"
             readonly property bool open: ring.among(ring.openApps, modelData)
             readonly property bool playing: ring.among(ring.playingApps, modelData)
+            // Being added, removed or started: {kind, percent}, or null.
+            readonly property var job: Jobs.doingWith(modelData)
 
             OpenRing {
                 objectName: "open-" + bubble.modelData.name
@@ -561,6 +566,8 @@ Item {
                 width: size
                 height: size
                 fillMode: Image.PreserveAspectFit
+                // Faint until the app is there.
+                opacity: bubble.modelData.pending ? 0.4 : 1
             }
 
             Image {
@@ -572,6 +579,20 @@ Item {
                 height: 46
                 fillMode: Image.PreserveAspectFit
             }
+            Loader {
+                anchors.centerIn: parent
+                width: 108
+                height: 108
+                active: bubble.job !== null
+
+                sourceComponent: ProgressCircle {
+                    objectName: "progress-" + bubble.modelData.name
+                    percent: bubble.job?.percent ?? -1
+                    failed: bubble.job?.kind === "failed"
+                    moving: ring.awake && ring.visible
+                }
+            }
+
             // How many apps a group holds.
             Rectangle {
                 objectName: bubble.modelData.members ? "groupCount" : ""

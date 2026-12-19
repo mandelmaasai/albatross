@@ -14,7 +14,9 @@
 #
 # For the three through sudo the profile's password comes first on standard
 # input, then the name, one value to a line. What is wrong is printed on the
-# last line, and it ends with 1.
+# last line, and it ends with 1. Installing and removing print "begun" when the
+# password has been accepted, and then what apt says of how far it has come
+# ("dlstatus:..." and "pmstatus:...").
 #
 # This is a larger right than the others in Albatross have: a Debian package
 # runs scripts as administrator when it is installed or removed, and the
@@ -220,11 +222,13 @@ lists() {
     touch "$stamp"
 }
 
-# As a unit of its own, so that it is finished also if one logs out.
+# As a unit of its own, so that it is finished also if one logs out. How far
+# apt has come goes to standard output, through number 3, and the rest it says
+# to the journal. systemd-run is not to fill in the "$@" itself.
 apt_unit() {
     systemd-run --quiet --wait --collect --pipe --unit=albatross-packages \
-        --setenv=DEBIAN_FRONTEND=noninteractive \
-        apt-get "$@" >&2
+        --setenv=DEBIAN_FRONTEND=noninteractive --expand-environment=no \
+        /bin/sh -c 'exec apt-get --option APT::Status-Fd=3 "$@" 3>&1 >&2' apt-get "$@"
 }
 
 update_lists() {
@@ -237,6 +241,7 @@ install_package() {
     who_may
     IFS= read -r name || fail "No package was named."
     valid_name "$name" || fail "That is not the name of a package."
+    echo begun
     lists
     [ "$(apt-cache show --no-all-versions "$name" 2> /dev/null | only_apps | cut -f 1)" = "$name" ] ||
         fail "That is not an app in Debian's own archive."
@@ -275,6 +280,7 @@ remove_package() {
     IFS= read -r name || fail "No package was named."
     valid_name "$name" || fail "That is not the name of a package."
     kept "$name" || fail "That was not installed from here."
+    echo begun
     others=$(apt-get --simulate remove -- "$name" | awk -v name="$name" '$1 == "Remv" && $2 != name')
     [ -z "$others" ] || fail "Removing that would take something else away."
     needs=$(grep "^$name " "$state" | head -n 1 | cut -d ' ' -f 2-)
