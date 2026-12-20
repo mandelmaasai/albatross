@@ -98,6 +98,9 @@ jobs:
           test -f /usr/share/xdg-desktop-portal/portals/albatross.portal
           test -f /usr/share/xdg-desktop-portal/albatross-portals.conf
           test -f /etc/albatross/greetd.toml
+          test -f /etc/apt/apt.conf.d/90albatross
+          test -f /etc/dpkg/dpkg.cfg.d/albatross
+          apt-config dump | grep -q 'APT::Keep-Downloaded-Packages "false"'
           test -f /usr/lib/systemd/system/greetd.service.d/albatross.conf
           test -f /usr/lib/systemd/journald.conf.d/albatross.conf
           test "$(stat -c '%U %a' /etc/sudoers.d/albatross)" = "root 440"
@@ -126,6 +129,10 @@ jobs:
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
+          # As on the ISO, how apt and dpkg save room is in place before the
+          # packages are, so that it counts in the size below.
+          dpkg-deb --fsys-tarfile albatross_*.deb | tar -x -C / --wildcards \
+              '*etc/apt/apt.conf.d/90albatross' '*etc/dpkg/dpkg.cfg.d/albatross'
           apt-get update
           apt-get install -y --no-install-recommends ./albatross_*.deb
 

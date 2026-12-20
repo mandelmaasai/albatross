@@ -57,7 +57,7 @@ QtObject {
             // is that of the button for all of it.
             if (item.kind === "note") {
                 entry.glyph = "book"
-                entry.tint = "#c98a1d"
+                entry.tint = "#b8692a"
             }
             return entry
         })

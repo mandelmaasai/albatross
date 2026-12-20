@@ -11,7 +11,7 @@ Item {
     signal clicked()
 
     property url picture: "images/bird.svg"
-    property size pictureSize: Qt.size(38, 19)
+    property size pictureSize: Qt.size(30, 30)
     // Only the picture, with no disc behind it: whoever puts something else
     // there also shows the highlight. The circle then appears only when held.
     property bool bare: false
@@ -101,7 +101,7 @@ Item {
         anchors.fill: parent
         anchors.margins: 4
         radius: width / 2
-        color: button.bare ? "transparent" : button.pointedAt ? Theme.text : Theme.button
+        color: button.bare ? "transparent" : button.pointedAt ? Theme.forest : Theme.night
         border.color: Theme.focus
         border.width: button.activeFocus && !button.closing && !button.bare ? 3 : 0
 
@@ -112,8 +112,9 @@ Item {
         }
     }
 
-    // The circle in the logo's colours: blue shows where it goes, and red closes
-    // it. The white underneath makes both show on dark and light bars alike.
+    // The circle in the colours of Albatross: Winter Night shows where it goes,
+    // and Aurora Green closes it. The white underneath makes both show on dark
+    // and light bars alike.
     component Circle: ShapePath {
         id: circle
 
@@ -145,12 +146,12 @@ Item {
         }
         Circle {
             size: button.width
-            strokeColor: "#12409e"
+            strokeColor: Theme.night
             strokeWidth: 5
         }
         Circle {
             size: button.width
-            strokeColor: button.closing ? "#e3557e" : "transparent"
+            strokeColor: button.closing ? Theme.aurora : "transparent"
             strokeWidth: 5
             degrees: button.sweep
         }

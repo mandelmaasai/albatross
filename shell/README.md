@@ -85,6 +85,8 @@ There is no gamepad support yet, and touch is untried.
 - `CodeSheet.qml` turning the code from the phone on and off, with `system/totp.h` (the codes) and `src/qrcode.h` (the square for the camera)
 - `ScreenKeyboard.qml` the keyboard on the screen, `keyboards.js` the languages, and `src/keyboard.cpp` which tells the window manager
 - `src/greetd.cpp` logging in, and `system/profiles.cpp` the program that makes users, when installed
+- `src/escapekey.cpp` Esc held over another program's window, which closes it as the strip's button does (`WindowStrip.qml`). It is told of Esc by `system/keys.c`, a small helper that reads the keyboards and says only when Esc is pressed and let go
+- `src/firefoxlook.cpp` puts `firefox/userChrome.css`, larger buttons and fewer of them, in each Firefox profile
 - `UpdateSettings.qml` and `src/updater.cpp` Check for updates under Settings, About; the work is done by `distro/package/update`
 - `TerminalView.qml` and `src/terminal.cpp` the terminal. It needs libvterm; on the Mac: `arch -arm64 /opt/homebrew/bin/brew install libvterm`. In it, hold Esc to close and press it shortly for Esc; copy and paste are Ctrl+Shift+C and V (Command+C and V on the Mac)
 - `courier/` the helper that speaks WhatsApp, written in Go. It is built if Go 1.26 or newer is installed; the first build downloads the libraries it uses
@@ -100,7 +102,7 @@ There is no gamepad support yet, and touch is untried.
 - `FileManager.qml` Diggy, with `Pane.qml` (its cards) and `FilePreview.qml` (the chosen file)
 - `src/roundicons.cpp` makes the pictures of apps from others round
 - `InkTable.qml` a table in Inks, with its own Spreadsheet, and `InkPicture.qml` a picture that floats
-- `Login.qml` the login screen, with `images/wordmark.png`
+- `Login.qml` the login screen, with `images/logo.svg`
 - `src/storage.cpp` the sizes behind the pie of the disk in Settings
 - `Editor.qml` Inks, with `ToolButton.qml`, `Choice.qml`, `Sheet.qml` and `ImagePicker.qml`
 - `BarButton.qml` button for bars and dialogs
@@ -116,4 +118,4 @@ There is no gamepad support yet, and touch is untried.
 - `apps.js` which apps are shown, `address.js` what the address bar does with text
 - `src/` C++: startup, folders and documents
 - `tests/` tests of the interface
-- `images/` icons, bird and background
+- `images/` icons, the logo and backgrounds. `bird.svg`, `logo.svg` and `wordmark.svg` are made by `design/brand/make.py`

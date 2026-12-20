@@ -1,0 +1,9 @@
+// Albatross keeps apt from filling the disk.
+
+// A package that has been installed is not kept as a file in
+// /var/cache/apt/archives.
+APT::Keep-Downloaded-Packages "false";
+
+// The lists of what there is to install are kept packed.
+Acquire::GzipIndexes "true";
+Acquire::CompressionTypes::Order:: "gz";

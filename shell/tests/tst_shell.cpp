@@ -19,6 +19,8 @@
 #include "fonts.h"
 #include "mailbox.h"
 #include "mime.h"
+#include "escapekey.h"
+#include "firefoxlook.h"
 #include "otherwindows.h"
 #include "../src/qrcode.h"
 #include "../system/totp.h"
@@ -135,12 +137,12 @@ private slots:
 
     // --- Home screen ---
 
-    void theNameIsInABlackHalfCircle()
+    void theNameIsInAWinterNightHalfCircle()
     {
-        QVERIFY(find("logo")->property("source").toUrl().toString().endsWith("wordmark.png"));
+        QVERIFY(find("logo")->property("source").toUrl().toString().endsWith("wordmark.svg"));
         // In the half circle, to the right of the name.
         const QPoint inside = centreOf("logo") + QPoint(90, 4);
-        QTRY_COMPARE(m_window->grabWindow().pixelColor(inside), QColor(Qt::black));
+        QTRY_COMPARE(m_window->grabWindow().pixelColor(inside), QColor("#06283b"));
         // It stands on the lower edge: only its upper half is seen.
         auto *hub = m_window->findChild<QQuickItem *>("hub");
         QVERIFY(hub);
@@ -4411,7 +4413,7 @@ private slots:
         press(Qt::Key_Return); // The second colour.
         press(Qt::Key_Down);
         press(Qt::Key_Return); // The second picture, since the arrows stayed in the second place.
-        QCOMPARE(find("groupChooser")->property("tint").toString(), QString("#e8832a"));
+        QCOMPARE(find("groupChooser")->property("tint").toString(), QString("#b8692a"));
         QCOMPARE(find("groupChooser")->property("glyph").toString(), QString("heart"));
         QTest::qWait(150);
         screenshot("group-new");
@@ -5038,6 +5040,131 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(m_window));
     }
 
+    // Larger buttons in Firefox: the style goes into each Firefox profile, and
+    // one that somebody wrote themselves is left alone.
+    void firefoxGetsLargerButtons()
+    {
+        const auto slurp = [](const QString &path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        const QDir root(home.filePath("firefox"));
+        QVERIFY(root.mkpath("abc.default-esr"));
+        QVERIFY(root.mkpath("own.made"));
+        QFile list(root.filePath("profiles.ini"));
+        QVERIFY(list.open(QIODevice::WriteOnly));
+        list.write("[Profile0]\nName=default-esr\nIsRelative=1\nPath=abc.default-esr\nDefault=1\n\n"
+                   "[Profile1]\nName=own\nIsRelative=1\nPath=own.made\n\n"
+                   "[Profile2]\nName=gone\nIsRelative=1\nPath=gone.profile\n\n"
+                   "[General]\nStartWithLastProfile=1\nVersion=2\n");
+        list.close();
+        QVERIFY(root.mkpath("own.made/chrome"));
+        QFile own(root.filePath("own.made/chrome/userChrome.css"));
+        QVERIFY(own.open(QIODevice::WriteOnly));
+        own.write("/* mine */\n");
+        own.close();
+
+        QFile style(":/qt/qml/Albatross/firefox/userChrome.css");
+        QVERIFY(style.open(QIODevice::ReadOnly));
+        const QByteArray wanted = style.readAll();
+        QVERIFY(wanted.contains("#firefox-view-button"));
+        const QString written = root.filePath("abc.default-esr/chrome/userChrome.css");
+
+        QCOMPARE(FirefoxLook::apply({root.path(), home.filePath("nothing")}), 1);
+        QCOMPARE(slurp(written), wanted);
+        QCOMPARE(slurp(root.filePath("own.made/chrome/userChrome.css")), QByteArray("/* mine */\n"));
+        QVERIFY(!root.exists("gone.profile"));
+
+        // An older one of ours is written anew.
+        QFile old(written);
+        QVERIFY(old.open(QIODevice::WriteOnly));
+        old.write(wanted.left(wanted.indexOf('\n') + 1) + "/* older */\n");
+        old.close();
+        QCOMPARE(FirefoxLook::apply({root.path()}), 1);
+        QCOMPARE(slurp(written), wanted);
+    }
+
+    // Esc held over another program closes it, as the strip's button does. The
+    // helper that reads the keyboards (system/keys.c) is played by a socket here.
+    void escHeldClosesAnotherProgramsWindow()
+    {
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        auto *keys = m_engine.singletonInstance<EscapeKey *>("Albatross", "EscapeKey");
+        auto *strip = m_window->findChild<QQuickWindow *>("strip");
+        QVERIFY(others && keys && strip);
+        QSignalSpy closing(others, &OtherWindows::closeAsked);
+
+        QLocalServer helper;
+        const QString path = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+                                     .filePath("albatross-keys-test");
+        QLocalServer::removeServer(path);
+        QVERIFY(helper.listen(path));
+        keys->listen(helper.fullServerName());
+        QTRY_VERIFY(helper.hasPendingConnections());
+        QLocalSocket *albatross = helper.nextPendingConnection();
+        QVERIFY(albatross);
+        const auto say = [&](const char *line) {
+            albatross->write(line);
+            albatross->flush();
+        };
+
+        // With Albatross in front, Albatross hears Esc itself, and the helper is not listened to.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(200);
+        others->update(1, "albatross", "Albatross", true);
+        say("down\n");
+        QTRY_VERIFY(keys->held());
+        QTest::qWait(1200);
+        say("up\n");
+        QTRY_VERIFY(!keys->held());
+        QCOMPARE(closing.count(), 0);
+
+        clickApp("app-Web");
+        others->update(1, "albatross", "Albatross", false);
+        others->update(2, "firefox-esr", "DuckDuckGo", true);
+        QTRY_VERIFY(strip->isVisible());
+        auto *button = strip->findChild<QQuickItem *>("stripButton");
+        auto *title = strip->findChild<QObject *>("stripTitle");
+
+        // A short press is for the browser, and the circle goes back when Esc is let go.
+        say("down\n");
+        QTRY_VERIFY(button->property("closing").toBool());
+        QCOMPARE(title->property("text").toString(), "Keep holding to close");
+        QTest::qWait(300);
+        say("up\n");
+        QTRY_VERIFY(!button->property("closing").toBool());
+        QTest::qWait(1000);
+        QCOMPARE(closing.count(), 0);
+
+        // Should the helper go while Esc is held, nothing is closed.
+        say("down\n");
+        QTRY_VERIFY(button->property("closing").toBool());
+        albatross->disconnectFromServer();
+        QTRY_VERIFY(!keys->held());
+        QVERIFY(!button->property("closing").toBool());
+        QTest::qWait(1000);
+        QCOMPARE(closing.count(), 0);
+
+        // It is started again and heard again. Held for 0.8 seconds, the window closes.
+        QTRY_VERIFY_WITH_TIMEOUT(helper.hasPendingConnections(), 8000);
+        albatross = helper.nextPendingConnection();
+        QVERIFY(albatross);
+        say("down\n");
+        QTRY_COMPARE_WITH_TIMEOUT(closing.count(), 1, 3000);
+        say("up\n");
+        QCOMPARE(closing.first().first().toULongLong(), 2u);
+
+        others->remove(2);
+        others->update(1, "albatross", "Albatross", true);
+        QTRY_VERIFY(!strip->isVisible());
+        others->remove(1);
+        helper.close();
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+    }
+
     // The apps that were used last stay open, at most three together with other
     // programs' windows, and one goes between them with the button by the albatross.
     void appsStayOpenAndOneGoesBetweenThem()
@@ -5637,8 +5764,39 @@ private slots:
         QTRY_COMPARE(focused(), "loginPassword"); // Under the profile.
         QTest::qWait(200);
         screenshot("profile-password");
+
+        // A keyboard on the screen, from a button in the lower left corner.
+        QVERIFY(visible("loginKeyboardButton"));
+        QVERIFY(centreOf("loginKeyboardButton").x() < 100);
+        QVERIFY(centreOf("loginKeyboardButton").y() > m_window->height() - 100);
+        QVERIFY(!visible("loginKeyboard"));
+        clickItem("loginKeyboardButton");
+        QVERIFY(visible("loginKeyboard"));
+        QCOMPARE(focused(), "loginPassword"); // The writing stays where it was.
+        QTest::qWait(300);
+        clickItem("key-a");
+        clickItem("key-b");
+        clickItem("key-back");
+        QCOMPARE(text("loginPassword"), "a");
+        screenshot("profile-keyboard");
+        clickItem("key-back");
+        clickItem("loginKeyboardButton");
+        QVERIFY(!visible("loginKeyboard"));
+
+        // With the arrows: left of the password is the button.
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "loginKeyboardButton");
+        press(Qt::Key_Return);
+        QVERIFY(visible("loginKeyboard"));
+        press(Qt::Key_Return); // The first letter.
+        QCOMPARE(text("loginPassword"), "q");
+        press(Qt::Key_Escape); // Closes the keyboard only.
+        QVERIFY(!visible("loginKeyboard"));
+        QCOMPARE(focused(), "loginPassword");
+
         press(Qt::Key_Escape); // Back to the profiles.
         QTRY_VERIFY(find("profileList")->property("activeFocus").toBool());
+        QVERIFY(!visible("loginKeyboardButton"));
         QTRY_VERIFY(!visible("loginPassword")); // It goes softly.
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "loginPassword");
@@ -6187,7 +6345,7 @@ private slots:
         const QVariantMap chosen = profiles.list().first().toMap().value("avatar").toMap();
         QCOMPARE(chosen.value("kind").toString(), "icon");
         QCOMPARE(chosen.value("glyph").toString(), "heart");
-        QCOMPARE(chosen.value("tint").toString(), "#3a78d8");
+        QCOMPARE(chosen.value("tint").toString(), "#397b70");
         QCOMPARE(find("profilePicture")->property("kind").toString(), "icon");
         // The same picture stands for Profile among the topics.
         QCOMPARE(find("topicPicture")->property("kind").toString(), "icon");

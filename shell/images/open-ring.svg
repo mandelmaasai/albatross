@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="104" height="104" viewBox="0 0 104 104" fill="none" stroke-linecap="round">
 <!-- Three parts of a circle, so that it is seen to turn. -->
-<g stroke="#101828" stroke-opacity="0.45" stroke-width="10">
+<g stroke="#06283b" stroke-opacity="0.55" stroke-width="10">
 <path d="M52.00 5.00A47 47 0 0 1 98.29 43.84"/>
 <path d="M92.70 75.50A47 47 0 0 1 35.93 96.17"/>
 <path d="M11.30 75.50A47 47 0 0 1 21.79 16.00"/>
 </g>
-<g stroke="#ffffff" stroke-width="6">
+<g stroke="#e8c9a8" stroke-width="6">
 <path d="M52.00 5.00A47 47 0 0 1 98.29 43.84"/>
 <path d="M92.70 75.50A47 47 0 0 1 35.93 96.17"/>
 <path d="M11.30 75.50A47 47 0 0 1 21.79 16.00"/>

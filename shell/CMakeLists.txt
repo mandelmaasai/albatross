@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
 project(albatross LANGUAGES CXX)
 
+# Built to run fast unless something else is asked for. Without a type the
+# compiler does not optimise at all, which an old computer notices.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "How the program is built" FORCE)
+endif()
+
 # Set by the build of a marked version, from its name (v0.2 gives 0.2).
 set(ALBATROSS_VERSION "0.0.0~dev" CACHE STRING "The version of Albatross")
 
@@ -207,10 +213,15 @@ qt_add_qml_module(albatross_ui
         src/fonts.cpp
         src/scrolling.h
         src/scrolling.cpp
+        src/escapekey.h
+        src/escapekey.cpp
+        src/firefoxlook.h
+        src/firefoxlook.cpp
         src/keyboard.h
         src/keyboard.cpp
     # intro.mp4 is the film that opens the login screen, see Login.qml.
-    RESOURCES ${images} ${fonts} ${registered_apps} images/intro.mp4
+    # firefox/userChrome.css: larger buttons in Firefox, see src/firefoxlook.h.
+    RESOURCES ${images} ${fonts} ${registered_apps} images/intro.mp4 firefox/userChrome.css
 )
 target_include_directories(albatross_ui PUBLIC src)
 target_link_libraries(albatross_ui PUBLIC Qt6::DBus Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick
@@ -310,7 +321,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(albatross-profiles system/profiles.cpp)
     target_link_libraries(albatross-profiles PRIVATE crypt)
     set_target_properties(albatross-profiles PROPERTIES OUTPUT_NAME profiles)
-    install(TARGETS albatross albatross-profiles RUNTIME DESTINATION libexec/albatross)
+    # Tells Albatross of Esc while another program is in front.
+    enable_language(C)
+    add_executable(albatross-keys system/keys.c)
+    set_target_properties(albatross-keys PROPERTIES AUTOMOC OFF)
+    install(TARGETS albatross albatross-profiles albatross-keys RUNTIME DESTINATION libexec/albatross)
     if(TARGET albatross-flatpak)
         install(TARGETS albatross-flatpak RUNTIME DESTINATION libexec/albatross)
     endif()

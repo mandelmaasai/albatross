@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 
-// What is met before anybody has logged in: the wordmark at the left, and a card
+// What is met before anybody has logged in: the logo at the left, and a card
 // at the right with a button for each profile. Enter on a profile asks for its
 // password under it, and Esc goes back. With a code from the phone turned on it
 // is two steps: the password, which gets a green mark when it is right, and then
@@ -18,7 +18,7 @@ Window {
     minimumHeight: 360
     visible: true
     title: "Albatross"
-    color: "#10101a"
+    color: Theme.night
 
     // "choose" a profile, give its "password", or make the first one ("new").
     property string step: "choose"
@@ -29,6 +29,30 @@ Window {
     property bool verified: false
 
     readonly property bool first: profiles.list.length === 0
+
+    // Whether the keyboard on the screen is shown. Nobody's settings are known
+    // here, so its button is always there while a password is asked for.
+    property bool typingOnScreen: false
+    onStepChanged: {
+        if (step !== "password")
+            typingOnScreen = false
+    }
+
+    // Where the password, or the code after it, is being written.
+    function writingField() {
+        const tile = tiles.currentItem
+        return !tile ? null : verified ? tile.codeField : tile.passwordField
+    }
+
+    function showKeyboard() {
+        board.shifted = false
+        typingOnScreen = true
+    }
+
+    function hideKeyboard() {
+        typingOnScreen = false
+        writingField()?.forceActiveFocus()
+    }
 
 
     // Back to before the password.
@@ -319,7 +343,16 @@ Window {
         Column {
             x: 90
             anchors.verticalCenter: parent.verticalCenter
+            // Makes room for the keyboard on the screen.
+            anchors.verticalCenterOffset: window.typingOnScreen ? -150 : 0
             spacing: 22
+
+            Behavior on anchors.verticalCenterOffset {
+                NumberAnimation {
+                    duration: 200
+                    easing.type: Easing.OutCubic
+                }
+            }
             // The film has the name in it at first, and white writing would not be
             // seen on it. It comes as the film gives way to the picture.
             opacity: !window.intro || !window.started || fadeOut.running ? 1 : 0
@@ -331,8 +364,11 @@ Window {
             }
 
             Image {
-                source: "images/wordmark.png"
-                width: 420
+                objectName: "loginLogo"
+                source: "images/logo.svg"
+                width: 400
+                height: width * 180 / 699
+                sourceSize: Qt.size(2 * width, 2 * height)
                 fillMode: Image.PreserveAspectFit
                 smooth: true
             }
@@ -432,7 +468,7 @@ Window {
                         radius: 12
                         clip: true
                         // The chosen profile is a little lighter.
-                        color: current ? "#edf2fa" : "white"
+                        color: current ? Theme.accentSoft : "white"
                         border.color: current ? Theme.focus : "#d3d3d6"
                         border.width: current ? (tiles.activeFocus || asking ? 3 : 2) : 1
 
@@ -529,6 +565,7 @@ Window {
                                 readOnly: tile.verified
                                 onAccepted: tile.enter()
                                 KeyNavigation.tab: tile.verified ? phoneCode : go
+                                Keys.onLeftPressed: keyboardButton.forceActiveFocus()
                                 Keys.onUpPressed: window.move(-1)
                                 Keys.onDownPressed: {
                                     if (tile.verified)
@@ -582,6 +619,7 @@ Window {
                                 placeholder: "Code from your phone"
                                 onAccepted: tile.enter()
                                 KeyNavigation.tab: goCode
+                                Keys.onLeftPressed: keyboardButton.forceActiveFocus()
                                 Keys.onUpPressed: window.move(-1)
                                 Keys.onDownPressed: window.move(1)
                             }
@@ -669,6 +707,112 @@ Window {
                     }
                 }
             }
+        }
+    }
+
+    // The keyboard on the screen and its button, in the corner of the window
+    // also where the surface above does not reach it.
+    Item {
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        width: 720
+        height: 720
+        scale: surface.scale
+        transformOrigin: Item.BottomLeft
+        visible: window.step === "password"
+
+        FocusScope {
+            id: keyboardButton
+
+            objectName: "loginKeyboardButton"
+            x: 24
+            y: parent.height - height - 24
+            width: 64
+            height: 64
+
+            function toggle() {
+                if (window.typingOnScreen) {
+                    window.hideKeyboard()
+                } else {
+                    window.showKeyboard()
+                    board.begin()
+                }
+            }
+
+            Keys.onPressed: event => {
+                switch (event.key) {
+                case Qt.Key_Return:
+                case Qt.Key_Enter:
+                case Qt.Key_Space:
+                    if (!event.isAutoRepeat)
+                        toggle()
+                    break
+                case Qt.Key_Up:
+                    if (window.typingOnScreen)
+                        board.begin()
+                    else
+                        window.writingField()?.forceActiveFocus()
+                    break
+                case Qt.Key_Right:
+                case Qt.Key_Escape:
+                    if (!event.isAutoRepeat)
+                        window.writingField()?.forceActiveFocus()
+                    break
+                default: return
+                }
+                event.accepted = true
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: width / 2
+                color: Theme.panel
+                border.color: keyboardButton.activeFocus ? Theme.focus : Theme.edge
+                border.width: keyboardButton.activeFocus ? 4 : 1
+            }
+            Image {
+                anchors.centerIn: parent
+                source: "images/keyboard.svg"
+                sourceSize: Qt.size(68, 68)
+                width: 34
+                height: 34
+            }
+            // Clicked or touched, the writing keeps the focus.
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    if (window.typingOnScreen)
+                        window.hideKeyboard()
+                    else
+                        window.showKeyboard()
+                }
+            }
+        }
+
+        ScreenKeyboard {
+            id: board
+
+            objectName: "loginKeyboard"
+            visible: window.typingOnScreen
+            layout: Keyboards.computer
+            // Left of the card.
+            room: 700
+            width: implicitWidth
+            height: implicitHeight
+            x: 24
+            y: keyboardButton.y - height - 8
+            onTyped: text => window.writingField()?.insert(text)
+            onErased: window.writingField()?.erase()
+            onEntered: {
+                // Walked with the arrows, the keyboard is kept for what comes
+                // next, such as the code after the password.
+                const walked = activeFocus
+                tiles.currentItem?.enter()
+                if (walked)
+                    Qt.callLater(() => board.forceActiveFocus())
+            }
+            onClosed: window.hideKeyboard()
+            onLeftUpwards: window.writingField()?.forceActiveFocus()
         }
     }
 }

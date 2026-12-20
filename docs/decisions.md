@@ -586,3 +586,51 @@ Not tried with the real Steam, which needs an x86 computer. To try there: that i
 | Albatross draws the notices itself, without a notification service | Nothing more to run |
 | How far Flathub has come is told by a small program of Albatross's own with Flatpak's library (`albatross-flatpak`). If it cannot begin, the `flatpak` program does the work, without a number | `flatpak` does not write it in a way that can be read. The library is on the computer with Flatpak already; only building needs `libflatpak-dev` |
 | Debian's apps and updates take the number from apt (`APT::Status-Fd`), passed on by the scripts | It is what apt has for this |
+
+## 2026-12-20: Less disk, and optimised builds
+
+| Decision | Why |
+|---|---|
+| Built as `Release` unless something else is asked for | Without a type nothing was optimised, which costs an old computer speed and the disk room |
+| dpkg leaves out manual pages, documentation and translations. Licences and English stay. `man` in the terminal therefore has no pages for what is installed afterwards | Albatross is in English, and no program may need its documentation to work |
+| apt keeps no package it has installed, and keeps its lists packed | The first only grew. The second makes the lists a few times smaller, at the price of unpacking them when the Debian store searches. **How much slower that is has not been measured** |
+| The files are in `distro/config/includes.chroot_before_packages`, which the package installs too | The ISO has to have them before anything is unpacked. On a computer where Albatross is added, they count only for what is installed after |
+
+## 2026-12-20: A look from Nordic nature
+
+| Decision | Why |
+|---|---|
+| Albatross has a look of its own, in `design/brand/`: a new logo (a circle cut by a wave, ending in a wing tip, with "albatross" in Poppins) and six colours: Nordic Pine, Aurora Green, Granite Blue, Winter Night, Snow Light and Spruce Forest | The developer's sketches and colours. They come from Nordic nature, and one look ties the logo, the interface and the icons together |
+| The greys, Poppins and the reddish colour for taking away stay | They work, and the developer wants to keep them |
+| What is chosen is Spruce Forest, and the ring around what the keyboard or gamepad is on is Aurora Green. The six colours are named in `shell/Theme.qml` | The ring is the one thing that must stand out, and Aurora Green is the brightest colour that is still easy to see on light grey (4.5 to 1) |
+| The logo files, also those in `shell/images`, are drawn by `design/brand/make.py`, with the letters as shapes | They can be made again, and look the same without the font |
+| The logo says "albatross", without "linux" | The developer's choice |
+| The albatross button has the new mark in Nordic Pine on a Winter Night disc, and its circle closes in Aurora Green. The login screen has the whole logo, and the foot of the circle on the home screen "albatross" alone. `short_logo.png` and `wordmark.png` are gone | One logo everywhere |
+| The icons drawn for Albatross have one colour behind and one in front, with at most one small part in a third, and no faces except Squid's squid and Diggy's mole. Apps are round, topics in Settings square | The developer asked for icons that follow the look and stay simple. The yellow details, the faces and the postmark on Emails were taken away |
+| The ring around an open app is Nordic Pine with a Winter Night edge | Warm, so that it is not taken for the green ring around what is highlighted |
+| The ten colours for groups, categories and profile pictures are from Nordic nature. What was chosen before is kept | They fit the rest, and nobody loses a choice |
+| Flat colours only in the interface. The wood and stone surfaces of the sketch are for printed and large pictures | A flat colour costs nothing to draw on an old computer |
+
+## 2026-12-20: A keyboard on the screen at sign-in
+
+| Decision | Reason |
+|---|---|
+| While a password or a code is asked for on the login screen, a button for the keyboard on the screen is in the lower left corner. Left from the start of the field goes to it | The developer's choice. Without it, a computer with only a touch screen or a gamepad cannot be signed in to |
+| It is there whatever **Settings, Controls** says | Nobody has signed in, so no profile's settings are known |
+| It has the computer's keyboard layout | As the rest of the login screen |
+| The window where the first profile is made has no such button | Not asked for. It is met once, when the computer is set up |
+
+## 2026-12-20: A simpler Firefox, and Esc over other programs
+
+| Decision | Why |
+|---|---|
+| Firefox stays as it is, Debian's Firefox ESR, and is made simpler only through `policies.json`: Back, Reload, Home, the address bar, the tabs and the favourites, Firefox's touch size, a shorter menu, and no tips, suggestions or AI from Mozilla | The developer's wish. The policies are Firefox's supported way, and stay with every update. Nothing in the program, its sandbox or its updates is changed |
+| Back stays, though not asked for | It is the button used most |
+| The toolbar is set anew at each start of Firefox (`"Status": "user"`): Back, Forward, Reload, Home, zoom (−, the size, +), the address bar and Downloads; the tabs with +; the favourites always; the menu. The buttons taken away are marked as seen, and the layout has the version of Debian's Firefox ESR 153 (24) | Set only as what Firefox starts with, it was not used in the virtual machine: Forward, Firefox View and the list of tabs stayed. The developer then chose the buttons, with zoom for the pages |
+| Firefox's touch size was not enough: it makes a button 2 pixels larger (padding 9 instead of 8) and keeps the icons at 16 | Measured in Firefox 153's own style sheets after the developer saw no difference |
+| A short `userChrome.css` (`shell/firefox/userChrome.css`) gives icons of 24 pixels, higher tabs and favourites, and hides Firefox View, the list of tabs, the extensions button, the account and the buttons that close or shrink the window. It uses only Firefox's size variables and the ids of its buttons. The menu is left as it is | The developer's wish: larger buttons and no more than is needed. Esc held, or the strip, closes the window. At worst a new ESR makes Firefox look as it does without the file |
+| Albatross writes it into the `chrome` folder of each Firefox profile (`src/firefoxlook.cpp`) when it starts and when a Firefox window appears, in `~/.mozilla/firefox` and in `~/.config/mozilla/firefox`, where Firefox puts new profiles when the first does not exist. One that somebody wrote themselves, without its first line, is left alone. `policies.json` turns such files on, locked | Firefox reads it only from the profile, and only at its start. A brand new Firefox profile has it from its second start |
+| No autoconfig | It runs with full rights inside Firefox |
+| Esc held for 0.8 seconds over another program closes it, with the circle closing on the strip's button. The program still gets the key, so a short press does what it does there (closes a dialog, leaves full screen) | The same as everywhere in Albatross. Before this, only the strip and Alt+F4 closed other programs |
+| A small helper in C, `albatross-keys` (`shell/system/keys.c`), reads the keyboards and tells Albatross only "down" and "up" for Esc. systemd starts it when Albatross connects (`distro/package/albatross-keys.socket`) | Wayland gives the keys only to the window in front, which is right: no program can read what is typed in another. Taking Esc in the window manager would keep it from the browser, and an extension in Firefox does not see the address bar |
+| The helper runs as a user made by systemd, in the group `input`, without network, without anything to write to and without other devices. Only the group `albatross` may open its socket | Whatever reads the keyboards could read everything typed, so it is kept small, alone and shut in. Albatross itself does not get that right |

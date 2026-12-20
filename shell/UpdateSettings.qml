@@ -71,7 +71,7 @@ Column {
                 width: parent.width * Math.max(0, Updater.percent) / 100
                 height: parent.height
                 radius: parent.radius
-                color: "#12409e"
+                color: Theme.night
             }
         }
         Text {

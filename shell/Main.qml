@@ -13,7 +13,7 @@ Window {
     minimumHeight: 360
     visible: true
     title: "Albatross"
-    color: "#5d7fb8"
+    color: Theme.granite
 
     function readJson(text, fallback) {
         try {

@@ -1,17 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<!-- A folder with papers sticking up, and the shape of a mole on it. -->
-<circle cx="32" cy="32" r="32" fill="#8a5c3e"/>
-<path d="M10 20Q10 17 13 17H23L27 21H51Q54 21 54 24V48H10Z" fill="#d99a2b"/>
-<path d="M17 12L36 9.500L39 34H20Z" fill="#e9edf5"/>
-<path d="M29 13H46V36H29Z" fill="#ffffff"/>
-<path d="M32.500 18H42.500M32.500 22.500H42.500" stroke="#9aa6b8" stroke-width="1.800" stroke-linecap="round"/>
-<path d="M9 27H55L53 49Q52.800 52 50 52H14Q11.200 52 11 49Z" fill="#f6c453"/>
-<g transform="translate(32 42) scale(1.15) translate(-32.500 -42)">
-<g fill="#4a2f22">
+<!-- A folder with the shape of a mole on it. Pine Bark. -->
+<circle cx="32" cy="32" r="32" fill="#8c6a48"/>
+<g transform="translate(3.2 3.2) scale(0.9)">
+<path d="M10 20Q10 17 13 17H23L27 21H51Q54 21 54 24V30H10Z" fill="#e8c9a8"/>
+<path d="M9 27H55L53 49Q52.800 52 50 52H14Q11.200 52 11 49Z" fill="#fff"/>
+<g transform="translate(32 42) scale(1.15) translate(-32.500 -42)" fill="#8c6a48">
 <!-- Seen from the side, nose to the right, with a large digging paw. -->
 <path d="M16 47Q16 33 29 32.500Q37 32.500 41 37.500L49 41Q51.500 42.500 49 43.800L42 45Q41 47 39 47Z"/>
-<path d="M35 43Q41 42 43.500 46L47 47.500L43 48.200L45 50.500L40.500 49.500L40.800 51.500L36.500 49.500Q33 47 35 43Z" stroke="#f6c453" stroke-width="1"/>
+<path d="M35 43Q41 42 43.500 46L47 47.500L43 48.200L45 50.500L40.500 49.500L40.800 51.500L36.500 49.500Q33 47 35 43Z" stroke="#fff" stroke-width="1"/>
+<circle cx="39.500" cy="39" r="1.300" fill="#fff"/>
 </g>
-<circle cx="39.500" cy="39" r="1.300" fill="#f6c453"/>
 </g>
 </svg>

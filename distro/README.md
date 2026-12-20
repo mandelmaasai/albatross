@@ -47,6 +47,15 @@ Without `git`, copy from the Mac instead: `rsync -az --exclude build --exclude .
 
 Firefox ESR with DuckDuckGo as search engine and start page. DuckDuckGo's own browser does not exist for Linux.
 
-The settings are in `config/includes.chroot/etc/firefox/policies/policies.json`.
+The settings are in `config/includes.chroot/etc/firefox/policies/policies.json`. They are Firefox's own way for schools and companies to set it up, and stay when Firefox is updated:
 
-**Not tried:** check in a virtual machine that `about:policies` shows the settings. The Debian package has in the past read from another folder than expected ([bug 979821](https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=979821)).
+- Few buttons, for a finger: Back, Forward, Reload, Home, zoom (−, the size, +), the address bar and Downloads; the tabs with +; the favourites always shown; the menu. The toolbar is set in `browser.uiCustomization.state` at every start of Firefox, so a profile always has it. The buttons taken away are marked as seen, so that an update does not put them back.
+- Larger icons (24 pixels instead of 16), higher tabs and favourites, and no Firefox View, list of tabs, extensions button or buttons that close the window: `shell/firefox/userChrome.css`, which Albatross puts in each Firefox profile (`shell/src/firefoxlook.cpp`) and `toolkit.legacyUserProfileCustomizations.stylesheets` turns on. A brand new Firefox profile has it from its second start. Firefox's touch size (`browser.uidensity` 2) is on as well, but alone it makes a button only 2 pixels larger.
+- A shorter menu: no Firefox account, import from other browsers, feedback or desktop background.
+- No tips, suggestions or AI from Mozilla.
+
+Debian 13 has Firefox ESR 153. The policies are read from `/etc/firefox/policies/policies.json`; `about:policies` shows them.
+
+**Esc over the browser**, and over every other program: `albatross-keys.socket` and `albatross-keys.service` start the helper `shell/system/keys.c`, which reads the keyboards and tells Albatross only when Esc is pressed and let go. It runs as a user of its own made by systemd, in the group `input`, without network or anything to write to, and only the group `albatross` may open its socket.
+
+**Tried** in the virtual machine: `about:policies` shows the settings, and Esc held closes Firefox. **Not tried:** the toolbar set at every start, and `userChrome.css`.

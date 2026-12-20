@@ -1,14 +1,66 @@
 {
   "policies": {
-    "SearchEngines": { "Default": "DuckDuckGo" },
+    "SearchEngines": {
+      "Default": "DuckDuckGo"
+    },
     "SearchSuggestEnabled": false,
-    "Homepage": { "URL": "https://duckduckgo.com/", "StartPage": "homepage" },
+    "Homepage": {
+      "URL": "https://duckduckgo.com/",
+      "StartPage": "homepage"
+    },
     "DownloadDirectory": "${home}/Albatross",
     "DisableTelemetry": true,
     "DisableFirefoxStudies": true,
     "DontCheckDefaultBrowser": true,
     "OverrideFirstRunPage": "",
     "OverridePostUpdatePage": "",
-    "FirefoxHome": { "SponsoredTopSites": false, "SponsoredPocket": false }
+    "FirefoxHome": {
+      "SponsoredTopSites": false,
+      "SponsoredPocket": false
+    },
+    "ShowHomeButton": true,
+    "DisplayBookmarksToolbar": "always",
+    "NoDefaultBookmarks": true,
+    "DisableFirefoxAccounts": true,
+    "DisableProfileImport": true,
+    "DisableFeedbackCommands": true,
+    "DisableSetDesktopBackground": true,
+    "UserMessaging": {
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "UrlbarInterventions": false,
+      "SkipOnboarding": true,
+      "MoreFromMozilla": false,
+      "FirefoxLabs": false,
+      "Locked": true
+    },
+    "FirefoxSuggest": {
+      "WebSuggestions": false,
+      "SponsoredSuggestions": false,
+      "ImproveSuggest": false,
+      "Locked": true
+    },
+    "GenerativeAI": {
+      "Enabled": false,
+      "Locked": true
+    },
+    "Preferences": {
+      "browser.uidensity": {
+        "Value": 2,
+        "Status": "default"
+      },
+      "browser.uiCustomization.state": {
+        "Value": "{\"placements\":{\"widget-overflow-fixed-list\":[],\"unified-extensions-area\":[],\"nav-bar\":[\"back-button\",\"forward-button\",\"stop-reload-button\",\"home-button\",\"zoom-controls\",\"urlbar-container\",\"downloads-button\"],\"toolbar-menubar\":[\"menubar-items\"],\"TabsToolbar\":[\"tabbrowser-tabs\",\"new-tab-button\"],\"vertical-tabs\":[],\"PersonalToolbar\":[\"personal-bookmarks\"]},\"seen\":[\"save-to-pocket-button\",\"developer-button\",\"fxa-toolbar-menu-button\",\"firefox-view-button\",\"alltabs-button\",\"reset-pbm-toolbar-button\",\"sidebar-button\",\"vertical-spacer\"],\"dirtyAreaCache\":[],\"currentVersion\":24,\"newElementCount\":0}",
+        "Status": "user"
+      },
+      "browser.proton.toolbar.version": {
+        "Value": 3,
+        "Status": "default"
+      },
+      "toolkit.legacyUserProfileCustomizations.stylesheets": {
+        "Value": true,
+        "Status": "locked"
+      }
+    }
   }
 }

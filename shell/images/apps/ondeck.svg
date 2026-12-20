@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<circle cx="32" cy="32" r="32" fill="#14968c"/>
+<!-- Cards with a tick. Aurora Green. -->
+<circle cx="32" cy="32" r="32" fill="#397b70"/>
 <g transform="translate(3.2 3.2) scale(0.9)">
-<rect x="19" y="12" width="31" height="36" rx="7" fill="#9fdcd5" transform="rotate(11 34 30)"/>
+<rect x="19" y="12" width="31" height="36" rx="7" fill="#d5e4e8" transform="rotate(11 34 30)"/>
 <rect x="13" y="15" width="33" height="38" rx="7" fill="#fff"/>
-<circle cx="23" cy="27" r="2.6" fill="#26344f"/><circle cx="36" cy="27" r="2.6" fill="#26344f"/>
-<path d="M20 38L27 45L40 33" fill="none" stroke="#14968c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M20 34L27 41L40 28" fill="none" stroke="#397b70" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </svg>

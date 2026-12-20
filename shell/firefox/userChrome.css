@@ -1,0 +1,39 @@
+/* Albatross: larger buttons in Firefox. This file is written anew by Albatross (shell/firefox/userChrome.css); a userChrome.css without this first line is left alone. */
+
+/* Buttons a finger can hit, and nothing more than is needed. Only Firefox's own
+   size variables and the ids of its buttons are used, so that a new version of
+   Firefox at worst looks as it does without this file. The menu is left as it is.
+   Turned on by toolkit.legacyUserProfileCustomizations.stylesheets in policies.json. */
+
+:root {
+  /* Around each icon, 10 pixels instead of 8. */
+  --toolbarbutton-padding-inner: 10px !important;
+  --tab-min-height: 44px !important;
+  --bookmark-block-padding: 8px !important;
+}
+
+/* Icons of 24 pixels instead of 16, in the bar with the address and beside the tabs. */
+:is(#nav-bar, #TabsToolbar) .toolbarbutton-1 > .toolbarbutton-icon {
+  width: calc(2 * var(--toolbarbutton-padding-inner) + 24px) !important;
+  height: calc(2 * var(--toolbarbutton-padding-inner) + 24px) !important;
+}
+:is(#nav-bar, #TabsToolbar) .toolbarbutton-1 > .toolbarbutton-badge-stack > .toolbarbutton-icon {
+  width: 24px !important;
+  height: 24px !important;
+}
+
+/* The zoom in the middle, between - and +, says how large the page is. */
+#zoom-reset-button > .toolbarbutton-text {
+  font-size: 1.1em !important;
+  min-height: calc(2 * var(--toolbarbutton-padding-inner) + 24px) !important;
+}
+
+/* Firefox View, the list of all tabs, extensions, the account, and the buttons
+   that close or shrink the window: Esc held, or the strip above, closes it. */
+#firefox-view-button,
+#alltabs-button,
+#unified-extensions-button,
+#fxa-toolbar-menu-button,
+.titlebar-buttonbox-container {
+  display: none !important;
+}

@@ -19,7 +19,7 @@ No system has been built yet, so the list shows what is expected.
 
 Firefox's start page is DuckDuckGo, so the browser connects there when opened.
 
-Turning off telemetry in Firefox does not stop all background connections. Which ones remain must be measured.
+Turning off telemetry in Firefox does not stop all background connections. Which ones remain must be measured. Mozilla's suggestions in the address bar, its tips and messages, and its AI chat are turned off in `policies.json`.
 
 Chats, mail and cloud drives are all off until added. A service that is used connects to the company behind it, which can collect data about its users. Albatross does not control that.
 
@@ -153,6 +153,8 @@ The rest of this is about the prototype, where a profile's password keeps others
 | `~/.config/albatross/ondeck.ini` | On Deck: names and places of marked files; subjects of marked mail; the text of marked chat messages and whom the chat is with |
 | `~/Albatross/.cloud` | A file from a cloud drive while it is being worked on |
 | `~/Albatross/Not uploaded` | A changed file that could not be sent back |
+
+The keys typed are not kept or sent. To let Esc held close another program, a small helper (`albatross-keys`) reads the keyboards, as the window manager does, and tells Albatross only when Esc is pressed and let go. Every other key is thrown away at once. It runs as a user of its own, without network and without anything it may write to.
 
 The passwords of wireless networks are kept by NetworkManager in `/etc/NetworkManager/system-connections`, which only root can read. A network saved by one profile is there for all of them.
 

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+<title>The Albatross colours</title>
+<rect width="960" height="540" fill="#FFFFFF"/>
+<text x="0" y="22" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="15" fill="#4B4B4B">The six colours</text>
+<rect x="0" y="36" width="152" height="200" rx="14" fill="#E8C9A8"/>
+<text x="16" y="196" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#06283B">Nordic Pine</text>
+<text x="16" y="218" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="13" fill="#06283B" opacity="0.85">#E8C9A8</text>
+<rect x="160" y="36" width="152" height="200" rx="14" fill="#397B70"/>
+<text x="176" y="196" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#FFFFFF">Aurora Green</text>
+<text x="176" y="218" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="13" fill="#FFFFFF" opacity="0.85">#397B70</text>
+<rect x="320" y="36" width="152" height="200" rx="14" fill="#829BB8"/>
+<text x="336" y="196" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#06283B">Granite Blue</text>
+<text x="336" y="218" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="13" fill="#06283B" opacity="0.85">#829BB8</text>
+<rect x="480" y="36" width="152" height="200" rx="14" fill="#06283B"/>
+<text x="496" y="196" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#FFFFFF">Winter Night</text>
+<text x="496" y="218" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="13" fill="#FFFFFF" opacity="0.85">#06283B</text>
+<rect x="640" y="36" width="152" height="200" rx="14" fill="#D5E4E8"/>
+<text x="656" y="196" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#06283B">Snow Light</text>
+<text x="656" y="218" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="13" fill="#06283B" opacity="0.85">#D5E4E8</text>
+<rect x="800" y="36" width="152" height="200" rx="14" fill="#174F43"/>
+<text x="816" y="196" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="15" font-weight="500" fill="#FFFFFF">Spruce Forest</text>
+<text x="816" y="218" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="13" fill="#FFFFFF" opacity="0.85">#174F43</text>
+<text x="0" y="280" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="15" fill="#4B4B4B">The greys of today stay</text>
+<rect x="0" y="294" width="112" height="56" rx="10" fill="#FFFFFF" stroke="#E0E0E1"/>
+<text x="2" y="370" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="12" fill="#4B4B4B">panel #FFFFFF</text>
+<rect x="120" y="294" width="112" height="56" rx="10" fill="#F5F5F4" stroke="#E0E0E1"/>
+<text x="122" y="370" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="12" fill="#4B4B4B">page #F5F5F4</text>
+<rect x="240" y="294" width="112" height="56" rx="10" fill="#ECECEB" stroke="#E0E0E1"/>
+<text x="242" y="370" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="12" fill="#4B4B4B">hover #ECECEB</text>
+<rect x="360" y="294" width="112" height="56" rx="10" fill="#E0E0E1" stroke="#E0E0E1"/>
+<text x="362" y="370" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="12" fill="#4B4B4B">line #E0E0E1</text>
+<rect x="480" y="294" width="112" height="56" rx="10" fill="#C4C4C5" stroke="#E0E0E1"/>
+<text x="482" y="370" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="12" fill="#4B4B4B">edge #C4C4C5</text>
+<rect x="600" y="294" width="112" height="56" rx="10" fill="#6B6B6B" stroke="#E0E0E1"/>
+<text x="602" y="370" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="12" fill="#4B4B4B">muted #6B6B6B</text>
+<rect x="720" y="294" width="112" height="56" rx="10" fill="#4B4B4B" stroke="#E0E0E1"/>
+<text x="722" y="370" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="12" fill="#4B4B4B">button #4B4B4B</text>
+<rect x="840" y="294" width="112" height="56" rx="10" fill="#222222" stroke="#E0E0E1"/>
+<text x="842" y="370" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="12" fill="#4B4B4B">text #222222</text>
+<text x="0" y="414" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="15" fill="#4B4B4B">For telling things apart: groups, categories, profile pictures</text>
+<rect x="0" y="428" width="88" height="56" rx="10" fill="#9E413A"/>
+<text x="2" y="504" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#4B4B4B">Lingonberry</text>
+<text x="2" y="520" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#6B6B6B">#9E413A</text>
+<rect x="96" y="428" width="88" height="56" rx="10" fill="#B8692A"/>
+<text x="98" y="504" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#4B4B4B">Cloudberry</text>
+<text x="98" y="520" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#6B6B6B">#B8692A</text>
+<rect x="192" y="428" width="88" height="56" rx="10" fill="#8C6A48"/>
+<text x="194" y="504" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#4B4B4B">Pine Bark</text>
+<text x="194" y="520" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#6B6B6B">#8C6A48</text>
+<rect x="288" y="428" width="88" height="56" rx="10" fill="#5B7536"/>
+<text x="290" y="504" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#4B4B4B">Moss</text>
+<text x="290" y="520" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#6B6B6B">#5B7536</text>
+<rect x="384" y="428" width="88" height="56" rx="10" fill="#174F43"/>
+<text x="386" y="504" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#4B4B4B">Spruce Forest</text>
+<text x="386" y="520" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#6B6B6B">#174F43</text>
+<rect x="480" y="428" width="88" height="56" rx="10" fill="#397B70"/>
+<text x="482" y="504" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#4B4B4B">Aurora Green</text>
+<text x="482" y="520" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#6B6B6B">#397B70</text>
+<rect x="576" y="428" width="88" height="56" rx="10" fill="#466B8F"/>
+<text x="578" y="504" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#4B4B4B">Fjord</text>
+<text x="578" y="520" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#6B6B6B">#466B8F</text>
+<rect x="672" y="428" width="88" height="56" rx="10" fill="#06283B"/>
+<text x="674" y="504" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#4B4B4B">Winter Night</text>
+<text x="674" y="520" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#6B6B6B">#06283B</text>
+<rect x="768" y="428" width="88" height="56" rx="10" fill="#7B5A8E"/>
+<text x="770" y="504" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#4B4B4B">Heather</text>
+<text x="770" y="520" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#6B6B6B">#7B5A8E</text>
+<rect x="864" y="428" width="88" height="56" rx="10" fill="#5B6475"/>
+<text x="866" y="504" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#4B4B4B">Stone</text>
+<text x="866" y="520" font-family="Poppins, Helvetica, Arial, sans-serif" font-size="11" fill="#6B6B6B">#5B6475</text>
+</svg>

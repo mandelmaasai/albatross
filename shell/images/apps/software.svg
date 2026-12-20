@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<circle cx="32" cy="32" r="32" fill="#e0607e"/>
+<!-- An arrow down. Cloudberry. -->
+<circle cx="32" cy="32" r="32" fill="#b8692a"/>
 <g transform="translate(3.2 3.2) scale(0.9)">
 <g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M32 15V37M23 29L32 38L41 29"/><path d="M17 47H47"/></g>
 </g>

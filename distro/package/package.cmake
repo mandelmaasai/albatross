@@ -9,12 +9,19 @@ install(PROGRAMS ${files}/greeter ${files}/session ${files}/update
 install(FILES ${files}/environment.sh DESTINATION libexec/albatross)
 install(FILES ${files}/greetd-service.conf
         DESTINATION lib/systemd/system/greetd.service.d RENAME albatross.conf)
+# Esc over other programs (shell/system/keys.c).
+install(FILES ${files}/albatross-keys.socket ${files}/albatross-keys.service
+        DESTINATION lib/systemd/system)
 install(FILES ${files}/../config/includes.chroot/etc/firefox/policies/policies.json
         DESTINATION share/albatross RENAME firefox-policies.json)
 install(FILES ${files}/release-signers DESTINATION share/albatross)
 # The licence of the typeface built into the program, which has to go with it.
 install(FILES ${files}/../../shell/fonts/OFL.txt
         DESTINATION share/albatross RENAME poppins-OFL.txt)
+# apt and dpkg take less of the disk. The ISO has the same files from the start.
+set(includes ${files}/../config/includes.chroot_before_packages/etc)
+install(FILES ${includes}/apt/apt.conf.d/90albatross DESTINATION /etc/apt/apt.conf.d)
+install(FILES ${includes}/dpkg/dpkg.cfg.d/albatross DESTINATION /etc/dpkg/dpkg.cfg.d)
 # A log that stays small.
 install(FILES ${files}/journal.conf DESTINATION lib/systemd/journald.conf.d RENAME albatross.conf)
 install(FILES ${files}/network.rules DESTINATION share/polkit-1/rules.d RENAME 50-albatross.rules)

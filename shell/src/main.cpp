@@ -1,3 +1,4 @@
+#include "firefoxlook.h"
 #include "fonts.h"
 #include "foldermodel.h"
 #include "otherwindows.h"
@@ -47,6 +48,11 @@ int main(int argc, char *argv[])
         // Installed, the home folder is the profile's own.
         if (loggedIn && Profiles::system())
             FolderModel::pointAppsHere();
+#ifdef Q_OS_LINUX
+        // Larger buttons in Firefox, from its next start.
+        if (loggedIn)
+            FirefoxLook::apply();
+#endif
         engine.loadFromModule("Albatross", loggedIn ? "Main" : "Login");
         code = app.exec();
     }

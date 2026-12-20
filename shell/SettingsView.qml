@@ -438,9 +438,9 @@ FocusScope {
 
                         readonly property var parts: [
                             { name: "Free", key: "free", color: "#d4d4d6" },
-                            { name: "Albatross", key: "albatross", color: Theme.accent },
-                            { name: "Diggy", key: "diggy", color: Theme.ok },
-                            { name: "Apps", key: "apps", color: "#d98c2b" }
+                            { name: "Albatross", key: "albatross", color: Theme.night },
+                            { name: "Diggy", key: "diggy", color: Theme.aurora },
+                            { name: "Apps", key: "apps", color: "#b8692a" }
                         ]
 
                         function human(bytes) {

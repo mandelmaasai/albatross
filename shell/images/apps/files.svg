@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<rect x="4" y="4" width="56" height="56" rx="14" fill="#e9a93a"/>
-<path d="M13 20Q13 17 16 17H27L32 22H48Q51 22 51 25V44Q51 47 48 47H16Q13 47 13 44Z" fill="#fff"/>
+<!-- A folder. Nordic Pine, with the folder in Winter Night. -->
+<circle cx="32" cy="32" r="32" fill="#e8c9a8"/>
+<path d="M13 20Q13 17 16 17H27L32 22H48Q51 22 51 25V44Q51 47 48 47H16Q13 47 13 44Z" fill="#06283b"/>
 </svg>

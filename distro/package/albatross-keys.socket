@@ -1,0 +1,14 @@
+# Where Albatross hears that Esc is pressed while another program is in front.
+# Only profiles, the group albatross, may open it. The helper starts when the
+# first one does.
+[Unit]
+Description=Albatross: Esc over other programs
+
+[Socket]
+ListenStream=/run/albatross-keys.socket
+SocketUser=root
+SocketGroup=albatross
+SocketMode=0660
+
+[Install]
+WantedBy=sockets.target

@@ -8,8 +8,10 @@ import QtQuick
 FocusScope {
     id: chooser
 
-    readonly property var colours: ["#d9473f", "#e8832a", "#cf9a12", "#3f9e5a", "#1f9d9a",
-                                    "#3a78d8", "#6a5acd", "#a14fc0", "#d9568f", "#5b6475"]
+    // From Nordic nature (design/brand/README.md): lingonberry, cloudberry, pine
+    // bark, moss, spruce forest, aurora green, fjord, winter night, heather, stone.
+    readonly property var colours: ["#9e413a", "#b8692a", "#8c6a48", "#5b7536", "#174f43",
+                                    "#397b70", "#466b8f", "#06283b", "#7b5a8e", "#5b6475"]
     readonly property var pictures: ["star", "heart", "folder", "music", "game", "work",
                                      "book", "camera", "globe", "home", "bolt", "chat"]
     // What is chosen.

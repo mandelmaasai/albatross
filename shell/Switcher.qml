@@ -165,7 +165,7 @@ FocusScope {
                         source: card.modelData.picture
                         sourceSize: Qt.size(64, 64)
                         fillMode: Image.PreserveAspectFit
-                        // The bird is white, for a dark disc.
+                        // The mark is light, for a dark disc.
                         visible: !card.home
                     }
                     Rectangle {
@@ -174,13 +174,13 @@ FocusScope {
                         width: 32
                         height: 32
                         radius: 16
-                        color: Theme.button
+                        color: Theme.night
                         visible: card.home
 
                         Image {
                             anchors.centerIn: parent
                             source: card.modelData.picture
-                            sourceSize: Qt.size(40, 20)
+                            sourceSize: Qt.size(20, 20)
                         }
                     }
                     Text {

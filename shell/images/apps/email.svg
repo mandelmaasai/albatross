@@ -1,14 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<!-- A large envelope with a postmark that has a flying bird in it. -->
-<circle cx="32" cy="32" r="32" fill="#3f78c4"/>
-<rect x="7" y="17" width="50" height="34" rx="4" fill="#fffaf0"/>
-<g fill="none" stroke="#b9a988" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-<path d="M9 49L25 35M55 49L39 35"/>
-<path d="M8.500 19.500L32 38L55.500 19.500"/>
+<!-- An envelope. Lingonberry. -->
+<circle cx="32" cy="32" r="32" fill="#9e413a"/>
+<g transform="translate(3.2 3.2) scale(0.9)">
+<rect x="11" y="18" width="42" height="30" rx="4" fill="#fff"/>
+<path d="M13 21L32 35L51 21" fill="none" stroke="#9e413a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
-<g fill="none" stroke="#c8453a" stroke-width="1.800" stroke-linecap="round">
-<path d="M23 12Q26 10 29 12T35 12M22 18Q25 16 28 18T34 18M23 24Q26 22 29 24T35 24"/>
-</g>
-<circle cx="47" cy="19" r="13" fill="#fffaf0" stroke="#c8453a" stroke-width="2.400"/>
-<path d="M36.500 16Q42 13.500 46 19Q46.500 16.500 48.500 16.500Q50 16.500 50.500 18L53 19L50.500 19.800Q50.200 20.800 49 21.500Q53 14.500 58 15Q54 18 52 22Q50.500 25 47 24.500L43 27L44 23.500Q41 18.500 36.500 16Z" fill="#c8453a"/>
 </svg>

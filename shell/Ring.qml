@@ -438,7 +438,7 @@ Item {
         width: 2 * ring.hubRadius
         height: width
         radius: ring.hubRadius
-        color: "black"
+        color: Theme.night
     }
 
     // The name, written out in white at the bottom of it.
@@ -448,7 +448,7 @@ Item {
         y: ring.hubCentre.y - height - 16
         width: 140
         height: 24
-        source: "images/wordmark.png"
+        source: "images/wordmark.svg"
         sourceSize: Qt.size(width * Pixels.stage, height * Pixels.stage)
         fillMode: Image.PreserveAspectFit
         smooth: true

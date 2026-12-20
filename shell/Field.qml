@@ -24,6 +24,14 @@ FocusScope {
         input.insert(input.cursorPosition, added)
     }
 
+    // Takes away what is marked, or else what is before the writing place.
+    function erase() {
+        if (input.selectionStart !== input.selectionEnd)
+            input.remove(input.selectionStart, input.selectionEnd)
+        else if (input.cursorPosition > 0)
+            input.remove(input.cursorPosition - 1, input.cursorPosition)
+    }
+
     implicitWidth: 320
     implicitHeight: 48
 

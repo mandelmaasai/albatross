@@ -48,8 +48,25 @@ Window {
             y: 6
             width: 64
             height: 64
-            pictureSize: Qt.size(48, 24)
+            pictureSize: Qt.size(36, 36)
             onClicked: OtherWindows.close()
+        }
+
+        // Esc held while the other program is in front closes it too, with the
+        // circle closing here. The program still gets the key, so a short press
+        // does there what it always does.
+        Connections {
+            target: EscapeKey
+
+            function onPressed() {
+                if (OtherWindows.inFront && !button.closing)
+                    button.start()
+            }
+
+            function onReleased() {
+                if (button.closing)
+                    button.stop()
+            }
         }
 
         SwitchButton {
@@ -99,7 +116,7 @@ Window {
             anchors.bottom: parent.bottom
             width: parent.width * button.progress
             height: 5
-            color: "#e3557e"
+            color: Theme.aurora
         }
     }
 }

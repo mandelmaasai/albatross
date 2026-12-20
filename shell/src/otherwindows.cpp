@@ -1,4 +1,5 @@
 #include "otherwindows.h"
+#include "firefoxlook.h"
 
 #include <QDateTime>
 #include <algorithm>
@@ -104,6 +105,11 @@ void OtherWindows::update(quint64 id, const QString &appId, const QString &title
 {
     // A window is in use when it appears, and each time it is the one in front.
     const bool known = m_windows.contains(id);
+#ifdef Q_OS_LINUX
+    // A Firefox profile made just now gets the larger buttons from its next start.
+    if (!known && appId.startsWith(QLatin1String("firefox")))
+        FirefoxLook::apply();
+#endif
     Entry entry{appId != QLatin1String(own), child, appId, title,
                 known ? m_windows.value(id).used : QDateTime::currentMSecsSinceEpoch()};
     if (activated) {

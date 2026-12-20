@@ -1,0 +1,40 @@
+# Reads the keyboards and tells only of Esc (shell/system/keys.c). It may read
+# the keyboards and nothing else: a user made for it, no network, nothing to
+# write to, and no other devices.
+[Unit]
+Description=Albatross: Esc over other programs
+Requires=albatross-keys.socket
+
+[Service]
+ExecStart=/usr/libexec/albatross/albatross-keys
+DynamicUser=yes
+SupplementaryGroups=input
+DevicePolicy=closed
+DeviceAllow=char-input r
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
+MemoryMax=16M
+Restart=on-failure

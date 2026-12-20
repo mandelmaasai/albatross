@@ -59,6 +59,10 @@ if [ "$1" = configure ]; then
     # installing. It takes effect at the next start.
     systemctl daemon-reload > /dev/null 2>&1 || true
     systemctl enable greetd.service
+    # Esc over other programs. Started now if systemd runs (not while the ISO is
+    # built), so that it works without a restart.
+    systemctl enable albatross-keys.socket
+    systemctl start albatross-keys.socket > /dev/null 2>&1 || true
     systemctl set-default graphical.target
     if command -v update-grub > /dev/null; then
         update-grub
