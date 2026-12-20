@@ -1,5 +1,5 @@
 albatross 1
-version 0.7.1
-note Steam is now avaliable for x86 user. Have fun guys! Ops something went goood.
-file a3a3826f9676540174612942354f8433830c7e212e2a26f5507dea67a8f10301 albatross_0.7.1_amd64.deb
-file 907624b37f521c4dfb689d4d369612bea108d58daefaab5ca85f09b9ce0a498a albatross_0.7.1_arm64.deb
+version 0.7.4
+note new look and Firefox experience.
+file 7587016b37f8894e0b07638fda3fc057792ffe20dc1502b4daeb5cbeb723ddbf albatross_0.7.4_amd64.deb
+file 4c1352e82ed16a6b3fde45d31c78574c1c7b787bfae2de05f56a845f52404fa5 albatross_0.7.4_arm64.deb
