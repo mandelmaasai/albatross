@@ -71,7 +71,7 @@ FocusScope {
         id: topBar
 
         width: parent.width
-        height: 64
+        height: Theme.barHeight
         color: Theme.panel
 
         Rectangle {
@@ -83,7 +83,7 @@ FocusScope {
 
         Row {
             x: 8
-            y: 6
+            anchors.verticalCenter: parent.verticalCenter
             spacing: 12
 
             HomeButton {
@@ -628,6 +628,128 @@ FocusScope {
                                  ? "The chats that are on connect as soon as Albatross starts, and stay "
                                    + "connected to count new messages. This uses more memory."
                                  : "A chat is not contacted until Squid is opened.")
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+            }
+
+            // What may tell about itself in the corner: each mail service and chat
+            // that is on, and the app stores.
+            Column {
+                id: noticesPage
+
+                readonly property var mails: Mail.list.filter(entry => (entry.key === "gmail"
+                        || entry.key === "outlook") && Prefs[entry.key] && !Prefs[entry.key + "Web"])
+                readonly property var chats: Chats.list.filter(entry => Prefs[entry.key])
+
+                width: parent.width
+                spacing: 16
+                visible: settings.topic === "Notices"
+
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: "A notice comes for a moment in the corner of the screen. Press it to go "
+                          + "there. Ctrl and Enter does the same. Choose here what may show one."
+                    color: Theme.label
+                    font.pixelSize: 17
+                }
+                SettingsBlock {
+                    width: parent.width
+                    title: "Emails"
+                    icon: "images/apps/email.svg"
+
+                    Repeater {
+                        model: noticesPage.mails
+
+                        delegate: Toggle {
+                            required property var modelData
+
+                            objectName: "notice-" + modelData.key
+                            width: parent.width
+                            text: modelData.name
+                            icon: modelData.icon
+                            checked: Notices.allowed(modelData.key)
+                            onToggled: Notices.allow(modelData.key, !checked)
+                        }
+                    }
+                    Text {
+                        objectName: "noticeMailHelp"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: (noticesPage.mails.length === 0
+                               ? "Gmail and Outlook can tell you about new mail when you use them in "
+                                 + "Albatross's view of Emails. "
+                               : "Albatross looks for new mail every 5 minutes, also when Emails is "
+                                 + "closed. ")
+                              + "Other mail services cannot tell Albatross about new mail."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+                SettingsBlock {
+                    width: parent.width
+                    title: "Squid"
+                    icon: "images/apps/squid.svg"
+
+                    Repeater {
+                        model: noticesPage.chats
+
+                        delegate: Toggle {
+                            required property var modelData
+
+                            objectName: "notice-" + modelData.key
+                            width: parent.width
+                            text: modelData.name
+                            icon: modelData.icon
+                            checked: Notices.allowed(modelData.key)
+                            onToggled: Notices.allow(modelData.key, !checked)
+                        }
+                    }
+                    Text {
+                        objectName: "noticeChatHelp"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: noticesPage.chats.length === 0
+                              ? "No chats yet. Add them under Squid."
+                              : Prefs.showUnread
+                                ? "A new message shows who it is from. Messages in a chat you have "
+                                  + "silenced in WhatsApp show nothing."
+                                : "Squid can only tell you about new messages while it is open. Turn "
+                                  + "on \"Show new messages on the home screen\" under Squid to hear "
+                                  + "about them all the time."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+                SettingsBlock {
+                    width: parent.width
+                    visible: account.role !== "restricted"
+                    title: "Apps"
+                    icon: "images/apps/software.svg"
+
+                    Toggle {
+                        objectName: "notice-flathub"
+                        width: parent.width
+                        text: "Apps from Flathub"
+                        icon: "flathub.svg"
+                        checked: Notices.allowed("flathub")
+                        onToggled: Notices.allow("flathub", !checked)
+                    }
+                    Toggle {
+                        objectName: "notice-debian"
+                        width: parent.width
+                        text: "Apps from Debian"
+                        icon: "debian.svg"
+                        checked: Notices.allowed("debian")
+                        onToggled: Notices.allow("debian", !checked)
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Says when an app is ready or removed. Press it to go to Apps. When "
+                              + "something goes wrong, you are always told."
                         color: Theme.muted
                         font.pixelSize: 15
                     }

@@ -39,34 +39,15 @@ Item {
             .map(job => ({ name: job.name, job: job.key, pending: true, icon: "software.svg",
                            picture: RoundIcons.of(job.picture) }))
 
-    // What is said for a moment, and whether it is that something went wrong.
-    property string message: ""
-    property bool failure: false
-    // The home screen is seen, where what went wrong has an icon of its own.
-    property bool onHome: true
     // After this long without a window it is said that it takes a while, and
     // after much longer it is not waited for any more.
     property int slowAfter: 8000
     property int patience: 180000
 
-    onOnHomeChanged: {
-        if (onHome && message !== "" && failure)
-            fade.restart()
-    }
-
-    function say(text, wrong) {
-        failure = wrong
-        message = text
-        // What went wrong stays until it has been seen.
-        if (!wrong || onHome)
-            fade.restart()
-        else
-            fade.stop()
-    }
-
-    function dismiss() {
-        fade.stop()
-        message = ""
+    // Said for a moment in the corner, by Notices. What is said about an app
+    // from Flathub or Debian can be turned off there, but not what went wrong.
+    function say(text, wrong, extra) {
+        Notices.post(Object.assign({ source: "", text: text, failure: wrong }, extra ?? {}))
     }
 
     function installed(key) {
@@ -125,8 +106,13 @@ Item {
 
     function ended(key, id, name, picture, source, removed, ok) {
         forget(key)
-        if (ok) {
-            say(removed ? name + " is removed." : name + " is ready.", false)
+        const about = { picture: RoundIcons.of(picture) || "images/apps/software.svg" }
+        if (ok && removed) {
+            say(name + " is removed.", false, Object.assign({ source: source }, about))
+        } else if (ok) {
+            // A click goes to Apps, where it is among those that are installed.
+            say(name + " is ready.", false,
+                Object.assign({ source: source, target: { kind: "apps" } }, about))
         } else if (removed) {
             say(name + " could not be removed.", true)
         } else {
@@ -188,7 +174,8 @@ Item {
 
         function onFinishedInstalling(ok) {
             jobs.say(ok ? "Albatross " + Updater.version + " is installed. Log in again to use it."
-                        : "The update did not work.", !ok)
+                        : "The update did not work.", !ok,
+                     { target: { kind: "settings", topic: "About" } })
         }
     }
 
@@ -223,12 +210,5 @@ Item {
             if (still.length !== jobs.starting.length)
                 jobs.starting = still
         }
-    }
-
-    Timer {
-        id: fade
-
-        interval: 5000
-        onTriggered: jobs.message = ""
     }
 }

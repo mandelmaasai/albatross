@@ -488,10 +488,10 @@ FocusScope {
 
         objectName: "keyboardButton"
         visible: search.buttonShown
-        x: search.keyboardSpot.x - 32
-        y: search.keyboardSpot.y - 32
-        width: 64
-        height: 64
+        x: search.keyboardSpot.x - 29
+        y: search.keyboardSpot.y - 29
+        width: 58
+        height: 58
 
         function toggle() {
             if (search.typingOnScreen) {
@@ -528,16 +528,16 @@ FocusScope {
 
         Glass {
             picture: search.backdrop
-            center: Qt.point(32, 32)
-            radius: 32
+            center: Qt.point(29, 29)
+            radius: 29
             highlighted: keyboardButton.activeFocus
         }
         Image {
             anchors.centerIn: parent
             source: "images/keyboard.svg"
-            sourceSize: Qt.size(34 * Pixels.stage, 34 * Pixels.stage)
-            width: 34
-            height: 34
+            sourceSize: Qt.size(31 * Pixels.stage, 31 * Pixels.stage)
+            width: 31
+            height: 31
         }
         // Clicked or touched, the writing keeps the focus.
         MouseArea {

@@ -52,6 +52,8 @@ Settings {
     property bool debian: false
     // Groups of apps on the home screen, as [{name, glyph, tint, members: [names]}].
     property string groups: "[]"
+    // The packages whose apps have been put in a group, as {package: [names]}.
+    property string collections: "{}"
     // The picture chosen for apps that have none of their own, as {key: {glyph, tint}}.
     property string appIcons: "{}"
     // How On Deck is shown: by section or in one list, and sorted by a column.
@@ -68,6 +70,9 @@ Settings {
     // Keeps the chats running to show new messages on the home screen. That
     // costs memory, so it can be turned off.
     property bool showUnread: true
+    // What may not show a notice in the corner, by the key of a mail or chat
+    // service, or "flathub" and "debian" for apps that are ready, as ["gmail"].
+    property string quietNotices: "[]"
     // Where icons on the home screen have been moved to, as {name: [x, y]}. The
     // others have their places in the ring.
     property string iconPlaces: "{}"

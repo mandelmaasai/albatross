@@ -47,6 +47,8 @@ FocusScope {
 
     signal homeClicked()
     signal settingsClicked()
+    // A service has more unread than before: {key, name, icon, ...} as in chats.js.
+    signal grew(var service, int count)
 
     function select(key) {
         current = key
@@ -82,7 +84,7 @@ FocusScope {
 
     // Shows what On Deck points at.
     function showItem(item) {
-        if (clientFor(item.service) === "" || !item.ref) {
+        if (clientFor(item.service) === "" || (!item.ref && !item.chat)) {
             showPage(item.service, item.address ?? "")
             return
         }
@@ -155,7 +157,10 @@ FocusScope {
     }
 
     function report(key, count) {
+        const before = counts[key] ?? 0
         counts = Object.assign({}, counts, { [key]: count })
+        if (count > before)
+            grew(services.find(entry => entry.key === key), count)
     }
 
     function openAdder() {
@@ -193,7 +198,7 @@ FocusScope {
     // The white bar, as AppBar has.
     Rectangle {
         width: parent.width
-        height: 64
+        height: Theme.barHeight
         color: Theme.panel
 
         Rectangle {
@@ -208,7 +213,7 @@ FocusScope {
         id: heading
 
         x: 8
-        y: 6
+        y: Math.floor((Theme.barHeight - 52) / 2)
         spacing: 10
 
         HomeButton {
@@ -334,7 +339,7 @@ FocusScope {
         id: page
 
         anchors.fill: parent
-        anchors.topMargin: 64
+        anchors.topMargin: Theme.barHeight
         // A web page is drawn on top of everything, so it steps aside for the list.
         visible: !adder.visible && !deckSheet.visible
 

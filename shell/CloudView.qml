@@ -237,7 +237,7 @@ FocusScope {
 
             objectName: "cloudTree"
             anchors.fill: parent
-            anchors.topMargin: 64
+            anchors.topMargin: Theme.barHeight
             anchors.leftMargin: 4
             anchors.rightMargin: 4
             clip: true

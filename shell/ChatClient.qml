@@ -22,8 +22,13 @@ FocusScope {
             linkButton.forceActiveFocus()
     }
 
-    // What was chosen in On Deck.
+    // What was chosen in On Deck: a message. From a notice it is a chat, which
+    // is then opened to write in.
     function show(item) {
+        if (!item.ref) {
+            openChat({ id: item.chat })
+            return
+        }
         chosen = item.ref
         WhatsApp.open(item.chat, item.ref)
         messages.forceActiveFocus()

@@ -1,18 +1,21 @@
 #pragma once
 
 #include <QObject>
+#include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
 
+class QFileSystemWatcher;
 class QProcess;
 
-// Apps from Debian's own archive, installed for the whole computer. The work is
-// done by /usr/libexec/albatross/packages (distro/package/packages), which lets
-// only the owner install and remove, with the owner's password, and only apps
-// from Debian's "main". Searching and looking up what is installed is for
-// everybody and needs no password.
+// Apps from Debian's own archive, installed for the whole computer, and the apps
+// that were installed by hand with apt or from a .deb file. The work is done by
+// /usr/libexec/albatross/packages (distro/package/packages), which installs only
+// apps from Debian's "main" and asks for the profile's password to install and
+// remove. Searching and looking up what is installed is for everybody and needs
+// no password.
 //
 // Unlike an app from Flathub, such an app is not shut in: it reaches every file
 // of the profile that runs it. That is said where it is installed. There is one
@@ -25,9 +28,14 @@ class Packages : public QObject
     QML_SINGLETON
     // Whether this computer has Debian's packages to offer.
     Q_PROPERTY(bool available READ available CONSTANT)
-    // Each as {id, name, icon, version, size, source: "debian", desktop}, where
-    // desktop is the file that says how to start the app, or empty.
+    // Each as {id, name, icon, version, size, source: "debian", origin, desktop,
+    // command, parts}. origin is where it comes from, as it is shown. desktop is
+    // the file that says how to start the app, or empty. A package without a
+    // window that brought apps with windows has them in parts, each as {name,
+    // icon, desktop, command}, and no desktop of its own.
     Q_PROPERTY(QVariantList installed READ installed NOTIFY installedChanged)
+    // What is installed has been looked up at least once.
+    Q_PROPERTY(bool listed READ listed NOTIFY listedChanged)
     // What the last search found, each as {id, name, summary, icon, installed}, where icon
     // comes from AppStream's data and is often empty.
     Q_PROPERTY(QVariantList results READ results NOTIFY resultsChanged)
@@ -46,10 +54,11 @@ class Packages : public QObject
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
 
 public:
-    using QObject::QObject;
+    explicit Packages(QObject *parent = nullptr);
 
     bool available() const;
     QVariantList installed() const { return m_installed; }
+    bool listed() const { return m_listed; }
     QVariantList results() const;
     QString searched() const { return m_searched; }
     bool searching() const { return m_searching; }
@@ -61,19 +70,22 @@ public:
     int percent() const { return m_percent; }
     QString problem() const { return m_problem; }
 
-    // Looks up what was installed from here. Nothing is contacted.
+    // Looks up what is installed. Nothing is contacted. It is also done by itself
+    // when something has been installed or removed.
     Q_INVOKABLE void refresh();
     // Looks in the lists that are on the computer. Nothing is contacted.
     Q_INVOKABLE void search(const QString &text);
-    // These connect to Debian's package servers, and need the password of the
-    // owner of the computer.
+    // These need the profile's password, and are not for a restricted profile.
+    // Installing and updating the lists connect to Debian's package servers.
     Q_INVOKABLE void install(const QString &name, const QString &password);
     Q_INVOKABLE void remove(const QString &name, const QString &password);
     Q_INVOKABLE void updateLists(const QString &password);
-    // Starts an installed app, in a window of its own.
-    Q_INVOKABLE void open(const QString &name);
+    // Starts an installed app, in a window of its own. desktop says which of
+    // its parts, for a package that has more than one.
+    Q_INVOKABLE void open(const QString &name, const QString &desktop = QString());
     // Starts it with one of the user's files. False if it did not start.
-    Q_INVOKABLE bool openFile(const QString &name, const QString &path);
+    Q_INVOKABLE bool openFile(const QString &name, const QString &path,
+                              const QString &desktop = QString());
     // The browser that comes with Albatross, which shows such as a PDF. It is
     // there also where no apps can be installed.
     Q_INVOKABLE bool hasBrowser() const;
@@ -81,6 +93,7 @@ public:
 
 signals:
     void installedChanged();
+    void listedChanged();
     void resultsChanged();
     void searchingChanged();
     void workingChanged();
@@ -99,7 +112,9 @@ private:
     void run(const QStringList &arguments, const QByteArray &input, bool asAdministrator,
              const Done &done, bool followed = false);
     void change(const QString &command, const QString &name, const QString &password);
-    bool start(const QString &name, const QString &file);
+    bool start(const QString &name, const QString &file, const QString &desktop);
+    // Looks for changes in the folders where dpkg and the menu keep theirs.
+    void watch();
     void setProblem(const QString &problem);
     void setWorking(const QString &what);
     void setPercent(int percent);
@@ -109,6 +124,11 @@ private:
     bool isInstalled(const QString &name) const;
 
     QVariantList m_installed;
+    bool m_listed = false;
+    int m_list = 0;
+    QFileSystemWatcher *m_watcher = nullptr;
+    // Waits until the changes have stopped.
+    QTimer m_changed;
     QVariantList m_results;
     QString m_searched;
     QString m_working;

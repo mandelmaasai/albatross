@@ -634,3 +634,31 @@ Not tried with the real Steam, which needs an x86 computer. To try there: that i
 | Esc held for 0.8 seconds over another program closes it, with the circle closing on the strip's button. The program still gets the key, so a short press does what it does there (closes a dialog, leaves full screen) | The same as everywhere in Albatross. Before this, only the strip and Alt+F4 closed other programs |
 | A small helper in C, `albatross-keys` (`shell/system/keys.c`), reads the keyboards and tells Albatross only "down" and "up" for Esc. systemd starts it when Albatross connects (`distro/package/albatross-keys.socket`) | Wayland gives the keys only to the window in front, which is right: no program can read what is typed in another. Taking Esc in the window manager would keep it from the browser, and an extension in Firefox does not see the address bar |
 | The helper runs as a user made by systemd, in the group `input`, without network, without anything to write to and without other devices. Only the group `albatross` may open its socket | Whatever reads the keyboards could read everything typed, so it is kept small, alone and shut in. Albatross itself does not get that right |
+
+## 2026-12-20: Notices
+
+| Decision | Why |
+|---|---|
+| A notice comes in the lower right corner for a moment (6 seconds) when a chat in Squid has a new message, when Gmail or Outlook has new mail and when an app is ready or removed. Pressing it goes there: the chat, the mail, Apps. A cross takes it away, and it stays while the pointer rests on it | The developer's wish. It replaces the small notice of Apps, which could not be pressed |
+| One at a time; a newer takes the place of the one shown. What went wrong (an app that could not be added, an update that did not work) stays until it has been seen on the home screen, and what comes meanwhile waits | Only one thing at a time is easy to follow. What went wrong must not be missed |
+| It never takes the highlight. Ctrl+Enter goes to what it is about | What one is typing must not be taken away by a message. The keyboard can still reach it |
+| Over another program's window it is a small window of its own, as the strip is (LayerShellQt, on top of everything, without the keys). There Ctrl+Enter does not reach it | Albatross cannot draw in another program's window, and the program must keep what is typed. LayerShellQt is used for the strip already, so it costs nothing more |
+| Settings, Notices turns them off one by one: each mail account that can tell about new mail, each chat that is on, and apps from Flathub and from Debian. What went wrong cannot be turned off | The developer's wish: per mail account and per service |
+| Gmail and Outlook are looked at every 5 minutes, with a connection of their own, only when they are signed in in Albatross's view and their notices are on. The first look only notes what is there | There is no other way to hear about new mail without keeping a connection open. Five minutes is often enough for mail and costs little. Listed in `docs/privacy.md` |
+| Mail services shown as web pages (Proton Mail, iCloud Mail, Yahoo Mail, and Gmail or Outlook as web pages) give no notices | Their pages are not running when Emails is closed, and keeping them running would cost far too much memory |
+| Chat pages give a notice when the number of unread in their title grows, which needs "Show new messages on the home screen". WhatsApp in Albatross's view tells who wrote and the start of the message; not for a chat silenced in WhatsApp, and not for what was there before it connected | The pages say only how many. Silenced is silenced |
+| No sound | Not asked for |
+
+## 2026-12-20: Apps installed by hand
+
+| Decision | Reason |
+|---|---|
+| A program installed by hand with `apt` or from a `.deb` file gets an icon in the ring and a row under Installed, with Remove, like one installed from Apps | The developer's wish: what is on the computer should be seen and be removable, however it got there |
+| Only what was chosen by hand (`apt-mark showmanual`), has a window (a `.desktop` file that the menu shows, not for the terminal) and is not part of the computer. Part of the computer is: what the package `albatross` needs, Debian's packages of priority required, important and standard, and what Debian's installer set up (section `tasks`). Libraries to build with do not bring apps along | Otherwise the system's own parts would turn up in the ring. The developer's rule |
+| A `.desktop` file that no package owns (put in place when installing, as Spotify does) belongs to the package that has a file of the same name, or else the program it starts | Otherwise such an app would have no window according to `dpkg` |
+| A package without a window that brought apps with windows (such as `libreoffice`) has each of them in the ring, in one group, and one row under Installed. This is found from how the package is built, not from a list of names | The developer's design |
+| The group is made once per profile. Then it is the user's: renamed or taken apart, it is not made again. It goes when the package is removed. More than seven apps are shared between several groups | A group is the user's to arrange, and the limit of seven stays |
+| Installed shows where an app comes from: Flathub, Debian, the name the other archive gives itself, or File for a `.deb` that no archive has. The version is shortened to three numbers. The size is what removing it gives back | "apt" is also how Debian's apps are installed, and is jargon |
+| Remove works for these too, with the same rights as for Debian apps: any profile that is not restricted, with its own password. Never a part of the computer, and never if something else would go with it. An archive that was added by hand is left | It was added by hand, and is taken away the same way |
+| **Apps** is on the home screen also with both stores off, when there is something from Debian or installed by hand | Otherwise there would be nowhere to remove it |
+| Albatross looks again three seconds after `/var/lib/dpkg` or `/usr/share/applications` changes | An app installed over ssh shows without a restart. It is asked of the computer only. **The time it takes has not been measured** |

@@ -35,7 +35,7 @@ Item {
     // The window's lower edge, in these coordinates, which the half circle stands on.
     property real floorY: height
     readonly property point hubCentre: Qt.point(centerX, floorY)
-    readonly property real hubRadius: 120
+    readonly property real hubRadius: 108
 
     // Set when the highlight is on something else than the icons; what that
     // calls itself is then written in the half circle.
@@ -78,8 +78,8 @@ Item {
     readonly property real fanRadius: fanItems.length > 7 ? 150 : fanItems.length > 5 ? 130 : 115
     // How far from the middle of a small icon the middle of another icon is kept:
     // the sizes of the two and a good margin, and more below, where the name is.
-    readonly property real fanClear: 112
-    readonly property real fanClearBelow: 138
+    readonly property real fanClear: 104
+    readonly property real fanClearBelow: 130
     // The free angle on each side of the app whose documents are shown.
     readonly property real fanGap: (fanItems.length > 5 ? 50 : 42) * Math.PI / 180
 
@@ -413,7 +413,7 @@ Item {
 
     // The thick ring around an app that is open, which turns slowly clockwise.
     component OpenRing: Image {
-        property int size: 104
+        property int size: 83
 
         anchors.centerIn: parent
         width: size
@@ -445,9 +445,9 @@ Item {
     Image {
         objectName: "logo"
         x: ring.hubCentre.x - width / 2
-        y: ring.hubCentre.y - height - 16
-        width: 140
-        height: 24
+        y: ring.hubCentre.y - height - 14
+        width: 126
+        height: 22
         source: "images/wordmark.svg"
         sourceSize: Qt.size(width * Pixels.stage, height * Pixels.stage)
         fillMode: Image.PreserveAspectFit
@@ -457,8 +457,8 @@ Item {
     ArcText {
         objectName: "appName"
         center: ring.hubCentre
-        radius: 100
-        pixelSize: 17
+        radius: 90
+        pixelSize: 15
         color: Theme.onDark
         text: ring.elsewhere !== "" ? ring.elsewhere
               : ring.fanCurrent >= 0
@@ -471,8 +471,8 @@ Item {
     ArcText {
         objectName: "dateLabel"
         center: ring.hubCentre
-        radius: 80
-        pixelSize: 13
+        radius: 72
+        pixelSize: 12
         color: Theme.onDark
         visible: ring.onClock && ring.elsewhere === "" && ring.fanCurrent < 0
         text: ring.now.toLocaleDateString(Qt.locale("en_GB"), "dddd d MMMM")
@@ -503,7 +503,7 @@ Item {
 
             x: place.x - width / 2
             y: place.y - height / 2
-            width: 84
+            width: 67
             height: width
             radius: width / 2
             // An icon with a colour of its own: a group, or an app that was given one.
@@ -525,7 +525,7 @@ Item {
             OpenRing {
                 objectName: "open-" + bubble.modelData.name
                 visible: bubble.open
-                size: 104
+                size: 83
             }
 
             // Small notes that leave the icon one after another, to each side and
@@ -539,13 +539,13 @@ Item {
                     required property int index
                     readonly property real along: (ring.beat + index / 3) % 1
                     readonly property real angle: [-55, 60, 5][index] * Math.PI / 180
-                    readonly property real far: 44 + 40 * along
+                    readonly property real far: 35 + 32 * along
 
                     objectName: "note-" + bubble.modelData.name + "-" + index
                     x: bubble.width / 2 + far * Math.sin(angle) - width / 2
                     y: bubble.height / 2 - far * Math.cos(angle) - height / 2
-                    width: 22
-                    height: 22
+                    width: 18
+                    height: 18
                     // There at once, and fading towards the end.
                     opacity: Math.min(1, along * 8, (1 - along) * 2.5)
                     source: "images/note.svg"
@@ -561,7 +561,7 @@ Item {
                         : bubble.modelData.picture ? bubble.modelData.picture
                         : "images/apps/" + bubble.modelData.icon
                 // Fills the circle, leaving a grey rim.
-                readonly property int size: bubble.modelData.size ?? 70
+                readonly property int size: bubble.modelData.size ?? 56
                 sourceSize: Qt.size(size * Pixels.stage, size * Pixels.stage)
                 width: size
                 height: size
@@ -574,15 +574,15 @@ Item {
                 anchors.centerIn: parent
                 visible: bubble.tinted
                 source: bubble.tinted ? "images/glyphs/" + bubble.modelData.glyph + ".svg" : ""
-                sourceSize: Qt.size(46 * Pixels.stage, 46 * Pixels.stage)
-                width: 46
-                height: 46
+                sourceSize: Qt.size(37 * Pixels.stage, 37 * Pixels.stage)
+                width: 37
+                height: 37
                 fillMode: Image.PreserveAspectFit
             }
             Loader {
                 anchors.centerIn: parent
-                width: 108
-                height: 108
+                width: 86
+                height: 86
                 active: bubble.job !== null
 
                 sourceComponent: ProgressCircle {
@@ -601,9 +601,9 @@ Item {
                 anchors.bottom: parent.bottom
                 anchors.rightMargin: -2
                 anchors.bottomMargin: -2
-                width: 26
-                height: 26
-                radius: 13
+                width: 22
+                height: 22
+                radius: 11
                 color: Theme.panel
                 border.color: Theme.edge
                 border.width: 1
@@ -612,7 +612,7 @@ Item {
                     anchors.centerIn: parent
                     text: bubble.modelData.members ? bubble.modelData.members.length : ""
                     color: Theme.text
-                    font.pixelSize: 14
+                    font.pixelSize: 12
                     font.bold: true
                 }
             }
@@ -621,7 +621,7 @@ Item {
             Rectangle {
                 anchors.centerIn: parent
                 visible: bubble.isClock
-                width: 70
+                width: 56
                 height: width
                 radius: width / 2
                 color: Theme.button
@@ -636,7 +636,7 @@ Item {
                         text: Prefs.clock24 ? Qt.formatTime(ring.now, "HH:mm")
                                             : Qt.formatTime(ring.now, "h:mm AP").split(" ")[0]
                         color: "white"
-                        font.pixelSize: 18
+                        font.pixelSize: 15
                         font.bold: true
                     }
                     Text {
@@ -644,7 +644,7 @@ Item {
                         visible: !Prefs.clock24
                         text: ring.now.getHours() < 12 ? "AM" : "PM"
                         color: "white"
-                        font.pixelSize: 11
+                        font.pixelSize: 10
                     }
                 }
             }
@@ -661,9 +661,9 @@ Item {
                 anchors.top: parent.top
                 anchors.rightMargin: -4
                 anchors.topMargin: -4
-                width: Math.max(30, count.implicitWidth + 14)
-                height: 30
-                radius: 15
+                width: Math.max(24, count.implicitWidth + 12)
+                height: 24
+                radius: 12
                 color: Theme.accent
                 border.color: "white"
                 border.width: 2
@@ -675,7 +675,7 @@ Item {
                     anchors.centerIn: parent
                     text: parent.number > 99 ? "99+" : parent.number
                     color: "white"
-                    font.pixelSize: 17
+                    font.pixelSize: 14
                     font.bold: true
                 }
             }

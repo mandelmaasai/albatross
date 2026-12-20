@@ -32,6 +32,12 @@ QtObject {
     property var failed: ({})
     readonly property int unread: chats.reduce((sum, chat) =>
             sum + (chat.muted ? 0 : chat.unread ?? 0), 0)
+    // Unread in each chat, by id, as last told. Null until the first list since
+    // it started, which only tells what there was already.
+    property var known: null
+
+    // A chat that is not silenced has more unread than before.
+    signal arrived(var chat)
 
     onWantedChanged: {
         courier.send({ cmd: wanted ? "start" : "stop" })
@@ -42,6 +48,22 @@ QtObject {
             openChat = ""
             files = ({})
             failed = ({})
+            known = null
+        }
+    }
+
+    // Tells about the chats that have more unread than before.
+    function tell() {
+        const now = {}
+        for (const chat of chats)
+            now[chat.id] = chat.unread ?? 0
+        const before = known
+        known = now
+        if (before === null)
+            return
+        for (const chat of chats) {
+            if (!chat.muted && now[chat.id] > (before[chat.id] ?? 0))
+                arrived(chat)
         }
     }
 
@@ -56,9 +78,11 @@ QtObject {
                 chats = []
                 messages = []
                 openChat = ""
+                known = null
             }
         } else if (event.event === "chats") {
             chats = event.chats ?? []
+            tell()
         } else if (event.event === "messages") {
             if (event.chat === openChat)
                 messages = event.messages ?? []

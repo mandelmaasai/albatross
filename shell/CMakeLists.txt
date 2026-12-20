@@ -27,7 +27,7 @@ find_package(ZLIB REQUIRED)
 file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png images/*.jpg)
 
 set_source_files_properties(Theme.qml Prefs.qml Deck.qml Cloud.qml WhatsApp.qml Switching.qml Pixels.qml
-                            Jobs.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+                            Jobs.qml Notices.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # Poppins, the typeface of the interface, under the licence in fonts/OFL.txt.
 set(fonts fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf)
@@ -89,7 +89,10 @@ qt_add_qml_module(albatross_ui
         SteamSheet.qml
         Jobs.qml
         ProgressCircle.qml
-        JobNotice.qml
+        Notices.qml
+        NoticeCard.qml
+        NoticeWindow.qml
+        MailWatch.qml
         FailedSheet.qml
         BusySheet.qml
         ScreenKeyboard.qml

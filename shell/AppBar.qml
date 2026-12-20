@@ -18,7 +18,7 @@ Rectangle {
 
     signal homeClicked()
 
-    implicitHeight: 64
+    implicitHeight: Theme.barHeight
     color: Theme.panel
 
     Rectangle {

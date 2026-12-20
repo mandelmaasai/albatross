@@ -50,6 +50,7 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | Diggy | Tab between the drive tabs, +, tree, buttons, breadcrumb and list; arrows to move; Enter on a folder opens it, on a file goes to **Open** or **Open with…** and the buttons beside them; Right from the list goes to the pencil, **Move…** and **Remove** on the Preview card; Backspace to go up; F2 renames, Delete deletes, Space opens the menu of a folder; the trash is below the last folder in the tree | Click a folder to open it. Click a file to choose it and see it on the Preview card. Open, Open with… and On Deck are above the list; the pencil after the name renames, and Move… and Remove are at the bottom of the card; Ctrl and a click marks several. The three dots beside a folder in the tree rename, move or delete it. Drag onto a folder or a step in the breadcrumb to move; a tab shows a drive, + adds cloud drives |
 | Cells | Arrows to move, Shift+arrows to mark several, type or Enter to write in a cell, Tab to the right, Esc takes back, Cmd+Z, Cmd+C, Cmd+V, Cmd+B, Cmd+I, Cmd+U; Shift+F3 for the functions; Shift+Tab from the first column to the toolbar | Click a cell, click again to write. Drag, Shift+click or pull the dot in the corner to mark several. The toolbar formats what is marked |
 | Apps | Arrows between the tabs, the search, the rows and their buttons; Enter presses | Click Install or Remove. An installed app is opened from its icon on the home screen |
+| A notice in the corner | Ctrl+Enter goes to what it is about. It never takes the highlight | Click or touch it to go there, the cross to take it away. It stays while the pointer rests on it |
 | On Deck on the home screen | Enter shows the six latest things, arrows or Tab between them, Esc closes them | Click On Deck, then a thing to go to it, or All |
 | On Deck | Arrows, Enter opens, Space ticks off, Delete takes off the list | Click to open; the circle ticks off, ✕ takes off; + New writes a note |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
@@ -107,13 +108,14 @@ There is no gamepad support yet, and touch is untried.
 - `Editor.qml` Inks, with `ToolButton.qml`, `Choice.qml`, `Sheet.qml` and `ImagePicker.qml`
 - `BarButton.qml` button for bars and dialogs
 - `images/services/flathub.svg` the Flathub logo, unchanged, from Flathub's website repository (github.com/flathub-infra/website), licence CC BY-SA 4.0
-- `Jobs.qml` what is being added, removed, updated or started, shown by the ring (`ProgressCircle.qml`), the notice (`JobNotice.qml`) and before shutting down (`BusySheet.qml`, `FailedSheet.qml`). How far it has come is read from apt (`src/progress.h`) and, for Flathub, from `system/flatpak-install.c`
-- `Software.qml` Apps, with `src/flathub.cpp`, which runs `flatpak` and limits what the apps reach, and `src/packages.cpp`, which asks `distro/package/packages` for Debian's own apps (installing needs the profile's password)
+- `Jobs.qml` what is being added, removed, updated or started, shown by the ring (`ProgressCircle.qml`), a notice and before shutting down (`BusySheet.qml`, `FailedSheet.qml`). How far it has come is read from apt (`src/progress.h`) and, for Flathub, from `system/flatpak-install.c`
+- `Software.qml` Apps, with `src/flathub.cpp`, which runs `flatpak` and limits what the apps reach, and `src/packages.cpp`, which asks `distro/package/packages` for Debian's own apps and for those installed by hand (installing and removing need the profile's password)
 - `IconChooser.qml`, `GroupSheet.qml` and `images/glyphs/` the colour and symbol for a group or an app without an icon
 - `RenameSheet.qml` the window of the pencil in Inks and Cells: name, kind of file and what a change would lose
 - `PortalDialog.qml` and `src/filechooser.*` Open and Save for programs from Flathub, as the portal's FileChooser (see decisions.md, 2026-12-18)
 - `images/services/debian.svg` a package box drawn for Albatross; it is not Debian's logo
 - `src/created.cpp` when a file was made
+- `Notices.qml` the notices in the corner: a new message in Squid, new mail, an app that is ready, and what went wrong. `NoticeCard.qml` draws one, and `NoticeWindow.qml` shows it over other programs' windows. `MailWatch.qml` looks for new mail in Gmail and Outlook every 5 minutes. What may show one is chosen under **Settings, Notices**
 - `SettingsView.qml` Settings, with `Toggle.qml` and `Options.qml`; `Prefs.qml` what is chosen
 - `apps.js` which apps are shown, `address.js` what the address bar does with text
 - `src/` C++: startup, folders and documents

@@ -6,7 +6,7 @@
 function list(loggedIn, role) {
     return (loggedIn ? ["Profile"] : [])
             .concat(["About", "Appearance", "Controls", "Diggy", "Emails", "Squid", "App stores",
-                     "Search", "Privacy"])
+                     "Notices", "Search", "Privacy"])
             .filter(topic => topic !== "App stores" || role !== "restricted")
 }
 

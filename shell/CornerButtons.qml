@@ -34,7 +34,7 @@ FocusScope {
     // With the button for the keyboard on the screen straight above the middle
     // of the half circle (SearchBox), the others move aside for it.
     property bool keyboardShown: false
-    readonly property point keyboardAt: Qt.point(hub.x, hub.y - 166)
+    readonly property point keyboardAt: Qt.point(hub.x, hub.y - 149)
     property real aside: keyboardShown ? 1 : 0
     Behavior on aside { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
@@ -43,18 +43,18 @@ FocusScope {
     function between(x, y, asideX, asideY) {
         return Qt.point(hub.x + x + (asideX - x) * aside, hub.y + y + (asideY - y) * aside)
     }
-    readonly property point settingsAt: between(-134, -98, -147, -78)
-    readonly property point networkAt: between(-51, -158, -85, -142)
-    readonly property point batteryAt: between(51, -158, 85, -142)
-    readonly property point powerAt: between(134, -98, 147, -78)
-    readonly property real ringRadius: 32
+    readonly property point settingsAt: between(-121, -88, -132, -70)
+    readonly property point networkAt: between(-46, -142, -77, -128)
+    readonly property point batteryAt: between(46, -142, 77, -128)
+    readonly property point powerAt: between(121, -88, 132, -70)
+    readonly property real ringRadius: 29
     // While they wait behind the power button the choices are smaller, without
     // their symbols, and this far from its middle, so that only a rim of each
     // sticks out: enough to see that there is something behind.
-    readonly property real peek: 28
+    readonly property real peek: 25
     readonly property real waitingScale: 0.7
     // Brought out, they are on a circle around the power button, this far out.
-    readonly property real orbit: 72
+    readonly property real orbit: 65
 
     // From the top down. "turn" is where on that circle, in degrees from
     // straight out from the half circle, so that they are even to both sides.
@@ -220,7 +220,7 @@ FocusScope {
                 scale: selected ? 1.18 : corner.waitingScale + (1 - corner.waitingScale) * corner.spread
                 picture: corner.backdrop
                 center: corner.fromPower(corner.orbit, modelData.turn)
-                radius: 26
+                radius: 23
                 highlighted: selected && !holder.closing
 
                 function take() {
@@ -253,7 +253,7 @@ FocusScope {
                     escapeHolds: false
                     spaceHolds: false
                     picture: choice.modelData.icon
-                    pictureSize: Qt.size(26, 26)
+                    pictureSize: Qt.size(23, 23)
                     // Not while they move: that is not the pointer moving.
                     onPointedAtChanged: {
                         if (pointedAt && corner.spread === 1)
@@ -354,9 +354,9 @@ FocusScope {
         Image {
             anchors.centerIn: parent
             source: "images/gear.svg"
-            sourceSize: Qt.size(34 * Pixels.stage, 34 * Pixels.stage)
-            width: 34
-            height: 34
+            sourceSize: Qt.size(31 * Pixels.stage, 31 * Pixels.stage)
+            width: 31
+            height: 31
             fillMode: Image.PreserveAspectFit
         }
 
@@ -387,9 +387,9 @@ FocusScope {
             anchors.centerIn: parent
             source: "images/network/" + (!Status.online ? "none" : !Status.wireless ? "cable"
                                          : "wifi-" + Status.strength) + ".svg"
-            sourceSize: Qt.size(34 * Pixels.stage, 34 * Pixels.stage)
-            width: 34
-            height: 34
+            sourceSize: Qt.size(31 * Pixels.stage, 31 * Pixels.stage)
+            width: 31
+            height: 31
             fillMode: Image.PreserveAspectFit
         }
     }
@@ -406,9 +406,9 @@ FocusScope {
         Image {
             anchors.centerIn: parent
             source: "images/power/shutdown.svg"
-            sourceSize: Qt.size(32 * Pixels.stage, 32 * Pixels.stage)
-            width: 32
-            height: 32
+            sourceSize: Qt.size(29 * Pixels.stage, 29 * Pixels.stage)
+            width: 29
+            height: 29
         }
     }
 
@@ -424,9 +424,9 @@ FocusScope {
             anchors.centerIn: parent
             visible: Status.pluggedIn
             source: "images/power/plug.svg"
-            sourceSize: Qt.size(34 * Pixels.stage, 34 * Pixels.stage)
-            width: 34
-            height: 34
+            sourceSize: Qt.size(31 * Pixels.stage, 31 * Pixels.stage)
+            width: 31
+            height: 31
             fillMode: Image.PreserveAspectFit
         }
 

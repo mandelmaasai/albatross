@@ -131,6 +131,9 @@ private slots:
         }
         m_window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(m_window));
+        // New mail is looked for only when the tests ask.
+        find("mailWatch")->setProperty("first", 1000000000);
+        find("mailWatch")->setProperty("every", 1000000000);
     }
 
     void cleanupTestCase() { QDesktopServices::unsetUrlHandler("https"); }
@@ -1655,7 +1658,7 @@ private slots:
 
         QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
         QTest::qWait(300);
-        QVERIFY(QMetaObject::invokeMethod(jobs, "dismiss"));
+        QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "dismiss"));
 
         // An icon at once, with a circle as far as it has come.
         install();
@@ -1678,15 +1681,15 @@ private slots:
         QVERIFY(!visible("busySheet"));
 
         touch("go");
-        QTRY_COMPARE(text("jobNoticeText"), "Game is ready.");
-        QVERIFY(visible("jobNotice"));
+        QTRY_COMPARE(text("noticeCardText"), "Game is ready.");
+        QVERIFY(visible("noticeCard"));
         QTRY_VERIFY(find("app-Game") && !find("progress-Game"));
         QCOMPARE(flathub->property("percent").toInt(), -1);
         screenshot("installed");
 
         QVERIFY(QMetaObject::invokeMethod(flathub, "remove", Q_ARG(QString, "org.example.Game")));
         QFile::remove(here + "/has");
-        QTRY_COMPARE(text("jobNoticeText"), "Game is removed.");
+        QTRY_COMPARE(text("noticeCardText"), "Game is removed.");
         QTRY_VERIFY(!find("app-Game"));
 
         // What did not work stays, until it is tried again or taken away.
@@ -1694,7 +1697,7 @@ private slots:
         install();
         QTRY_VERIFY(find("app-Game"));
         touch("go");
-        QTRY_COMPARE(text("jobNoticeText"), "Game could not be added.");
+        QTRY_COMPARE(text("noticeCardText"), "Game could not be added.");
         QTRY_VERIFY(find("progress-Game") && find("progress-Game")->property("failed").toBool());
         QTest::qWait(300);
         screenshot("install-failed");
@@ -1735,7 +1738,7 @@ private slots:
         QFile::remove(here + "/has");
         QVERIFY(QMetaObject::invokeMethod(flathub, "refresh"));
         QTRY_VERIFY(!find("app-Game"));
-        QVERIFY(QMetaObject::invokeMethod(jobs, "dismiss"));
+        dismissNotices();
 
         // Debian's: shown once the password is accepted, with what apt says.
         qputenv("ALBATROSS_PACKAGES", program("packages", wait +
@@ -1755,18 +1758,18 @@ private slots:
         QTRY_COMPARE(packages->property("problem").toString(), "Wrong password.");
         QTRY_COMPARE(packages->property("working").toString(), "");
         QVERIFY(!find("app-sketch"));
-        QVERIFY(!visible("jobNotice"));
+        QTRY_VERIFY(!visible("noticeCard"));
         add("secret");
         QTRY_VERIFY(find("app-sketch"));
         QTRY_COMPARE(packages->property("percent").toInt(), 75);
         touch("go");
-        QTRY_COMPARE(text("jobNoticeText"), "sketch is ready.");
+        QTRY_COMPARE(text("noticeCardText"), "sketch is ready.");
         QCOMPARE(packages->property("problem").toString(), "");
 
         QFile::remove(here + "/has-deb");
         QVERIFY(QMetaObject::invokeMethod(packages, "refresh"));
         QTRY_VERIFY(packages->property("installed").toList().isEmpty());
-        QVERIFY(QMetaObject::invokeMethod(jobs, "dismiss"));
+        QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "dismiss"));
         qunsetenv("ALBATROSS_PACKAGES");
         qunsetenv("ALBATROSS_FLATPAK_INSTALL");
         qunsetenv("ALBATROSS_FLATPAK");
@@ -1845,7 +1848,7 @@ private slots:
         desktop.close();
         const QString packages = program("packages",
                 "[ \"$1\" = list ] && [ ! -f \"$here/gone\" ] && "
-                "printf 'editor\\t1.0\\t%s\\n' \"$here/editor.desktop\"\nexit 0\n");
+                "printf 'editor\\t1.0\\t900\\tDebian\\teditor:%s\\n' \"$here/editor.desktop\"\nexit 0\n");
         qputenv("ALBATROSS_FLATPAK", flatpak.toLocal8Bit());
         qputenv("ALBATROSS_PACKAGES", packages.toLocal8Bit());
         qputenv("ALBATROSS_BROWSER",
@@ -2187,11 +2190,6 @@ private slots:
             QCOMPARE(run({command}), qMakePair(1, administrator));
         QCOMPARE(run({"format"}),
                  qMakePair(1, QString("Use: packages search, list, update, install or remove.\n")));
-        // Nothing was installed from here, so there is nothing to list.
-        qputenv("ALBATROSS_PACKAGES_STATE", (m_outside + "/no-such-state").toLocal8Bit());
-        QCOMPARE(run({"list"}), qMakePair(0, QString()));
-        qunsetenv("ALBATROSS_PACKAGES_STATE");
-
         // Pictures come from AppStream's data: the 128 pixel one if it is there,
         // otherwise the 64 pixel one, and nothing for an app without any.
         const QString catalog = m_outside + "/catalog";
@@ -2230,6 +2228,279 @@ private slots:
         qunsetenv("ALBATROSS_CATALOG");
     }
 
+    void theDebianScriptListsWhatWasInstalledByHand()
+    {
+        // Stand-ins for Debian's tools, and a computer with a little of each.
+        const QString here = m_outside + "/by-hand";
+        const QString apps = here + "/applications";
+        QVERIFY(QDir().mkpath(apps));
+        QVERIFY(QDir().mkpath(here + "/bin"));
+        QVERIFY(QDir().mkpath(here + "/opt"));
+        const auto write = [](const QString &path, const QByteArray &body) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(body);
+            file.close();
+            file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        };
+        const auto app = [&](const QString &path, const QByteArray &more = {}) {
+            write(path, "[Desktop Entry]\nType=Application\nName=An app\nExec=true %U\n" + more
+                        + "[Desktop Action new]\nNoDisplay=true\n");
+        };
+        // name, status, priority, section, size, depends, recommends
+        QByteArray packages;
+        const auto package = [&packages](const char *name, const char *priority, const char *section,
+                                         const char *size, const char *depends,
+                                         const char *recommends = "", const char *status = "ii ") {
+            packages += QByteArray("P\t") + name + '\t' + status + "\t1:2.3.4.5-1\t" + priority
+                    + '\t' + section + '\t' + size + "\t\t" + depends + '\t' + recommends + "\t\n";
+        };
+        QByteArray owners;
+        const auto owns = [&](const QByteArray &name, const QByteArray &more = {}) {
+            const QString file = apps + "/" + name + ".desktop";
+            app(file, more);
+            owners += name + ": " + file.toUtf8() + '\n';
+        };
+        QByteArray manual;
+        const auto chosen = [&manual](const char *name) { manual += QByteArray(name) + '\n'; };
+
+        // Albatross, what it needs, Debian's base and what came with Debian.
+        package("albatross", "optional", "misc", "10", "firefox-esr, shared (>= 1), libc6:any");
+        package("firefox-esr", "optional", "web", "10", "");
+        package("shared", "optional", "libs", "1000", "");
+        package("libc6", "optional", "libs", "1000", "");
+        package("editor", "important", "editors", "10", "");
+        package("task-desktop", "optional", "tasks", "10", "", "games");
+        package("games", "optional", "games", "10", "");
+        for (const char *name : {"albatross", "firefox-esr", "editor", "task-desktop", "games"})
+            chosen(name);
+        owns("firefox-esr");
+        owns("editor");
+        owns("games");
+
+        // Installed by hand. Its .desktop file is put there when it is installed,
+        // and it does not say how large it is.
+        package("spotify-client", "optional", "sound", "", "shared");
+        chosen("spotify-client");
+        app(here + "/opt/spotify.desktop");
+        app(apps + "/spotify.desktop");
+        owners += "spotify-client: " + here.toUtf8() + "/opt/spotify.desktop\n";
+
+        // A collection, and a part of it that something else chosen needs too.
+        package("libreoffice", "optional", "editors", "10",
+                "office-writer, office-calc | office-none", "office-math");
+        package("office-writer", "optional", "editors", "100", "office-core, shared");
+        package("office-calc", "optional", "editors", "200", "office-core");
+        package("office-math", "optional", "editors", "5", "");
+        package("office-core", "optional", "libs", "4000", "");
+        package("office-swedish", "optional", "localization", "1", "office-core");
+        chosen("libreoffice");
+        chosen("office-swedish");
+        owns("office-writer");
+        owns("office-calc");
+        owns("office-math");
+
+        // No window, a program for the command line, one that the menu hides,
+        // libraries to build with, and one that has been removed.
+        package("quiet", "optional", "utils", "10", "");
+        package("htop", "optional", "utils", "10", "");
+        package("secret-tool", "optional", "utils", "10", "");
+        package("qt6-tools-dev", "optional", "libdevel", "10", "designer");
+        package("designer", "optional", "devel", "10", "");
+        package("gone", "optional", "utils", "10", "", "", "rc ");
+        for (const char *name : {"quiet", "htop", "secret-tool", "qt6-tools-dev", "gone"})
+            chosen(name);
+        owns("htop", "Terminal=true\n");
+        owns("secret-tool", "NoDisplay=true\n");
+        owns("designer");
+        owns("gone");
+
+        // Installed from Apps, and listed although it has no window.
+        package("server", "optional", "net", "2000", "");
+        chosen("server");
+
+        write(here + "/packages", packages);
+        write(here + "/owners", owners);
+        write(here + "/manual", manual);
+        write(here + "/state", "server \n");
+        write(here + "/bin/dpkg-query",
+              "#!/bin/sh\nhere=$(dirname \"$0\")/..\n"
+              "case $1 in\n"
+              "--show) cat \"$here/packages\" ;;\n"
+              "--search) cat \"$here/owners\" ;;\n"
+              "--listfiles) echo \"$here/opt\"; echo \"$here/opt/spotify.desktop\" ;;\n"
+              "esac\n");
+        write(here + "/bin/apt-mark", "#!/bin/sh\ncat \"$(dirname \"$0\")/../manual\"\n");
+        write(here + "/bin/apt-cache",
+              "#!/bin/sh\n"
+              "block() {\n"
+              "    printf '%s:\\n  Installed: 1\\n  Candidate: 1\\n  Version table:\\n' \"$1\"\n"
+              "    printf ' *** 1 500\\n        500 %s amd64 Packages\\n"
+              "        100 /var/lib/dpkg/status\\n' \"$2\"\n"
+              "}\n"
+              "shift\n"
+              "if [ $# = 0 ]; then\n"
+              "    printf 'Package files:\\n 500 http://deb.debian.org/debian trixie/main amd64"
+              " Packages\\n     release v=13,o=Debian,a=stable\\n"
+              " 500 https://repository.spotify.com stable/non-free amd64 Packages\\n"
+              "     release o=Spotify LTD,a=stable\\n'\n"
+              "    exit 0\n"
+              "fi\n"
+              "for name; do\n"
+              "    case $name in\n"
+              "    spotify-client) block $name 'https://repository.spotify.com stable/non-free' ;;\n"
+              "    server) printf '%s:\\n  Version table:\\n *** 1 100\\n"
+              "        100 /var/lib/dpkg/status\\n' $name ;;\n"
+              "    *) block $name 'http://deb.debian.org/debian trixie/main' ;;\n"
+              "    esac\n"
+              "done\n");
+
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("PATH", here + "/bin:" + environment.value("PATH"));
+        environment.insert("ALBATROSS_APPLICATIONS", apps);
+        environment.insert("ALBATROSS_PACKAGES_STATE", here + "/state");
+        QProcess list;
+        list.setProcessEnvironment(environment);
+        list.start("/bin/sh", {ALBATROSS_SOURCE "/distro/package/packages", "list"});
+        QVERIFY(list.waitForFinished(30000));
+        QCOMPARE(list.exitCode(), 0);
+        QStringList lines = QString::fromUtf8(list.readAllStandardOutput())
+                                    .split('\n', Qt::SkipEmptyParts);
+        lines.sort();
+        QCOMPARE(lines.size(), 3);
+
+        // The collection has the windows of its parts. Its size is what goes with
+        // it: not what something else needs.
+        QStringList office = lines.at(0).split('\t');
+        QCOMPARE(office.mid(0, 4), QStringList({"libreoffice", "1:2.3.4.5-1", "315", "Debian"}));
+        QStringList parts = office.mid(4);
+        parts.sort();
+        QCOMPARE(parts, QStringList({"office-calc:" + apps + "/office-calc.desktop",
+                                     "office-math:" + apps + "/office-math.desktop",
+                                     "office-writer:" + apps + "/office-writer.desktop"}));
+        QCOMPARE(lines.at(1), QString("server\t1:2.3.4.5-1\t2000\tFile\t"));
+        const QStringList spotify = lines.at(2).split('\t');
+        QCOMPARE(spotify.size(), 5);
+        QCOMPARE(spotify.at(0), "spotify-client");
+        QVERIFY(spotify.at(2).toInt() > 0);
+        QCOMPARE(spotify.at(3), "Spotify LTD");
+        QCOMPARE(spotify.at(4), "spotify-client:" + apps + "/spotify.desktop");
+    }
+
+    // A package that brought several apps gets a group of them, and what was
+    // installed by hand shows up by itself.
+    void appsInstalledByHandAreShownAndCollectionsGrouped()
+    {
+        const QString here = m_home.path() + "/by-hand";
+        QVERIFY(QDir().mkpath(here + "/watched"));
+        const auto desktop = [&here](const char *file, const char *name) {
+            QFile entry(here + "/" + file + ".desktop");
+            if (entry.open(QIODevice::WriteOnly))
+                entry.write(QByteArray("[Desktop Entry]\nType=Application\nName=") + name
+                            + "\nExec=touch " + here.toUtf8() + "/ran-" + file + "\n");
+        };
+        desktop("office-writer", "Office Writer");
+        desktop("office-calc", "Office Calc");
+        desktop("spotify", "Spotify");
+        QFile file(here + "/packages");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("#!/bin/sh\n"
+                   "here=$(dirname \"$0\")\n"
+                   "[ \"$1\" = list ] || exit 0\n"
+                   "[ -f \"$here/no-office\" ] || printf 'office\\t4:25.2.3-2+deb13u2\\t1500000\\t"
+                   "Debian\\toffice-writer:%s\\toffice-calc:%s\\n' \"$here/office-writer.desktop\" "
+                   "\"$here/office-calc.desktop\"\n"
+                   "[ -f \"$here/no-spotify\" ] || printf 'spotify-client\\t1:1.3.4.258.gc60\\t328000"
+                   "\\tSpotify LTD\\tspotify-client:%s\\n' \"$here/spotify.desktop\"\n");
+        file.close();
+        QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QObject *prefs = singleton("Prefs");
+        const QVariant groups = prefs->property("groups");
+        prefs->setProperty("groups", "[]");
+        qputenv("ALBATROSS_PACKAGES", file.fileName().toLocal8Bit());
+        qputenv("ALBATROSS_PACKAGES_WATCH", (here + "/watched").toLocal8Bit());
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QVERIFY(QMetaObject::invokeMethod(singleton("Packages"), "refresh"));
+
+        // The collection is a group, and the other one is by itself. Apps is
+        // there to remove them in, though no store is turned on.
+        QTRY_VERIFY(find("app-Office"));
+        QTRY_VERIFY(find("app-Spotify"));
+        QVERIFY(find("app-Apps"));
+        QVERIFY(!find("app-Office Writer"));
+        const auto saved = [prefs] { return prefs->property("groups").toString(); };
+        QVERIFY(saved().contains("\"members\":[\"Office Calc\",\"Office Writer\"]"));
+        QTest::qWait(300);
+        screenshot("collection-group");
+
+        // A part starts as itself.
+        QVERIFY(QMetaObject::invokeMethod(singleton("Packages"), "open",
+                                          Q_ARG(QString, "office"),
+                                          Q_ARG(QString, here + "/office-calc.desktop")));
+        QTRY_VERIFY(QFile::exists(here + "/ran-office-calc"));
+        QVERIFY(!QFile::exists(here + "/ran-office-writer"));
+
+        clickApp("app-Apps");
+        QTRY_VERIFY(find("act-office"));
+        QVERIFY(find("act-spotify-client"));
+        // What is written in a row, under the name.
+        const auto says = [this](const char *row, const QString &words) {
+            QList<QQuickItem *> items{findItem(m_window->contentItem(), row)};
+            while (!items.isEmpty()) {
+                QQuickItem *item = items.takeFirst();
+                if (!item)
+                    continue;
+                if (item->property("text").toString() == words)
+                    return true;
+                items += item->childItems();
+            }
+            return false;
+        };
+        QVERIFY(says("store-office", "25.2.3 · 1.5 GB · Debian"));
+        QVERIFY(says("store-spotify-client", "1.3.4 · 336 MB · Spotify LTD"));
+        QVERIFY(!visible("icon-office"));
+        QTest::qWait(200);
+        screenshot("installed-by-hand");
+        closeWithEscape();
+
+        // Taken apart by the user, it is not made again.
+        prefs->setProperty("groups", "[]");
+        QVERIFY(QMetaObject::invokeMethod(singleton("Packages"), "refresh"));
+        QTest::qWait(500);
+        QCOMPARE(saved(), "[]");
+        QVERIFY(find("app-Office Writer"));
+
+        // Removed outside Albatross, it goes by itself. Installed again, it gets
+        // its group anew, and the group goes with it.
+        const auto mark = [&here](const char *name, bool there) {
+            QFile mark(here + "/" + name);
+            if (there)
+                QVERIFY(mark.open(QIODevice::WriteOnly));
+            else
+                QVERIFY(mark.remove());
+            mark.close();
+            // As when dpkg writes down what it has done.
+            static int changes = 0;
+            QFile change(here + "/watched/" + QString::number(++changes));
+            QVERIFY(change.open(QIODevice::WriteOnly));
+        };
+        mark("no-office", true);
+        QTRY_VERIFY_WITH_TIMEOUT(!find("app-Office Writer"), 10000);
+        QTRY_COMPARE(prefs->property("collections").toString(), "{}");
+        mark("no-office", false);
+        QTRY_VERIFY_WITH_TIMEOUT(find("app-Office"), 10000);
+        mark("no-office", true);
+        QTRY_VERIFY_WITH_TIMEOUT(!find("app-Office"), 10000);
+        QTRY_COMPARE(saved(), "[]");
+
+        mark("no-spotify", true);
+        QTRY_VERIFY_WITH_TIMEOUT(!find("app-Spotify"), 10000);
+        QTRY_VERIFY(!find("app-Apps"));
+        prefs->setProperty("groups", groups);
+        qunsetenv("ALBATROSS_PACKAGES_WATCH");
+        qunsetenv("ALBATROSS_PACKAGES");
+    }
+
     void debianPackagesAreInstalledWithTheOwnersPassword()
     {
         // A stand-in for the program that does the work as administrator.
@@ -2248,7 +2519,7 @@ private slots:
                    "here=$(dirname \"$0\")\n"
                    "echo \"$@\" >> \"$here/packages.log\"\n"
                    "case $1 in\n"
-                   "list) [ -f \"$here/has\" ] && printf 'paint\\t2.0\\t%s\\n' \"$here/paint.desktop\" ;;\n"
+                   "list) [ -f \"$here/has\" ] && printf 'paint\\t2.0\\t900\\tDebian\\tpaint:%s\\n' \"$here/paint.desktop\" ;;\n"
                    "search) printf 'paint\\tDraw pictures\\t%s\\n' \"$here/paint.svg\" ;;\n"
                    "install|remove|update)\n"
                    "    read -r password\n"
@@ -4319,6 +4590,172 @@ private slots:
         prefs->setProperty("showUnread", showUnread);
     }
 
+    // A notice in the corner for a new message, new mail or an app that is ready.
+    // It leads there, and can be turned off for each.
+    void noticesTellAndLeadThere()
+    {
+        QObject *notices = singleton("Notices");
+        QObject *prefs = singleton("Prefs");
+        QVERIFY(QMetaObject::invokeMethod(notices, "dismiss"));
+        QTRY_VERIFY(!visible("noticeCard"));
+
+        // A chat page with more unread than before. A click goes to its tab.
+        const bool showUnread = prefs->property("showUnread").toBool();
+        prefs->setProperty("showUnread", true);
+        prefs->setProperty("telegram", true);
+        QTRY_VERIFY(find("squid"));
+        report("telegram", 2);
+        QTRY_VERIFY(visible("noticeCard"));
+        QCOMPARE(text("noticeCardTitle"), "Telegram");
+        QCOMPARE(text("noticeCardText"), "2 new messages");
+        QTest::qWait(500);
+        screenshot("notice-chat");
+        clickItem("noticeCard");
+        QTRY_COMPARE(opened(), "Squid");
+        QTRY_COMPARE(focused(), "tab-telegram");
+        QTRY_VERIFY(!visible("noticeCard"));
+        // Nothing while it is seen.
+        report("telegram", 3);
+        QTest::qWait(100);
+        QVERIFY(!visible("noticeCard"));
+        closeWithEscape();
+        report("telegram", 0);
+        // It goes by itself, but not while the pointer rests on it.
+        notices->setProperty("stay", 300);
+        report("telegram", 1);
+        QTRY_VERIFY(visible("noticeCard"));
+        QTest::mouseMove(m_window, centreOf("noticeCard"));
+        QTest::qWait(600);
+        QVERIFY(visible("noticeCard"));
+        QTest::mouseMove(m_window, QPoint(20, 300));
+        QTRY_VERIFY(!visible("noticeCard"));
+        notices->setProperty("stay", 6000);
+        report("telegram", 0);
+        prefs->setProperty("telegram", false);
+
+        // WhatsApp tells who wrote, and what. Ctrl+Enter goes to the chat.
+        QObject *whatsapp = singleton("WhatsApp");
+        auto *courier = qobject_cast<Courier *>(whatsapp->property("courier").value<QObject *>());
+        QVERIFY(courier);
+        prefs->setProperty("whatsapp", true);
+        courier->pretend(true);
+        QTRY_VERIFY(whatsapp->property("wanted").toBool());
+        courier->deliver("{\"event\":\"state\",\"state\":\"connected\"}");
+        const auto chats = [courier](int anna, int club) {
+            courier->deliver(QStringLiteral(
+                    "{\"event\":\"chats\",\"chats\":[{\"id\":\"anna\",\"name\":\"Anna\","
+                    "\"last\":\"Are you coming?\",\"unread\":%1},{\"id\":\"club\",\"name\":\"Club\","
+                    "\"last\":\"Hi all\",\"unread\":%2,\"muted\":true}]}").arg(anna).arg(club).toUtf8());
+        };
+        chats(1, 5); // What was there before says nothing,
+        QTest::qWait(100);
+        QVERIFY(!visible("noticeCard"));
+        chats(1, 6); // nor a silenced chat.
+        QTest::qWait(100);
+        QVERIFY(!visible("noticeCard"));
+        chats(2, 6);
+        QTRY_VERIFY(visible("noticeCard"));
+        QCOMPARE(text("noticeCardTitle"), "Anna");
+        QCOMPARE(text("noticeCardText"), "Are you coming?");
+        QCOMPARE(opened(), "");
+        QSignalSpy commands(courier, &Courier::sending);
+        QTest::keyClick(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_COMPARE(opened(), "Squid");
+        QTRY_VERIFY(!commands.isEmpty() && commands.last().first().toMap().value("cmd") == "open");
+        QCOMPARE(commands.last().first().toMap().value("chat").toString(), "anna");
+        closeWithEscape();
+        courier->pretend(false);
+        QTRY_VERIFY(!whatsapp->property("wanted").toBool());
+
+        // New mail is looked for in the background, and the first look only notes
+        // what is there.
+        FakeImap imap;
+        MailBox::setTestServer(imap.serverPort(), 0);
+        imap.inbox = {{21, true, "From: Bo <bo@example.com>\r\nSubject: Old news\r\n\r\nOld."}};
+        {
+            MailBox box;
+            box.setProvider("gmail");
+            box.signInWithPassword("me@example.com", "abcd abcd abcd abcd");
+            QTRY_COMPARE(box.state(), QString("ready"));
+        }
+        QObject *watch = find("mailWatch");
+        QObject *gmail = find("mailWatch-gmail");
+        QVERIFY(gmail);
+        watch->setProperty("first", 50);
+        prefs->setProperty("gmail", true);
+        QTRY_COMPARE(gmail->property("messages").toList().size(), 1);
+        QTest::qWait(100);
+        QVERIFY(!visible("noticeCard"));
+        imap.inbox.append({22, false, "From: Cy <cy@example.com>\r\nSubject: Tickets for Saturday"
+                                      "\r\n\r\nHi"});
+        QVERIFY(QMetaObject::invokeMethod(watch, "look"));
+        QTRY_VERIFY(visible("noticeCard"));
+        QCOMPARE(text("noticeCardTitle"), "Cy");
+        QCOMPARE(text("noticeCardText"), "Tickets for Saturday");
+        QTest::qWait(500);
+        screenshot("notice-mail");
+        clickItem("noticeCard");
+        QTRY_COMPARE(opened(), "Emails");
+        QTRY_COMPARE(text("mailSubject"), "Tickets for Saturday");
+        closeWithEscape();
+
+        // Turned off in Settings, the mail is no longer looked for.
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Notices");
+        QVERIFY(find("notice-gmail")->property("checked").toBool());
+        QVERIFY(visible("notice-flathub"));
+        screenshot("notices-settings");
+        clickItem("notice-gmail");
+        QVERIFY(!find("notice-gmail")->property("checked").toBool());
+        QVERIFY(notices->property("quiet").toStringList().contains("gmail"));
+        closeWithEscape();
+        const int asked = imap.commands.count("SELECT INBOX");
+        imap.inbox.append({23, false, "From: Di <di@example.com>\r\nSubject: Later\r\n\r\nHi"});
+        QVERIFY(QMetaObject::invokeMethod(watch, "look"));
+        QTest::qWait(300);
+        QCOMPARE(imap.commands.count("SELECT INBOX"), asked);
+        QVERIFY(!visible("noticeCard"));
+        QVERIFY(QMetaObject::invokeMethod(notices, "allow", Q_ARG(QVariant, "gmail"),
+                                          Q_ARG(QVariant, true)));
+        prefs->setProperty("gmail", false);
+        {
+            MailBox box;
+            box.setProvider("gmail");
+            box.signOut();
+        }
+        MailBox::setTestServer(0, 0);
+        watch->setProperty("first", 1000000000);
+
+        // An app that is ready leads to Apps. Only what went wrong cannot be
+        // turned off.
+        QObject *jobs = singleton("Jobs");
+        const auto ended = [jobs](bool ok) {
+            QVERIFY(QMetaObject::invokeMethod(jobs, "ended", Q_ARG(QVariant, "flatpak:org.example.Game"),
+                    Q_ARG(QVariant, "org.example.Game"), Q_ARG(QVariant, "Game"), Q_ARG(QVariant, ""),
+                    Q_ARG(QVariant, "flathub"), Q_ARG(QVariant, false), Q_ARG(QVariant, ok)));
+        };
+        ended(true);
+        QTRY_COMPARE(text("noticeCardText"), "Game is ready.");
+        clickItem("noticeCard");
+        QTRY_COMPARE(opened(), "Apps");
+        closeWithEscape();
+        QVERIFY(QMetaObject::invokeMethod(notices, "allow", Q_ARG(QVariant, "flathub"),
+                                          Q_ARG(QVariant, false)));
+        ended(true);
+        QTest::qWait(100);
+        QVERIFY(!visible("noticeCard"));
+        ended(false);
+        QTRY_COMPARE(text("noticeCardText"), "Game could not be added.");
+        QVERIFY(QMetaObject::invokeMethod(jobs, "forget", Q_ARG(QVariant, "flatpak:org.example.Game")));
+        clickItem("noticeCardClose");
+        QTRY_VERIFY(!visible("noticeCard"));
+        QCOMPARE(opened(), "");
+        QVERIFY(QMetaObject::invokeMethod(notices, "allow", Q_ARG(QVariant, "flathub"),
+                                          Q_ARG(QVariant, true)));
+        prefs->setProperty("showUnread", showUnread);
+    }
+
     // Each profile has a password and a home folder of its own.
     void anIconThatIsHeldCanBeMoved()
     {
@@ -4507,7 +4944,7 @@ private slots:
             const QPointF at = glass->mapToScene(QPointF(glass->width() / 2, glass->height() / 2));
             const QPointF from = at - QPointF(centreOf("powerButton"));
             const double far = std::hypot(from.x(), from.y());
-            const double sticksOut = far + glass->width() * glass->scale() / 2 - 32;
+            const double sticksOut = far + glass->width() * glass->scale() / 2 - 29;
             QVERIFY2(sticksOut > 10 && sticksOut < 18, qPrintable(QString::number(sticksOut)));
         }
         for (const char *symbol : {"hold-logout", "hold-restart", "hold-shutdown"})
@@ -4534,7 +4971,7 @@ private slots:
         const QPointF power = middle("powerButton");
         for (const char *choice : {"power-logout", "power-restart", "power-shutdown"}) {
             const QPointF from = middle(choice) - power;
-            QVERIFY(qAbs(std::hypot(from.x(), from.y()) - 72) < 1.5);
+            QVERIFY(qAbs(std::hypot(from.x(), from.y()) - 65) < 1.5);
         }
         const QPointF above = middle("power-logout") - middle("power-restart");
         const QPointF below = middle("power-shutdown") - middle("power-restart");
@@ -4560,7 +4997,7 @@ private slots:
         // A press on what sticks out brings them out too.
         press(Qt::Key_Escape);
         QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
-                          centreOf("powerButton") + QPoint(0, -42));
+                          centreOf("powerButton") + QPoint(0, -38));
         QTRY_VERIFY(out("power-logout"));
         clickItem("powerButton");
         QTRY_VERIFY(!out("power-logout"));
@@ -4745,7 +5182,7 @@ private slots:
         const QPoint toPower = centreOf("powerButton") - middle;
         QVERIFY(qAbs(toSettings.x() + toPower.x()) <= 1);
         QVERIFY(qAbs(toSettings.y() - toPower.y()) <= 1);
-        QVERIFY(centreOf("app-Settings").x() - 32 > 0); // Whole on the screen.
+        QVERIFY(centreOf("app-Settings").x() - 29 > 0); // Whole on the screen.
         const QPoint toNetwork = centreOf("network") - middle;
         const QPoint toBattery = centreOf("battery") - middle;
         QVERIFY(qAbs(toNetwork.x() + toBattery.x()) <= 1);
@@ -5003,14 +5440,15 @@ private slots:
         others->update(1, "albatross", "Albatross", false);
         others->update(2, "firefox-esr", "<b>DuckDuckGo</b>", true);
         QTRY_VERIFY(strip->isVisible());
-        QVERIFY(strip->height() >= 76);
+        // As high as the bar of an app.
+        QVERIFY(strip->height() >= 61);
         auto *title = strip->findChild<QObject *>("stripTitle");
         QCOMPARE(title->property("text").toString(), "<b>DuckDuckGo</b>");
 
         auto *button = strip->findChild<QQuickItem *>("stripButton");
         const QPoint middle
                 = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
-        QVERIFY(button->width() >= 64);
+        QVERIFY(button->width() >= 52);
         QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, middle);
         QTest::qWait(1700);
         QCOMPARE(closing.count(), 0); // A short press is not enough.
@@ -5252,7 +5690,7 @@ private slots:
         QCOMPARE(closing.count(), 0);
 
         auto *button = strip->findChild<QQuickItem *>("stripSwitch");
-        QVERIFY(button && button->width() >= 64);
+        QVERIFY(button && button->width() >= 52);
         const QPoint middle
                 = button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint();
         QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, middle);
@@ -5696,9 +6134,9 @@ private slots:
             QVERIFY(go.open(QIODevice::WriteOnly));
         }
         QTRY_VERIFY(visible("restartAlbatross"));
-        QTRY_COMPARE(text("jobNoticeText"),
+        QTRY_COMPARE(text("noticeCardText"),
                      "Albatross 0.3 is installed. Log in again to use it.");
-        QVERIFY(QMetaObject::invokeMethod(singleton("Jobs"), "dismiss"));
+        QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "dismiss"));
         QCOMPARE(text("updateStatus"), "Version 0.3 is installed. Log in again to use it.");
         screenshot("update-installed");
         closeWithEscape();
@@ -6630,7 +7068,7 @@ private slots:
         QCOMPARE(focused(), "toggle-screenKeyboard");
 
         for (const char *topic : {"About", "Appearance", "Diggy", "Emails", "Squid",
-                                  "App stores", "Search", "Privacy"}) {
+                                  "App stores", "Notices", "Search", "Privacy"}) {
             clickItem(qPrintable(QStringLiteral("topic-%1").arg(topic)));
             QTest::qWait(300);
             screenshot(qPrintable(QString("settings-%1").arg(topic).toLower().replace(' ', '-')));
@@ -7208,6 +7646,15 @@ private:
     }
 
     QObject *singleton(const char *name) { return m_engine.singletonInstance<QObject *>("Albatross", name); }
+
+    // Takes away the notice that is shown, and those that wait behind it.
+    void dismissNotices()
+    {
+        QObject *notices = singleton("Notices");
+        for (int i = 0; i < 10 && !notices->property("shown").isNull(); ++i)
+            QVERIFY(QMetaObject::invokeMethod(notices, "dismiss"));
+        QVERIFY(notices->property("shown").isNull());
+    }
 
     void goTo(const char *objectName)
     {

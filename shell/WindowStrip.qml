@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Window
 
 // Above other programs' windows, such as Firefox, which have no albatross button
-// of their own: a strip high enough for a thumb, with a button that is held to
-// close the window in front.
+// of their own: a strip as high as the bar of an app, with the same buttons. The
+// albatross is held to close the window in front.
 Window {
     id: strip
 
@@ -17,7 +17,7 @@ Window {
     objectName: "strip"
     title: "Albatross"
     width: Screen.width
-    height: Math.round(76 * unit)
+    height: Math.round(Theme.barHeight * unit)
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     transientParent: null
     color: Theme.panel
@@ -36,7 +36,7 @@ Window {
 
     Item {
         width: strip.width / strip.unit
-        height: 76
+        height: Theme.barHeight
         scale: strip.unit
         transformOrigin: Item.TopLeft
 
@@ -45,10 +45,7 @@ Window {
 
             objectName: "stripButton"
             x: 8
-            y: 6
-            width: 64
-            height: 64
-            pictureSize: Qt.size(36, 36)
+            anchors.verticalCenter: parent.verticalCenter
             onClicked: OtherWindows.close()
         }
 
@@ -73,10 +70,9 @@ Window {
             id: switcher
 
             objectName: "stripSwitch"
-            x: 80
-            y: 6
-            width: 64
-            height: 64
+            // As far from the albatross as in the bar of an app.
+            x: 70
+            anchors.verticalCenter: parent.verticalCenter
             onClicked: strip.switchAsked()
         }
 
@@ -86,19 +82,12 @@ Window {
             anchors.right: parent.right
             anchors.margins: 16
             anchors.verticalCenter: parent.verticalCenter
-            text: button.closing ? "Keep holding to close"
-                  : Jobs.message !== "" ? Jobs.message : OtherWindows.title
+            text: button.closing ? "Keep holding to close" : OtherWindows.title
             // A web page chooses its title, which must not be read as anything else.
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Theme.text
             font.pixelSize: 20
-
-            MouseArea {
-                anchors.fill: parent
-                enabled: Jobs.message !== "" && Jobs.failure
-                onClicked: Jobs.dismiss()
-            }
         }
 
         // The same line as under the bar of an app.

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import "apps.js" as Apps
 import "chats.js" as Chats
+import "mail.js" as Mail
 import "topics.js" as Topics
 
 Window {
@@ -30,7 +31,9 @@ Window {
     readonly property var allApps: {
         const role = account.role
         const restricted = role === "restricted"
-        const own = Apps.list.filter(app => !app.needs || [].concat(app.needs).some(key => Prefs[key]))
+        // Apps is there also without a store when something can be removed in it.
+        const own = Apps.list.filter(app => !app.needs || [].concat(app.needs).some(key => Prefs[key])
+                                            || (app.view === "apps" && Packages.installed.length > 0))
                              .filter(app => app.view !== "terminal" || role === "owner")
                              .filter(app => app.view !== "apps" || !restricted)
         const taken = own.map(app => app.name)
@@ -41,21 +44,36 @@ Window {
             return app.picture || !picked ? app
                 : Object.assign({ key: key }, app, { glyph: picked.glyph, tint: picked.tint })
         }
+        // Two apps cannot go by the same name, which is how groups know them.
+        const named = (name, source) => {
+            const free = taken.includes(name) ? name + " (" + source + ")" : name
+            taken.push(free)
+            return free
+        }
         const installed = (restricted ? [] : Flathub.installed).map(app => dressed({
-            name: taken.includes(app.name) ? app.name + " (Flathub)" : app.name,
+            name: named(app.name, "Flathub"),
             icon: "software.svg", picture: RoundIcons.of(app.icon), flatpak: app.id,
             job: "flatpak:" + app.id }, "flatpak:" + app.id))
         // An app from Debian can be started only if it has a window to open. One
         // for the command line is opened in Albatross's terminal.
-        const debian = (restricted ? [] : Packages.installed)
-                .filter(app => app.desktop && (!app.command || role === "owner")).map(app => dressed(Object.assign({
-            name: taken.includes(app.name) ? app.name + " (Debian)" : app.name,
-            icon: "software.svg", picture: RoundIcons.of(app.icon), job: "debian:" + app.id },
-            app.command ? { view: "terminal", command: app.command }
-                        // Its window usually goes by the name of its .desktop file.
-                        : { debian: app.id, windowId: app.desktop.split("/").pop()
-                                                             .replace(/\.desktop$/, "") }),
-            "debian:" + app.id))
+        const debian = []
+        for (const app of restricted ? [] : Packages.installed) {
+            // A package that brought several apps has each of them in the ring.
+            const several = (app.parts?.length ?? 0) > 1
+            for (const one of several ? app.parts : [app]) {
+                if (!one.desktop || (one.command && role !== "owner"))
+                    continue
+                // Its window usually goes by the name of its .desktop file.
+                const windowId = one.desktop.split("/").pop().replace(/\.desktop$/, "")
+                debian.push(dressed(Object.assign({
+                    name: named(one.name, app.origin || "Debian"), package: app.id,
+                    icon: "software.svg", picture: RoundIcons.of(one.icon), job: "debian:" + app.id },
+                    one.command ? { view: "terminal", command: one.command }
+                                : { debian: app.id, windowId: windowId,
+                                    part: several ? one.desktop : "" }),
+                    "debian:" + app.id + (several ? "/" + windowId : "")))
+            }
+        }
         return own.concat(installed, debian)
     }
 
@@ -63,9 +81,10 @@ Window {
     // from Flathub or Debian that have a window of their own.
     readonly property var openers: {
         const installed = allApps.filter(app => app.flatpak || app.debian).map(app => ({
-            key: app.flatpak ? "flatpak:" + app.flatpak : "debian:" + app.debian,
+            key: app.flatpak ? "flatpak:" + app.flatpak
+                             : "debian:" + app.debian + (app.part ? "/" + app.windowId : ""),
             name: app.name, picture: app.picture || "images/apps/software.svg",
-            flatpak: app.flatpak ?? "", debian: app.debian ?? "" }))
+            flatpak: app.flatpak ?? "", debian: app.debian ?? "", part: app.part ?? "" }))
         return Packages.hasBrowser()
                 ? [{ key: "web", name: "Web", picture: "images/apps/firefox.png",
                      flatpak: "", debian: "" }].concat(installed)
@@ -197,7 +216,7 @@ Window {
             return
         }
         if (app.debian) {
-            Packages.open(app.debian)
+            Packages.open(app.debian, app.part)
             return
         }
         const view = app.view ?? ""
@@ -661,9 +680,82 @@ Window {
     }
 
     Binding {
-        target: Jobs
+        target: Notices
         property: "onHome"
         value: window.homeSeen
+    }
+
+    // Goes to what a notice was about. It may have been pressed over another
+    // program's window, which Albatross then comes in front of.
+    function openNotice(target) {
+        if (OtherWindows.inFront) {
+            OtherWindows.showAlbatross()
+            window.requestActivate()
+        }
+        switcher.visible = false
+        if (target.kind === "apps") {
+            open(Apps.list.find(app => app.view === "apps"))
+        } else if (target.kind === "settings") {
+            open({ name: "Settings", view: "settings", topic: target.topic })
+        } else {
+            openFromDeck(target)
+            backToDeck = false
+        }
+    }
+
+    // What the chats or the mail of a service are, if they are on the screen now.
+    function seeing(kind, service) {
+        if (window.shownKey !== kind || OtherWindows.inFront)
+            return false
+        const tabs = kind === "mail" ? mailLoader.item : squidLoader.item
+        // qmllint disable missing-property
+        return tabs !== null && tabs.current === service
+        // qmllint enable missing-property
+    }
+
+    // A chat page that has more unread than before.
+    function noticeChat(service, count) {
+        if (!service || seeing("chat", service.key))
+            return
+        Notices.post({ source: service.key, icon: service.icon, title: service.name,
+                       text: count === 1 ? "A new message" : count + " new messages",
+                       target: { kind: "chat", service: service.key } })
+    }
+
+    Connections {
+        target: WhatsApp
+
+        function onArrived(chat) {
+            if (window.seeing("chat", "whatsapp") && WhatsApp.openChat === chat.id)
+                return
+            Notices.post({ source: "whatsapp", icon: "whatsapp.png", title: chat.name,
+                           text: chat.last || (chat.unread === 1 ? "A new message"
+                                                                  : chat.unread + " new messages"),
+                           target: { kind: "chat", service: "whatsapp", chat: chat.id } })
+        }
+    }
+
+    Connections {
+        target: Notices
+
+        function onChosen(target) {
+            window.openNotice(target)
+        }
+    }
+
+    MailWatch {
+        objectName: "mailWatch"
+        onArrived: (service, mails) => {
+            if (window.seeing("mail", service))
+                return
+            const entry = Mail.list.find(found => found.key === service)
+            const one = mails.length === 1
+            Notices.post({ source: service, icon: entry.icon,
+                           title: one ? mails[0].from || entry.name : entry.name,
+                           text: one ? mails[0].subject || "New mail" : mails.length + " new emails",
+                           target: one ? { kind: "mail", service: service, ref: mails[0].ref }
+                                       : { kind: "mail", service: service } })
+        }
     }
 
     function say(text) {
@@ -673,6 +765,64 @@ Window {
 
     function writeGroups(list) {
         Prefs.groups = JSON.stringify(list)
+    }
+
+    // The apps of a package that brought several are put in a group, once. After
+    // that the group is the user's: it can be renamed or taken apart, and is not
+    // made again. When the package is removed, the group goes with it.
+    function groupCollections() {
+        if (!Packages.listed || account.role === "restricted")
+            return
+        const made = Object.assign({}, readJson(Prefs.collections, {}))
+        let list = groups.map(group => Object.assign({}, group))
+        let changed = false
+        for (const id of Object.keys(made)) {
+            if (Packages.installed.some(app => app.id === id))
+                continue
+            list = list.filter(group => !group.members.every(name => made[id].includes(name)))
+            delete made[id]
+            changed = true
+        }
+        for (const app of Packages.installed) {
+            if (made[app.id] || !((app.parts?.length ?? 0) > 1))
+                continue
+            const names = allApps.filter(one => one.package === app.id).map(one => one.name)
+            if (names.length < 2)
+                continue
+            made[app.id] = names
+            changed = true
+            const free = names.filter(name => !list.some(group => group.members.includes(name)))
+            if (free.length < 2)
+                continue
+            // More than fit in one group are shared evenly between several.
+            const count = Math.ceil(free.length / mostInAGroup)
+            const each = Math.ceil(free.length / count)
+            const taken = allApps.map(one => one.name).concat(list.map(group => group.name))
+            let number = 1
+            for (let first = 0; first < free.length; first += each) {
+                let name = app.name.slice(0, 21)
+                while (taken.includes(number > 1 ? name + " " + number : name))
+                    ++number
+                if (number > 1)
+                    name += " " + number
+                taken.push(name)
+                list.push({ name: name, glyph: "folder", tint: "#174f43",
+                            members: free.slice(first, first + each) })
+            }
+        }
+        if (!changed)
+            return
+        writeGroups(list)
+        Prefs.collections = JSON.stringify(made)
+    }
+
+    Connections {
+        target: Packages
+
+        // Later, when the apps in the ring are the new ones.
+        function onInstalledChanged() {
+            Qt.callLater(window.groupCollections)
+        }
     }
 
     function exists(name) {
@@ -1315,6 +1465,7 @@ Window {
         onLoaded: {
             item.embedded = window.embeddedBrowser
             item.homeClicked.connect(() => window.leave("chat"))
+            item.grew.connect(window.noticeChat)
             item.settingsClicked.connect(() => {
                 window.goHome()
                 window.open({ name: "Settings", view: "settings", topic: "Squid" })
@@ -1417,14 +1568,26 @@ Window {
         onPicked: entry => window.goTo(entry)
     }
 
-    // Above all of Albatross's own, so that it is seen also inside an app.
-    JobNotice {
+    // Above all of Albatross's own, so that it is seen also inside an app. Over
+    // another program's window it is in a window of its own.
+    NoticeCard {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 16
         z: 60
         scale: stage.scale
         transformOrigin: Item.BottomRight
+    }
+
+    NoticeWindow {}
+
+    // A notice is never highlighted, so that what one is doing keeps the keys.
+    // Ctrl+Enter goes to what it is about.
+    Shortcut {
+        sequences: ["Ctrl+Return", "Ctrl+Enter"]
+        context: Qt.ApplicationShortcut
+        enabled: Notices.shown !== null && !!Notices.shown.target && window.openedView !== "terminal"
+        onActivated: Notices.open()
     }
 
     // Above all of Albatross's own: it shows when the volume keys are used.

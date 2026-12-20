@@ -63,7 +63,7 @@ Steam is a closed program made by Valve. Valve sees the computer's network addre
 
 ### Apps from Debian
 
-Off until Debian packages is turned on under Settings, App stores. Turning it on contacts nothing, and nor does searching (which reads the lists already on the computer), looking at what is installed or opening an app. The work is done by `apt` as administrator, through `/usr/libexec/albatross/packages`, and only for the owner of the computer, with their password.
+Off until Debian packages is turned on under Settings, App stores. Turning it on contacts nothing, and nor does searching (which reads the lists already on the computer), looking at what is installed (also what was installed by hand) or opening an app. The work is done by `apt` as administrator, through `/usr/libexec/albatross/packages`, for a profile that is not restricted, with its password.
 
 | Connects to | When |
 |---|---|
@@ -71,7 +71,7 @@ Off until Debian packages is turned on under Settings, App stores. Turning it on
 
 With the package `appstream` installed, `apt` also fetches AppStream's data when it updates the lists: a list of the apps (`dep11`) and their icons. They come from the same Debian servers as the lists, so there is no new connection. Albatross only reads them, to show a picture with each search result. This has not been measured on a running system, and `appstream` brings no timer of its own that calls out; that is to be checked.
 
-Debian and those who carry its downloads see the computer's network address and what is fetched. Albatross adds no other source of packages. An installed Debian app is not shut in and makes its own connections, which Albatross does not control.
+Debian and those who carry its downloads see the computer's network address and what is fetched. Albatross adds no other source of packages. Somebody who installs by hand may have added one, and some programs add their own when they are installed (Spotify does): **Update lists** and installing then contact that source too, as `apt` does, and it stays when the program is removed with Albatross. An installed Debian app is not shut in and makes its own connections, which Albatross does not control.
 
 ### The window for Open and Save
 
@@ -83,13 +83,15 @@ These speak directly with the company's servers, always encrypted, and fetch no 
 
 | Service | Connects to | When |
 |---|---|---|
-| Gmail | imap.gmail.com, smtp.gmail.com | While Emails is open |
-| Outlook | outlook.office365.com, smtp-mail.outlook.com, login.microsoftonline.com | While Emails is open |
+| Gmail | imap.gmail.com, smtp.gmail.com | While Emails is open. Once signed in, also every 5 minutes to look for new mail (imap.gmail.com), unless its notices are turned off under Settings, Notices |
+| Outlook | outlook.office365.com, smtp-mail.outlook.com, login.microsoftonline.com | The same |
 | OneDrive | graph.microsoft.com, login.microsoftonline.com, and the download address Microsoft gives for a file | While Diggy shows it, and until a changed file has been sent |
 | Google Drive | www.googleapis.com, oauth2.googleapis.com | The same |
 | Dropbox | api.dropboxapi.com, content.dropboxapi.com | The same |
 
 Signing in to Outlook, the cloud drives and Google happens on the company's own page in the computer's browser. While signing in to Google Drive, Albatross also listens on this computer only (127.0.0.1) for the browser to come back.
+
+Looking for new mail only lists the newest mail in the inbox, as Emails does when it is opened, and marks nothing as read. The notice it gives is shown only on this computer.
 
 Mail is shown as text only. Pictures and other things that a mail points to are never fetched.
 

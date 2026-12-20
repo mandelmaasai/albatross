@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 
-// Apps from Flathub and from Debian's own archive: the installed ones, and a
-// search for more in each. One button at a time is highlighted; the arrows move
+// Apps from Flathub and from Debian's own archive: the installed ones, also those
+// that were installed by hand, and a search for more in each. One button at a time is highlighted; the arrows move
 // between rows and the buttons in them.
 FocusScope {
     id: view
@@ -131,6 +131,10 @@ FocusScope {
         return tab === "installed" && !app.icon && (app.source !== "debian" || !!app.desktop)
     }
 
+    function hasWindow(app) {
+        return app.source !== "debian" || !!app.desktop || (app.parts?.length ?? 0) > 1
+    }
+
     function askIcon(app) {
         const key = iconKey(app)
         const now = chosenIcons[key]
@@ -167,7 +171,7 @@ FocusScope {
             toTabs()
     }
 
-    // Something of Debian's is done as administrator, so the owner's password
+    // Something of Debian's is done as administrator, so the profile's password
     // is asked for.
     function askDebian(action, app) {
         debianAction = action
@@ -467,8 +471,8 @@ FocusScope {
                     textFormat: Text.PlainText
                     text: view.tab === "installed"
                           ? [entry.app.version, entry.app.size,
-                             entry.app.source === "debian" ? "Debian" : "Flathub",
-                             entry.app.source === "debian" && !entry.app.desktop ? "no window to open" : ""]
+                             entry.app.source === "debian" ? entry.app.origin : "Flathub",
+                             view.hasWindow(entry.app) ? "" : "no window to open"]
                                 .filter(part => part).join(" · ")
                           : entry.app.summary ?? ""
                     color: Theme.muted
@@ -584,10 +588,11 @@ FocusScope {
             text: view.debianAction === "install"
                   ? "“" + (view.debianApp?.name ?? "") + "” comes from Debian's own archive and is "
                     + "installed for everybody on this computer. It is not shut in: it can reach every "
-                    + "file of the profile that runs it. Only the owner can install it."
+                    + "file of the profile that runs it. Anyone but a restricted profile can install "
+                    + "or remove it."
                   : view.debianAction === "remove"
-                    ? "“" + (view.debianApp?.name ?? "") + "” is removed from this computer, and what "
-                      + "came with it if nothing else uses it. Your files stay."
+                    ? "“" + (view.debianApp?.name ?? "") + "” is removed for everybody who uses this "
+                      + "computer, and what came with it if nothing else uses it. Your files stay."
                     : "Debian's lists of apps are fetched from Debian's package servers, which see "
                       + "your network address."
             color: Theme.label

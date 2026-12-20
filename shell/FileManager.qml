@@ -48,7 +48,7 @@ FocusScope {
 
     readonly property alias folderModel: folders
     // The apps that a file can be handed to, set by Main, as
-    // {key, name, picture, flatpak, debian}.
+    // {key, name, picture, flatpak, debian, part}.
     property var openers: []
     // Whether the chosen file is one that Albatross cannot open itself.
     readonly property bool foreign: marked.length === 0 && selected !== "" && !openable
@@ -98,7 +98,7 @@ FocusScope {
 
     function openWith(app, path) {
         const started = app.flatpak !== "" ? Flathub.openFile(app.flatpak, path)
-                : app.debian !== "" ? Packages.openFile(app.debian, path)
+                : app.debian !== "" ? Packages.openFile(app.debian, path, app.part)
                 : Packages.browse(path)
         message = started ? "Opening in " + app.name + "…" : app.name + " could not be started."
     }
@@ -779,7 +779,7 @@ FocusScope {
 
             objectName: "folderTree"
             anchors.fill: parent
-            anchors.topMargin: 64
+            anchors.topMargin: Theme.barHeight
             anchors.bottomMargin: 60
             anchors.leftMargin: 4
             anchors.rightMargin: 4

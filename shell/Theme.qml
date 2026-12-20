@@ -49,6 +49,10 @@ QtObject {
     readonly property color mark: "#f6e9dc"
     readonly property color selection: snow
 
+    // How high the bar at the top of an app is, and the strip above other
+    // programs' windows: room for the albatross and the button beside it.
+    readonly property int barHeight: 61
+
     // Behind a dialog, over the app.
     readonly property color scrim: "#80222222"
 }

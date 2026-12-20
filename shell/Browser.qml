@@ -49,7 +49,7 @@ FocusScope {
     // The white bar, as AppBar has.
     Rectangle {
         width: parent.width
-        height: 64
+        height: Theme.barHeight
         color: Theme.panel
 
         Rectangle {
@@ -64,7 +64,7 @@ FocusScope {
         id: buttons
 
         x: 8
-        y: 6
+        y: Math.floor((Theme.barHeight - 52) / 2)
         spacing: 8
 
         HomeButton {
@@ -153,7 +153,7 @@ FocusScope {
         id: view
 
         anchors.fill: parent
-        anchors.topMargin: 64
+        anchors.topMargin: Theme.barHeight
         onUrlChanged: browser.showAddress()
     }
 

@@ -100,6 +100,28 @@ void OtherWindows::placeStrip(QQuickWindow *strip)
 #endif
 }
 
+void OtherWindows::placeNotice(QQuickWindow *notice, int margin)
+{
+#ifdef ALBATROSS_WAYLAND
+    if (!notice || !QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
+        return;
+    LayerShellQt::Window *layer = LayerShellQt::Window::get(notice);
+    LayerShellQt::Window::Anchors edges{LayerShellQt::Window::AnchorBottom};
+    edges.setFlag(LayerShellQt::Window::AnchorRight);
+    layer->setScope(QStringLiteral("albatross-notice"));
+    // Above the strip, and above a program that fills the screen.
+    layer->setLayer(LayerShellQt::Window::LayerOverlay);
+    layer->setAnchors(edges);
+    layer->setMargins(QMargins(0, 0, margin, margin));
+    layer->setExclusiveZone(0);
+    // What is typed keeps going to the program.
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+#else
+    Q_UNUSED(notice)
+    Q_UNUSED(margin)
+#endif
+}
+
 void OtherWindows::update(quint64 id, const QString &appId, const QString &title, bool activated,
                           bool child)
 {

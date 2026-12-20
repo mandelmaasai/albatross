@@ -7,6 +7,9 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
+#include <QMap>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSettings>
@@ -172,6 +175,142 @@ QString iconFile(const QString &icon)
     return {};
 }
 
+// Such as "1.3.4" from "1:1.3.4.258.gc60b10b0946a", and "25.2.3" from
+// "4:25.2.3-2+deb13u2": what a user knows the app's version as.
+QString shortVersion(const QString &version)
+{
+    static const QRegularExpression form(
+        QStringLiteral("^(?:[0-9]+:)?([0-9]+(?:\\.[0-9]+){0,2})"));
+    const QRegularExpressionMatch match = form.match(version);
+    return match.hasMatch() ? match.captured(1) : version;
+}
+
+QString sizeText(qint64 kib)
+{
+    if (kib <= 0)
+        return {};
+    const double megabytes = kib * 1024.0 / 1e6;
+    if (megabytes >= 999.5)
+        return QStringLiteral("%1 GB").arg(megabytes / 1000, 0, 'f', 1);
+    return QStringLiteral("%1 MB").arg(qMax(1, qRound(megabytes)));
+}
+
+// What the apps of a collection are all called first, such as "LibreOffice", or
+// else the name of its package as words.
+QString collectionName(const QStringList &names, const QString &package)
+{
+    QStringList common = names.value(0).split(u' ', Qt::SkipEmptyParts);
+    for (const QString &name : names) {
+        const QStringList words = name.split(u' ', Qt::SkipEmptyParts);
+        qsizetype same = 0;
+        while (same < common.size() && same < words.size() && common.at(same) == words.at(same))
+            ++same;
+        common = common.mid(0, same);
+    }
+    if (common.isEmpty()) {
+        common = package.split(u'-', Qt::SkipEmptyParts);
+        for (QString &word : common)
+            word[0] = word.at(0).toUpper();
+    }
+    return common.join(u' ');
+}
+
+// One app of a package: what its .desktop file says.
+QVariantMap appOf(const QString &desktop, const QString &fallback)
+{
+    const Entry entry = desktop.isEmpty() ? Entry() : readEntry(desktop);
+    return {
+        {QStringLiteral("name"), entry.name.isEmpty() ? fallback : entry.name},
+        {QStringLiteral("icon"), iconFile(entry.icon)},
+        // An app that does not show itself cannot be opened from the ring.
+        {QStringLiteral("desktop"), entry.hidden || entry.exec.isEmpty() ? QString() : desktop},
+        // Opened in Albatross's terminal, with this to run.
+        {QStringLiteral("command"), entry.terminal ? plainCommand(entry.exec) : QString()}};
+}
+
+// A line of "packages list", as the app is shown.
+QVariantMap installedApp(const QStringList &fields)
+{
+    const QString id = fields.at(0);
+    // The .desktop files, by the part they belong to: "part:file". For each part
+    // the one that is named as it is, and else the first.
+    QMap<QString, QString> files;
+    for (const QString &field : fields.mid(4)) {
+        const qsizetype colon = field.indexOf(u':');
+        if (colon < 0)
+            continue;
+        const QString part = field.left(colon);
+        const QString file = field.mid(colon + 1);
+        if (!files.contains(part) || QFileInfo(file).completeBaseName() == part)
+            files.insert(part, file);
+    }
+    QVariantList parts;
+    QStringList names;
+    if (files.size() > 1 && !files.contains(id)) {
+        for (auto it = files.cbegin(); it != files.cend(); ++it) {
+            const QVariantMap part = appOf(it.value(), it.key());
+            if (part.value(QStringLiteral("desktop")).toString().isEmpty())
+                continue;
+            names.append(part.value(QStringLiteral("name")).toString());
+            parts.append(part);
+        }
+    }
+    QVariantMap app;
+    if (parts.size() > 1) {
+        app = {{QStringLiteral("name"), collectionName(names, id)},
+               {QStringLiteral("icon"), parts.first().toMap().value(QStringLiteral("icon"))},
+               {QStringLiteral("desktop"), QString()},
+               {QStringLiteral("command"), QString()}};
+    } else {
+        // The package's own window, or the only one it brought.
+        app = appOf(files.contains(id) ? files.value(id)
+                    : files.isEmpty()  ? QString()
+                                       : files.first(), id);
+        parts.clear();
+    }
+    app.insert(QStringLiteral("id"), id);
+    app.insert(QStringLiteral("version"), shortVersion(fields.at(1)));
+    app.insert(QStringLiteral("size"), sizeText(fields.at(2).toLongLong()));
+    app.insert(QStringLiteral("source"), QStringLiteral("debian"));
+    app.insert(QStringLiteral("origin"), fields.at(3));
+    app.insert(QStringLiteral("parts"), parts);
+    return app;
+}
+
+}
+
+Packages::Packages(QObject *parent) : QObject(parent)
+{
+    m_changed.setSingleShot(true);
+    m_changed.setInterval(3000);
+    connect(&m_changed, &QTimer::timeout, this, [this] {
+        // Albatross's own installing and removing looks when it is done.
+        if (m_working.isEmpty())
+            refresh();
+        else
+            m_changed.start();
+    });
+}
+
+void Packages::watch()
+{
+    // The tests name a folder of their own.
+    const QString named = qEnvironmentVariable("ALBATROSS_PACKAGES_WATCH");
+    if (named.isEmpty() && !own().isEmpty())
+        return;
+    const QStringList folders = named.isEmpty()
+            ? QStringList{QStringLiteral("/var/lib/dpkg"),
+                          QStringLiteral("/usr/share/applications")}
+            : QStringList{named};
+    if (!m_watcher) {
+        m_watcher = new QFileSystemWatcher(this);
+        connect(m_watcher, &QFileSystemWatcher::directoryChanged, this,
+                [this] { m_changed.start(); });
+    }
+    for (const QString &folder : folders) {
+        if (!m_watcher->directories().contains(folder) && QFile::exists(folder))
+            m_watcher->addPath(folder);
+    }
 }
 
 bool Packages::available() const { return Profiles::system() || !own().isEmpty(); }
@@ -295,36 +434,28 @@ void Packages::readInstalled(const std::function<void()> &then)
             then();
         return;
     }
-    run({QStringLiteral("list")}, {}, false, [this, then](bool ok, const QString &output) {
-        if (!ok) {
-            if (then)
-                then();
-            return;
+    watch();
+    // Only the latest look counts, should two be on their way.
+    const int number = ++m_list;
+    run({QStringLiteral("list")}, {}, false, [this, then, number](bool ok, const QString &output) {
+        if (ok && number == m_list) {
+            QVariantList list;
+            const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
+            for (const QString &line : lines) {
+                const QStringList fields = line.split(u'\t');
+                if (fields.size() >= 4 && isName(fields.at(0)))
+                    list.append(installedApp(fields));
+            }
+            const bool first = !m_listed;
+            m_listed = true;
+            if (first || list != m_installed) {
+                m_installed = list;
+                emit installedChanged();
+                emit resultsChanged();
+            }
+            if (first)
+                emit listedChanged();
         }
-        QVariantList list;
-        const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
-        for (const QString &line : lines) {
-            const QStringList fields = line.split(u'\t');
-            if (fields.size() < 2 || !isName(fields.at(0)))
-                continue;
-            const QString desktop = fields.size() > 2 ? fields.at(2) : QString();
-            const Entry entry = desktop.isEmpty() ? Entry() : readEntry(desktop);
-            list.append(QVariantMap{
-                {QStringLiteral("id"), fields.at(0)},
-                {QStringLiteral("name"), entry.name.isEmpty() ? fields.at(0) : entry.name},
-                {QStringLiteral("icon"), iconFile(entry.icon)},
-                {QStringLiteral("version"), fields.at(1)},
-                {QStringLiteral("size"), QString()},
-                {QStringLiteral("source"), QStringLiteral("debian")},
-                // An app that does not show itself cannot be opened from the ring.
-                {QStringLiteral("desktop"), entry.hidden || entry.exec.isEmpty() ? QString()
-                                                                                  : desktop},
-                // Opened in Albatross's terminal, with this to run.
-                {QStringLiteral("command"), entry.terminal ? plainCommand(entry.exec) : QString()}});
-        }
-        m_installed = list;
-        emit installedChanged();
-        emit resultsChanged();
         if (then)
             then();
     });
@@ -435,15 +566,15 @@ void Packages::updateLists(const QString &password)
     change(QStringLiteral("update"), {}, password);
 }
 
-void Packages::open(const QString &name)
+void Packages::open(const QString &name, const QString &desktop)
 {
     if (isName(name))
-        start(name, {});
+        start(name, {}, desktop);
 }
 
-bool Packages::openFile(const QString &name, const QString &path)
+bool Packages::openFile(const QString &name, const QString &path, const QString &desktop)
 {
-    return isName(name) && FolderModel::isUsers(path) && start(name, path);
+    return isName(name) && FolderModel::isUsers(path) && start(name, path, desktop);
 }
 
 bool Packages::hasBrowser() const { return !browserProgram().isEmpty(); }
@@ -454,10 +585,10 @@ bool Packages::browse(const QString &path)
             && QProcess::startDetached(browserProgram(), {path});
 }
 
-bool Packages::start(const QString &name, const QString &file)
+bool Packages::start(const QString &name, const QString &file, const QString &part)
 {
     // An app takes a while to show. A second press would start a second one.
-    const QString what = name + u'\n' + file;
+    const QString what = name + u'\n' + part + u'\n' + file;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (what == m_opened && now - m_openedAt < 4000)
         return true;
@@ -465,7 +596,16 @@ bool Packages::start(const QString &name, const QString &file)
         const QVariantMap app = found.toMap();
         if (app.value(QStringLiteral("id")).toString() != name)
             continue;
-        const QString desktop = app.value(QStringLiteral("desktop")).toString();
+        // A part is started only if the package has it.
+        QString desktop = app.value(QStringLiteral("desktop")).toString();
+        if (!part.isEmpty() && part != desktop) {
+            desktop.clear();
+            const QVariantList parts = app.value(QStringLiteral("parts")).toList();
+            for (const QVariant &one : parts) {
+                if (one.toMap().value(QStringLiteral("desktop")).toString() == part)
+                    desktop = part;
+            }
+        }
         if (desktop.isEmpty())
             return false;
         const Entry entry = readEntry(desktop);

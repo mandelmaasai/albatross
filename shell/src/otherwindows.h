@@ -53,6 +53,9 @@ public:
     // which get the room below it. To be called before it is first shown, and
     // again if its height changes.
     Q_INVOKABLE void placeStrip(QQuickWindow *strip);
+    // Puts a small window in the lower right corner, above every other window,
+    // without taking the keys or any room. For the notices (NoticeWindow.qml).
+    Q_INVOKABLE void placeNotice(QQuickWindow *notice, int margin);
 
     // A window has appeared or changed. "activated": it is the one typed in.
     // "child": a dialog that belongs to another window.
