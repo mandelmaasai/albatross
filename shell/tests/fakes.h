@@ -98,9 +98,14 @@ public:
         int uid;
         bool seen;
         QByteArray raw;
+        bool deleted = false;
+        bool flagged = false;
     };
 
     QList<Mail> inbox;
+    // What the server can do besides the plain commands, and what went to the trash.
+    QByteArray capabilities = "IMAP4rev1 MOVE";
+    QList<int> trash;
     QList<QByteArray> commands;
 
     FakeImap()
@@ -144,9 +149,26 @@ private:
                 const QByteArray header = mail.raw.left(mail.raw.indexOf("\r\n\r\n") + 4);
                 socket->write("* " + QByteArray::number(i + 1) + " FETCH (UID "
                               + QByteArray::number(mail.uid) + " FLAGS ("
-                              + (mail.seen ? "\\Seen" : "") + ") BODY[HEADER.FIELDS (FROM SUBJECT DATE)] "
+                              + (mail.seen ? "\\Seen" : "") + (mail.flagged ? " \\Flagged" : "")
+                              + ") BODY[HEADER.FIELDS (FROM SUBJECT DATE)] "
                               + literal(header) + ")\r\n");
             }
+        } else if (command.startsWith("UID FETCH ") && command.contains("HEADER.FIELDS")) {
+            const QList<QByteArray> wanted = command.split(' ').value(2).split(',');
+            for (const Mail &mail : std::as_const(inbox)) {
+                if (!wanted.contains(QByteArray::number(mail.uid)))
+                    continue;
+                const QByteArray header = mail.raw.left(mail.raw.indexOf("\r\n\r\n") + 4);
+                socket->write("* 1 FETCH (UID " + QByteArray::number(mail.uid)
+                              + " BODY[HEADER.FIELDS (FROM SUBJECT DATE)] " + literal(header) + ")\r\n");
+            }
+        } else if (command == "UID SEARCH FLAGGED") {
+            QByteArray found = "* SEARCH";
+            for (const Mail &mail : std::as_const(inbox)) {
+                if (mail.flagged)
+                    found += ' ' + QByteArray::number(mail.uid);
+            }
+            socket->write(found + "\r\n");
         } else if (command.startsWith("UID FETCH ")) {
             const int uid = command.split(' ').value(2).toInt();
             for (const Mail &mail : std::as_const(inbox)) {
@@ -157,9 +179,30 @@ private:
         } else if (command.startsWith("UID STORE ")) {
             const int uid = command.split(' ').value(2).toInt();
             for (Mail &mail : inbox) {
-                if (mail.uid == uid)
-                    mail.seen = true;
+                if (mail.uid == uid) {
+                    if (command.contains("\\Flagged"))
+                        mail.flagged = command.contains("+FLAGS");
+                    else
+                        mail.seen = true;
+                    mail.deleted = mail.deleted || command.contains("\\Deleted");
+                }
             }
+        } else if (command == "CAPABILITY") {
+            socket->write("* CAPABILITY " + capabilities + "\r\n");
+        } else if (command.startsWith("LIST ")) {
+            socket->write("* LIST (\\HasNoChildren) \"/\" \"INBOX\"\r\n"
+                          "* LIST (\\HasNoChildren \\Trash) \"/\" \"[Gmail]/Bin\"\r\n");
+        } else if (command.startsWith("UID MOVE ") || command.startsWith("UID COPY ")) {
+            if (!command.endsWith(" \"[Gmail]/Bin\"")) {
+                socket->write(tag + " NO no such folder\r\n");
+                return;
+            }
+            const int uid = command.split(' ').value(2).toInt();
+            trash.append(uid);
+            if (command.startsWith("UID MOVE "))
+                inbox.removeIf([uid](const Mail &mail) { return mail.uid == uid; });
+        } else if (command.endsWith("EXPUNGE") || command.startsWith("UID EXPUNGE ")) {
+            inbox.removeIf([](const Mail &mail) { return mail.deleted; });
         }
         socket->write(tag + " OK done\r\n");
     }

@@ -412,6 +412,22 @@ QVariantList FolderModel::allFolders() const
     return result;
 }
 
+QVariantList FolderModel::contents(const QString &path) const
+{
+    QVariantList result;
+    if (!isFolder(path))
+        return result;
+    const QFileInfoList found = QDir(path).entryInfoList(
+            QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+            QDir::Name | QDir::DirsFirst | QDir::IgnoreCase | QDir::LocaleAware);
+    for (const QFileInfo &entry : found)
+        result << QVariantMap{{QStringLiteral("id"), entry.filePath()},
+                              {QStringLiteral("name"), entry.fileName()},
+                              {QStringLiteral("folder"), entry.isDir()},
+                              {QStringLiteral("size"), entry.size()}};
+    return result;
+}
+
 QVariantList FolderModel::allFiles() const
 {
     QList<QFileInfo> found;

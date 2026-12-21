@@ -50,6 +50,18 @@ FocusScope {
         return null
     }
 
+    // The three dots of an account, after its window has closed.
+    function accountButton(key) {
+        for (let i = 0; i < mailRows.count; ++i) {
+            const row = mailRows.itemAt(i)
+            if (row?.modelData.key === key) {
+                row.menuButton.forceActiveFocus()
+                return
+            }
+        }
+        mailButton()
+    }
+
     // Where the keyboard goes when a window about email accounts has closed.
     function mailButton() {
         if (Mails.full)
@@ -605,12 +617,15 @@ FocusScope {
                     icon: "images/apps/email.svg"
 
                     Repeater {
+                        id: mailRows
+
                         model: Mails.list
 
                         delegate: Rectangle {
                             id: mailRow
 
                             required property var modelData
+                            readonly property alias menuButton: accountMenuButton
 
                             objectName: "account-" + modelData.name
                             width: parent.width
@@ -626,6 +641,14 @@ FocusScope {
                                 provider: mailRow.modelData.service
                                 account: mailRow.modelData.key
                             }
+                            Connections {
+                                target: Mails
+
+                                function onRenewed(key) {
+                                    if (key === mailRow.modelData.key)
+                                        mailRowBox.reload()
+                                }
+                            }
                             ServiceIcon {
                                 x: 12
                                 anchors.verticalCenter: parent.verticalCenter
@@ -635,7 +658,7 @@ FocusScope {
                             Column {
                                 x: 56
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: removeMailButton.x - x - 12
+                                width: accountMenuButton.x - x - 12
 
                                 Text {
                                     width: parent.width
@@ -655,16 +678,17 @@ FocusScope {
                                     font.pixelSize: 15
                                 }
                             }
+                            // Rename, Sign in again and Remove.
                             BarButton {
-                                id: removeMailButton
+                                id: accountMenuButton
 
-                                objectName: "removeMail-" + mailRow.modelData.name
+                                objectName: "accountMenu-" + mailRow.modelData.name
                                 anchors.right: parent.right
                                 anchors.rightMargin: 12
                                 anchors.verticalCenter: parent.verticalCenter
-                                danger: true
-                                text: "Remove"
-                                onClicked: removeMailSheet.begin(mailRow.modelData)
+                                width: 72
+                                text: "•••"
+                                onClicked: mailAccountSheet.begin(mailRow.modelData)
                             }
                         }
                     }
@@ -675,6 +699,7 @@ FocusScope {
                         enabled: !Mails.full
                         text: "Add Email Account"
                         onClicked: addMailSheet.begin()
+                        Keys.onDownPressed: signature.forceActiveFocus()
                     }
                     Text {
                         objectName: "mailHelp"
@@ -684,6 +709,75 @@ FocusScope {
                                             + "Remove one to add another."
                                           : "Each account has a tab in Emails. You can have up to "
                                             + Mails.most + ".")
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+                SettingsBlock {
+                    width: parent.width
+                    title: "Signature"
+                    icon: "images/editor/signature.svg"
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "What you end your mail with. Press Signature when you write a mail, and "
+                              + "it is put there. It is the same for all your accounts."
+                        color: Theme.label
+                        font.pixelSize: 17
+                    }
+                    Rectangle {
+                        width: parent.width
+                        height: Math.max(130, signature.height + 24)
+                        radius: 8
+                        color: Theme.panel
+                        border.color: signature.activeFocus ? Theme.focus : Theme.edge
+                        border.width: signature.activeFocus ? 3 : 2
+
+                        Text {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            visible: signature.text === ""
+                            wrapMode: Text.Wrap
+                            text: "Your name and phone number, for example"
+                            color: Theme.muted
+                            font.pixelSize: 17
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.IBeamCursor
+                            onClicked: signature.forceActiveFocus()
+                        }
+                        TextEdit {
+                            id: signature
+
+                            objectName: "signatureText"
+                            x: 12
+                            y: 12
+                            width: parent.width - 24
+                            wrapMode: TextEdit.Wrap
+                            textFormat: TextEdit.PlainText
+                            color: Theme.text
+                            selectionColor: Theme.selection
+                            selectedTextColor: Theme.text
+                            selectByMouse: true
+                            activeFocusOnTab: true
+                            font.pixelSize: 17
+                            Component.onCompleted: text = Prefs.signature
+                            onTextChanged: Prefs.signature = text
+                            // Tab is not a letter here: it goes on.
+                            Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus()
+                            Keys.onBacktabPressed: addMailButton.forceActiveFocus()
+                            Keys.onUpPressed: event => {
+                                event.accepted = cursorRectangle.y < 4
+                                if (event.accepted)
+                                    mailButton()
+                            }
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        text: "It is saved as you write."
                         color: Theme.muted
                         font.pixelSize: 15
                     }
@@ -1129,10 +1223,15 @@ FocusScope {
 
         onClosed: mailButton()
     }
-    RemoveMailSheet {
-        id: removeMailSheet
+    MailAccountSheet {
+        id: mailAccountSheet
 
-        onClosed: mailButton()
+        onClosed: removed => {
+            if (removed)
+                mailButton()
+            else
+                accountButton(mailAccountSheet.account?.key ?? "")
+        }
     }
     AvatarSheet {
         id: avatarSheet

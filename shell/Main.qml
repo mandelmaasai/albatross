@@ -1477,9 +1477,11 @@ Window {
         onLoaded: {
             item.embedded = window.embeddedBrowser
             item.homeClicked.connect(() => window.leave("mail"))
-            item.settingsClicked.connect(() => {
-                window.goHome()
-                window.open({ name: "Settings", view: "settings", topic: "Emails" })
+            item.settingsClicked.connect(block => {
+                // A mail that is being written stays open, to come back to.
+                if (block === "")
+                    window.goHome()
+                window.open({ name: "Settings", view: "settings", topic: "Emails", block: block })
             })
             item.open()
         }
@@ -1581,6 +1583,21 @@ Window {
                 portalLoader.item.cancel()
             else
                 window.portalQueue = window.portalQueue.filter(request => request.id !== id)
+        }
+    }
+
+    // "Show in folder" in another program, such as the downloads in Firefox:
+    // Diggy comes in front of it, in the folder of the file, with the file chosen.
+    Connections {
+        target: ShowInFolder
+
+        function onAsked(path) {
+            if (OtherWindows.inFront) {
+                OtherWindows.showAlbatross()
+                window.requestActivate()
+            }
+            switcher.visible = false
+            window.open({ name: "Diggy", view: "files", path: path })
         }
     }
 

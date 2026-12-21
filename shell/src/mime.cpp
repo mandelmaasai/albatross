@@ -1,9 +1,11 @@
 #include "mime.h"
 
 #include <QDateTime>
+#include <QMimeDatabase>
 #include <QRegularExpression>
 #include <QStringDecoder>
 #include <QTextDocumentFragment>
+#include <QUrl>
 #include <QUuid>
 
 namespace {
@@ -74,12 +76,19 @@ qsizetype contentStart(const QByteArray &message)
 QByteArray parameter(const QByteArray &header, const QByteArray &name)
 {
     const QRegularExpression pattern(
-            QStringLiteral(";\\s*%1\\*?=\\s*(?:\"([^\"]*)\"|([^;\\s]*))")
+            QStringLiteral(";\\s*%1(\\*?)=\\s*(?:\"([^\"]*)\"|([^;\\s]*))")
                     .arg(QString::fromLatin1(name)),
             QRegularExpression::CaseInsensitiveOption);
     const auto found = pattern.match(QString::fromUtf8(header));
-    const QString value = found.captured(1).isEmpty() ? found.captured(2) : found.captured(1);
-    return value.toUtf8();
+    const QByteArray value = (found.captured(2).isEmpty() ? found.captured(3)
+                                                          : found.captured(2)).toUtf8();
+    // With a star it is written as utf-8'en'h%C3%A4lsning.pdf.
+    const QList<QByteArray> pieces = value.split('\'');
+    if (found.captured(1).isEmpty() || pieces.size() < 3)
+        return value;
+    return decoded(QByteArray::fromPercentEncoding(value.mid(pieces.at(0).size()
+                                                             + pieces.at(1).size() + 2)),
+                   pieces.at(0)).toUtf8();
 }
 
 struct Parts
@@ -156,6 +165,16 @@ QByteArray coded(const QString &value)
         at += length;
     }
     return result;
+}
+
+// In lines of 76 letters, as mail wants it.
+void appendBase64(QByteArray &message, const QByteArray &content)
+{
+    // Exactly one line of it at a time.
+    constexpr qsizetype step = 57;
+    message.reserve(message.size() + content.size() / step * 78 + 80);
+    for (qsizetype at = 0; at < content.size(); at += step)
+        message += content.mid(at, step).toBase64() + "\r\n";
 }
 
 // Nothing typed by a person may start a new header line.
@@ -269,12 +288,19 @@ QString Mime::shown(QString text, const QStringList &attachments)
     text.replace(gaps, QStringLiteral("\n\n"));
     text = text.trimmed();
     if (!attachments.isEmpty())
-        text += QStringLiteral("\n\nAttached: ") + attachments.join(QStringLiteral(", "));
+        text += (text.isEmpty() ? QString() : QStringLiteral("\n\n")) + QStringLiteral("Attached: ")
+                + attachments.join(QStringLiteral(", "));
     return text;
 }
 
+QString Mime::kind(const QString &name)
+{
+    return QMimeDatabase().mimeTypeForFile(name, QMimeDatabase::MatchExtension).name();
+}
+
 QByteArray Mime::compose(const QString &from, const QStringList &to, const QString &subject,
-                         const QString &text, const QString &inReplyTo)
+                         const QString &text, const QString &inReplyTo,
+                         const QList<Attachment> &files)
 {
     QByteArray message;
     message += "From: <" + from.toUtf8() + ">\r\n";
@@ -288,14 +314,31 @@ QByteArray Mime::compose(const QString &from, const QStringList &to, const QStri
         message += "In-Reply-To: " + answered.toUtf8() + "\r\n";
         message += "References: " + answered.toUtf8() + "\r\n";
     }
-    message += "MIME-Version: 1.0\r\n"
-               "Content-Type: text/plain; charset=utf-8\r\n"
+    message += "MIME-Version: 1.0\r\n";
+    const QByteArray boundary = "albatross-" + QUuid::createUuid().toByteArray(QUuid::WithoutBraces);
+    if (!files.isEmpty())
+        message += "Content-Type: multipart/mixed; boundary=\"" + boundary + "\"\r\n\r\n--"
+                   + boundary + "\r\n";
+    message += "Content-Type: text/plain; charset=utf-8\r\n"
                "Content-Transfer-Encoding: base64\r\n\r\n";
     QString lines = text;
     lines.remove(QLatin1Char('\r'));
     lines.replace(QLatin1Char('\n'), QLatin1String("\r\n"));
-    const QByteArray encoded = lines.toUtf8().toBase64();
-    for (qsizetype at = 0; at < encoded.size(); at += 76)
-        message += encoded.mid(at, 76) + "\r\n";
+    appendBase64(message, lines.toUtf8());
+    if (files.isEmpty())
+        return message;
+    for (const Attachment &file : files) {
+        // The name twice: as the standard wants it, and as older programs read it.
+        QString name = oneLine(file.name);
+        name.remove(QLatin1Char('"'));
+        name.remove(QLatin1Char('\\'));
+        message += "--" + boundary + "\r\nContent-Type: " + kind(name).toLatin1()
+                   + ";\r\n name=\"" + coded(name)
+                   + "\"\r\nContent-Transfer-Encoding: base64\r\n"
+                     "Content-Disposition: attachment;\r\n filename*=UTF-8''"
+                   + QUrl::toPercentEncoding(name) + "\r\n\r\n";
+        appendBase64(message, file.content);
+    }
+    message += "--" + boundary + "--\r\n";
     return message;
 }

@@ -28,13 +28,22 @@ QtObject {
         }
     }
 
+    // An account was signed in to again, perhaps with another address.
+    signal renewed(string key)
+
     function find(key) {
         return list.find(account => account.key === key) ?? null
     }
 
-    // Whether another account is called this already.
-    function taken(name) {
-        return list.some(account => account.name.toLowerCase() === name.trim().toLowerCase())
+    // Whether another account is called this already. The one with the key does not count.
+    function taken(name, key) {
+        return list.some(account => account.key !== key
+                         && account.name.toLowerCase() === name.trim().toLowerCase())
+    }
+
+    function rename(key, name) {
+        Prefs.mailAccounts = JSON.stringify(read().map(account => account.id !== key ? account
+                : { id: account.id, name: name.trim(), service: account.service }))
     }
 
     // What the next account is to be kept under.
@@ -54,6 +63,8 @@ QtObject {
         Prefs.mailAccounts = JSON.stringify(read().filter(account => account.id !== key))
         // It may have been told to be quiet.
         Notices.allow(key, true)
+        // Its stars and flags are no longer seen, so they leave On Deck.
+        Deck.forgetMarked(key)
     }
 
     // There used to be one account for each service, with the service's name.

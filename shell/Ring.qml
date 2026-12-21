@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// The app icons in a ring, and a black half circle in the middle of the lower edge
-// with the name of what is highlighted in it, above "albatross". Exactly one icon is
+// The app icons in a ring, and a Winter Night half circle in the middle of the lower
+// edge with the name of what is highlighted in it, above the albatross mark. Exactly one icon is
 // highlighted. An icon that is held can be moved.
 Item {
     id: ring
@@ -441,14 +441,15 @@ Item {
         color: Theme.night
     }
 
-    // The name, written out in white at the bottom of it.
+    // The mark in the middle of what is seen of it, clear of the name and the date
+    // written along its edge.
     Image {
         objectName: "logo"
         x: ring.hubCentre.x - width / 2
-        y: ring.hubCentre.y - height - 14
-        width: 126
-        height: 22
-        source: "images/wordmark.svg"
+        y: ring.hubCentre.y - height - 4
+        width: 54
+        height: 54
+        source: "images/bird.svg"
         sourceSize: Qt.size(width * Pixels.stage, height * Pixels.stage)
         fillMode: Image.PreserveAspectFit
         smooth: true

@@ -98,7 +98,7 @@ qt_add_qml_module(albatross_ui
         Mails.qml
         MailSignIn.qml
         AddMailSheet.qml
-        RemoveMailSheet.qml
+        MailAccountSheet.qml
         FailedSheet.qml
         BusySheet.qml
         ScreenKeyboard.qml
@@ -132,6 +132,7 @@ qt_add_qml_module(albatross_ui
         Cloud.qml
         CloudView.qml
         MailClient.qml
+        AttachSheet.qml
         WhatsApp.qml
         ChatClient.qml
         MediaViewer.qml
@@ -215,6 +216,8 @@ qt_add_qml_module(albatross_ui
         src/flathub.cpp
         src/filechooser.h
         src/filechooser.cpp
+        src/showinfolder.h
+        src/showinfolder.cpp
         src/packages.h
         src/packages.cpp
         src/storage.h

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Makes the pictures of the Albatross look: design/brand/*.svg, and the logo
-in shell/images (bird.svg, logo.svg, wordmark.svg).
+in shell/images (bird.svg, logo.svg, watermark.svg).
 
 Needs fontTools (pip install fonttools). Run from anywhere:
     python3 design/brand/make.py
@@ -81,12 +81,10 @@ write(os.path.join(IMAGES, 'bird.svg'), '<svg xmlns="http://www.w3.org/2000/svg"
       '<!-- The Albatross mark, made by design/brand/make.py. -->\n' + mark_group('#E8C9A8') + '\n</svg>\n')
 # The whole logo on the login screen.
 lockup(os.path.join(IMAGES, 'logo.svg'), '#E8C9A8', '#D5E4E8')
-# The name alone, at the foot of the circle on the home screen.
-h = 0.42 * D * 1.03
-name, nw = text_path('albatross', 0, 0.42 * D, big)
-write(os.path.join(IMAGES, 'wordmark.svg'), f'<svg xmlns="http://www.w3.org/2000/svg" width="{nw:.0f}" height="{h:.0f}" viewBox="0 0 {nw:.1f} {h:.1f}">\n'
-      f'<title>Albatross</title>\n<path fill="#D5E4E8" d="{name}"/>\n</svg>\n')
-print('lockup', round(W), 'x', D, 'wordmark', round(nw), 'x', round(h))
+# The mark in Winter Night, faint in the corner of the film on the login screen.
+write(os.path.join(IMAGES, 'watermark.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="10 10 180 180">\n'
+      '<!-- The Albatross mark, made by design/brand/make.py. -->\n' + mark_group('#06283B') + '\n</svg>\n')
+print('lockup', round(W), 'x', D)
 
 # The palette, as one picture.
 CORE = [('Nordic Pine', '#E8C9A8', '#06283B'), ('Aurora Green', '#397B70', '#FFFFFF'),

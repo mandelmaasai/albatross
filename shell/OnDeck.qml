@@ -4,6 +4,7 @@ import QtQuick
 import "paths.js" as Paths
 import "chats.js" as Chats
 import "drives.js" as Drives
+import "mail.js" as Mail
 
 // On Deck: everything that has been marked to be dealt with, in one table. It
 // has two tabs, Active and Complete. A thing is opened in a window of its own to
@@ -719,6 +720,29 @@ FocusScope {
                         icon: visible ? onDeck.service(row.item)?.icon ?? "" : ""
                         size: 34
                     }
+                    // A mail that is starred or flagged at the service: a small circle up
+                    // to the right, with the star or the flag.
+                    Rectangle {
+                        objectName: row.isSection ? "" : "mark-" + row.name
+                        x: 22
+                        y: -6
+                        width: 22
+                        height: 22
+                        radius: 11
+                        visible: !row.isSection && row.item.kind === "mail" && row.item.marked === true
+                        color: "white"
+                        border.color: Theme.line
+                        border.width: 1
+
+                        Image {
+                            anchors.centerIn: parent
+                            source: parent.visible
+                                    ? "images/badges/" + (Mail.find(Mails.find(row.item.service)?.service
+                                                                    ?? "")?.mark ?? "star") + ".svg"
+                                    : ""
+                            sourceSize: Qt.size(15, 15)
+                        }
+                    }
                 }
 
                 Text {
@@ -835,7 +859,7 @@ FocusScope {
         wrapMode: Text.Wrap
         visible: list.count === 0
         text: onDeck.tab === "complete" ? "Nothing is complete yet."
-              : "Nothing on deck.\nAdd files from Diggy, or mail and messages with + On Deck."
+              : "Nothing on deck.\nAdd files from Diggy, messages with + On Deck, or star or flag a mail."
         color: Theme.muted
         font.pixelSize: 18
     }

@@ -292,6 +292,21 @@ Window {
             }
         }
 
+        // The albatross mark, faint in the upper left corner of the film, as a
+        // television channel has its own. It comes and goes with the film.
+        Image {
+            objectName: "filmMark"
+            readonly property real side: Math.round(window.height * 0.07)
+
+            x: side / 2
+            y: side / 2
+            width: side
+            height: side
+            source: "images/watermark.svg"
+            sourceSize: Qt.size(side, side)
+            opacity: 0.5 * film.opacity
+        }
+
         // Goes dark during the last second of the film.
         Rectangle {
             anchors.fill: parent

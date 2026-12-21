@@ -69,6 +69,9 @@ public:
     // These two delete for good.
     Q_INVOKABLE QString deleteForever(const QString &path);
     Q_INVOKABLE QString emptyTrash();
+    // What is in a folder, as {id, name, folder, size}, the folders first. The id is
+    // the path. The same as CloudDrive gives, so that one list can show either.
+    Q_INVOKABLE QVariantList contents(const QString &path) const;
     // All folders, as {path, name, depth}, the document area first.
     Q_INVOKABLE QVariantList allFolders() const;
     // All files, as {path, name, folder}, the last changed first. The folder is

@@ -3,8 +3,10 @@
 #include "accounts.h"
 
 #include <QHash>
+#include <QTemporaryDir>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
+#include <memory>
 
 // A cloud drive: OneDrive, Google Drive or Dropbox, spoken to through the
 // company's own programming interface. Folders are listed, files are fetched
@@ -62,6 +64,10 @@ public:
     Q_INVOKABLE void openFile(const QVariantMap &entry);
     Q_INVOKABLE void sync(const QString &path);
     Q_INVOKABLE void copyToHardDrive(const QVariantMap &entry);
+    // A copy to send in a mail, which is only kept until dropCopies(). Says where it is
+    // with copyTaken(), with an empty path if it did not work.
+    Q_INVOKABLE void takeCopy(const QVariantMap &entry);
+    Q_INVOKABLE void dropCopies();
     // A new document: it is made in the folder newArea() gives, and adopt()
     // takes it in, to be sent to the folder shown when sync() is told. adopt()
     // gives where it is, which may be under another name, or nothing.
@@ -81,6 +87,7 @@ signals:
     void busyChanged();
     void messageChanged();
     void downloaded(const QString &path);
+    void copyTaken(const QString &id, const QString &path);
 
 private:
     // A file being worked on.
@@ -126,6 +133,8 @@ private:
     QVariantList m_trail;
     QHash<QString, QVariantList> m_known; // The folders in a folder, by its id.
     QHash<QString, Opened> m_opened; // By the folder it was fetched into.
+    std::unique_ptr<QTemporaryDir> m_copies;
+    int m_taken = 0;
     bool m_waiting = false;
     int m_busy = 0;
     int m_listing = 0;

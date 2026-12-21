@@ -2,6 +2,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QList>
 #include <QString>
 #include <QStringList>
 
@@ -28,8 +29,19 @@ QString body(const QByteArray &message);
 // Text as it is shown: without needless empty lines, and with the names of the attachments.
 QString shown(QString text, const QStringList &attachments);
 
-// A plain text message, ready to be sent.
+// A file that goes with a mail.
+struct Attachment
+{
+    QString name;
+    QByteArray content;
+};
+
+// What kind of file it is, by its name, such as "application/pdf".
+QString kind(const QString &name);
+
+// A plain text message with the files that go with it, ready to be sent.
 QByteArray compose(const QString &from, const QStringList &to, const QString &subject,
-                   const QString &text, const QString &inReplyTo);
+                   const QString &text, const QString &inReplyTo,
+                   const QList<Attachment> &files = {});
 
 } // namespace Mime

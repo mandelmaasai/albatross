@@ -1,8 +1,8 @@
 #include "mailbox.h"
 
-#include "mime.h"
-
 #include <QDateTime>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocale>
@@ -17,6 +17,12 @@ namespace {
 constexpr int listed = 50;
 constexpr int largestMail = 2 * 1024 * 1024;
 constexpr int silence = 30000;
+// The server may want to look through a mail before it says that it has it.
+constexpr int lookingThrough = 180000;
+// Microsoft takes four megabytes in one request, and files from three megabytes in pieces.
+constexpr qsizetype largestRequest = 3900000;
+constexpr qsizetype largestWhole = 3 * 1024 * 1024 - 64 * 1024;
+constexpr qsizetype piece = 3 * 1024 * 1024;
 
 quint16 testImap = 0;
 quint16 testSmtp = 0;
@@ -90,6 +96,12 @@ QString people(const QJsonValue &list)
     for (const QJsonValue &one : list.toArray())
         result.append(person(one));
     return result.join(QLatin1String(", "));
+}
+
+bool graphFlagged(const QJsonObject &mail)
+{
+    return mail.value(QLatin1String("flag")).toObject().value(QLatin1String("flagStatus")).toString()
+           == QLatin1String("flagged");
 }
 
 QDateTime graphDate(const QJsonObject &mail)
@@ -285,6 +297,13 @@ public:
         m_timer.setInterval(silence);
         connect(&m_timer, &QTimer::timeout, this, [this] { fail(tr("No answer.")); });
         connect(&m_socket, &QSslSocket::readyRead, this, &Smtp::readReady);
+        // Files can take minutes on a slow line, while the server says nothing.
+        const auto going = [this] {
+            if (!m_done)
+                m_timer.start();
+        };
+        connect(&m_socket, &QSslSocket::bytesWritten, this, going);
+        connect(&m_socket, &QSslSocket::encryptedBytesWritten, this, going);
         connect(&m_socket, &QSslSocket::errorOccurred, this,
                 [this] { fail(tr("No connection.")); });
         m_timer.start();
@@ -333,6 +352,8 @@ private:
         const auto step = m_steps.takeFirst();
         m_last = step.first;
         m_expected = step.second;
+        if (m_steps.isEmpty())
+            m_timer.start(lookingThrough);
         m_socket.write(step.first + "\r\n");
     }
 
@@ -404,6 +425,7 @@ void MailBox::prepare()
             m_waiting = false;
             say(QString());
             emit stateChanged();
+            emit signedIn();
         });
         connect(m_auth, &OAuth::failed, this, [this](const QString &message) {
             m_waiting = false;
@@ -471,6 +493,7 @@ void MailBox::signInWithPassword(const QString &address, const QString &password
             imap->finish();
             say(QString());
             emit stateChanged();
+            emit signedIn();
         });
     });
 }
@@ -490,6 +513,13 @@ void MailBox::cancelSignIn()
         m_auth->cancel();
     m_waiting = false;
     say(QString());
+    emit stateChanged();
+}
+
+void MailBox::reload()
+{
+    if (m_auth)
+        m_auth->forgetToken();
     emit stateChanged();
 }
 
@@ -564,7 +594,7 @@ void MailBox::listOutlook()
 {
     setBusy(true);
     ask("GET", QLatin1String("mailFolders/inbox/messages?$orderby=receivedDateTime%20desc"
-                             "&$select=id,from,subject,receivedDateTime,isRead&$top=")
+                             "&$select=id,from,subject,receivedDateTime,isRead,flag&$top=")
                 + QString::number(listed),
         {}, tr("The mail could not be listed."),
         [this](const QJsonObject &answer, const QString &error) {
@@ -582,9 +612,36 @@ void MailBox::listOutlook()
                      Mime::senderName(person(mail.value(QLatin1String("from"))))},
                     {QStringLiteral("subject"), mail.value(QLatin1String("subject")).toString()},
                     {QStringLiteral("date"), graphDate(mail)},
-                    {QStringLiteral("unread"), !mail.value(QLatin1String("isRead")).toBool(true)}});
+                    {QStringLiteral("unread"), !mail.value(QLatin1String("isRead")).toBool(true)},
+                    {QStringLiteral("flagged"), graphFlagged(mail)}});
         }
         emit messagesChanged();
+        listFlaggedOutlook();
+    });
+}
+
+void MailBox::listFlaggedOutlook()
+{
+    setBusy(true);
+    ask("GET", QLatin1String("messages?$filter=flag/flagStatus%20eq%20'flagged'"
+                             "&$select=id,from,subject,receivedDateTime&$top=100"),
+        {}, tr("The starred mail could not be listed."),
+        [this](const QJsonObject &answer, const QString &error) {
+        setBusy(false);
+        // What was known stays, rather than nothing.
+        if (!error.isEmpty())
+            return;
+        m_flagged.clear();
+        for (const QJsonValue &value : answer.value(QLatin1String("value")).toArray()) {
+            const QJsonObject mail = value.toObject();
+            m_flagged.append(QVariantMap{
+                    {QStringLiteral("ref"), mail.value(QLatin1String("id")).toString()},
+                    {QStringLiteral("from"),
+                     Mime::senderName(person(mail.value(QLatin1String("from"))))},
+                    {QStringLiteral("subject"), mail.value(QLatin1String("subject")).toString()},
+                    {QStringLiteral("date"), graphDate(mail)}});
+        }
+        emit flaggedChanged();
     });
 }
 
@@ -593,7 +650,7 @@ void MailBox::openOutlook(const QString &ref)
     setBusy(true);
     ask("GET", mailPath(ref) + QLatin1String("?$select=from,toRecipients,replyTo,subject,"
                                              "receivedDateTime,internetMessageId,body,"
-                                             "hasAttachments,isRead"),
+                                             "hasAttachments,isRead,flag"),
         {}, tr("That mail could not be opened."),
         [this, ref](const QJsonObject &mail, const QString &error) {
         if (!error.isEmpty()) {
@@ -632,6 +689,7 @@ void MailBox::showOutlook(const QString &ref, const QJsonObject &mail,
         {QStringLiteral("subject"), mail.value(QLatin1String("subject")).toString()},
         {QStringLiteral("date"), graphDate(mail)},
         {QStringLiteral("messageId"), mail.value(QLatin1String("internetMessageId")).toString()},
+        {QStringLiteral("flagged"), graphFlagged(mail)},
         {QStringLiteral("text"), Mime::shown(mail.value(QLatin1String("body")).toObject()
                                                      .value(QLatin1String("content")).toString(),
                                              attachments)}};
@@ -673,6 +731,107 @@ void MailBox::sendOutlook(const QByteArray &message)
     });
 }
 
+void MailBox::sendInPieces(const QByteArray &message, const QList<Mime::Attachment> &files)
+{
+    ask("POST", QStringLiteral("messages"), message.toBase64(), tr("The mail was not sent."),
+        [this, files](const QJsonObject &answer, const QString &error) {
+        const QString draft = answer.value(QLatin1String("id")).toString();
+        if (!error.isEmpty() || draft.isEmpty()) {
+            setBusy(false);
+            say(error.isEmpty() ? tr("The mail was not sent.") : error);
+            return;
+        }
+        attachTo(draft, files);
+    });
+}
+
+// The first of the files, and then the rest. When there are none left the mail is sent.
+void MailBox::attachTo(const QString &draft, const QList<Mime::Attachment> &files)
+{
+    const QString failure = tr("The mail was not sent.");
+    if (files.isEmpty()) {
+        ask("POST", mailPath(draft) + QLatin1String("/send"), {}, failure,
+            [this, draft](const QJsonObject &, const QString &error) {
+            if (!error.isEmpty()) {
+                dropDraft(draft, error);
+                return;
+            }
+            setBusy(false);
+            say(tr("Sent."));
+            emit sent();
+        });
+        return;
+    }
+    const Mime::Attachment &file = files.first();
+    say(tr("Sending “%1”...").arg(file.name));
+    if (file.content.size() < largestWhole) {
+        const QJsonObject attachment{
+                {QStringLiteral("@odata.type"), QStringLiteral("#microsoft.graph.fileAttachment")},
+                {QStringLiteral("name"), file.name},
+                {QStringLiteral("contentType"), Mime::kind(file.name)},
+                {QStringLiteral("contentBytes"), QString::fromLatin1(file.content.toBase64())}};
+        ask("POST", mailPath(draft) + QLatin1String("/attachments"),
+            QJsonDocument(attachment).toJson(QJsonDocument::Compact), failure,
+            [this, draft, files](const QJsonObject &, const QString &error) {
+            if (error.isEmpty())
+                attachTo(draft, files.mid(1));
+            else
+                dropDraft(draft, error);
+        });
+        return;
+    }
+    const QJsonObject item{{QStringLiteral("AttachmentItem"),
+                            QJsonObject{{QStringLiteral("attachmentType"), QStringLiteral("file")},
+                                        {QStringLiteral("name"), file.name},
+                                        {QStringLiteral("size"), file.content.size()}}}};
+    ask("POST", mailPath(draft) + QLatin1String("/attachments/createUploadSession"),
+        QJsonDocument(item).toJson(QJsonDocument::Compact), failure,
+        [this, draft, files, failure](const QJsonObject &answer, const QString &error) {
+        const QUrl place(answer.value(QLatin1String("uploadUrl")).toString());
+        if (!error.isEmpty() || place.isEmpty() || !place.isValid()
+                || (place.scheme() != QLatin1String("https")
+                    && place.host() != Net::url(QStringLiteral("https://graph.microsoft.com")).host())) {
+            dropDraft(draft, error.isEmpty() ? failure : error);
+            return;
+        }
+        upload(draft, place, files, 0);
+    });
+}
+
+void MailBox::upload(const QString &draft, const QUrl &place, const QList<Mime::Attachment> &files,
+                     qsizetype from)
+{
+    const QByteArray &content = files.first().content;
+    if (from >= content.size()) {
+        attachTo(draft, files.mid(1));
+        return;
+    }
+    const QByteArray bytes = content.mid(from, piece);
+    // The address is only for this file. It says who one is, so no token goes there.
+    QNetworkRequest request = Net::request(place);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/octet-stream"));
+    request.setRawHeader("Content-Range", "bytes " + QByteArray::number(from) + '-'
+                         + QByteArray::number(from + bytes.size() - 1) + '/'
+                         + QByteArray::number(content.size()));
+    Net::send(&m_network, request, "PUT", bytes, this,
+              [this, draft, place, files, from](int status, const QByteArray &answer, QNetworkReply *) {
+        if (status < 200 || status >= 300)
+            dropDraft(draft, Net::errorText(status, answer, tr("The mail was not sent.")));
+        else
+            upload(draft, place, files, from + piece);
+    });
+}
+
+// It could not be sent, so it is not to be left among the drafts either.
+void MailBox::dropDraft(const QString &draft, const QString &error)
+{
+    ask("DELETE", mailPath(draft), {}, QString(),
+        [this, error](const QJsonObject &, const QString &) {
+        setBusy(false);
+        say(error);
+    });
+}
+
 void MailBox::refresh()
 {
     if (state() != QLatin1String("ready"))
@@ -691,6 +850,8 @@ void MailBox::listInbox(Imap *imap, qint64 validity, int count)
     if (count == 0) {
         m_messages.clear();
         emit messagesChanged();
+        m_flagged.clear();
+        emit flaggedChanged();
         imap->finish();
         return;
     }
@@ -717,10 +878,137 @@ void MailBox::listInbox(Imap *imap, qint64 validity, int count)
                     {QStringLiteral("subject"), Mime::text(header.value("subject"))},
                     {QStringLiteral("date"), mailDate(header.value("date"))},
                     {QStringLiteral("unread"), !flags.match(text).captured(1)
-                                                        .contains(QLatin1String("\\Seen"))}});
+                                                        .contains(QLatin1String("\\Seen"))},
+                    {QStringLiteral("flagged"), flags.match(text).captured(1)
+                                                        .contains(QLatin1String("\\Flagged"))}});
         }
         emit messagesChanged();
-        imap->finish();
+        listFlagged(imap, validity);
+    });
+}
+
+// In the same connection: the starred mail in the inbox, also the older ones.
+void MailBox::listFlagged(Imap *imap, qint64 validity)
+{
+    imap->command("UID SEARCH FLAGGED", tr("The starred mail could not be listed."),
+                  [this, imap, validity](const QList<Imap::Response> &answers) {
+        QList<QByteArray> uids;
+        for (const auto &answer : answers) {
+            if (answer.text.startsWith("* SEARCH"))
+                uids += answer.text.mid(8).simplified().split(' ');
+        }
+        uids.removeAll(QByteArray());
+        if (uids.isEmpty()) {
+            m_flagged.clear();
+            emit flaggedChanged();
+            imap->finish();
+            return;
+        }
+        // The newest hundred are enough.
+        uids = uids.mid(qMax<qsizetype>(0, uids.size() - 100));
+        imap->command("UID FETCH " + uids.join(',')
+                      + " (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])",
+                      tr("The starred mail could not be listed."),
+                      [this, imap, validity](const QList<Imap::Response> &found) {
+            static const QRegularExpression uid(QStringLiteral("\\bUID (\\d+)"));
+            m_flagged.clear();
+            for (const auto &answer : found) {
+                const auto id = uid.match(QString::fromLatin1(answer.text));
+                if (!id.hasMatch() || answer.literals.isEmpty())
+                    continue;
+                const auto header = Mime::headers(answer.literals.first());
+                m_flagged.prepend(QVariantMap{
+                        {QStringLiteral("ref"), QString::number(validity) + QLatin1Char(':')
+                                                + id.captured(1)},
+                        {QStringLiteral("from"), Mime::senderName(Mime::text(header.value("from")))},
+                        {QStringLiteral("subject"), Mime::text(header.value("subject"))},
+                        {QStringLiteral("date"), mailDate(header.value("date"))}});
+            }
+            emit flaggedChanged();
+            imap->finish();
+        });
+    });
+}
+
+bool MailBox::isFlagged(const QString &ref) const
+{
+    return std::any_of(m_flagged.cbegin(), m_flagged.cend(), [&ref](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("ref")).toString() == ref;
+    });
+}
+
+void MailBox::noteFlagged(const QString &ref, bool on)
+{
+    for (QVariant &entry : m_messages) {
+        QVariantMap message = entry.toMap();
+        if (message.value(QStringLiteral("ref")).toString() == ref) {
+            message.insert(QStringLiteral("flagged"), on);
+            entry = message;
+        }
+    }
+    emit messagesChanged();
+    if (m_message.value(QStringLiteral("ref")).toString() == ref) {
+        m_message.insert(QStringLiteral("flagged"), on);
+        emit messageChanged();
+    }
+    if (on == isFlagged(ref))
+        return;
+    if (on) {
+        // What is known of it, from the list or from the open one.
+        QVariantMap known = m_message.value(QStringLiteral("ref")).toString() == ref
+                ? m_message : QVariantMap();
+        for (const QVariant &entry : std::as_const(m_messages)) {
+            if (entry.toMap().value(QStringLiteral("ref")).toString() == ref)
+                known = entry.toMap();
+        }
+        m_flagged.prepend(QVariantMap{{QStringLiteral("ref"), ref},
+                                      {QStringLiteral("from"), Mime::senderName(
+                                               known.value(QStringLiteral("from")).toString())},
+                                      {QStringLiteral("subject"), known.value(QStringLiteral("subject"))},
+                                      {QStringLiteral("date"), known.value(QStringLiteral("date"))}});
+    } else {
+        m_flagged.removeIf([&ref](const QVariant &entry) {
+            return entry.toMap().value(QStringLiteral("ref")).toString() == ref;
+        });
+    }
+    emit flaggedChanged();
+}
+
+void MailBox::setFlagged(const QString &ref, bool on)
+{
+    if (state() != QLatin1String("ready") || ref.isEmpty())
+        return;
+    const QString failure = m_auth ? tr("The flag could not be changed.")
+                                   : tr("The star could not be changed.");
+    if (m_auth) {
+        setBusy(true);
+        ask("PATCH", mailPath(ref),
+            on ? "{\"flag\":{\"flagStatus\":\"flagged\"}}" : "{\"flag\":{\"flagStatus\":\"notFlagged\"}}",
+            failure, [this, ref, on](const QJsonObject &, const QString &error) {
+            setBusy(false);
+            if (error.isEmpty())
+                noteFlagged(ref, on);
+            else
+                say(error);
+        });
+        return;
+    }
+    const qint64 version = ref.section(QLatin1Char(':'), 0, 0).toLongLong();
+    bool number = false;
+    const qint64 uid = ref.section(QLatin1Char(':'), 1).toLongLong(&number);
+    if (!number || uid <= 0)
+        return;
+    withInbox([this, ref, on, version, uid, failure](Imap *imap, qint64 validity, int) {
+        if (validity != version) {
+            imap->fail(tr("That mail is no longer in the inbox."));
+            return;
+        }
+        imap->command("UID STORE " + QByteArray::number(uid) + (on ? " +" : " -")
+                      + "FLAGS.SILENT (\\Flagged)", failure,
+                      [this, imap, ref, on](const QList<Imap::Response> &) {
+            imap->finish();
+            noteFlagged(ref, on);
+        });
     });
 }
 
@@ -769,6 +1057,7 @@ void MailBox::open(const QString &ref)
                 {QStringLiteral("subject"), Mime::text(header.value("subject"))},
                 {QStringLiteral("date"), mailDate(header.value("date"))},
                 {QStringLiteral("messageId"), QString::fromUtf8(header.value("message-id"))},
+                {QStringLiteral("flagged"), isFlagged(ref)},
                 {QStringLiteral("text"), Mime::body(raw)}};
             emit messageChanged();
             // It has been read.
@@ -776,6 +1065,100 @@ void MailBox::open(const QString &ref)
                           [this, imap, ref](const QList<Imap::Response> &) {
                 markRead(ref);
                 imap->finish();
+            });
+        });
+    });
+}
+
+void MailBox::forgetMail(const QString &ref)
+{
+    m_messages.removeIf([&ref](const QVariant &entry) {
+        return entry.toMap().value(QStringLiteral("ref")).toString() == ref;
+    });
+    emit messagesChanged();
+    if (m_message.value(QStringLiteral("ref")).toString() == ref) {
+        m_message.clear();
+        emit messageChanged();
+    }
+    say(tr("The mail is in the trash."));
+    emit removed(ref);
+}
+
+void MailBox::remove(const QString &ref)
+{
+    if (state() != QLatin1String("ready") || ref.isEmpty())
+        return;
+    const QString failure = tr("The mail could not be put in the trash.");
+    say(QString());
+    if (m_auth) {
+        setBusy(true);
+        ask("POST", mailPath(ref) + QLatin1String("/move"), "{\"destinationId\":\"deleteditems\"}",
+            failure, [this, ref](const QJsonObject &, const QString &error) {
+            setBusy(false);
+            if (error.isEmpty())
+                forgetMail(ref);
+            else
+                say(error);
+        });
+        return;
+    }
+    const qint64 version = ref.section(QLatin1Char(':'), 0, 0).toLongLong();
+    bool number = false;
+    const qint64 uid = ref.section(QLatin1Char(':'), 1).toLongLong(&number);
+    if (!number || uid <= 0)
+        return;
+    withInbox([this, ref, version, uid, failure](Imap *imap, qint64 validity, int) {
+        if (validity != version) {
+            imap->fail(tr("That mail is no longer in the inbox."));
+            return;
+        }
+        const QByteArray id = QByteArray::number(uid);
+        imap->command("CAPABILITY", failure, [this, imap, id, ref, failure](
+                                                      const QList<Imap::Response> &abilities) {
+            QByteArray can;
+            for (const auto &answer : abilities)
+                can += ' ' + answer.text.toUpper() + ' ';
+            // The trash has a name of its own in each service and language, and is
+            // marked \Trash.
+            imap->command("LIST \"\" \"*\"", failure, [this, imap, id, ref, failure, can](
+                                                        const QList<Imap::Response> &folders) {
+                static const QRegularExpression line(
+                        QStringLiteral("^\\* LIST \\(([^)]*)\\) (?:\"[^\"]*\"|NIL) (.+)$"),
+                        QRegularExpression::CaseInsensitiveOption);
+                QByteArray trash;
+                for (const auto &folder : folders) {
+                    const auto found = line.match(QString::fromUtf8(folder.text));
+                    if (!found.hasMatch()
+                            || !found.captured(1).contains(QLatin1String("\\Trash"), Qt::CaseInsensitive))
+                        continue;
+                    const QString name = found.captured(2).trimmed();
+                    // A long name comes on its own, as a literal.
+                    trash = name.startsWith(QLatin1Char('{')) && !folder.literals.isEmpty()
+                            ? quoted(QString::fromUtf8(folder.literals.first())) : name.toUtf8();
+                    break;
+                }
+                if (trash.isEmpty()) {
+                    imap->fail(failure);
+                    return;
+                }
+                const auto gone = [this, imap, ref](const QList<Imap::Response> &) {
+                    imap->finish();
+                    forgetMail(ref);
+                };
+                if (can.contains(" MOVE ")) {
+                    imap->command("UID MOVE " + id + ' ' + trash, failure, gone);
+                    return;
+                }
+                // Without MOVE: a copy in the trash, and the one in the inbox taken away.
+                const bool one = can.contains(" UIDPLUS ");
+                imap->command("UID COPY " + id + ' ' + trash, failure,
+                              [=](const QList<Imap::Response> &) {
+                    imap->command("UID STORE " + id + " +FLAGS.SILENT (\\Deleted)", failure,
+                                  [=](const QList<Imap::Response> &) {
+                        imap->command(one ? "UID EXPUNGE " + id : QByteArray("EXPUNGE"), failure,
+                                      gone);
+                    });
+                });
             });
         });
     });
@@ -789,8 +1172,21 @@ void MailBox::close()
     emit messageChanged();
 }
 
+// The services count a mail as it is sent, which is a third more than its files: 20 MB
+// for Apple, and 25 for the others.
+qint64 MailBox::mostAttached() const
+{
+    return (m_provider == QLatin1String("icloudmail") ? 14 : 18) * qint64(1000000);
+}
+
+qint64 MailBox::fileSize(const QString &path) const
+{
+    const QFileInfo file(path);
+    return file.isFile() && file.isReadable() ? file.size() : -1;
+}
+
 void MailBox::send(const QString &to, const QString &subject, const QString &text,
-                   const QString &inReplyTo)
+                   const QString &inReplyTo, const QStringList &files)
 {
     if (state() != QLatin1String("ready"))
         return;
@@ -799,12 +1195,33 @@ void MailBox::send(const QString &to, const QString &subject, const QString &tex
         say(tr("Write an e-mail address to send to."));
         return;
     }
+    // They may have been changed or removed since they were chosen.
+    QList<Mime::Attachment> attached;
+    qint64 size = 0;
+    for (const QString &path : files) {
+        QFile file(path);
+        const QString name = QFileInfo(path).fileName();
+        if (!QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly)) {
+            say(tr("“%1” is not there any more.").arg(name));
+            return;
+        }
+        size += file.size();
+        if (size > mostAttached()) {
+            say(tr("The files are too large to send."));
+            return;
+        }
+        attached.append({name, file.readAll()});
+    }
     say(tr("Sending..."));
     setBusy(true);
     const QString from = address();
-    const QByteArray message = Mime::compose(from, recipients, subject, text, inReplyTo);
+    const QByteArray message = Mime::compose(from, recipients, subject, text, inReplyTo, attached);
     if (m_auth) {
-        sendOutlook(message);
+        // It goes as base64, which is a third larger.
+        if (!attached.isEmpty() && message.size() / 3 * 4 > largestRequest)
+            sendInPieces(Mime::compose(from, recipients, subject, text, inReplyTo), attached);
+        else
+            sendOutlook(message);
         return;
     }
     QByteArray plain;

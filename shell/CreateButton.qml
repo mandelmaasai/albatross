@@ -7,10 +7,12 @@ Rectangle {
     id: button
 
     property alias text: label.text
+    // A white picture in place of the plus. Without text, the button is only that.
+    property url picture
 
     signal clicked()
 
-    implicitWidth: 200
+    implicitWidth: label.text === "" ? 76 : 200
     implicitHeight: 48
     radius: 24
     // Darker under the pointer.
@@ -43,8 +45,15 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 12
 
+        Image {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: button.picture.toString() !== ""
+            source: button.picture
+            sourceSize: Qt.size(28, 28)
+        }
         // A plus with round ends.
         Item {
+            visible: button.picture.toString() === ""
             width: 20
             height: 20
             anchors.verticalCenter: parent.verticalCenter
@@ -67,6 +76,7 @@ Rectangle {
         Text {
             id: label
 
+            visible: text !== ""
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             color: Theme.onDark

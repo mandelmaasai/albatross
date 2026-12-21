@@ -31,6 +31,8 @@ Settings {
     // that none gets the id of one that was removed. See Mails.
     property string mailAccounts: "[]"
     property int mailMade: 0
+    // What mail can be ended with, the same for all the accounts.
+    property string signature: ""
     // From when there was one account for each service. Mails takes them over.
     property bool gmail: false
     property bool outlook: false

@@ -725,6 +725,34 @@ Not tried with the real Steam, which needs an x86 computer. To try there: that i
 
 **Tried 2026-12-21 in the developer's virtual machine, with a work account:** Outlook and OneDrive work. An administrator had to approve Albatross once for the organisation first, as is normal for mail. Dropbox works too, with access to the whole Dropbox (an app registered for "App folder" only shows a folder of its own, and that choice cannot be changed afterwards). So does the button back to Albatross. Not tried: a private Microsoft account.
 
+## 2026-12-21: Stars and flags are On Deck, and more on email accounts
+
+| Decision | Why |
+|---|---|
+| A mail that is starred (Gmail, iCloud Mail, Yahoo Mail) or flagged (Outlook) is on deck, with the picture of the service and a small circle with the star or the flag. It comes there also when it was marked in the phone or on the web page, and goes when the mark is taken away. Taken off or ticked off in On Deck, the mark is taken away at the service too | The developer's wish: one place for what is to be dealt with, whichever device it was marked on |
+| In an email the button **On Deck** became **Star** (or **Flag** in Outlook) | One way of putting a mail on deck, which is seen in the phone as well. Mail put on deck before stays as it was |
+| For Gmail, iCloud Mail and Yahoo Mail, the starred mail in the inbox is shown; one that is starred and archived is not. For Outlook, flagged mail in every folder | The inbox is what Albatross opens. Outlook can be asked about all folders in one request |
+| Albatross looks every 5 minutes for every account, also when its notices are off, but then tells nothing | Otherwise what is starred in the phone would not come to On Deck. **Open question for the developer:** a way to turn the looking off? |
+| An email account that is removed takes its stars and flags off On Deck, and leaves them at the service | They cannot be followed any longer |
+| **Remove** next to the star puts the mail in the service's own trash, where it can be taken back from. It does not ask first | Nothing is lost, and it is what the services do |
+| In Settings, three dots by an account open **Rename**, **Sign in again** and **Remove** | The developer's design. Signing in again keeps the name, the tab and what is on deck; a wrong password changes nothing |
+| In Emails: a gear instead of the word Settings, a green button with a pen for a new mail, and arrows in a circle for fetching again | The developer's wish |
+
+**Not tried with real accounts.**
+
+## 2026-12-21: Files and a signature in a mail
+
+| Decision | Why |
+|---|---|
+| A clip, **Attach**, in the window for a new mail opens a window to choose files in: the computer and the cloud drives that are signed in to, as in Diggy. Several can be chosen, also from different folders | The developer's wish |
+| A file from a cloud drive is fetched when **Attach** is pressed, into a folder in `/tmp` that is emptied when the mail is sent or given up | A mail needs the file itself, and the copy is of no use afterwards |
+| Files can be 18 MB together, and 14 MB for iCloud Mail | The services count a mail as it is sent, which is a third larger than its files: 25 MB at Google, Yahoo and Microsoft, 20 MB at Apple. A mail that is too large is turned away after it has been sent |
+| Outlook sends a mail with large files in Microsoft's other way: as a draft, which gets the files one by one, those of 3 MB or more in pieces, and is then sent. If it does not work, the draft is removed | Microsoft takes at most 4 MB in one request. The mail would otherwise be stuck among the drafts |
+| **Signature** puts the signature where one writes, on lines of its own, and takes it away if pressed again. With no signature yet, it offers to go to Settings, and the mail stays open | The developer's design: the signature is written under Settings, Emails |
+| One signature for all the accounts | The developer asked for "the signature". One for each account can come later, if work and private mail need different ones |
+
+**Not tried with real accounts.**
+
 ## 2026-12-21: Email accounts are added in Settings, and each has a name
 
 | Decision | Why |
@@ -739,3 +767,18 @@ Not tried with the real Steam, which needs an x86 computer. To try there: that i
 | Gmail and Outlook from before are taken over as accounts with those names, still signed in | Nobody should have to sign in again |
 
 **Not tried with real accounts:** Gmail, iCloud Mail, Yahoo Mail and a private Microsoft account. The servers of Apple, Yahoo and Google were greeted and offer the way of signing in that is used.
+
+
+## 2026-12-21: Show in folder opens Diggy
+
+| Decision | Reason |
+|---|---|
+| The shell takes the name `org.freedesktop.FileManager1` on the session bus (`shell/src/showinfolder.cpp`) and answers `ShowItems`, `ShowFolders` and `ShowItemProperties` by opening Diggy in the folder, with the file chosen. When another program is in front, Albatross comes in front of it | **Show in folder** in the downloads of Firefox did nothing: Firefox asks for this name first, and when nobody has it, opens the folder with the program for folders, and there is none. It is the same way as the window for Open and Save, with Qt D-Bus, so nothing new is installed |
+| Only the first file is shown, and only one on this computer that is there. Properties are shown as the file | Diggy shows one place at a time and has no window for properties |
+
+## 2026-12-21: The mark in the half circle and on the film
+
+| Decision | Reason |
+|---|---|
+| The half circle on the home screen has the round mark in Nordic Pine in its middle, 54 pixels, in place of "albatross" written out. `wordmark.svg` is gone | The developer asked for it. The half circle was made smaller, and the mark is clear of the name and the date written along its edge |
+| The film on the login screen has the mark in Winter Night at half strength in its upper left corner, 7 % of the screen's height, laid over the film by the login screen. It comes and goes with the film | The developer asked for a watermark. Winter Night shows both on the white of the first second and on the sky; Snow Light and Nordic Pine are lost on the white. Laid over the film, it needs no new film |

@@ -33,6 +33,7 @@ const inside = [
     { name: "Cloud drives", topic: "Diggy" },
     { name: "Storage", topic: "Diggy" },
     { name: "Email accounts", topic: "Emails" },
+    { name: "Signature", topic: "Emails" },
     { name: "Chats", topic: "Squid" },
     { name: "Flathub", topic: "App stores" },
     { name: "Debian packages", topic: "App stores" },

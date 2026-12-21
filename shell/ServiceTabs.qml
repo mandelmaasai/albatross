@@ -51,7 +51,8 @@ FocusScope {
     property string marked: ""
 
     signal homeClicked()
-    signal settingsClicked()
+    // To Settings, and to the block there with this title unless it is empty.
+    signal settingsClicked(string block)
     // A service has more unread than before: {key, name, icon, ...} as in chats.js.
     signal grew(var service, int count)
 
@@ -295,16 +296,19 @@ FocusScope {
         }
     }
 
-    BarButton {
+    // A gear, as Settings has on the home screen.
+    ToolButton {
         id: cornerButton
 
         objectName: "cornerSettings"
         anchors.right: parent.right
         anchors.rightMargin: 8
-        y: 8
+        anchors.verticalCenter: heading.verticalCenter
+        implicitWidth: 52
+        implicitHeight: 52
         visible: tabbed.cornerSettings
-        text: "Settings"
-        onClicked: tabbed.settingsClicked()
+        icon: "images/gear.svg"
+        onClicked: tabbed.settingsClicked("")
     }
 
     BarButton {
@@ -405,6 +409,7 @@ FocusScope {
                         // The type differs from service to service.
                         // qmllint disable missing-property
                         item.service = key
+                        item.settingsAsked?.connect(block => tabbed.settingsClicked(block))
                         if (tabbed.wantedItems[key]) {
                             item.show(tabbed.wantedItems[key])
                             delete tabbed.wantedItems[key]
@@ -450,7 +455,7 @@ FocusScope {
                 objectName: "openSettings"
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: "Open Settings"
-                onClicked: tabbed.settingsClicked()
+                onClicked: tabbed.settingsClicked("")
             }
         }
     }

@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "mail.js" as Mail
+import "paths.js" as Paths
 
 // Emails's own view of an email account: the inbox, reading and writing.
 FocusScope {
@@ -12,10 +14,18 @@ FocusScope {
     property var wanted: null
     readonly property bool ready: box.state === "ready"
     readonly property bool opened: box.message.ref !== undefined
+    // A star in Gmail, iCloud and Yahoo, a flag in Outlook. What is marked is on deck.
+    readonly property bool star: (Mail.find(box.provider)?.mark ?? "star") === "star"
     property bool listed: false
 
+    // The user wants to write a signature, which is done in Settings.
+    signal settingsAsked(string block)
+
     function enter() {
-        if (ready)
+        // A mail was being written when Emails was left.
+        if (compose.visible)
+            compose.enter()
+        else if (ready)
             list.forceActiveFocus()
         else
             signIn.enter()
@@ -86,6 +96,14 @@ FocusScope {
                 list.forceActiveFocus()
         }
         onBackAsked: SigningIn.backAsked("mail", account)
+        onFlaggedChanged: Deck.syncMail(client.service, box.flagged)
+        // It may also have been on deck. The mark goes into the trash with it.
+        onRemoved: ref => {
+            const kept = Deck.entry("mail", client.service, ref)
+            if (kept)
+                Deck.remove(kept.id, true)
+            list.forceActiveFocus()
+        }
         onSent: {
             compose.clear()
             list.forceActiveFocus()
@@ -95,6 +113,28 @@ FocusScope {
             if (replyButton.wanted && box.message.ref !== undefined) {
                 replyButton.wanted = false
                 replyButton.forceActiveFocus()
+            }
+        }
+    }
+
+    // Taken off in On Deck, where MailWatch tells the service.
+    Connections {
+        target: Deck
+
+        function onLetGo(account, ref) {
+            if (account === client.service)
+                box.noteFlagged(ref, false)
+        }
+    }
+
+    // Signed in to again in Settings.
+    Connections {
+        target: Mails
+
+        function onRenewed(key) {
+            if (key === client.service) {
+                client.listed = false
+                box.reload()
             }
         }
     }
@@ -120,15 +160,23 @@ FocusScope {
             y: 6
             spacing: 8
 
-            BarButton {
+            CreateButton {
                 objectName: "newMail"
-                text: "New mail"
+                picture: "images/editor/compose.svg"
                 onClicked: compose.write("", "", "", "")
+                Keys.onRightPressed: refreshButton.forceActiveFocus()
+                Keys.onDownPressed: list.forceActiveFocus()
             }
-            BarButton {
+            ToolButton {
+                id: refreshButton
+
                 objectName: "refreshMail"
-                text: "Refresh"
+                anchors.verticalCenter: parent.verticalCenter
+                implicitWidth: 48
+                implicitHeight: 48
+                icon: "images/editor/refresh.svg"
                 onClicked: box.refresh()
+                Keys.onDownPressed: list.forceActiveFocus()
             }
         }
         Text {
@@ -218,15 +266,23 @@ FocusScope {
                     anchors.right: parent.right
                     anchors.rightMargin: 10
                     y: 12
-                    text: (Deck.entry("mail", client.service, row.modelData.ref) ? "✓  " : "")
-                          + client.when(row.modelData.date)
+                    text: client.when(row.modelData.date)
                     color: Theme.muted
                     font.pixelSize: 13
+                }
+                Image {
+                    objectName: "marked-" + row.modelData.subject
+                    anchors.right: parent.right
+                    anchors.rightMargin: 10
+                    y: 34
+                    visible: row.modelData.flagged === true
+                    source: client.star ? "images/badges/star.svg" : "images/badges/flag.svg"
+                    sourceSize: Qt.size(18, 18)
                 }
                 Text {
                     x: 26
                     y: 34
-                    width: parent.width - x - 10
+                    width: parent.width - x - (row.modelData.flagged ? 36 : 10)
                     elide: Text.ElideRight
                     text: row.modelData.subject || "(no subject)"
                     textFormat: Text.PlainText
@@ -305,17 +361,33 @@ FocusScope {
                         Keys.onRightPressed: deckButton.forceActiveFocus()
                         Keys.onDownPressed: body.forceActiveFocus()
                     }
+                    // Marked at the service, and so on deck.
                     BarButton {
                         id: deckButton
 
-                        objectName: "mailDeck"
-                        picture: "images/apps/ondeck.svg"
-                        text: client.opened && Deck.entry("mail", client.service, box.message.ref)
-                              ? "Take off deck" : "On Deck"
-                        onClicked: Deck.toggle({ kind: "mail", service: client.service,
-                                                 ref: box.message.ref,
-                                                 title: box.message.subject || "(no subject)" })
+                        readonly property bool marked: box.message.flagged === true
+
+                        objectName: "mailMark"
+                        picture: client.star ? "images/badges/star.svg" : "images/badges/flag.svg"
+                        checked: marked
+                        enabled: !box.busy
+                        text: client.star ? (marked ? "Starred" : "Star")
+                                          : (marked ? "Flagged" : "Flag")
+                        onClicked: box.setFlagged(box.message.ref, !marked)
                         Keys.onLeftPressed: replyButton.forceActiveFocus()
+                        Keys.onRightPressed: trashButton.forceActiveFocus()
+                        Keys.onDownPressed: body.forceActiveFocus()
+                    }
+                    // To the trash of the service, where it can be taken back from.
+                    BarButton {
+                        id: trashButton
+
+                        objectName: "trashMail"
+                        danger: true
+                        enabled: !box.busy
+                        text: "Remove"
+                        onClicked: box.remove(box.message.ref)
+                        Keys.onLeftPressed: deckButton.forceActiveFocus()
                         Keys.onDownPressed: body.forceActiveFocus()
                     }
                 }
@@ -373,11 +445,87 @@ FocusScope {
         id: compose
 
         property string inReplyTo
+        // The files that go with it, as {path, name, size}.
+        property var files: []
+        // What is wrong with the files, or empty.
+        property string problem: ""
+        readonly property real filesSize: files.reduce((sum, file) => sum + file.size, 0)
+        readonly property string signature: Prefs.signature.trim()
+        // Where the signature is in the text, or -1.
+        readonly property int signedAt: signature === "" ? -1
+                : ("\n" + textArea.text + "\n").indexOf("\n" + signature + "\n")
+
+        function enter() {
+            const files = attaching.item as AttachSheet
+            if (files?.visible)
+                files.forceActiveFocus()
+            else if (noSignature.visible)
+                noSignature.enter()
+            else if (toField.text === "")
+                toField.forceActiveFocus()
+            else
+                textArea.forceActiveFocus()
+        }
+
+        // Puts the signature where the writing is, on lines of its own: in an answer above
+        // what is answered. Pressed again, it is taken away.
+        function sign() {
+            if (signature === "") {
+                noSignature.visible = true
+                noSignature.enter()
+                return
+            }
+            if (signedAt >= 0) {
+                textArea.remove(signedAt, signedAt + signature.length)
+            } else {
+                const at = textArea.cursorPosition
+                const before = textArea.text.substring(0, at)
+                const after = textArea.text.substring(at)
+                const above = before === "" || before.endsWith("\n\n") ? ""
+                        : before.endsWith("\n") ? "\n" : "\n\n"
+                textArea.insert(at, above + signature
+                                + (after === "" || after.startsWith("\n") ? "" : "\n"))
+                textArea.cursorPosition = at + above.length + signature.length
+            }
+            textArea.forceActiveFocus()
+        }
+
+        function attach() {
+            problem = ""
+            attaching.active = true
+            const sheet = attaching.item as AttachSheet
+            sheet.begin(box.mostAttached - filesSize)
+        }
+
+        function addFiles(paths) {
+            const all = files.slice()
+            for (const path of paths) {
+                const size = box.fileSize(path)
+                const name = path.substring(path.lastIndexOf("/") + 1)
+                if (all.some(file => file.path === path))
+                    continue
+                if (size < 0)
+                    problem = "“" + name + "” could not be read."
+                else if (all.reduce((sum, file) => sum + file.size, size) > box.mostAttached)
+                    problem = "“" + name + "” is too large. Files can be "
+                            + Paths.sizeText(box.mostAttached) + " together."
+                else
+                    all.push({ path: path, name: name, size: size })
+            }
+            files = all
+        }
+
+        function removeFile(path) {
+            problem = ""
+            files = files.filter(file => file.path !== path)
+            attachButton.forceActiveFocus()
+        }
 
         // Opens the form. A mail that was begun and not sent is still there,
         // unless this one answers another.
         function write(to, subject, text, answered) {
-            if (to !== "" || (toField.text === "" && textArea.text === "")) {
+            if (to !== "" || (toField.text === "" && textArea.text === "" && files.length === 0)) {
+                forgetFiles()
                 toField.text = to
                 subjectField.text = subject
                 textArea.text = text
@@ -392,8 +540,16 @@ FocusScope {
             }
         }
 
+        function forgetFiles() {
+            files = []
+            problem = ""
+            const sheet = attaching.item as AttachSheet
+            sheet?.dropCopies()
+        }
+
         function clear() {
             visible = false
+            forgetFiles()
             toField.text = ""
             subjectField.text = ""
             textArea.text = ""
@@ -403,7 +559,7 @@ FocusScope {
         objectName: "compose"
         title: "Write a mail"
         panelWidth: 720
-        panelHeight: 560
+        panelHeight: 620
         onDismissed: {
             visible = false
             list.forceActiveFocus()
@@ -427,7 +583,7 @@ FocusScope {
         Rectangle {
             y: 116
             width: parent.width
-            height: parent.height - y - 58
+            height: attached.y - y - 8
             radius: 8
             color: Theme.panel
             border.color: textArea.activeFocus ? Theme.focus : Theme.edge
@@ -455,7 +611,7 @@ FocusScope {
                     color: Theme.text
                     font.pixelSize: 17
                     KeyNavigation.priority: KeyNavigation.BeforeItem
-                    KeyNavigation.tab: sendButton
+                    KeyNavigation.tab: fileRow.count > 0 ? fileRow.itemAt(0) : attachButton
                     KeyNavigation.backtab: subjectField
                     onCursorRectangleChanged: {
                         const at = cursorRectangle
@@ -467,16 +623,164 @@ FocusScope {
                 }
             }
         }
+        // The files that go with it. Two rows are seen at once.
+        Flickable {
+            id: attached
+
+            anchors.bottom: composeNotice.top
+            anchors.bottomMargin: 8
+            width: parent.width
+            height: compose.files.length === 0 ? 0 : Math.min(96, chips.height)
+            clip: true
+            contentHeight: chips.height
+            boundsBehavior: Flickable.StopAtBounds
+
+            Flow {
+                id: chips
+
+                width: parent.width
+                spacing: 8
+
+                Repeater {
+                    id: fileRow
+
+                    model: compose.files
+
+                    delegate: Rectangle {
+                        id: chip
+
+                        required property var modelData
+                        required property int index
+
+                        objectName: "attached-" + modelData.name
+                        width: (chips.width - 8) / 2
+                        height: 44
+                        radius: 8
+                        color: Theme.accentSoft
+                        border.color: Theme.focus
+                        border.width: activeFocus ? 3 : 0
+                        activeFocusOnTab: true
+                        onActiveFocusChanged: {
+                            if (activeFocus)
+                                attached.contentY = Math.max(0, Math.min(y, attached.contentHeight
+                                                                            - attached.height))
+                        }
+
+                        Keys.onPressed: event => {
+                            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                                    || event.key === Qt.Key_Space || event.key === Qt.Key_Delete
+                                    || event.key === Qt.Key_Backspace) {
+                                if (!event.isAutoRepeat)
+                                    compose.removeFile(modelData.path)
+                            } else if (event.key === Qt.Key_Left && index > 0) {
+                                fileRow.itemAt(index - 1).forceActiveFocus()
+                            } else if (event.key === Qt.Key_Right && index < fileRow.count - 1) {
+                                fileRow.itemAt(index + 1).forceActiveFocus()
+                            } else if (event.key === Qt.Key_Up) {
+                                (fileRow.itemAt(index - 2) ?? textArea).forceActiveFocus()
+                            } else if (event.key === Qt.Key_Down) {
+                                (fileRow.itemAt(index + 2) ?? attachButton).forceActiveFocus()
+                            } else {
+                                return
+                            }
+                            event.accepted = true
+                        }
+
+                        Image {
+                            x: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: Paths.fileIcon(chip.modelData.name)
+                            sourceSize: Qt.size(28, 28)
+                        }
+                        Text {
+                            x: 46
+                            width: parent.width - x - fileSize.width - cross.width - 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            elide: Text.ElideMiddle
+                            text: chip.modelData.name
+                            textFormat: Text.PlainText
+                            color: Theme.text
+                            font.pixelSize: 16
+                        }
+                        Text {
+                            id: fileSize
+
+                            anchors.right: cross.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Paths.sizeText(chip.modelData.size)
+                            color: Theme.muted
+                            font.pixelSize: 14
+                        }
+                        // Takes the file out of the mail, not off the computer.
+                        Item {
+                            id: cross
+
+                            objectName: "detach-" + chip.modelData.name
+                            anchors.right: parent.right
+                            width: 44
+                            height: parent.height
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "✕"
+                                color: crossArea.containsMouse || chip.activeFocus ? Theme.danger
+                                                                                   : Theme.label
+                                font.pixelSize: 17
+                            }
+                            MouseArea {
+                                id: crossArea
+
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: compose.removeFile(chip.modelData.path)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Text {
-            anchors.left: parent.left
-            anchors.right: buttons.left
-            anchors.rightMargin: 12
-            anchors.verticalCenter: buttons.verticalCenter
+            id: composeNotice
+
+            objectName: "composeNotice"
+            anchors.bottom: buttons.top
+            anchors.bottomMargin: 8
+            width: parent.width
+            height: text === "" ? 0 : 22
+            verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            text: box.notice
+            text: compose.problem || box.notice
             textFormat: Text.PlainText
-            color: Theme.text
+            color: compose.problem !== "" ? Theme.danger : Theme.text
             font.pixelSize: 15
+        }
+        Row {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                id: attachButton
+
+                objectName: "attachFile"
+                picture: "images/editor/clip.svg"
+                text: "Attach"
+                onClicked: compose.attach()
+                Keys.onUpPressed: (fileRow.itemAt(fileRow.count - 1) ?? textArea).forceActiveFocus()
+                Keys.onRightPressed: signButton.forceActiveFocus()
+            }
+            BarButton {
+                id: signButton
+
+                objectName: "signMail"
+                picture: "images/editor/signature.svg"
+                checked: compose.signedAt >= 0
+                text: "Signature"
+                onClicked: compose.sign()
+                Keys.onUpPressed: (fileRow.itemAt(fileRow.count - 1) ?? textArea).forceActiveFocus()
+                Keys.onLeftPressed: attachButton.forceActiveFocus()
+                Keys.onRightPressed: discardButton.forceActiveFocus()
+            }
         }
         Row {
             id: buttons
@@ -486,8 +790,13 @@ FocusScope {
             spacing: 8
 
             BarButton {
+                id: discardButton
+
                 objectName: "discardMail"
                 text: "Discard"
+                Keys.onUpPressed: textArea.forceActiveFocus()
+                Keys.onLeftPressed: signButton.forceActiveFocus()
+                Keys.onRightPressed: sendButton.forceActiveFocus()
                 onClicked: {
                     compose.clear()
                     list.forceActiveFocus()
@@ -500,8 +809,84 @@ FocusScope {
                 enabled: !box.busy
                 checked: true
                 text: "Send"
-                onClicked: box.send(toField.text, subjectField.text, textArea.text,
-                                    compose.inReplyTo)
+                onClicked: {
+                    compose.problem = ""
+                    box.send(toField.text, subjectField.text, textArea.text, compose.inReplyTo,
+                             compose.files.map(file => file.path))
+                }
+                Keys.onUpPressed: textArea.forceActiveFocus()
+                Keys.onLeftPressed: discardButton.forceActiveFocus()
+            }
+        }
+    }
+
+    // Made the first time that something is attached, and then kept: it has the copies
+    // of files from cloud drives until the mail is sent.
+    Loader {
+        id: attaching
+
+        anchors.fill: parent
+        z: 20
+        active: false
+        sourceComponent: AttachSheet {
+            onPicked: paths => {
+                compose.addFiles(paths)
+                attachButton.forceActiveFocus()
+            }
+            onDismissed: attachButton.forceActiveFocus()
+        }
+    }
+
+    Sheet {
+        id: noSignature
+
+        function enter() {
+            toSettings.forceActiveFocus()
+        }
+
+        function close() {
+            visible = false
+            signButton.forceActiveFocus()
+        }
+
+        objectName: "noSignature"
+        title: "You have no signature yet"
+        panelWidth: 560
+        panelHeight: 240
+        onDismissed: close()
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "A signature is what you end your mail with, such as your name and phone number. "
+                  + "You write it in Settings. Your mail stays here."
+            color: Theme.text
+            font.pixelSize: 17
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                id: notNow
+
+                objectName: "noSignatureCancel"
+                text: "Cancel"
+                onClicked: noSignature.close()
+                Keys.onRightPressed: toSettings.forceActiveFocus()
+            }
+            BarButton {
+                id: toSettings
+
+                objectName: "noSignatureSettings"
+                primary: true
+                text: "Open Settings"
+                onClicked: {
+                    noSignature.visible = false
+                    client.settingsAsked("Signature")
+                }
+                Keys.onLeftPressed: notNow.forceActiveFocus()
             }
         }
     }

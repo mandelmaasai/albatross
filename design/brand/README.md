@@ -36,7 +36,7 @@ Rules:
 
 - Keep free space around the logo of at least a quarter of the circle's width.
 - The mark is at least 24 pixels wide, the whole logo at least 160.
-- "albatross" alone (`shell/images/wordmark.svg`, Snow Light) is only for the foot of the circle on the home screen, where the mark would be too small.
+- The film on the login screen has the Winter Night mark (`shell/images/watermark.svg`) at half strength in its upper left corner, as a watermark.
 - Do not stretch, turn, outline or shade it, and do not put it in a box.
 - Only the Aurora and Granite marks have a soft fade, from light at the top to the full colour at the bottom. Below 48 pixels, use a flat mark.
 - The wood and stone surfaces in the first sketch are for printed and large pictures only. The interface uses flat colours: they cost nothing to draw.
@@ -156,7 +156,7 @@ The six colours are named in `shell/Theme.qml` (`pine`, `aurora`, `granite`, `ni
 | The circle around it, the progress circle and the update bar | Winter Night |
 | The circle closing while the button is held, and the bar in the strip of other programs | Aurora Green |
 | The login screen | Winter Night, with the whole logo |
-| The foot of the circle on the home screen | Winter Night, with "albatross" in Snow Light |
+| The foot of the circle on the home screen | Winter Night, with the mark in Nordic Pine in the middle |
 | The home screen without a picture | Granite Blue |
 | The ten colours for groups, categories and profile pictures, and the parts of the disk in Settings | The colours for telling things apart, above |
 
@@ -164,6 +164,6 @@ Chosen (dark green fill) and highlighted (a thick ring in a lighter green) are t
 
 ## Making the files again
 
-The pictures here, and the logo in `shell/images` (`bird.svg`, `logo.svg`, `wordmark.svg`), are made by `make.py` from the shapes and colours written in it, and from `shell/fonts/Poppins-Regular.ttf`. It needs fontTools (`pip install fonttools`):
+The pictures here, and the logo in `shell/images` (`bird.svg`, `logo.svg`, `watermark.svg`), are made by `make.py` from the shapes and colours written in it, and from `shell/fonts/Poppins-Regular.ttf`. It needs fontTools (`pip install fonttools`):
 
     python3 design/brand/make.py

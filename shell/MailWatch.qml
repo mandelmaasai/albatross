@@ -30,9 +30,31 @@ Item {
         signal fresh(var mails)
         signal begun()
 
+        // Also when notices are off: what is starred or flagged is to be on deck.
         function look() {
-            if (box.wanted && box.state === "ready" && !box.busy)
+            if (box.state === "ready" && !box.busy)
                 box.refresh()
+        }
+
+        onFlaggedChanged: Deck.syncMail(box.account, box.flagged)
+
+        // Signed in to again in Settings.
+        readonly property Connections renewal: Connections {
+            target: Mails
+
+            function onRenewed(key) {
+                if (key === box.account)
+                    box.reload()
+            }
+        }
+        // Taken off in On Deck: the star or flag goes at the service too.
+        readonly property Connections release: Connections {
+            target: Deck
+
+            function onLetGo(account, ref) {
+                if (account === box.account)
+                    box.setFlagged(ref, false)
+            }
         }
 
         onWantedChanged: {
@@ -86,7 +108,7 @@ Item {
     }
     Timer {
         interval: watch.every
-        running: Mails.list.some(account => Notices.allowed(account.key))
+        running: Mails.list.length > 0
         repeat: true
         onTriggered: watch.look()
     }

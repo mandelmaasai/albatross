@@ -77,16 +77,20 @@ Debian and those who carry its downloads see the computer's network address and 
 
 When a program from Flathub asks to open or save a file, Albatross shows its own window for it. It is only on the computer: it reads the folder that is shown, talks to `xdg-desktop-portal` on the computer's own message bus, and connects to nothing.
 
+### Show in folder
+
+When another program, such as Firefox, asks to show a file in its folder, Albatross opens Diggy there. The program asks on the computer's own message bus (as `org.freedesktop.FileManager1`); nothing is connected to.
+
 ### Albatross's own views
 
 These speak directly with the company's servers, always encrypted, and fetch no advertisements or tracking scripts. Requests only name the program as "Albatross".
 
 | Service | Connects to | When |
 |---|---|---|
-| Gmail | imap.gmail.com, smtp.gmail.com | When an account is added and while Emails is open. Also every 5 minutes to look for new mail (imap.gmail.com), unless the account's notices are turned off under Settings, Notices |
+| Gmail | imap.gmail.com, smtp.gmail.com | When an account is added and while Emails is open. Also every 5 minutes, to look for new mail and for starred mail to put on deck (imap.gmail.com). With the account's notices turned off under Settings, Notices, it still looks, for the starred mail, but tells nothing |
 | iCloud Mail | imap.mail.me.com, smtp.mail.me.com (Apple) | The same (imap.mail.me.com for new mail) |
 | Yahoo Mail | imap.mail.yahoo.com, smtp.mail.yahoo.com | The same (imap.mail.yahoo.com for new mail) |
-| Outlook | graph.microsoft.com, login.microsoftonline.com | The same (graph.microsoft.com for new mail) |
+| Outlook | graph.microsoft.com, login.microsoftonline.com, and outlook.office.com for a file of 3 MB or more that is sent with a mail (to the address Microsoft gives for it) | The same (graph.microsoft.com for new mail) |
 | OneDrive | graph.microsoft.com, login.microsoftonline.com, and the download address Microsoft gives for a file | While Diggy shows it, and until a changed file has been sent |
 | Google Drive | www.googleapis.com, oauth2.googleapis.com | The same |
 | Dropbox | api.dropboxapi.com, content.dropboxapi.com | The same |
@@ -95,9 +99,11 @@ Signing in to Outlook, the cloud drives and Google happens on the company's own 
 
 For Gmail, iCloud Mail and Yahoo Mail, a button opens the page where an app password is made, in the browser: myaccount.google.com, account.apple.com or login.yahoo.com. It is only opened when the button is pressed.
 
-Looking for new mail only lists the newest mail in the inbox, as Emails does when it is opened, and marks nothing as read. The notice it gives is shown only on this computer.
+Looking for new mail only lists the newest mail in the inbox and the starred or flagged mail, as Emails does when it is opened, and marks nothing as read. The notice it gives is shown only on this computer. Taking a starred or flagged mail off On Deck takes the star or flag away at the service too.
 
 Mail is shown as text only. Pictures and other things that a mail points to are never fetched.
+
+A file from a cloud drive that is attached to a mail is fetched from the drive when it is chosen, as when it is opened in Diggy.
 
 ### WhatsApp's view of its own
 
@@ -154,6 +160,8 @@ The rest of this is about the prototype, where a profile's password keeps others
 | `~/.config/albatross/ondeck.ini` | On Deck: names and places of marked files; subjects of marked mail; the text of marked chat messages and whom the chat is with |
 | `~/Albatross/.cloud` | A file from a cloud drive while it is being worked on |
 | `~/Albatross/Not uploaded` | A changed file that could not be sent back |
+| A folder in `/tmp` | A copy of a file from a cloud drive that is attached to a mail, until the mail is sent or given up, or Albatross stops. It is gone after a restart |
+| `~/.config/albatross/settings.ini` | Among the settings, the signature for mail |
 
 The keys typed are not kept or sent. To let Esc held close another program, a small helper (`albatross-keys`) reads the keyboards, as the window manager does, and tells Albatross only when Esc is pressed and let go. Every other key is thrown away at once. It runs as a user of its own, without network and without anything it may write to.
 

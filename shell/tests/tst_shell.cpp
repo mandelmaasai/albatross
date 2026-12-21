@@ -141,11 +141,11 @@ private slots:
 
     // --- Home screen ---
 
-    void theNameIsInAWinterNightHalfCircle()
+    void theMarkIsInAWinterNightHalfCircle()
     {
-        QVERIFY(find("logo")->property("source").toUrl().toString().endsWith("wordmark.svg"));
-        // In the half circle, to the right of the name.
-        const QPoint inside = centreOf("logo") + QPoint(90, 4);
+        QVERIFY(find("logo")->property("source").toUrl().toString().endsWith("bird.svg"));
+        // In the half circle, to the right of the mark.
+        const QPoint inside = centreOf("logo") + QPoint(45, 0);
         QTRY_COMPARE(m_window->grabWindow().pixelColor(inside), QColor("#06283b"));
         // It stands on the lower edge: only its upper half is seen.
         auto *hub = m_window->findChild<QQuickItem *>("hub");
@@ -2127,6 +2127,40 @@ private slots:
         QDir(here).removeRecursively();
     }
 
+    // "Show in folder" in the downloads of Firefox shows the file in Diggy,
+    // chosen in its folder. Only a file on this computer that is there.
+    void showInFolderOpensDiggyWithTheFileChosen()
+    {
+        const QString here = m_root + "/Show test";
+        QVERIFY(QDir(m_root).mkpath("Show test"));
+        const QString path = here + "/Spotify Setup.exe";
+        {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("x");
+        }
+        QObject *shower = singleton("ShowInFolder");
+        QSignalSpy asked(shower, SIGNAL(asked(QString)));
+        const QString gone = QUrl::fromLocalFile(here + "/gone.exe").toString();
+        const QString found = QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
+        QVERIFY(QMetaObject::invokeMethod(
+                shower, "show",
+                Q_ARG(QStringList, QStringList({"https://example.com/a.exe", gone, found}))));
+        QCOMPARE(asked.count(), 1);
+        QCOMPARE(asked.last().at(0).toString(), path);
+        QTRY_COMPARE(opened(), "Diggy");
+        QTRY_COMPARE(find("files")->property("currentPath").toString(), here);
+        QCOMPARE(find("files")->property("selected").toString(), path);
+
+        // A folder is opened.
+        backHome();
+        QVERIFY(QMetaObject::invokeMethod(
+                shower, "show", Q_ARG(QStringList, QStringList{QUrl::fromLocalFile(m_root).toString()})));
+        QTRY_COMPARE(find("files")->property("currentPath").toString(), m_root);
+        backHome();
+        QDir(here).removeRecursively();
+    }
+
     // The same on the session bus, as the portal asks. It needs a bus and
     // gdbus, so it is only run where there are both: on Linux with dbus-run-session,
     // on the Mac with a dbus-daemon of one's own that listens on a socket, and
@@ -4070,21 +4104,61 @@ private slots:
         closeWithEscape();
         QCOMPARE(opened(), "");
 
-        // Removing asks first, and takes the password away.
+        // The three dots: Rename, Sign in again and Remove.
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         clickItem("topic-Emails");
         const QString key = mailKey("Work");
         QVERIFY(!Accounts::load(key).isEmpty());
-        clickItem("removeMail-Work");
+        clickItem("accountMenu-Work");
+        QTRY_COMPARE(focused(), "renameMail");
+        QTest::qWait(250);
+        screenshot("mail-account");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "mailNewName");
+        QCOMPARE(text("mailNewName"), "Work");
+        type("Two");
+        press(Qt::Key_Return);
+        QCOMPARE(text("renameMailProblem"), "Another account has that name.");
+        clearText("mailNewName");
+        type("Job");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "renameMail");
+        QCOMPARE(text("mailAccountDone"), "It is called Job now.");
+        QVERIFY(find("account-Job"));
+        QCOMPARE(mailKey("Job"), key);
+
+        // Signing in again: the address is there, and a wrong password changes nothing.
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "field-address");
+        QCOMPARE(text("field-address"), "me@example.com");
+        clickItem("field-password");
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("signInNotice"), "The address or the app password was not accepted.");
+        QCOMPARE(Accounts::load(key).value("password").toString(), "abcdabcdabcdabcd");
+        clickItem("field-password");
+        clearText("field-password");
+        type("abcd abcd abcd abcd");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "renameMail");
+        QCOMPARE(text("mailAccountDone"), "You are signed in again.");
+
+        // Removing asks first, and takes the password away.
+        clickItem("removeMail");
         QTRY_COMPARE(focused(), "keepMail");
         QTest::qWait(250);
         screenshot("remove-mail");
         press(Qt::Key_Return);
-        QVERIFY(find("account-Work"));
-        clickItem("removeMail-Work");
+        QTRY_COMPARE(focused(), "renameMail");
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "accountMenu-Job");
+        QVERIFY(find("account-Job"));
+        press(Qt::Key_Return);
+        clickItem("removeMail");
         clickItem("removeMailYes");
-        QTRY_VERIFY(!find("account-Work"));
+        QTRY_VERIFY(!find("account-Job"));
         QVERIFY(Accounts::load(key).isEmpty());
         QVERIFY(find("addMailAccount")->property("enabled").toBool());
         // Its key is not used again, as On Deck may still have mail from it.
@@ -4265,8 +4339,18 @@ private slots:
         FakeImap imap;
         FakeSmtp smtp;
         MailBox::setTestServer(imap.serverPort(), smtp.serverPort());
-        imap.inbox = {{11, true, "From: Bo <bo@example.com>\r\nSubject: Old news\r\n\r\nOld."},
+        imap.inbox = {{10, true, "From: Ad <ad@example.com>\r\nSubject: Buy now\r\n\r\nBuy."},
+                      {11, true, "From: Bo <bo@example.com>\r\nSubject: Old news\r\n\r\nOld."},
                       {12, false, raw}};
+        // A notice from before would lie over the button that sends.
+        dismissNotices();
+        const auto starred = [&imap](int uid) {
+            for (const auto &mail : std::as_const(imap.inbox)) {
+                if (mail.uid == uid)
+                    return mail.flagged;
+            }
+            return false;
+        };
 
         clickApp("app-Emails");
         QTRY_COMPARE(focused(), "openSettings");
@@ -4302,10 +4386,15 @@ private slots:
         QTRY_VERIFY(imap.inbox.at(1).seen);
         screenshot("mail");
 
+        // Starred at the service, which puts it on deck.
         press(Qt::Key_Right);
-        QCOMPARE(focused(), "mailDeck");
+        QCOMPARE(focused(), "mailMark");
+        QCOMPARE(text("mailMark"), "Star");
         press(Qt::Key_Return);
-        QCOMPARE(text("mailDeck"), "Take off deck");
+        QTRY_COMPARE(text("mailMark"), "Starred");
+        QVERIFY(starred(12));
+        QVERIFY(visible("marked-Lunch on Friday"));
+        QTRY_VERIFY(deckHas("Lunch on Friday"));
         press(Qt::Key_Left);
 
         // Reply.
@@ -4332,6 +4421,27 @@ private slots:
         clickItem("newMail");
         QCOMPARE(text("mailTo"), "nobody");
         clickItem("discardMail");
+
+        // Removed: moved to the trash, whatever the service calls it.
+        clickItem("mail-Old news");
+        QTRY_COMPARE(text("mailSubject"), "Old news");
+        QTest::qWait(300);
+        clickItem("trashMail");
+        QTRY_VERIFY(!find("mail-Old news"));
+        QCOMPARE(imap.trash, QList<int>{11});
+        QVERIFY(imap.commands.contains("UID MOVE 11 \"[Gmail]/Bin\""));
+        QCOMPARE(text("mailNotice"), "The mail is in the trash.");
+        QVERIFY(!visible("trashMail"));
+        // A server that cannot move: a copy, and the one in the inbox taken away.
+        imap.capabilities = "IMAP4rev1 UIDPLUS";
+        clickItem("mail-Buy now");
+        QTRY_COMPARE(text("mailSubject"), "Buy now");
+        QTest::qWait(300);
+        clickItem("trashMail");
+        QTRY_VERIFY(!find("mail-Buy now"));
+        QVERIFY(imap.commands.contains("UID EXPUNGE 10"));
+        QCOMPARE(imap.inbox.size(), 1);
+        QTest::qWait(300);
         closeWithEscape();
         QCOMPARE(opened(), "");
 
@@ -4345,7 +4455,25 @@ private slots:
         closeWithEscape();
         QTRY_COMPARE(opened(), "On Deck");
         QTest::qWait(300);
+        QVERIFY(visible("mark-Lunch on Friday"));
+        screenshot("deck-starred");
+        // Taken off here, the star goes at Google too.
         clickItem("remove-Lunch on Friday");
+        QTRY_VERIFY(!starred(12));
+        closeWithEscape();
+
+        // Starred or not in the phone: on deck, and off again, when Emails looks.
+        imap.inbox.append({13, false, "From: Cy <cy@example.com>\r\nSubject: Buy now\r\n\r\nHi.", false,
+                           true});
+        clickApp("app-Emails");
+        QTRY_VERIFY(isShown("refreshMail"));
+        QTest::qWait(300);
+        clickItem("refreshMail");
+        QTRY_VERIFY(deckHas("Buy now"));
+        QTRY_VERIFY(visible("marked-Buy now"));
+        imap.inbox.last().flagged = false;
+        clickItem("refreshMail");
+        QTRY_VERIFY(!deckHas("Buy now"));
         closeWithEscape();
 
         // Outlook signs in on Microsoft's page, and is then asked through Graph.
@@ -4363,6 +4491,10 @@ private slots:
                 return {200, "{\"access_token\":\"mail-token\",\"refresh_token\":\"r\","
                              "\"expires_in\":3600,\"id_token\":\"x." + who + ".y\"}", {}};
             }
+            // Flagged on the web page, in another folder.
+            if (to.contains("flagStatus%20eq%20'flagged'"))
+                return {200, "{\"value\":[{\"id\":\"M9=\",\"subject\":\"Old contract\","
+                             "\"receivedDateTime\":\"2026-10-01T10:30:00Z\"}]}", {}};
             if (to.contains("/mailFolders/inbox/messages"))
                 return {200, "{\"value\":[{\"id\":\"M1=\",\"subject\":\"The offer\",\"isRead\":false,"
                              "\"receivedDateTime\":\"2026-12-11T10:30:00Z\","
@@ -4442,6 +4574,20 @@ private slots:
         QCOMPARE(opened(), "Settings");
         clickItem("addMailOk");
         QTRY_VERIFY(find("account-Job"));
+        // Signed in to again from the three dots, in the browser.
+        clickItem("accountMenu-Job");
+        QTRY_COMPARE(focused(), "renameMail");
+        clickItem("signInAgain");
+        QTRY_COMPARE(focused(), "signInButton");
+        m_urls.clear();
+        press(Qt::Key_Return);
+        QTRY_COMPARE(m_urls.size(), 1);
+        QVERIFY(browserComesBack("good").contains(">Go back to Albatross Settings</a>"));
+        QTRY_COMPARE(focused(), "renameMail");
+        QCOMPARE(text("mailAccountDone"), "You are signed in again.");
+        QCOMPARE(microsoft.asked("POST", "/token").size(), 2);
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "accountMenu-Job");
         closeWithEscape();
         clickApp("app-Emails");
         QTRY_VERIFY(find("tab-" + mailKey("Job")));
@@ -4472,6 +4618,26 @@ private slots:
         QVERIFY(sentMail.startsWith("From: <me@work.example>\r\n"));
         QVERIFY(sentMail.contains("To: bo@example.com\r\n"));
         QVERIFY(sentMail.contains("In-Reply-To: <offer@example.com>"));
+        QTest::qWait(300);
+        clickItem("mail-The offer");
+        QTRY_VERIFY(isShown("trashMail"));
+        QTRY_VERIFY(deckHas("Old contract"));
+        QTest::qWait(300);
+        QCOMPARE(text("mailMark"), "Flag");
+        clickItem("mailMark");
+        QTRY_COMPARE(text("mailMark"), "Flagged");
+        QCOMPARE(microsoft.asked("PATCH", "/messages/M1%3D").last().body,
+                 QByteArray("{\"flag\":{\"flagStatus\":\"flagged\"}}"));
+        QTRY_VERIFY(deckHas("The offer"));
+        // In the trash it is no longer on deck, and its flag is left alone.
+        const qsizetype patches = microsoft.asked("PATCH", "/messages/M1%3D").size();
+        clickItem("trashMail");
+        QTRY_COMPARE(microsoft.asked("POST", "/messages/M1%3D/move").size(), 1);
+        QCOMPARE(microsoft.asked("POST", "/messages/M1%3D/move").first().body,
+                 QByteArray("{\"destinationId\":\"deleteditems\"}"));
+        QTRY_VERIFY(!find("mail-The offer"));
+        QVERIFY(!deckHas("The offer"));
+        QCOMPARE(microsoft.asked("PATCH", "/messages/M1%3D").size(), patches);
 
         // When Microsoft no longer accepts the sign-in, it is asked for in Emails, and the
         // button on the last page leads there.
@@ -4488,11 +4654,254 @@ private slots:
         QVERIFY(browserComesBack("good").contains(">Go back to Albatross Emails</a>"));
         QTRY_VERIFY(isShown("mail-The offer"));
         closeWithEscape();
+        QVERIFY(deckHas("Old contract"));
         removeAllMail();
+        QVERIFY(!deckHas("Old contract"));
         Accounts::setRegisteredForTest({});
         QCOMPARE(opened(), "");
         Net::setTestServer({});
         MailBox::setTestServer(0, 0);
+    }
+
+    // Files from Diggy and a signature in a mail that is written.
+    void filesAndASignatureGoWithAMail()
+    {
+        // A name with other letters is read as other programs write it, too.
+        const QByteArray composed = Mime::compose("a@example.com", {"b@example.com"}, "Hi", "Hej",
+                                                  "", {{"hälsning.pdf", "%PDF one"}});
+        QCOMPARE(Mime::body(composed), QString("Hej\n\nAttached: hälsning.pdf"));
+        QVERIFY(composed.contains("Content-Type: application/pdf;\r\n"));
+        QVERIFY(composed.contains("\r\n" + QByteArray("%PDF one").toBase64() + "\r\n--"));
+
+        const auto write = [](const QString &path, const QByteArray &content) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(content);
+        };
+        QVERIFY(QDir(m_root).mkpath("Attach me/Deep"));
+        const QString area = m_root + "/Attach me/";
+        write(area + "one.txt", "First file");
+        write(area + "Deep/two.txt", "Second file");
+        const QByteArray large = QByteArray("0123456789abcdef").repeated(5 * 1024 * 1024 / 16);
+        write(area + "large.bin", large);
+        write(area + "huge.bin", QByteArray(19 * 1000 * 1000, 'x'));
+
+        FakeImap imap;
+        FakeSmtp smtp;
+        FakeHttp microsoft;
+        bool full = false;
+        microsoft.handle = [&](const FakeHttp::Request &request) -> FakeHttp::Reply {
+            const QByteArray &to = request.target;
+            if (to.endsWith("/token"))
+                return {200, "{\"access_token\":\"t\",\"refresh_token\":\"r\",\"expires_in\":3600}", {}};
+            if (to.contains("/root/children"))
+                return {200, "{\"value\":[{\"id\":\"d1\",\"name\":\"Work\",\"folder\":{}}]}", {}};
+            if (to.contains("/items/d1/children"))
+                return {200, "{\"value\":[{\"id\":\"f2\",\"name\":\"Cloudy.csv\",\"size\":7}]}", {}};
+            if (to == "/content/f2")
+                return {200, "1,2,3\r\n", {}};
+            if (to.endsWith("/items/f2"))
+                return {200, "{\"@microsoft.graph.downloadUrl\":\""
+                             + microsoft.url().toString().toLatin1() + "/content/f2\"}", {}};
+            if (to.endsWith("/me/messages"))
+                return {201, "{\"id\":\"D1=\"}", {}};
+            if (to.endsWith("/createUploadSession"))
+                return {201, "{\"uploadUrl\":\"" + microsoft.url().toString().toLatin1()
+                             + "/upload/1?authtoken=x\"}", {}};
+            if (to.startsWith("/upload/1"))
+                return full ? FakeHttp::Reply{507, "{}", {}} : FakeHttp::Reply{200, "{}", {}};
+            if (to.contains("/mailFolders/inbox/messages"))
+                return {200, "{\"value\":[]}", {}};
+            return {202, "{}", {}};
+        };
+        Net::setTestServer(microsoft.url());
+        MailBox::setTestServer(imap.serverPort(), smtp.serverPort());
+        Accounts::setRegisteredForTest(
+                {{"microsoft", QJsonObject{{"clientId", "albatross-id"}}}});
+        imap.inbox = {{11, true, "From: Bo <bo@example.com>\r\nSubject: Old news\r\n\r\nOld."}};
+        dismissNotices();
+        Accounts::save("onedrive", {{"refresh", "r"}});
+        QObject *prefs = singleton("Prefs");
+        prefs->setProperty("onedrive", true);
+        prefs->setProperty("signature", "");
+        addMail("Home", "gmail");
+        Accounts::save(mailKey("Home"), {{"address", "me@example.com"},
+                                         {"password", "abcdabcdabcdabcd"}});
+
+        // Without a signature one is told where it is written. The mail stays.
+        clickApp("app-Emails");
+        QTRY_VERIFY(isShown("mail-Old news"));
+        QTest::qWait(300);
+        clickItem("newMail");
+        type("bo@example.com");
+        clickItem("mailBody");
+        type("Hello");
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "attachFile");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "signMail");
+        press(Qt::Key_Return);
+        QCOMPARE(focused(), "noSignatureSettings");
+        QTest::qWait(250);
+        screenshot("no-signature");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(opened(), "Settings");
+        QTRY_VERIFY(isShown("signatureText"));
+        QTest::qWait(300);
+        clickItem("signatureText");
+        type("Kind regards");
+        press(Qt::Key_Return);
+        type("Jo");
+        QCOMPARE(prefs->property("signature").toString(), "Kind regards\nJo");
+        screenshot("signature");
+        press(Qt::Key_Up);
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "addMailAccount");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "signatureText");
+        closeWithEscape();
+        clickApp("app-Emails");
+        QTRY_VERIFY(isShown("mailBody"));
+        QTest::qWait(300);
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "mailBody");
+        QCOMPARE(text("mailBody"), "Hello");
+
+        // It is put in, and taken away if pressed again.
+        clickItem("signMail");
+        QCOMPARE(text("mailBody"), "Hello\n\nKind regards\nJo");
+        QVERIFY(find("signMail")->property("checked").toBool());
+        clickItem("signMail");
+        QCOMPARE(text("mailBody").trimmed(), "Hello");
+        find("mailBody")->setProperty("text", "Hello\n\n> Old.");
+        find("mailBody")->setProperty("cursorPosition", 5);
+        clickItem("signMail");
+        QCOMPARE(text("mailBody"), "Hello\n\nKind regards\nJo\n\n> Old.");
+
+        // Files from two folders on the computer, with the keyboard.
+        clickItem("attachFile");
+        QTRY_VERIFY(find("attachList")->property("activeFocus").toBool());
+        QVERIFY(!find("attachDone")->property("enabled").toBool());
+        QTRY_VERIFY(find("attachRow-Attach me"));
+        clickItem("attachRow-Attach me");
+        QTRY_VERIFY(find("attachRow-one.txt"));
+        press(Qt::Key_Return); // Deep comes first.
+        QTRY_VERIFY(find("attachRow-two.txt"));
+        press(Qt::Key_Return);
+        press(Qt::Key_Left);
+        QTRY_VERIFY(find("attachRow-one.txt"));
+        clickItem("attachRow-huge.bin");
+        QVERIFY(text("attachStatus").contains("is too large"));
+        clickItem("attachRow-one.txt");
+        QCOMPARE(text("attachStatus"), "2 files chosen, 21 bytes");
+        QTest::qWait(250);
+        screenshot("attach");
+
+        // And one from a cloud drive that is signed in to.
+        clickItem("attachFrom-OneDrive");
+        QTRY_VERIFY(find("attachRow-Work"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("attachRow-Cloudy.csv"));
+        press(Qt::Key_Return);
+        QCOMPARE(text("attachStatus"), "3 files chosen, 28 bytes");
+        screenshot("attach-cloud");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "attachDone");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(find("attached-Cloudy.csv"));
+        QVERIFY(!visible("attachSheet"));
+        QCOMPARE(focused(), "attachFile");
+        QTest::qWait(250);
+        screenshot("attached");
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "attached-Cloudy.csv");
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "attached-one.txt");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!find("attached-one.txt"));
+        QVERIFY(QFile::exists(area + "one.txt"));
+
+        clickItem("sendMail");
+        QTRY_VERIFY(!visible("sendMail"));
+        QCOMPARE(Mime::body(smtp.mail),
+                 QString("Hello\n\nKind regards\nJo\n\n> Old.\n\nAttached: two.txt, Cloudy.csv"));
+        QVERIFY(smtp.mail.contains(QByteArray("Second file").toBase64()));
+        QVERIFY(smtp.mail.contains(QByteArray("1,2,3\r\n").toBase64()));
+        QVERIFY(!smtp.mail.contains(QByteArray("First file").toBase64()));
+        // The next mail starts without them.
+        clickItem("newMail");
+        QVERIFY(!find("attached-two.txt"));
+        clickItem("discardMail");
+        closeWithEscape();
+
+        // Outlook: small files go with the mail, and large ones in pieces.
+        removeAllMail();
+        addMail("Job", "outlook");
+        Accounts::save(mailKey("Job"), {{"address", "me@work.example"}, {"refresh", "r"}});
+        clickApp("app-Emails");
+        QTRY_VERIFY(find("tab-" + mailKey("Job")));
+        QTest::qWait(500);
+        const auto compose = [&](const char *file) {
+            clickItem("newMail");
+            type("bo@example.com");
+            clickItem("attachFile");
+            // It opens where it was the last time.
+            QTRY_VERIFY(find("attachRow-Attach me") || find(file));
+            if (!find(file))
+                clickItem("attachRow-Attach me");
+            QTRY_VERIFY(find(file));
+            clickItem(file);
+            clickItem("attachDone");
+            QTRY_VERIFY(!visible("attachSheet"));
+            clickItem("sendMail");
+        };
+        compose("attachRow-one.txt");
+        QTRY_VERIFY(!visible("sendMail"));
+        QCOMPARE(microsoft.asked("POST", "/me/sendMail").size(), 1);
+        QCOMPARE(Mime::body(QByteArray::fromBase64(
+                         microsoft.asked("POST", "/me/sendMail").first().body)),
+                 QString("Attached: one.txt"));
+
+        compose("attachRow-large.bin");
+        QTRY_VERIFY(!visible("sendMail"));
+        const auto session = microsoft.asked("POST", "/messages/D1%3D/attachments/createUploadSession");
+        QCOMPARE(session.size(), 1);
+        QVERIFY(session.first().body.contains("\"size\":5242880"));
+        const auto pieces = microsoft.asked("PUT", "/upload/1");
+        QCOMPARE(pieces.size(), 2);
+        QCOMPARE(pieces.at(0).headers.value("content-range"), QByteArray("bytes 0-3145727/5242880"));
+        QCOMPARE(pieces.at(1).headers.value("content-range"),
+                 QByteArray("bytes 3145728-5242879/5242880"));
+        QVERIFY(!pieces.at(0).headers.contains("authorization"));
+        QVERIFY(pieces.at(0).body + pieces.at(1).body == large);
+        const auto sending = microsoft.asked("POST", "/messages/D1%3D/send");
+        QCOMPARE(sending.size(), 1);
+        QCOMPARE(sending.first().headers.value("content-length"), QByteArray("0"));
+        QCOMPARE(microsoft.asked("POST", "/me/sendMail").size(), 1);
+
+        // It is not left as a draft when it did not work, and not lost here.
+        full = true;
+        compose("attachRow-large.bin");
+        QTRY_COMPARE(microsoft.asked("DELETE", "/messages/D1%3D").size(), 1);
+        QTRY_VERIFY(text("composeNotice").startsWith("The mail was not sent."));
+        QVERIFY(find("attached-large.bin"));
+        QCOMPARE(microsoft.asked("POST", "/messages/D1%3D/send").size(), 1);
+        // Taken off the computer before it was sent.
+        QVERIFY(QFile::remove(area + "large.bin"));
+        clickItem("sendMail");
+        QVERIFY(text("composeNotice").contains("is not there any more"));
+        clickItem("discardMail");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        removeAllMail();
+        Accounts::remove("onedrive");
+        prefs->setProperty("onedrive", false);
+        prefs->setProperty("signature", "");
+        Accounts::setRegisteredForTest({});
+        Net::setTestServer({});
+        MailBox::setTestServer(0, 0);
+        QVERIFY(QDir(area).removeRecursively());
     }
 
     void aCloudDriveIsBrowsedAndItsFilesEdited()
@@ -5087,7 +5496,7 @@ private slots:
         QTRY_COMPARE(text("mailSubject"), "Tickets for Saturday");
         closeWithEscape();
 
-        // Turned off in Settings, the mail is no longer looked for.
+        // Turned off in Settings, nothing is told. It is still looked at, for what is starred.
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         clickItem("topic-Notices");
@@ -5101,8 +5510,8 @@ private slots:
         const int asked = imap.commands.count("SELECT INBOX");
         imap.inbox.append({23, false, "From: Di <di@example.com>\r\nSubject: Later\r\n\r\nHi"});
         QVERIFY(QMetaObject::invokeMethod(watch, "look"));
+        QTRY_COMPARE(imap.commands.count("SELECT INBOX"), asked + 1);
         QTest::qWait(300);
-        QCOMPARE(imap.commands.count("SELECT INBOX"), asked);
         QVERIFY(!visible("noticeCard"));
         QVERIFY(QMetaObject::invokeMethod(notices, "allow", Q_ARG(QVariant, "gmail"),
                                           Q_ARG(QVariant, true)));
@@ -6782,6 +7191,11 @@ private slots:
         // Drawn without a graphics card, as here and in a virtual machine, the
         // film cannot be shown, and must not leave the screen white meanwhile.
         QVERIFY(!login->property("filming").toBool());
+        // Where there is one, it has the mark faintly in its upper left corner.
+        auto *filmMark = qobject_cast<QQuickItem *>(find("filmMark"));
+        QVERIFY(filmMark);
+        QVERIFY(filmMark->property("source").toUrl().toString().endsWith("watermark.svg"));
+        QVERIFY(filmMark->x() < 60 && filmMark->y() < 60);
         // Others are added in Settings, so there is no button for it here.
         QVERIFY(!find("addProfile"));
         QCOMPARE(find("profileList")->property("activeFocus").toBool(), true);
@@ -8284,6 +8698,17 @@ private:
     QObject *singleton(const char *name) { return m_engine.singletonInstance<QObject *>("Albatross", name); }
 
     // Takes away the notice that is shown, and those that wait behind it.
+    // A mail of that subject is on deck, and not done.
+    bool deckHas(const QString &title)
+    {
+        const QVariantList items = singleton("Deck")->property("items").toList();
+        return std::any_of(items.cbegin(), items.cend(), [&title](const QVariant &item) {
+            const QVariantMap map = item.toMap();
+            return map.value("kind") == "mail" && map.value("title") == title
+                   && !map.value("done").toBool();
+        });
+    }
+
     void dismissNotices()
     {
         QObject *notices = singleton("Notices");

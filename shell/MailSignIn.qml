@@ -20,7 +20,7 @@ SignIn {
                  + " It is kept on this computer, not encrypted."
     helpPage: service?.page ?? ""
     helpText: inBrowser ? "" : "Open " + service.company + "'s page"
-    fields: inBrowser ? [] : [{ key: "address", label: "Email address" },
+    fields: inBrowser ? [] : [{ key: "address", label: "Email address", value: mailBox.address },
                               { key: "password", label: "App password", secret: true }]
     waiting: mailBox.state === "waiting"
     signInPage: mailBox.signInPage

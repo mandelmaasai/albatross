@@ -29,6 +29,10 @@ QtObject {
     // How the things can be told apart, as categories: {id, name, glyph, tint},
     // in the order they were made. (Called sections inside the program.)
     readonly property var sectionList: read(file.sections)
+    // A starred or flagged mail was taken off, or ticked off, here: the mark is to be taken
+    // away at the service too.
+    signal letGo(string account, string ref)
+
     // How many are left to do.
     readonly property int count: items.filter(item => !item.done).length
 
@@ -134,7 +138,10 @@ QtObject {
             next.progress = Math.max(0, Math.min(100, Math.round(next.progress)))
             next.done = next.progress >= 100
         }
+        const before = items.find(item => item.id === id)
         write(items.map(item => item.id === id ? Object.assign({}, item, next) : item))
+        if (before?.marked && next.done && !before.done)
+            letGo(before.service, before.ref)
     }
 
     function setDone(id, done) {
@@ -164,8 +171,46 @@ QtObject {
                                                     : item))
     }
 
-    function remove(id) {
+    // "quiet": the mark stays at the service, as when the mail is gone from there.
+    function remove(id, quiet) {
+        const before = items.find(item => item.id === id)
         write(items.filter(item => item.id !== id))
+        if (before?.marked && !before.done && !quiet)
+            letGo(before.service, before.ref)
+    }
+
+    // An email account was removed. Its marks stay at the service.
+    function forgetMarked(account) {
+        if (items.some(item => item.kind === "mail" && item.service === account && item.marked))
+            write(items.filter(item => !(item.kind === "mail" && item.service === account
+                                         && item.marked)))
+    }
+
+    // The mail that is starred or flagged at the service is on deck, marked, and no other
+    // that came from there: also when it was marked in the phone or on the web page.
+    // "marked" is as MailBox gives it: {ref, from, subject, date}.
+    function syncMail(account, marked) {
+        const refs = marked.map(mail => mail.ref)
+        let list = items.filter(item => !(item.kind === "mail" && item.service === account
+                                          && item.marked && !refs.includes(item.ref)))
+        let changed = list.length !== items.length
+        for (const mail of marked.slice().reverse()) {
+            const at = list.findIndex(item => item.kind === "mail" && item.service === account
+                                             && item.ref === mail.ref)
+            if (at < 0) {
+                list = [{ id: Date.now() + "-" + Math.floor(Math.random() * 1000000),
+                          done: false, progress: 0, kind: "mail", service: account,
+                          ref: mail.ref, title: mail.subject || "(no subject)",
+                          marked: true }].concat(list)
+                changed = true
+            } else if (!list[at].marked) {
+                // Put on deck before it was marked.
+                list[at] = Object.assign({}, list[at], { marked: true })
+                changed = true
+            }
+        }
+        if (changed)
+            write(list)
     }
 
     function clearDone() {

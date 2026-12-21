@@ -636,6 +636,29 @@ void CloudDrive::copyToHardDrive(const QVariantMap &entry)
     });
 }
 
+void CloudDrive::takeCopy(const QVariantMap &entry)
+{
+    const QString id = entry.value(QStringLiteral("id")).toString();
+    const QString name = entry.value(QStringLiteral("fileName")).toString();
+    if (!m_copies)
+        m_copies = std::make_unique<QTemporaryDir>();
+    // One folder for each, as two files can have the same name.
+    const QString folder = m_copies->filePath(QString::number(++m_taken));
+    say(tr("Fetching “%1”...").arg(name));
+    setBusy(true);
+    download(entry, m_copies->isValid() && QDir().mkpath(folder) ? folder : QString(), name,
+             [this, id](const QString &path, const QString &error) {
+        setBusy(false);
+        say(error);
+        emit copyTaken(id, path);
+    });
+}
+
+void CloudDrive::dropCopies()
+{
+    m_copies.reset();
+}
+
 // Puts what could not be sent where it can be found, or removes what was sent.
 void CloudDrive::finishSync(const QString &folder, const QStringList &files, const QString &error)
 {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "accounts.h"
+#include "mime.h"
 
 #include <QSslSocket>
 #include <QVariant>
@@ -23,10 +24,16 @@ class MailBox : public QObject
     Q_PROPERTY(QString address READ address NOTIFY stateChanged)
     // Where one signs in, while waiting.
     Q_PROPERTY(QUrl signInPage READ signInPage NOTIFY stateChanged)
-    // The newest mail in the inbox, as {ref, from, subject, date, unread}.
+    // The newest mail in the inbox, as {ref, from, subject, date, unread, flagged}.
+    // Flagged is starred in Gmail, iCloud and Yahoo, and flagged in Outlook.
     Q_PROPERTY(QVariantList messages READ messages NOTIFY messagesChanged)
-    // The open one, as {ref, from, to, replyTo, subject, date, text, messageId}.
+    // The open one, as {ref, from, to, replyTo, subject, date, text, messageId, flagged}.
     Q_PROPERTY(QVariantMap message READ message NOTIFY messageChanged)
+    // All that are starred or flagged, as {ref, from, subject, date}: in the inbox for
+    // Gmail, iCloud and Yahoo, and anywhere for Outlook. Told after each refresh().
+    Q_PROPERTY(QVariantList flagged READ flagged NOTIFY flaggedChanged)
+    // How many bytes of files a mail from here can take with it.
+    Q_PROPERTY(qint64 mostAttached READ mostAttached NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 
@@ -45,6 +52,8 @@ public:
     QUrl signInPage() const { return m_signInPage; }
     QVariantList messages() const { return m_messages; }
     QVariantMap message() const { return m_message; }
+    QVariantList flagged() const { return m_flagged; }
+    qint64 mostAttached() const;
     bool busy() const { return m_busy > 0; }
     QString notice() const { return m_notice; }
 
@@ -52,24 +61,38 @@ public:
     Q_INVOKABLE void signInWithPassword(const QString &address, const QString &password);
     Q_INVOKABLE void signIn();
     Q_INVOKABLE void cancelSignIn();
+    // Another MailBox has signed in to the account again: what was known is asked again.
+    Q_INVOKABLE void reload();
     // Takes away the password or the tokens of an account that is to be removed.
     Q_INVOKABLE void forget(const QString &account);
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void open(const QString &ref);
     Q_INVOKABLE void close();
+    // Puts the mail in the trash of the service, where it can be taken back from.
+    Q_INVOKABLE void remove(const QString &ref);
+    // Stars or flags it at the service, or takes that away.
+    Q_INVOKABLE void setFlagged(const QString &ref, bool on);
+    // Only here: another MailBox has changed it at the service.
+    Q_INVOKABLE void noteFlagged(const QString &ref, bool on);
     Q_INVOKABLE void send(const QString &to, const QString &subject, const QString &text,
-                          const QString &inReplyTo);
+                          const QString &inReplyTo, const QStringList &files = {});
+    // How large a file to send is, or -1 if it cannot be read.
+    Q_INVOKABLE qint64 fileSize(const QString &path) const;
 
 signals:
     // The button to go back to Albatross was pressed, after signing in in the browser.
     void backAsked();
     void stateChanged();
+    // The service accepted the sign-in.
+    void signedIn();
     void messagesChanged();
     void messageChanged();
     void busyChanged();
     void noticeChanged();
     void sent();
+    void removed(const QString &ref);
+    void flaggedChanged();
 
 private:
     class Imap;
@@ -81,6 +104,9 @@ private:
     // All but Outlook: connects and signs in, then hands over the connection.
     void withInbox(std::function<void(Imap *, qint64 validity, int count)> work);
     void listInbox(Imap *imap, qint64 validity, int count);
+    void listFlagged(Imap *imap, qint64 validity);
+    void listFlaggedOutlook();
+    bool isFlagged(const QString &ref) const;
 
     // Outlook: asks Graph for something. The error is empty if it went well.
     using Answer = std::function<void(const QJsonObject &answer, const QString &error)>;
@@ -90,7 +116,16 @@ private:
     void openOutlook(const QString &ref);
     void showOutlook(const QString &ref, const QJsonObject &mail, const QStringList &attachments);
     void sendOutlook(const QByteArray &message);
+    // A mail too large to send in one piece: it is made as a draft, gets its files one by
+    // one, and is then sent.
+    void sendInPieces(const QByteArray &message, const QList<Mime::Attachment> &files);
+    void attachTo(const QString &draft, const QList<Mime::Attachment> &files);
+    void upload(const QString &draft, const QUrl &place, const QList<Mime::Attachment> &files,
+                qsizetype from);
+    void dropDraft(const QString &draft, const QString &error);
     void markRead(const QString &ref);
+    // It is gone from the inbox.
+    void forgetMail(const QString &ref);
 
     QNetworkAccessManager m_network;
     OAuth *m_auth = nullptr; // Outlook only.
@@ -101,6 +136,7 @@ private:
     QString m_notice;
     QVariantList m_messages;
     QVariantMap m_message;
+    QVariantList m_flagged;
     bool m_waiting = false;
     int m_busy = 0;
 };

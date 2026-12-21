@@ -58,7 +58,9 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
 | Squid | Tab between the tabs and +, Enter to show one, Down into it; arrows in the list of services, Esc closes it | Click a tab or + |
 | Emails | Tab between the tabs and Settings, Enter to show one, Down into it | Click a tab or Settings |
-| An email account | Arrows in the inbox, Enter reads, Right and Left between Reply and On Deck, Down scrolls the mail | Click a mail, then Reply or + On Deck; New mail, Refresh |
+| An email account | Arrows in the inbox, Enter reads, Right and Left between Reply, Star (Flag in Outlook) and Remove, Down scrolls the mail | Click a mail, then Reply, Star or Remove; the pen writes a new mail, the arrows in a circle fetch again, the gear opens Settings |
+| An email account in Settings | Enter on the three dots, then Up and Down between Rename, Sign in again and Remove | Click the three dots |
+| Writing a mail | Tab from the text to the files, then Attach, Signature, Discard and Send; Left and Right between those buttons; Enter or Delete on a file takes it out of the mail. In Attach: arrows, Enter opens a folder or chooses a file, Left or Backspace goes up, Right to Attach | The clip for files, Signature for the signature, ✕ takes a file out |
 | WhatsApp | Arrows in the chats, Enter opens; type and Enter to send; Left to the emojis and Picture; Up to the messages, Enter puts one on deck, or opens a picture or GIF | Click a chat; click a message for + On Deck, or a picture to see it; 🙂 for emojis, Picture to send one |
 | A cloud drive | Arrows, Enter opens a folder or goes to **Open**, Space chooses a folder, Backspace goes up | Click a folder to open it, a file to choose it; the three dots choose a folder |
 | Inks on the home screen | Enter shows the recent documents, arrows or Tab between them, Esc closes them | Click Inks, then a document or New |
@@ -81,7 +83,7 @@ There is no gamepad support yet, and touch is untried.
 - `src/sound.cpp` the volume, changed by `distro/package/volume`, which both the window manager and Albatross run. `VolumeBar.qml` shows it for a moment when the keys are used, `VolumeTrack.qml` is the line with the circle, and `VolumeControl.qml` that line with minus and plus in the strip over a program that plays sound. On the Mac `run.sh` uses `distro/volume-mac.sh` instead, which changes the volume of the Mac
 - `RecentDocuments.qml` asks for those documents
 - `Cells.qml` and `src/spreadsheet.cpp` the spreadsheet
-- `MailClient.qml`, `src/mailbox.cpp` and `src/mime.cpp` an email account: Gmail, iCloud and Yahoo (IMAP and SMTP) or Outlook (Microsoft Graph). `Mails.qml` is the list of accounts, and `AddMailSheet.qml`, `MailSignIn.qml` and `RemoveMailSheet.qml` add and remove them in Settings
+- `MailClient.qml`, `src/mailbox.cpp` and `src/mime.cpp` an email account: Gmail, iCloud and Yahoo (IMAP and SMTP) or Outlook (Microsoft Graph). `Mails.qml` is the list of accounts, and `AddMailSheet.qml`, `MailSignIn.qml` and `MailAccountSheet.qml` add, rename, sign in again and remove them in Settings. `AttachSheet.qml` chooses files to send, from the computer and the cloud drives
 - `CloudView.qml`, `Cloud.qml` and `src/clouddrive.cpp` OneDrive, Google Drive and Dropbox
 - `SignIn.qml`, `SigningIn.qml`, `Field.qml` and `src/accounts.cpp` signing in; see `docs/accounts.md`
 - `ChatClient.qml`, `WhatsApp.qml` and `src/courier.cpp` WhatsApp
@@ -116,6 +118,7 @@ There is no gamepad support yet, and touch is untried.
 - `IconChooser.qml`, `GroupSheet.qml` and `images/glyphs/` the colour and symbol for a group or an app without an icon
 - `RenameSheet.qml` the window of the pencil in Inks and Cells: name, kind of file and what a change would lose
 - `PortalDialog.qml` and `src/filechooser.*` Open and Save for programs from Flathub, as the portal's FileChooser (see decisions.md, 2026-12-18)
+- `src/showinfolder.*` Show in folder from other programs, such as the downloads in Firefox, opens Diggy there (see decisions.md, 2026-12-21)
 - `images/services/debian.svg` a package box drawn for Albatross; it is not Debian's logo
 - `src/created.cpp` when a file was made
 - `Notices.qml` the notices in the corner: a new message in Squid, new mail, an app that is ready, and what went wrong. `NoticeCard.qml` draws one, and `NoticeWindow.qml` shows it over other programs' windows. `MailWatch.qml` looks for new mail in the email accounts every 5 minutes. What may show one is chosen under **Settings, Notices**
@@ -123,4 +126,4 @@ There is no gamepad support yet, and touch is untried.
 - `apps.js` which apps are shown, `address.js` what the address bar does with text
 - `src/` C++: startup, folders and documents
 - `tests/` tests of the interface
-- `images/` icons, the logo and backgrounds. `bird.svg`, `logo.svg` and `wordmark.svg` are made by `design/brand/make.py`
+- `images/` icons, the logo and backgrounds. `bird.svg`, `logo.svg` and `watermark.svg` are made by `design/brand/make.py`

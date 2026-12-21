@@ -34,3 +34,12 @@ function fileIcon(name) {
     return documentEnding(name) !== "" ? "images/apps/documents.svg"
             : isSpreadsheet(name) ? "images/apps/cells.svg" : "images/file.svg"
 }
+
+// How large a file is, such as "1.2 MB".
+function sizeText(bytes) {
+    if (bytes < 1000)
+        return bytes === 1 ? "1 byte" : bytes + " bytes"
+    if (bytes < 999500)
+        return Math.round(bytes / 1000) + " KB"
+    return (bytes / 1e6).toFixed(1) + " MB"
+}
