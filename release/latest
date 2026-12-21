@@ -1,5 +1,5 @@
 albatross 1
-version 0.7.5
-note new look and Firefox experience & smaller icons
-file a34ea090685ff99449f77e9261cd46e2317171b7a4839bd52eb31742d1dfd94b albatross_0.7.5_amd64.deb
-file 97c2237ab79aef5eeb895f3b40587e6f04b82ff9a029224f95d602563e939544 albatross_0.7.5_arm64.deb
+version 0.7.6
+note Outlook, OneDrive + other added
+file a8091433717f9abdcf8d6c8fce172614944fd99ee816e00dd693b761a4a9b0e0 albatross_0.7.6_amd64.deb
+file 43f573b0f64bf847e18eec5a34b2c59b3fe3768e04e719c77cc302ae41d5adfa albatross_0.7.6_arm64.deb
