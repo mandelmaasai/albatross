@@ -13,6 +13,11 @@ FocusScope {
     property string title
     property url icon
     property var services: []
+    // Whether one of them is turned on.
+    property var isOn: key => Prefs[key] === true
+    // A button for Settings in the top right corner, where the services are chosen
+    // instead of with "+". Then there is no addName.
+    property bool cornerSettings: false
     property string addName
     property string adderTitle
     property string emptyText
@@ -23,7 +28,7 @@ FocusScope {
 
     // Set by Main: whether web pages can be shown inside the window.
     property bool embedded: false
-    readonly property var added: tabbed.services.filter(entry => Prefs[entry.key])
+    readonly property var added: tabbed.services.filter(entry => isOn(entry.key))
     property string current: added.length > 0 ? added[0].key : ""
     // What has been looked at stays loaded while the app is open.
     property var seen: ({})
@@ -84,6 +89,11 @@ FocusScope {
 
     // Shows what On Deck points at.
     function showItem(item) {
+        // It may have been removed since.
+        if (!isOn(item.service)) {
+            focusCurrent()
+            return
+        }
         if (clientFor(item.service) === "" || (!item.ref && !item.chat)) {
             showPage(item.service, item.address ?? "")
             return
@@ -136,24 +146,6 @@ FocusScope {
         }
         current = key
         focusCurrent()
-    }
-
-    // Some services' sign-in pages do not remember who one is, while their inbox
-    // does. Where the inbox turned up is kept, and opened the next time.
-    function landed(service, address) {
-        if (!service.inboxes)
-            return
-        const name = service.key + "Address"
-        const inbox = service.inboxes.find(start => address.startsWith(start))
-        if (inbox && !address.includes("error")) {
-            Prefs[name] = inbox
-        } else if (Prefs[name] && address.startsWith(service.signedOut)) {
-            // Not signed in any more: back to where one signs in.
-            Prefs[name] = ""
-            const web = webOf(service.key)
-            if (web)
-                web.url = service.url
-        }
     }
 
     function report(key, count) {
@@ -246,9 +238,11 @@ FocusScope {
         id: bar
 
         anchors.left: heading.right
-        anchors.right: !deckButton.visible ? parent.right
+        anchors.right: tabbed.cornerSettings ? cornerButton.left
+                       : !deckButton.visible ? parent.right
                        : tabbed.hasClient(tabbed.current) ? parent.right : deckButton.left
-        anchors.rightMargin: !deckButton.visible || !tabbed.hasClient(tabbed.current) ? 8 : 360
+        anchors.rightMargin: tabbed.cornerSettings || !deckButton.visible
+                             || !tabbed.hasClient(tabbed.current) ? 8 : 360
         y: 4
         height: 56
         clip: true
@@ -292,12 +286,25 @@ FocusScope {
             }
             BarButton {
                 objectName: tabbed.addName
+                visible: tabbed.addName !== ""
                 y: 4
                 text: "+"
                 onActiveFocusChanged: if (activeFocus) bar.reveal(this)
                 onClicked: tabbed.openAdder()
             }
         }
+    }
+
+    BarButton {
+        id: cornerButton
+
+        objectName: "cornerSettings"
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        y: 8
+        visible: tabbed.cornerSettings
+        text: "Settings"
+        onClicked: tabbed.settingsClicked()
     }
 
     BarButton {
@@ -357,7 +364,7 @@ FocusScope {
                 readonly property string clientFile: tabbed.clientFor(modelData.key)
 
                 required property var modelData
-                readonly property bool turnedOn: Prefs[modelData.key] === true
+                readonly property bool turnedOn: tabbed.isOn(modelData.key)
                 // qmllint disable missing-property
                 readonly property int unread: Chats.unreadIn(view.item?.title ?? "")
                 // qmllint enable missing-property
@@ -381,7 +388,7 @@ FocusScope {
                         if (service.modelData.agent)
                             item.httpUserAgent = service.modelData.agent
                         const key = service.modelData.key
-                        item.start = tabbed.wanted[key] ?? (Prefs[key + "Address"] || service.modelData.url)
+                        item.start = tabbed.wanted[key] ?? service.modelData.url
                         delete tabbed.wanted[key]
                     }
                     // qmllint enable missing-property
@@ -405,17 +412,6 @@ FocusScope {
                         // qmllint enable missing-property
                     }
                 }
-                Connections {
-                    target: view.item
-                    ignoreUnknownSignals: true
-
-                    function onUrlChanged() {
-                        // qmllint disable missing-property
-                        tabbed.landed(service.modelData, view.item.url.toString())
-                        // qmllint enable missing-property
-                    }
-                }
-
                 Column {
                     anchors.centerIn: parent
                     spacing: 16
@@ -505,7 +501,7 @@ FocusScope {
                         icon: modelData.icon
                         width: (grid.width - grid.spacing) / 2
                         text: modelData.name
-                        checked: Prefs[modelData.key]
+                        checked: tabbed.isOn(modelData.key)
                         onToggled: tabbed.toggle(modelData.key)
 
                         // Arrows as in the grid, Tab through everything.

@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "paths.js" as Paths
 import "chats.js" as Chats
-import "mail.js" as Mail
 import "drives.js" as Drives
 
 // On Deck: everything that has been marked to be dealt with, in one table. It
@@ -79,7 +78,7 @@ FocusScope {
     }
 
     function service(item) {
-        const list = item.kind === "mail" ? Mail.list : item.kind === "cloud" ? Drives.list : Chats.list
+        const list = item.kind === "mail" ? Mails.list : item.kind === "cloud" ? Drives.list : Chats.list
         return list.find(entry => entry.key === item.service)
     }
 
@@ -91,7 +90,8 @@ FocusScope {
             return [service(item)?.name ?? item.service]
                     .concat((item.trail ?? []).map(step => step.name)).join(" › ")
         if (item.kind !== "file")
-            return service(item)?.name ?? item.service
+            // An email account that is removed has no name any more.
+            return service(item)?.name ?? (item.kind === "mail" ? "Emails" : item.service)
         // The folders between the document area and the file.
         const parts = item.path.split("/")
         const inside = parts.slice(parts.indexOf("Albatross") + 1, -1)

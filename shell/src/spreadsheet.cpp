@@ -919,16 +919,36 @@ QString Spreadsheet::columnName(int column)
 
 QVariantList Spreadsheet::contents() const
 {
+    // Cells that only have a look, such as a bold empty one, are kept too.
     QList<qint64> cells = m_cells.keys();
+    for (auto format = m_formats.cbegin(); format != m_formats.cend(); ++format) {
+        if (!m_cells.contains(format.key()))
+            cells.append(format.key());
+    }
     std::sort(cells.begin(), cells.end());
     QVariantList list;
     for (const qint64 cell : std::as_const(cells)) {
         const int row = int(cell >> 16);
         const int column = int(cell & 0xffff);
-        list.append(QVariantMap{{QStringLiteral("row"), row},
-                                {QStringLiteral("column"), column},
-                                {QStringLiteral("text"), m_cells.value(cell)},
-                                {QStringLiteral("shown"), display(row, column)}});
+        QVariantMap one{{QStringLiteral("row"), row},
+                        {QStringLiteral("column"), column},
+                        {QStringLiteral("text"), m_cells.value(cell)},
+                        {QStringLiteral("shown"), display(row, column)}};
+        // Only what is not as usual.
+        const CellFormat format = m_formats.value(cell);
+        if (format.bold)
+            one.insert(QStringLiteral("bold"), true);
+        if (format.italic)
+            one.insert(QStringLiteral("italic"), true);
+        if (format.underline)
+            one.insert(QStringLiteral("underline"), true);
+        if (format.alignment != 0)
+            one.insert(QStringLiteral("alignment"), format.alignment);
+        if (format.size > 0)
+            one.insert(QStringLiteral("pointSize"), format.size);
+        if (!format.family.isEmpty())
+            one.insert(QStringLiteral("family"), format.family);
+        list.append(one);
     }
     return list;
 }
@@ -944,8 +964,22 @@ void Spreadsheet::fill(const QVariantList &cells)
         const int row = cell.value(QStringLiteral("row")).toInt();
         const int column = cell.value(QStringLiteral("column")).toInt();
         const QString text = cell.value(QStringLiteral("text")).toString();
-        if (row >= 0 && row < m_rows && column >= 0 && column < m_columns && !text.isEmpty())
+        if (row < 0 || row >= m_rows || column < 0 || column >= m_columns)
+            continue;
+        if (!text.isEmpty())
             m_cells.insert(key(row, column), text);
+        CellFormat format;
+        format.bold = cell.value(QStringLiteral("bold")).toBool();
+        format.italic = cell.value(QStringLiteral("italic")).toBool();
+        format.underline = cell.value(QStringLiteral("underline")).toBool();
+        const int alignment = cell.value(QStringLiteral("alignment")).toInt();
+        format.alignment = alignment == Qt::AlignLeft || alignment == Qt::AlignRight
+                || alignment == Qt::AlignHCenter || alignment == Qt::AlignJustify ? alignment : 0;
+        const int size = cell.value(QStringLiteral("pointSize")).toInt();
+        format.size = size >= 6 && size <= 96 ? size : 0;
+        format.family = cell.value(QStringLiteral("family")).toString().left(60);
+        if (!format.isPlain())
+            m_formats.insert(key(row, column), format);
     }
     m_values.clear();
     m_modified = false;

@@ -23,6 +23,8 @@ FocusScope {
 
     readonly property int cellWidth: 110
     readonly property int cellHeight: 36
+    // The text of a cell is shown larger than usual if it was given a large size.
+    readonly property int textRoom: 16
     readonly property int narrowest: 50
     readonly property int widest: 400
     readonly property int mostRows: 99
@@ -38,6 +40,15 @@ FocusScope {
     readonly property rect selection: Qt.rect(Math.min(column, extent.x), Math.min(row, extent.y),
                                               Math.abs(column - extent.x), Math.abs(row - extent.y))
     readonly property bool multiple: selection.width > 0 || selection.height > 0
+
+    // The formatting of the chosen cell, as bold, italic, underline, alignment,
+    // pointSize and family. Not the titles: a cell has none.
+    readonly property var look: sheet.revision >= 0 ? sheet.format(row, column) : ({})
+    // Told by the page: the toolbar is set on this table, though the keyboard may be
+    // in a list of the toolbar for a moment, and a brush is waiting for cells.
+    property bool holding: false
+    property bool painting: false
+    readonly property bool holdsCells: true
 
     // Marking cells for a function, as in Cells.
     property bool picking: false
@@ -60,15 +71,51 @@ FocusScope {
     // The cells that were marked, or empty if nothing was.
     signal picks(string key, string cells)
     signal removeRequested()
+    // Cells were chosen with the pointer, or with Enter, while the brush waited.
+    signal chosen()
+
+    // Where each row begins, and one more for the end. A row is higher if a cell
+    // in it has a large size.
+    readonly property var rowTops: {
+        const tops = [0]
+        if (sheet.revision < 0)
+            return tops
+        for (let r = 0; r < rows; ++r) {
+            let high = cellHeight
+            for (let c = 0; c < columns; ++c) {
+                const size = sheet.format(r, c).pointSize
+                high = Math.max(high, Math.ceil(size * 4 / 3) + textRoom)
+            }
+            tops.push(tops[r] + high)
+        }
+        return tops
+    }
 
     width: colX(columns) + 1
-    height: rows * cellHeight + 1
+    height: rowTops[rows] + 1
     onRelXChanged: moved()
     onRelYChanged: moved()
     onHeightChanged: moved()
 
     function colWidth(index) {
         return columnWidths[index] ?? cellWidth
+    }
+
+    function rowTop(index) {
+        return rowTops[Math.min(index, rowTops.length - 1)]
+    }
+
+    function rowHeight(index) {
+        return rowTop(index + 1) - rowTop(index)
+    }
+
+    // Sets how the text looks in the cells that are marked.
+    function setFormat(name, value) {
+        eachSelected((top, left, bottom, right) => sheet.setFormat(top, left, bottom, right, name, value))
+    }
+
+    function toggleStyle(name) {
+        setFormat(name, !look[name])
     }
 
     // Where a column begins, from the left edge of the table.
@@ -105,7 +152,17 @@ FocusScope {
             ++count
         }
         columns = Math.max(1, count)
-        rows = Math.max(1, Math.min(mostRows, Math.round(high / cellHeight)))
+        let down = 0
+        let lines = 0
+        while (lines < mostRows) {
+            // Rows that are not there yet have the usual height.
+            const here = lines < rowTops.length - 1 ? rowHeight(lines) : cellHeight
+            if (down + here / 2 > high)
+                break
+            down += here
+            ++lines
+        }
+        rows = Math.max(1, lines)
     }
 
     // Empties the cells that lie outside the table, after it was made smaller.
@@ -328,6 +385,12 @@ FocusScope {
                 table.extend(table.extent.y - 1, table.extent.x)
             } else if (shift && event.key === Qt.Key_Down) {
                 table.extend(table.extent.y + 1, table.extent.x)
+            } else if (event.matches(StandardKey.Bold)) {
+                table.toggleStyle("bold")
+            } else if (event.matches(StandardKey.Italic)) {
+                table.toggleStyle("italic")
+            } else if (event.matches(StandardKey.Underline)) {
+                table.toggleStyle("underline")
             } else if (event.matches(StandardKey.Undo)) {
                 sheet.undo()
             } else if (event.matches(StandardKey.Redo)) {
@@ -361,8 +424,13 @@ FocusScope {
                     return
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
                        || event.key === Qt.Key_F2) {
-                if (!event.isAutoRepeat)
-                    table.edit()
+                if (!event.isAutoRepeat) {
+                    // With the brush, Enter gives the marked cells the look.
+                    if (table.painting && event.key !== Qt.Key_F2)
+                        table.chosen()
+                    else
+                        table.edit()
+                }
             } else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
                 table.eachSelected((top, left, bottom, right) => sheet.clear(top, left, bottom, right))
             } else if (event.text.length === 1 && event.text >= " "
@@ -395,10 +463,12 @@ FocusScope {
 
                 objectName: "tableCell-" + table.number + "-" + sheet.columnName(column) + (row + 1)
                 x: table.colX(column)
-                y: row * table.cellHeight
+                readonly property var look: sheet.revision >= 0 ? sheet.format(row, column) : ({})
+
+                y: table.rowTop(row)
                 width: table.colWidth(column) + 1
-                height: table.cellHeight + 1
-                color: marked ? Theme.mark : (inSelection || chosen) && table.activeFocus
+                height: table.rowHeight(row) + 1
+                color: marked ? Theme.mark : (inSelection || chosen) && (table.activeFocus || table.holding)
                        ? Theme.accentSoft : Theme.panel
                 border.color: Theme.edge
 
@@ -407,18 +477,22 @@ FocusScope {
                     anchors.leftMargin: 8
                     anchors.rightMargin: 8
                     verticalAlignment: Text.AlignVCenter
-                    horizontalAlignment: /^-?\d+([.,]\d+)?$/.test(cell.shown) ? Text.AlignRight : Text.AlignLeft
+                    horizontalAlignment: cell.look.alignment !== 0 ? cell.look.alignment
+                            : /^-?\d+([.,]\d+)?$/.test(cell.shown) ? Text.AlignRight : Text.AlignLeft
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                     text: cell.shown
                     color: cell.shown.startsWith("#") && cell.shown === cell.shown.toUpperCase()
                            && cell.shown.length > 2 ? Theme.danger : Theme.text
-                    font.family: "Arial"
-                    font.pixelSize: 16
+                    font.family: cell.look.family
+                    font.pixelSize: Math.round(cell.look.pointSize * 4 / 3)
+                    font.bold: cell.look.bold
+                    font.italic: cell.look.italic
+                    font.underline: cell.look.underline
                 }
                 Rectangle {
                     anchors.fill: parent
-                    visible: cell.chosen && table.activeFocus
+                    visible: cell.chosen && (table.activeFocus || table.holding)
                     color: "transparent"
                     border.color: Theme.focus
                     border.width: grid.activeFocus || table.editing ? 3 : 1
@@ -435,6 +509,15 @@ FocusScope {
                         if (tap.point.modifiers & Qt.ShiftModifier) {
                             table.extend(cell.row, cell.column)
                             grid.forceActiveFocus()
+                            if (table.painting)
+                                table.chosen()
+                            return
+                        }
+                        // The brush gives the look to the cell that is tapped.
+                        if (table.painting) {
+                            table.select(cell.row, cell.column)
+                            grid.forceActiveFocus()
+                            table.chosen()
                             return
                         }
                         if (cell.chosen && table.activeFocus && !table.editing && !table.multiple) {
@@ -451,9 +534,9 @@ FocusScope {
         // Where a cell is typed in, on top of it.
         Rectangle {
             x: table.colX(table.column)
-            y: table.row * table.cellHeight
+            y: table.rowTop(table.row)
             width: Math.max(table.colWidth(table.column) + 1, editor.contentWidth + 24)
-            height: table.cellHeight + 1
+            height: table.rowHeight(table.row) + 1
             visible: table.editing
             color: Theme.panel
             border.color: Theme.focus
@@ -472,8 +555,11 @@ FocusScope {
                 selectionColor: Theme.selection
                 selectedTextColor: Theme.text
                 selectByMouse: true
-                font.family: "Arial"
-                font.pixelSize: 16
+                font.family: table.look.family
+                font.pixelSize: Math.round(table.look.pointSize * 4 / 3)
+                font.bold: table.look.bold
+                font.italic: table.look.italic
+                font.underline: table.look.underline
 
                 onActiveFocusChanged: {
                     if (!activeFocus && table.editing)
@@ -586,7 +672,7 @@ FocusScope {
                 required property int index
 
                 width: 22
-                height: table.cellHeight
+                height: table.rowHeight(index)
                 horizontalAlignment: Text.AlignRight
                 verticalAlignment: Text.AlignVCenter
                 text: index + 1

@@ -99,11 +99,19 @@ Rectangle {
         }
     }
 
+    TextMetrics {
+        id: tickSize
+
+        text: choice.tickLabel
+        font.pixelSize: 16
+    }
+
     Rectangle {
         id: list
 
         y: choice.height + 4
-        width: Math.max(choice.width, 120)
+        // Wide enough for the box to tick and its words.
+        width: Math.max(choice.width, 120, choice.hasTick ? tickSize.width + 70 : 0)
         height: column.height + 8
         radius: 8
         color: Theme.panel

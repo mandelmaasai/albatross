@@ -29,7 +29,7 @@ Diggy and Inks only see the folder `~/Albatross`. It is created empty the first 
 
 Inks saves **DOCX**, or plain **TXT** with no formatting. Cells saves **XLSX**, which keeps the formatting of cells, or **CSV**. The kind of file and the name are changed in the window that the pencil after the name opens, where what would be lost is said before Save. A DOCX or XLSX made by another program is not written over: changes are saved in a copy. From such files, what Inks and Cells cannot show is left out of the copy, such as the layout of tables, charts and all sheets but the first. Older HTML documents stay HTML.
 
-Gmail, Outlook and the cloud drives need a sign-in that is set up once; see [docs/accounts.md](../docs/accounts.md). The tests use stand-in servers and have never met the real ones.
+Email accounts and cloud drives need a sign-in that is set up once; see [docs/accounts.md](../docs/accounts.md). The tests use stand-in servers. Google Drive, Outlook, OneDrive and Dropbox have been tried with real accounts.
 
 What is deleted goes to the trash, `~/Albatross/.trash`, and is no longer among the recent documents. Diggy shows the trash below the folders: **Restore** puts a thing back where it was, **Delete forever** and **Empty trash** ask first.
 
@@ -42,7 +42,9 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | Home screen | Arrows or Tab to move, Enter to open. Hold Enter until the icon lifts, move it with the arrows, Enter puts it down and Esc takes it back. Put on another icon, it asks to make a group; Enter on a group opens its apps in small icons | Point and click. Hold an icon down for a moment, or drag it, to move it; put on another it makes a group; **Settings, Appearance** puts them back in the ring |
 | Scrolling | | If the page moves the wrong way: **Settings, Controls, Scroll the other way**. In the installed Albatross |
 | Search (at the top of the home screen) | Space, wherever one is on the home screen, or arrow up from the top icons and Enter. Type, choose with up and down, Enter goes there, Esc closes | Click or touch the box, type, click a result. Below what is on the computer are searches suggested by DuckDuckGo, which open in the browser; under **Settings, Search** one can choose Google instead or turn it off |
-| Settings, network, battery and power, around the black half circle | Left from the icons furthest left gives Settings, Down from the lowest the power button; Tab past the last icon gives all four. Arrows go along the arc. Enter opens Settings or Wi-Fi; the battery only shows how things are. On the power button Enter brings out what waits behind it, Up and Down choose, and holding Enter does it | Click. On the power button, click to bring out Log out, Restart and Shut down, then hold one |
+| Volume | Left from the icons furthest left gives its button, Enter brings out the rest. Up and Down go to plus and minus, Enter presses (held, it goes on), Left goes to the one that turns the sound off, Esc folds them | Click the button furthest left by the half circle, then plus or minus, or drag the circle on the line between them. The one furthest left turns the sound off and on; while it is off, the button is red |
+| Volume in a program that plays sound | The volume keys | Plus, minus or the circle between them, in the strip above it. They are there only while it plays |
+| Settings, network, battery and power, around the black half circle | Left from the icons furthest left gives the volume and then these, Down from the lowest the power button; Tab past the last icon gives them all. Arrows go along the arc. Enter opens Settings or Wi-Fi; the battery only shows how things are. On the power button Enter brings out what waits behind it, Up and Down choose, and holding Enter does it | Click. On the power button, click to bring out Log out, Restart and Shut down, then hold one |
 | Wi-Fi | Up and Down between networks, Enter connects, or disconnects the one in use; type the password and press Enter; Esc takes back the question | Click a network, then **Connect**; **Look again** looks for more |
 | Keyboard on the screen (turned on under **Settings, Controls**) | While searching: arrow down past the results to the button above the half circle, Enter, then arrows and Enter on the keys; Esc closes it | Click or touch the button, then the keys |
 | Volume keys | Raise, lower and silence; the new volume shows in the top right corner for a moment | |
@@ -54,12 +56,13 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | On Deck on the home screen | Enter shows the six latest things, arrows or Tab between them, Esc closes them | Click On Deck, then a thing to go to it, or All |
 | On Deck | Arrows, Enter opens, Space ticks off, Delete takes off the list | Click to open; the circle ticks off, ✕ takes off; + New writes a note |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
-| Squid and Emails | Tab between the tabs and +, Enter to show one, Down into it; arrows in the list of services, Esc closes it | Click a tab or + |
-| Gmail and Outlook | Arrows in the inbox, Enter reads, Right and Left between Reply and On Deck, Down scrolls the mail | Click a mail, then Reply or + On Deck; New mail, Refresh, Sign out |
+| Squid | Tab between the tabs and +, Enter to show one, Down into it; arrows in the list of services, Esc closes it | Click a tab or + |
+| Emails | Tab between the tabs and Settings, Enter to show one, Down into it | Click a tab or Settings |
+| An email account | Arrows in the inbox, Enter reads, Right and Left between Reply and On Deck, Down scrolls the mail | Click a mail, then Reply or + On Deck; New mail, Refresh |
 | WhatsApp | Arrows in the chats, Enter opens; type and Enter to send; Left to the emojis and Picture; Up to the messages, Enter puts one on deck, or opens a picture or GIF | Click a chat; click a message for + On Deck, or a picture to see it; 🙂 for emojis, Picture to send one |
 | A cloud drive | Arrows, Enter opens a folder or goes to **Open**, Space chooses a folder, Backspace goes up | Click a folder to open it, a file to choose it; the three dots choose a folder |
 | Inks on the home screen | Enter shows the recent documents, arrows or Tab between them, Esc closes them | Click Inks, then a document or New |
-| Inks | Saves by itself; Cmd+B, Cmd+I, Cmd+U; Ctrl+Alt+0 to 4 chooses Normal or Title 1 to 4 (also in the list first in the toolbar); Shift+Tab from the text to the toolbar; Tab from the text to the Table of content, where Up and Down choose and Enter goes to the title; the table button adds a table, where typing, Enter, Tab and Shift+F3 work as in Cells, Tab after the last cell leaves it, and the arrows on the handle in its buttons move it, Alt and left or right make a column narrower or wider, and the corner or Size changes the rows and columns; a picture is chosen with a click and moved with the arrows or its handle; chosen text goes to On Deck with "+ On Deck" or Ctrl+Shift+D | Toolbar. Click a title in the Table of content to go there |
+| Inks | Saves by itself; Cmd+B, Cmd+I, Cmd+U; Ctrl+Alt+0 to 4 chooses Normal or Title 1 to 4 (also in the list first in the toolbar); Shift+Tab from the text to the toolbar; Tab from the text to the Table of content, where Up and Down choose and Enter goes to the title; the table button adds a table, where typing, Enter, Tab and Shift+F3 work as in Cells, and bold, italic, underline, font, size and placing in the toolbar (also Ctrl+B, I and U) apply to the marked cells, Tab after the last cell leaves it, and the arrows on the handle in its buttons move it, Alt and left or right make a column narrower or wider, and the corner or Size changes the rows and columns; a picture is chosen with a click and moved with the arrows or its handle; the brush in the toolbar takes the look of the cursor, and gives it to the text or the cells that are chosen next; one button for placing the text opens a list of Left, Middle, Right and Both sides; chosen text goes to On Deck with "+ On Deck" or Ctrl+Shift+D | Toolbar. Click a title in the Table of content to go there |
 
 Once you have clicked inside a web page, the keys go to the page.
 
@@ -72,15 +75,15 @@ There is no gamepad support yet, and touch is untried.
 - `SearchBox.qml` the search box at the top of the home screen (apps, Settings topics, the names of files in Diggy, and with `src/suggestions.cpp` searches on the internet)
 - `Ring.qml` the ring of apps (listed in `apps.js`), the half circle with the name in it, the small icons for recent documents and things on deck, and the turning ring and notes of apps that are open or playing (`src/sound.cpp` asks PipeWire what plays)
 - `ArcText.qml` the name, and the date, written in an arc at the top of the circle around the bird
-- `CornerButtons.qml` Settings, network, battery and the power button by the bird, with `src/power.cpp` for restart and shut down. Only on Linux is the computer itself turned off or restarted; on the Mac, Shut down quits Albatross and Restart starts it again
+- `CornerButtons.qml` the volume, Settings, network, battery and the power button by the bird, with `src/power.cpp` for restart and shut down. Only on Linux is the computer itself turned off or restarted; on the Mac, Shut down quits Albatross and Restart starts it again
 - `src/status.cpp` whether there is a network and how the computer is powered
 - `WifiView.qml` and `src/wifi.cpp` wireless networks, through NetworkManager's `nmcli`
-- `VolumeBar.qml` and `src/sound.cpp` the volume, changed by `distro/package/volume`, which the window manager runs
+- `src/sound.cpp` the volume, changed by `distro/package/volume`, which both the window manager and Albatross run. `VolumeBar.qml` shows it for a moment when the keys are used, `VolumeTrack.qml` is the line with the circle, and `VolumeControl.qml` that line with minus and plus in the strip over a program that plays sound. On the Mac `run.sh` uses `distro/volume-mac.sh` instead, which changes the volume of the Mac
 - `RecentDocuments.qml` asks for those documents
 - `Cells.qml` and `src/spreadsheet.cpp` the spreadsheet
-- `MailClient.qml`, `src/mailbox.cpp` and `src/mime.cpp` Gmail and Outlook
+- `MailClient.qml`, `src/mailbox.cpp` and `src/mime.cpp` an email account: Gmail, iCloud and Yahoo (IMAP and SMTP) or Outlook (Microsoft Graph). `Mails.qml` is the list of accounts, and `AddMailSheet.qml`, `MailSignIn.qml` and `RemoveMailSheet.qml` add and remove them in Settings
 - `CloudView.qml`, `Cloud.qml` and `src/clouddrive.cpp` OneDrive, Google Drive and Dropbox
-- `SignIn.qml`, `Field.qml` and `src/accounts.cpp` signing in; see `docs/accounts.md`
+- `SignIn.qml`, `SigningIn.qml`, `Field.qml` and `src/accounts.cpp` signing in; see `docs/accounts.md`
 - `ChatClient.qml`, `WhatsApp.qml` and `src/courier.cpp` WhatsApp
 - `Login.qml`, `ProfileSettings.qml`, `src/profiles.cpp` profiles
 - `CodeSheet.qml` turning the code from the phone on and off, with `system/totp.h` (the codes) and `src/qrcode.h` (the square for the camera)
@@ -95,17 +98,17 @@ There is no gamepad support yet, and touch is untried.
 - `AppBar.qml`, `DocumentBar.qml`, `Breadcrumb.qml` the top bar of Diggy, Inks and Cells
 - `OnDeck.qml` On Deck, with `Deck.qml` (the list, kept in `~/.config/albatross/ondeck.ini`) and `DeckSheet.qml` (a name for a new task), `TaskSheet.qml` (the window of one task), `DeckLever.qml` (the status lever) and `SortHeader.qml` (column headings)
 - `drives.js`, `chats.js`, `mail.js`, `ServiceIcon.qml`, `WebPage.qml` cloud drives, chats and mail
-- `ServiceTabs.qml` tabs of services on the web, shared by `Squid.qml` and `Emails.qml` (Emails)
+- `ServiceTabs.qml` the tabs of `Squid.qml` (services on the web) and `Emails.qml` (email accounts)
 - `Glass.qml` and `src/frost.cpp` the blurred circles around the bird and the buttons by it
 - `HomeButton.qml` the albatross button and its circle
 - `SwitchButton.qml` the button beside it, which asks (through `Switching.qml`) for the list of open apps; `Switcher.qml` is that list, a row of cards. `Main.qml` keeps the open apps (`sessions`, at most `mostOpen`) and, with `OtherWindows`, the windows of other programs
 - `Browser.qml` web page with address bar (prototype on Mac only)
-- `FileManager.qml` Diggy, with `Pane.qml` (its cards) and `FilePreview.qml` (the chosen file)
+- `FileManager.qml` Diggy, with `Pane.qml` (its cards), `CreateButton.qml` and `FilePreview.qml` (the chosen file)
 - `src/roundicons.cpp` makes the pictures of apps from others round
 - `InkTable.qml` a table in Inks, with its own Spreadsheet, and `InkPicture.qml` a picture that floats
 - `Login.qml` the login screen, with `images/logo.svg`
 - `src/storage.cpp` the sizes behind the pie of the disk in Settings
-- `Editor.qml` Inks, with `ToolButton.qml`, `Choice.qml`, `Sheet.qml` and `ImagePicker.qml`
+- `Editor.qml` Inks, with `ToolButton.qml`, `Choice.qml`, `AlignChoice.qml` (the one button for placing the text), `Sheet.qml` and `ImagePicker.qml`
 - `BarButton.qml` button for bars and dialogs
 - `images/services/flathub.svg` the Flathub logo, unchanged, from Flathub's website repository (github.com/flathub-infra/website), licence CC BY-SA 4.0
 - `Jobs.qml` what is being added, removed, updated or started, shown by the ring (`ProgressCircle.qml`), a notice and before shutting down (`BusySheet.qml`, `FailedSheet.qml`). How far it has come is read from apt (`src/progress.h`) and, for Flathub, from `system/flatpak-install.c`
@@ -115,7 +118,7 @@ There is no gamepad support yet, and touch is untried.
 - `PortalDialog.qml` and `src/filechooser.*` Open and Save for programs from Flathub, as the portal's FileChooser (see decisions.md, 2026-12-18)
 - `images/services/debian.svg` a package box drawn for Albatross; it is not Debian's logo
 - `src/created.cpp` when a file was made
-- `Notices.qml` the notices in the corner: a new message in Squid, new mail, an app that is ready, and what went wrong. `NoticeCard.qml` draws one, and `NoticeWindow.qml` shows it over other programs' windows. `MailWatch.qml` looks for new mail in Gmail and Outlook every 5 minutes. What may show one is chosen under **Settings, Notices**
+- `Notices.qml` the notices in the corner: a new message in Squid, new mail, an app that is ready, and what went wrong. `NoticeCard.qml` draws one, and `NoticeWindow.qml` shows it over other programs' windows. `MailWatch.qml` looks for new mail in the email accounts every 5 minutes. What may show one is chosen under **Settings, Notices**
 - `SettingsView.qml` Settings, with `Toggle.qml` and `Options.qml`; `Prefs.qml` what is chosen
 - `apps.js` which apps are shown, `address.js` what the address bar does with text
 - `src/` C++: startup, folders and documents

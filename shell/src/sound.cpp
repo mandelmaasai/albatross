@@ -21,6 +21,17 @@ Sound::Sound(QObject *parent) : QObject(parent)
     m_watcher.addPath(m_file);
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, &Sound::read);
 
+    connect(&m_tool, &QProcess::finished, this,
+            [this] { answered(m_tool.readAllStandardOutput()); });
+    connect(&m_tool, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        // Where there is no such program there is no volume to change.
+        if (error == QProcess::FailedToStart) {
+            m_waiting = false;
+            tell(-1, false);
+        }
+    });
+    look();
+
     m_ask.setInterval(2000);
     connect(&m_ask, &QTimer::timeout, this, &Sound::ask);
     connect(&m_dump, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
@@ -95,11 +106,83 @@ QStringList Sound::playingIn(const QByteArray &dump)
     return playing;
 }
 
-void Sound::change(const QString &direction)
+QString Sound::program()
 {
     const QString own = qEnvironmentVariable("ALBATROSS_VOLUME");
-    QProcess::startDetached(own.isEmpty() ? QStringLiteral("/usr/libexec/albatross/volume") : own,
-                            {direction});
+    return own.isEmpty() ? QStringLiteral("/usr/libexec/albatross/volume") : own;
+}
+
+void Sound::change(const QString &direction)
+{
+    QProcess::startDetached(program(), {direction});
+}
+
+void Sound::look()
+{
+    if (m_tool.state() == QProcess::NotRunning)
+        m_tool.start(program(), {QStringLiteral("show")});
+}
+
+void Sound::set(int level, bool muted)
+{
+    if (m_level < 0)
+        return;
+    // Shown at once, so that it follows the finger.
+    tell(qBound(0, level, 100), muted);
+    if (m_tool.state() == QProcess::NotRunning)
+        send();
+    else
+        m_waiting = true;
+}
+
+void Sound::louder()
+{
+    set(m_level + 5, false);
+}
+
+void Sound::quieter()
+{
+    set(m_level - 5, m_muted);
+}
+
+void Sound::toggle()
+{
+    if (silent())
+        set(m_level > 0 ? m_level : 20, false);
+    else
+        set(m_level, true);
+}
+
+void Sound::send()
+{
+    m_waiting = false;
+    m_tool.start(program(), {QStringLiteral("set"), QString::number(m_level),
+                             m_muted ? QStringLiteral("off") : QStringLiteral("on")});
+}
+
+void Sound::answered(const QByteArray &answer)
+{
+    if (m_waiting) {
+        send();
+        return;
+    }
+    const QList<QByteArray> parts = answer.trimmed().split(' ');
+    bool read = false;
+    const int level = parts.value(0).toInt(&read);
+    tell(read ? level : -1, read && parts.value(1) == "1");
+    if (m_level >= 0)
+        m_tries = 0;
+    else if (m_tries-- > 0)
+        QTimer::singleShot(2000, this, &Sound::look);
+}
+
+void Sound::tell(int level, bool muted)
+{
+    if (level == m_level && muted == m_muted)
+        return;
+    m_level = level;
+    m_muted = muted;
+    emit volumeChanged();
 }
 
 void Sound::read()
@@ -114,6 +197,11 @@ void Sound::read()
     bool read = false;
     const int level = parts.value(0).toInt(&read);
     // Empty while it is being written.
-    if (read)
-        emit changed(level, parts.value(1) == "1");
+    if (!read)
+        return;
+    const bool muted = parts.value(1) == "1";
+    // One that is being set just now wins.
+    if (!m_waiting)
+        tell(level, muted);
+    emit changed(level, muted);
 }

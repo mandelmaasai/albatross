@@ -26,6 +26,15 @@ bool ours(const QString &path, const QByteArray &firstLine, bool *same, const QB
     return there.startsWith(firstLine);
 }
 
+
+// What is set in a profile's user.js. Firefox keeps up to a gigabyte of pages and pictures
+// it has seen, so that they load again fast. On a computer with little room that is too
+// much, and 100 MB is enough for that.
+const char cacheLimit[] =
+        "// Albatross: keeps what Firefox has saved of pages small. Written again at each start.\n"
+        "user_pref(\"browser.cache.disk.smart_size.enabled\", false);\n"
+        "user_pref(\"browser.cache.disk.capacity\", 102400);\n";
+
 }
 
 QStringList FirefoxLook::profileRoots()
@@ -71,6 +80,15 @@ int FirefoxLook::apply(const QStringList &roots)
                 if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)
                     || file.write(content) != content.size())
                     continue;
+            }
+            // The limit for the saved pages. A user.js of somebody's own is left alone.
+            const QByteArray limit(cacheLimit);
+            const QString userFile = profile.filePath(QStringLiteral("user.js"));
+            bool limitSame = false;
+            if (ours(userFile, limit.left(limit.indexOf('\n')), &limitSame, limit) && !limitSame) {
+                QFile file(userFile);
+                if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                    file.write(limit);
             }
             done++;
         }

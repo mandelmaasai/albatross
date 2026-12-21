@@ -6,21 +6,23 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
-// Mail of one service, read with IMAP and sent with SMTP. A connection is made
-// for each thing that is done, and closed again.
+// One email account. Gmail, iCloud and Yahoo are read with IMAP and sent with SMTP, with
+// a connection for each thing that is done. Outlook is spoken to through Microsoft's own
+// programming interface, Graph, as OneDrive is: mail servers are often closed there.
 class MailBox : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
+    // The service, as in mail.js, and what the account is kept under. Each is set once.
     Q_PROPERTY(QString provider READ provider WRITE setProvider NOTIFY stateChanged)
+    Q_PROPERTY(QString account READ account WRITE setAccount NOTIFY stateChanged)
+    // The part of Albatross that the button on the last page of signing in leads to.
+    Q_PROPERTY(QString home MEMBER m_home)
     // "signedout", "waiting" for the sign-in, or "ready".
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString address READ address NOTIFY stateChanged)
-    Q_PROPERTY(QString code READ code NOTIFY stateChanged)
-    Q_PROPERTY(QUrl codePage READ codePage NOTIFY stateChanged)
-    Q_PROPERTY(QString clientId READ clientId NOTIFY stateChanged)
-    // Albatross has an app of its own registered, so that only "Sign in" need be pressed.
-    Q_PROPERTY(bool registered READ registered NOTIFY stateChanged)
+    // Where one signs in, while waiting.
+    Q_PROPERTY(QUrl signInPage READ signInPage NOTIFY stateChanged)
     // The newest mail in the inbox, as {ref, from, subject, date, unread}.
     Q_PROPERTY(QVariantList messages READ messages NOTIFY messagesChanged)
     // The open one, as {ref, from, to, replyTo, subject, date, text, messageId}.
@@ -36,22 +38,22 @@ public:
 
     QString provider() const { return m_provider; }
     void setProvider(const QString &provider);
+    QString account() const { return m_account; }
+    void setAccount(const QString &account);
     QString state() const;
     QString address() const;
-    QString code() const { return m_code; }
-    QUrl codePage() const { return m_codePage; }
-    QString clientId() const;
-    bool registered() const;
+    QUrl signInPage() const { return m_signInPage; }
     QVariantList messages() const { return m_messages; }
     QVariantMap message() const { return m_message; }
     bool busy() const { return m_busy > 0; }
     QString notice() const { return m_notice; }
 
-    // Gmail takes an address and an app password, Outlook the ID of an app.
+    // Outlook is signed in to in the browser, the others with an address and an app password.
     Q_INVOKABLE void signInWithPassword(const QString &address, const QString &password);
-    Q_INVOKABLE void signIn(const QString &clientId);
+    Q_INVOKABLE void signIn();
     Q_INVOKABLE void cancelSignIn();
-    Q_INVOKABLE void signOut();
+    // Takes away the password or the tokens of an account that is to be removed.
+    Q_INVOKABLE void forget(const QString &account);
 
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void open(const QString &ref);
@@ -60,6 +62,8 @@ public:
                           const QString &inReplyTo);
 
 signals:
+    // The button to go back to Albatross was pressed, after signing in in the browser.
+    void backAsked();
     void stateChanged();
     void messagesChanged();
     void messageChanged();
@@ -71,19 +75,29 @@ private:
     class Imap;
     class Smtp;
 
+    void prepare();
     void say(const QString &notice);
     void setBusy(bool busy);
-    // Connects and signs in, then hands over the connection.
+    // All but Outlook: connects and signs in, then hands over the connection.
     void withInbox(std::function<void(Imap *, qint64 validity, int count)> work);
     void listInbox(Imap *imap, qint64 validity, int count);
-    // The secret to sign in with: a password, or a token that is valid now.
-    void secret(std::function<void(const QString &)> done);
+
+    // Outlook: asks Graph for something. The error is empty if it went well.
+    using Answer = std::function<void(const QJsonObject &answer, const QString &error)>;
+    void ask(const QByteArray &verb, const QString &path, const QByteArray &body,
+             const QString &failure, Answer done);
+    void listOutlook();
+    void openOutlook(const QString &ref);
+    void showOutlook(const QString &ref, const QJsonObject &mail, const QStringList &attachments);
+    void sendOutlook(const QByteArray &message);
+    void markRead(const QString &ref);
 
     QNetworkAccessManager m_network;
     OAuth *m_auth = nullptr; // Outlook only.
     QString m_provider;
-    QString m_code;
-    QUrl m_codePage;
+    QString m_account;
+    QString m_home = QStringLiteral("Emails");
+    QUrl m_signInPage;
     QString m_notice;
     QVariantList m_messages;
     QVariantMap m_message;

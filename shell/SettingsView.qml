@@ -36,6 +36,47 @@ FocusScope {
         page.contentY = 0
     }
 
+    // The item on the page that has this title, a block or a choice, or null.
+    function titled(item, wanted) {
+        for (const child of item.children) {
+            if (!child.visible)
+                continue
+            if (child.title === wanted)
+                return child
+            const inner = titled(child, wanted)
+            if (inner)
+                return inner
+        }
+        return null
+    }
+
+    // Where the keyboard goes when a window about email accounts has closed.
+    function mailButton() {
+        if (Mails.full)
+            topicList.forceActiveFocus()
+        else
+            addMailButton.forceActiveFocus()
+    }
+
+    // Set when a block that was searched for is in view.
+    property bool blockShown: false
+
+    // Scrolls to the block with this title, when it was searched for. The page is
+    // laid out a moment after the topic changed.
+    function showBlock(title) {
+        blockShown = false
+        if (title === "")
+            return
+        Qt.callLater(() => {
+            const found = titled(pages, title)
+            if (!found)
+                return
+            const top = found.mapToItem(pages, 0, 0).y - 8
+            page.contentY = Math.max(0, Math.min(top, page.contentHeight - page.height))
+            blockShown = true
+        })
+    }
+
     // Moves the keyboard to the first choice on the page, if there is one.
     function enterPage() {
         const next = topicList.nextItemInFocusChain(true)
@@ -560,28 +601,89 @@ FocusScope {
 
                 SettingsBlock {
                     width: parent.width
-                    title: "Mail services"
+                    title: "Email accounts"
                     icon: "images/apps/email.svg"
 
                     Repeater {
-                        model: Mail.list
+                        model: Mails.list
 
-                        delegate: Toggle {
+                        delegate: Rectangle {
+                            id: mailRow
+
                             required property var modelData
 
-                            objectName: "toggle-" + modelData.key
+                            objectName: "account-" + modelData.name
                             width: parent.width
-                            text: modelData.name
-                            icon: modelData.icon
-                            checked: Prefs[modelData.key]
-                            onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
+                            height: 72
+                            radius: 12
+                            color: Theme.panel
+                            border.color: Theme.line
+                            border.width: 2
+
+                            MailBox {
+                                id: mailRowBox
+
+                                provider: mailRow.modelData.service
+                                account: mailRow.modelData.key
+                            }
+                            ServiceIcon {
+                                x: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                icon: mailRow.modelData.icon
+                                size: 32
+                            }
+                            Column {
+                                x: 56
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: removeMailButton.x - x - 12
+
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: mailRow.modelData.name
+                                    textFormat: Text.PlainText
+                                    color: Theme.text
+                                    font.pixelSize: 18
+                                }
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: Mail.find(mailRow.modelData.service).name
+                                          + (mailRowBox.address !== "" ? ", " + mailRowBox.address : "")
+                                    textFormat: Text.PlainText
+                                    color: Theme.muted
+                                    font.pixelSize: 15
+                                }
+                            }
+                            BarButton {
+                                id: removeMailButton
+
+                                objectName: "removeMail-" + mailRow.modelData.name
+                                anchors.right: parent.right
+                                anchors.rightMargin: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                danger: true
+                                text: "Remove"
+                                onClicked: removeMailSheet.begin(mailRow.modelData)
+                            }
                         }
                     }
+                    BarButton {
+                        id: addMailButton
+
+                        objectName: "addMailAccount"
+                        enabled: !Mails.full
+                        text: "Add Email Account"
+                        onClicked: addMailSheet.begin()
+                    }
                     Text {
+                        objectName: "mailHelp"
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "A service that is on appears in Emails, where it shows its own web "
-                              + "mail. You sign in there. Nothing is contacted until you open it."
+                        text: (Mails.full ? "You have " + Mails.most + " accounts, which is the most. "
+                                            + "Remove one to add another."
+                                          : "Each account has a tab in Emails. You can have up to "
+                                            + Mails.most + ".")
                         color: Theme.muted
                         font.pixelSize: 15
                     }
@@ -634,13 +736,11 @@ FocusScope {
                 }
             }
 
-            // What may tell about itself in the corner: each mail service and chat
+            // What may tell about itself in the corner: each email account and chat
             // that is on, and the app stores.
             Column {
                 id: noticesPage
 
-                readonly property var mails: Mail.list.filter(entry => (entry.key === "gmail"
-                        || entry.key === "outlook") && Prefs[entry.key] && !Prefs[entry.key + "Web"])
                 readonly property var chats: Chats.list.filter(entry => Prefs[entry.key])
 
                 width: parent.width
@@ -661,7 +761,7 @@ FocusScope {
                     icon: "images/apps/email.svg"
 
                     Repeater {
-                        model: noticesPage.mails
+                        model: Mails.list
 
                         delegate: Toggle {
                             required property var modelData
@@ -678,12 +778,10 @@ FocusScope {
                         objectName: "noticeMailHelp"
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: (noticesPage.mails.length === 0
-                               ? "Gmail and Outlook can tell you about new mail when you use them in "
-                                 + "Albatross's view of Emails. "
-                               : "Albatross looks for new mail every 5 minutes, also when Emails is "
-                                 + "closed. ")
-                              + "Other mail services cannot tell Albatross about new mail."
+                        text: Mails.list.length === 0
+                              ? "No email yet. Add an account under Emails."
+                              : "Albatross looks for new mail every 5 minutes, also when Emails is "
+                                + "closed."
                         color: Theme.muted
                         font.pixelSize: 15
                     }
@@ -1025,6 +1123,16 @@ FocusScope {
 
         profiles: account
         onClosed: profilePage.focusProfile(profileId)
+    }
+    AddMailSheet {
+        id: addMailSheet
+
+        onClosed: mailButton()
+    }
+    RemoveMailSheet {
+        id: removeMailSheet
+
+        onClosed: mailButton()
     }
     AvatarSheet {
         id: avatarSheet

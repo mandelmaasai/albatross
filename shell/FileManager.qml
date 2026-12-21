@@ -703,7 +703,7 @@ FocusScope {
                     y: 8
                     implicitWidth: 48
                     text: "+"
-                    KeyNavigation.tab: files.drive === "" || files.webDrive ? tree : cloudView
+                    KeyNavigation.tab: files.drive === "" || files.webDrive ? createButton : cloudView
                     onActiveFocusChanged: if (activeFocus) driveTabs.reveal(this)
                     onClicked: files.openDriveList()
                     Keys.onDownPressed: if (cloudView.visible) cloudView.enter()
@@ -723,6 +723,9 @@ FocusScope {
     Pane {
         id: sidebar
 
+        // What Create and the line under it take, above the places.
+        readonly property int createBand: 74
+
         enabled: !files.editing
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
@@ -731,6 +734,31 @@ FocusScope {
         width: Math.min(280, parent.width * 0.24)
         visible: files.drive === ""
 
+        // Create is on top, with a line between it and the places below.
+        CreateButton {
+            id: createButton
+
+            objectName: "createButton"
+            x: 8
+            y: 4
+            width: parent.width - 16
+            // Nothing is made in the trash.
+            enabled: !files.inTrash
+            text: "Create"
+            KeyNavigation.tab: tree
+            KeyNavigation.backtab: addDrive
+            Keys.onDownPressed: tree.forceActiveFocus()
+            Keys.onRightPressed: list.forceActiveFocus()
+            onClicked: menu.visible ? files.closeMenu() : files.openMenu(createButton)
+        }
+        Rectangle {
+            objectName: "createDivider"
+            x: 4
+            y: 64
+            width: parent.width - 8
+            height: 2
+            color: Theme.edge
+        }
         Rectangle {
             id: homeRow
 
@@ -739,6 +767,7 @@ FocusScope {
 
             objectName: "hardDrive"
             x: 4
+            y: sidebar.createBand
             width: parent.width - 8
             height: 56
             radius: 8
@@ -779,7 +808,7 @@ FocusScope {
 
             objectName: "folderTree"
             anchors.fill: parent
-            anchors.topMargin: Theme.barHeight
+            anchors.topMargin: Theme.barHeight + sidebar.createBand
             anchors.bottomMargin: 60
             anchors.leftMargin: 4
             anchors.rightMargin: 4
@@ -795,7 +824,7 @@ FocusScope {
             onWidthChanged: Qt.callLater(forceLayout)
 
             KeyNavigation.tab: files.inTrash ? restoreButton : openButton
-            KeyNavigation.backtab: addDrive
+            KeyNavigation.backtab: createButton
 
             Keys.onPressed: event => {
                 const row = files.currentRow()
@@ -815,6 +844,8 @@ FocusScope {
                 case Qt.Key_Up:
                     if (row >= 0)
                         files.showRow(row - 1)
+                    else
+                        createButton.forceActiveFocus()
                     break
                 case Qt.Key_Down:
                     if (row >= tree.rows - 1)
@@ -1151,18 +1182,9 @@ FocusScope {
                 picture: "images/apps/ondeck.svg"
                 text: files.targets.length === 1 && Deck.has(files.targets[0])
                       ? "Take off deck" : "On Deck"
-                KeyNavigation.tab: createButton
+                KeyNavigation.tab: crumbs
                 KeyNavigation.backtab: openWithButton
                 onClicked: files.toggleDeck()
-            }
-            BarButton {
-                id: createButton
-
-                objectName: "createButton"
-                text: "+ Create"
-                KeyNavigation.tab: crumbs
-                KeyNavigation.backtab: deckButton
-                onClicked: menu.visible ? files.closeMenu() : files.openMenu(createButton)
             }
         }
         Breadcrumb {
@@ -1177,7 +1199,7 @@ FocusScope {
             anchors.rightMargin: 8
             model: Paths.crumbs(folders.documentsPath, files.currentPath)
             KeyNavigation.tab: list
-            KeyNavigation.backtab: createButton
+            KeyNavigation.backtab: deckButton
             onChosen: path => files.show(path)
             onDropped: path => files.moveTo(files.dragged, path)
         }

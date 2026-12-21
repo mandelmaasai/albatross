@@ -2,11 +2,11 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// Emails's own view of a mail service: the inbox, reading and writing.
+// Emails's own view of an email account: the inbox, reading and writing.
 FocusScope {
     id: client
 
-    // "gmail" or "outlook". Set once, when the view has been loaded.
+    // The account, by its key in Mails. Set once, when the view has been loaded.
     property string service
     // What was chosen in On Deck.
     property var wanted: null
@@ -77,13 +77,15 @@ FocusScope {
         id: box
 
         objectName: "mailBox-" + client.service
-        provider: client.service
+        provider: Mails.find(client.service)?.service ?? ""
+        account: client.service
         onStateChanged: {
             const was = client.listed
             client.arrive()
             if (!was && client.listed && client.visible)
                 list.forceActiveFocus()
         }
+        onBackAsked: SigningIn.backAsked("mail", account)
         onSent: {
             compose.clear()
             list.forceActiveFocus()
@@ -97,37 +99,14 @@ FocusScope {
         }
     }
 
-    SignIn {
+    // The service may have stopped accepting the old sign-in.
+    MailSignIn {
         id: signIn
 
         anchors.fill: parent
         visible: !client.ready
         focus: visible
-        heading: client.service === "gmail" ? "Sign in to Gmail" : "Sign in to Outlook"
-        explanation: client.service === "gmail"
-                ? "Google asks for an app password: a password of its own for this computer. Turn on "
-                  + "2-Step Verification, then make one at myaccount.google.com/apppasswords. "
-                  + "It is kept on this computer, not encrypted."
-                : "Microsoft only lets in apps that are registered. Register one as described in "
-                  + "docs/accounts.md and type its Application (client) ID here. The password is "
-                  + "then typed on Microsoft's own page."
-        registered: box.registered
-        startWithOwn: box.clientId !== ""
-        registeredExplanation: "You sign in on Microsoft's own page, in the browser. Albatross "
-                               + "never sees the password."
-        fields: client.service === "gmail"
-                ? [{ key: "address", label: "Gmail address" },
-                   { key: "password", label: "App password", secret: true }]
-                : [{ key: "client", label: "Application (client) ID", value: box.clientId }]
-        waiting: box.state === "waiting"
-        code: box.code
-        codePage: box.codePage
-        notice: box.notice
-        onSubmitted: values => client.service === "gmail"
-                ? box.signInWithPassword(values.address, values.password)
-                : box.signIn(values.client ?? "")
-        onCancelled: box.cancelSignIn()
-        onWebChosen: Prefs[client.service + "Web"] = true
+        mailBox: box
     }
 
     Item {
@@ -150,14 +129,6 @@ FocusScope {
                 objectName: "refreshMail"
                 text: "Refresh"
                 onClicked: box.refresh()
-            }
-            BarButton {
-                objectName: "signOutMail"
-                text: "Sign out"
-                onClicked: {
-                    box.signOut()
-                    signIn.enter()
-                }
             }
         }
         Text {

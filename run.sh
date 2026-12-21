@@ -23,5 +23,8 @@ cmake --build "$build" --parallel 8
 if [ "$1" = "test" ]; then
     ctest --test-dir "$build" --output-on-failure
 else
+    if [ "$(uname -s)" = "Darwin" ]; then
+        export ALBATROSS_VOLUME="$root/distro/volume-mac.sh"
+    fi
     exec "$build/albatross"
 fi

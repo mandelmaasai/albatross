@@ -1,17 +1,22 @@
 .pragma library
 
-// The mail services Emails can show. "key" is the name of the setting in
-// Prefs. The addresses lead to the sign-in page, or to the mail once signed in.
+// The services an email account can be with, all in Emails's own view. Outlook is
+// signed in to in the browser. The others want an app password: a password of its own
+// for one program, which is made on the company's page.
 const list = [
-    { key: "gmail", icon: "gmail.png", name: "Gmail",
-      url: "https://accounts.google.com/ServiceLogin?service=mail&continue=https%3A%2F%2Fmail.google.com%2Fmail%2F" },
-    // outlook.live.com shows an advertisement to visitors who are not signed in.
-    // That sign-in asks who one is every time, also for a private account whose
-    // inbox is at outlook.live.com. See "landed" in ServiceTabs.qml.
-    { key: "outlook", icon: "outlook.png", name: "Outlook", url: "https://outlook.office.com/mail/",
-      inboxes: ["https://outlook.live.com/mail/", "https://outlook.office.com/mail/"],
-      signedOut: "https://www.microsoft.com/" },
-    { key: "protonmail", icon: "protonmail.png", name: "Proton Mail", url: "https://account.proton.me/mail" },
-    { key: "icloudmail", icon: "icloudmail.png", name: "iCloud Mail", url: "https://www.icloud.com/mail" },
-    { key: "yahoomail", icon: "yahoomail.png", name: "Yahoo Mail", url: "https://mail.yahoo.com/" }
+    { key: "gmail", icon: "gmail.png", name: "Gmail", company: "Google",
+      page: "https://myaccount.google.com/apppasswords",
+      steps: "Turn on 2-Step Verification for your Google account first. Then make an app "
+             + "password on Google's page." },
+    { key: "outlook", icon: "outlook.png", name: "Outlook", company: "Microsoft" },
+    { key: "icloudmail", icon: "icloudmail.png", name: "iCloud Mail", company: "Apple",
+      page: "https://account.apple.com",
+      steps: "On Apple's page, choose Sign-In and Security, and then App-Specific Passwords." },
+    { key: "yahoomail", icon: "yahoomail.png", name: "Yahoo Mail", company: "Yahoo",
+      page: "https://login.yahoo.com/account/security",
+      steps: "On Yahoo's page, choose to make an app password." }
 ]
+
+function find(key) {
+    return list.find(entry => entry.key === key)
+}

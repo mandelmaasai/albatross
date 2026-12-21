@@ -4,7 +4,6 @@ import QtQuick
 import QtCore
 import "chats.js" as Chats
 import "drives.js" as Drives
-import "mail.js" as Mail
 import "paths.js" as Paths
 
 // What is on deck: the things to deal with. They are kept on this computer, in
@@ -82,7 +81,7 @@ QtObject {
 
     // The service of a mail, chat or cloud thing, which has an icon of its own.
     function serviceOf(item) {
-        const list = item.kind === "mail" ? Mail.list : item.kind === "cloud" ? Drives.list : Chats.list
+        const list = item.kind === "mail" ? Mails.list : item.kind === "cloud" ? Drives.list : Chats.list
         return list.find(entry => entry.key === item.service)
     }
 

@@ -16,6 +16,8 @@ FocusScope {
     // Every app that can be opened.
     property var apps: []
     property var topics: []
+    // The titles inside them, each as {name, topic}.
+    property var blocks: []
     // How far the window reaches beyond the home screen, up and to the sides.
     property size edge: Qt.size(0, 0)
     property bool expanded: false
@@ -152,6 +154,13 @@ FocusScope {
             if (rank >= 0)
                 all.push({ kind: "setting", rank: rank, order: 1, topic: topic, name: topic,
                            detail: "Settings", picture: Topics.icon(topic) })
+        }
+        for (const block of blocks) {
+            const rank = rankOf(block.name, wanted)
+            if (rank >= 0)
+                all.push({ kind: "setting", rank: rank, order: 1, topic: block.topic,
+                           block: block.name, name: block.name, detail: "Settings, " + block.topic,
+                           picture: Topics.icon(block.topic) })
         }
         for (const file of finder.find(wanted, most)) {
             all.push({ kind: "file", rank: file.rank, order: 2, path: file.path, name: file.name,

@@ -11,6 +11,7 @@ FocusScope {
     // What is written can be seen but not changed.
     property alias readOnly: input.readOnly
     property bool secret: false
+    property alias maximumLength: input.maximumLength
 
     signal accepted()
 

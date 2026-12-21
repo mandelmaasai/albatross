@@ -50,6 +50,13 @@ FocusScope {
     property bool focusNewPicture: false
     // The table that has the keyboard, or null.
     property Item activeTable: null
+    // The table that the formatting buttons are for: the one that had the keyboard
+    // last, until the text is entered again. It keeps it while a list of the toolbar
+    // has the keyboard. A cell has no titles and no lists.
+    property Item cellTable: null
+    // The brush: what it took, and whether it waits for something to give it to.
+    property bool painting: false
+    property var brush: ({})
     // The table that the function window is open for.
     property Item functionTable: null
     // The table whose size is being asked for.
@@ -172,10 +179,18 @@ FocusScope {
 
     // The formatting at the cursor, including what is chosen for the next text.
     function current(name) {
+        if (cellTable)
+            return cellTable.look[name]
         // Reading the revision makes bindings ask again after every edit.
         const chosen = doc.revision >= 0 && editor.selectionStart === editor.selectionEnd
                      && doc.pendingPosition === editor.cursorPosition
         return (chosen ? doc.pending[name] : undefined) ?? editor.cursorSelection.font[name]
+    }
+
+    // Whether the cursor is at the end of its line.
+    function atEndOfLine() {
+        const next = editor.getText(editor.cursorPosition, editor.cursorPosition + 1)
+        return next === "" || next === "\n" || next === "\u2029"
     }
 
     function inList(numbered) {
@@ -183,9 +198,73 @@ FocusScope {
     }
 
     function setFormat(name, value) {
+        if (cellTable) {
+            cellTable.setFormat(name, value)
+            return
+        }
         if (plain)
             return
         doc.format(editor.selectionStart, editor.selectionEnd, name, value)
+    }
+
+    // The keyboard goes back to where the text is typed, after a choice in a list.
+    function backToText() {
+        if (cellTable)
+            cellTable.focusGrid()
+        else
+            editor.forceActiveFocus()
+    }
+
+    // How the text at the cursor is placed: Qt.AlignLeft, AlignHCenter, AlignRight or AlignJustify.
+    readonly property int currentAlignment: {
+        // Reading the revision and the place makes it ask again after an edit and a move.
+        const value = cellTable ? (cellTable.look.alignment || Qt.AlignLeft)
+                                : doc.revision >= 0 && editor.cursorPosition >= 0
+                                  ? editor.cursorSelection.alignment : Qt.AlignLeft
+        return value & Qt.AlignJustify ? Qt.AlignJustify : value & Qt.AlignHCenter ? Qt.AlignHCenter
+               : value & Qt.AlignRight ? Qt.AlignRight : Qt.AlignLeft
+    }
+
+    // The brush takes the look of what the cursor is in: the title, the letters
+    // and how it is placed. Then it gives that to what is chosen next.
+    function startBrush() {
+        if (painting) {
+            painting = false
+            return
+        }
+        brush = {
+            level: cellTable ? -1 : level,
+            alignment: currentAlignment,
+            family: current("family"),
+            pointSize: current("pointSize"),
+            bold: current("bold") === true,
+            italic: current("italic") === true,
+            underline: current("underline") === true
+        }
+        painting = true
+    }
+
+    // Gives the chosen text the look that the brush took.
+    function paintText() {
+        if (!painting || cellTable || !hasSelection || plain)
+            return
+        const start = editor.selectionStart
+        const end = editor.selectionEnd
+        if (brush.level >= 0)
+            doc.setHeading(start, end, brush.level)
+        doc.setAlignment(start, end, brush.alignment)
+        for (const name of ["family", "pointSize", "bold", "italic", "underline"])
+            doc.format(start, end, name, brush[name])
+        painting = false
+    }
+
+    // The same for the chosen cells of a table, which have no titles.
+    function paintCells(table) {
+        if (!painting)
+            return
+        for (const name of ["alignment", "family", "pointSize", "bold", "italic", "underline"])
+            table.setFormat(name, brush[name])
+        painting = false
     }
 
     function toggleStyle(style) {
@@ -193,6 +272,10 @@ FocusScope {
     }
 
     function align(alignment) {
+        if (cellTable) {
+            cellTable.setFormat("alignment", alignment)
+            return
+        }
         if (plain)
             return
         doc.setAlignment(editor.selectionStart, editor.selectionEnd, alignment)
@@ -463,6 +546,18 @@ FocusScope {
     }
 
     Timer {
+        id: paintTimer
+
+        interval: 400
+        onTriggered: {
+            if (pressing.active)
+                restart()
+            else
+                writer.paintText()
+        }
+    }
+
+    Timer {
         id: autosave
 
         interval: 1500
@@ -555,13 +650,6 @@ FocusScope {
         }
     }
 
-    component AlignButton: ToolButton {
-        property int alignment
-
-        checked: editor.cursorSelection.alignment === alignment
-        onClicked: writer.align(alignment)
-    }
-
     Flow {
         id: toolbar
 
@@ -578,9 +666,11 @@ FocusScope {
             visible: !writer.plain
 
             objectName: "styleChoice"
+            // The cells of a table have no titles.
+            enabled: !writer.cellTable
             width: 120
             options: writer.styleNames
-            value: writer.styleNames[writer.level]
+            value: writer.cellTable ? "" : writer.styleNames[writer.level]
             // Only DOCX keeps the numbering.
             tickLabel: doc.tablesAllowed ? "Numbering" : ""
             ticked: doc.numbered
@@ -603,12 +693,13 @@ FocusScope {
             KeyNavigation.backtab: styleChoice
             onChosen: family => {
                 writer.setFormat("family", family)
-                editor.forceActiveFocus()
+                writer.backToText()
             }
         }
         Choice {
             id: sizeChoice
 
+            objectName: "sizeChoice"
             visible: !writer.plain
             options: [10, 12, 14, 18, 24, 32]
             value: writer.current("pointSize")
@@ -616,7 +707,7 @@ FocusScope {
             KeyNavigation.backtab: fontChoice
             onChosen: points => {
                 writer.setFormat("pointSize", points)
-                editor.forceActiveFocus()
+                writer.backToText()
             }
         }
         Divider { visible: !writer.plain }
@@ -624,6 +715,7 @@ FocusScope {
             id: boldButton
             visible: !writer.plain
 
+            objectName: "boldButton"
             text: "B"
             textFont.pixelSize: 22
             textFont.bold: true
@@ -652,56 +744,48 @@ FocusScope {
             textFont.pixelSize: 22
             textFont.underline: true
             checked: writer.current("underline")
-            KeyNavigation.tab: leftButton
+            KeyNavigation.tab: brushButton
             KeyNavigation.backtab: italicButton
             onClicked: writer.toggleStyle("underline")
         }
-        Divider { visible: !writer.plain }
-        AlignButton {
-            id: leftButton
+        // Takes the look of what the cursor is in, to give it to what is chosen next.
+        ToolButton {
+            id: brushButton
             visible: !writer.plain
 
-            icon: "images/editor/align-left.svg"
-            alignment: Qt.AlignLeft
-            KeyNavigation.tab: centerButton
+            objectName: "brushButton"
+            icon: "images/editor/brush.svg"
+            checked: writer.painting
+            KeyNavigation.tab: alignChoice
             KeyNavigation.backtab: underlineButton
+            onClicked: writer.startBrush()
         }
-        AlignButton {
-            id: centerButton
+        Divider { visible: !writer.plain }
+        AlignChoice {
+            id: alignChoice
             visible: !writer.plain
 
-            icon: "images/editor/align-center.svg"
-            alignment: Qt.AlignHCenter
-            KeyNavigation.tab: rightButton
-            KeyNavigation.backtab: leftButton
-        }
-        AlignButton {
-            id: rightButton
-            visible: !writer.plain
-
-            icon: "images/editor/align-right.svg"
-            alignment: Qt.AlignRight
-            KeyNavigation.tab: justifyButton
-            KeyNavigation.backtab: centerButton
-        }
-        AlignButton {
-            id: justifyButton
-            visible: !writer.plain
-
-            icon: "images/editor/align-justify.svg"
-            alignment: Qt.AlignJustify
+            objectName: "alignChoice"
+            overlay: writer
+            value: writer.currentAlignment
             KeyNavigation.tab: bulletButton
-            KeyNavigation.backtab: rightButton
+            KeyNavigation.backtab: brushButton
+            onChosen: alignment => {
+                writer.align(alignment)
+                writer.backToText()
+            }
         }
         Divider { visible: !writer.plain }
         ToolButton {
             id: bulletButton
             visible: !writer.plain
 
+            objectName: "bulletButton"
             icon: "images/editor/bullets.svg"
+            enabled: !writer.cellTable
             checked: writer.inList(false)
             KeyNavigation.tab: numberButton
-            KeyNavigation.backtab: justifyButton
+            KeyNavigation.backtab: alignChoice
             onClicked: writer.toggleList(false)
         }
         ToolButton {
@@ -709,6 +793,7 @@ FocusScope {
             visible: !writer.plain
 
             icon: "images/editor/numbers.svg"
+            enabled: !writer.cellTable
             checked: writer.inList(true)
             KeyNavigation.tab: undoButton
             KeyNavigation.backtab: bulletButton
@@ -815,6 +900,13 @@ FocusScope {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
+            // Whether the button of the mouse is down, as the text is being chosen.
+            PointHandler {
+                id: pressing
+
+                acceptedButtons: Qt.LeftButton
+            }
+
             Rectangle {
                 id: sheet
 
@@ -887,11 +979,26 @@ FocusScope {
                 KeyNavigation.backtab: deckButton
 
                 onCursorRectangleChanged: page.reveal(cursorRectangle)
+                // The buttons are for the text again.
+                onActiveFocusChanged: {
+                    if (activeFocus)
+                        writer.cellTable = null
+                }
+                // The brush gives its look to what is chosen, a moment after the choosing
+                // has stopped, and not while the button of the mouse is held.
+                onSelectionStartChanged: if (writer.painting) paintTimer.restart()
+                onSelectionEndChanged: if (writer.painting) paintTimer.restart()
 
                 Keys.onPressed: event => {
                     if (event.matches(StandardKey.Paste)) {
                         doc.paste(selectionStart, selectionEnd)
                         event.accepted = true
+                    } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                               && !writer.plain && writer.level > 0
+                               && selectionStart === selectionEnd && writer.atEndOfLine()) {
+                        // After a title comes text, so the new line is Normal. The key
+                        // makes the line as usual, and it is then given that style.
+                        Qt.callLater(() => doc.setHeading(cursorPosition, cursorPosition, 0))
                     }
                 }
             }
@@ -921,10 +1028,12 @@ FocusScope {
                     onMoved: writer.measure()
                     onRemoveRequested: writer.removePicture(inkPicture)
                     onActiveFocusChanged: {
-                        if (activeFocus)
+                        if (activeFocus) {
                             writer.activeTable = inkPicture
-                        else if (writer.activeTable === inkPicture)
+                            writer.cellTable = null
+                        } else if (writer.activeTable === inkPicture) {
                             writer.activeTable = null
+                        }
                     }
                 }
                 onItemAdded: (index, item) => {
@@ -963,11 +1072,16 @@ FocusScope {
                     onSizeRequested: writer.askForSize(inkTable)
                     onPicks: (key, cells) => functions.resume(key, cells)
                     onRemoveRequested: writer.removeTable(inkTable)
+                    holding: writer.cellTable === inkTable
+                    painting: writer.painting
+                    onChosen: writer.paintCells(inkTable)
                     onActiveFocusChanged: {
-                        if (activeFocus)
+                        if (activeFocus) {
                             writer.activeTable = inkTable
-                        else if (writer.activeTable === inkTable)
+                            writer.cellTable = inkTable
+                        } else if (writer.activeTable === inkTable) {
                             writer.activeTable = null
+                        }
                     }
                 }
                 onItemAdded: (index, item) => {

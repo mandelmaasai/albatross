@@ -4,8 +4,10 @@
 #include "otherwindows.h"
 #include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
 
+#include <QDateTime>
 #include <QGuiApplication>
 #include <QHash>
+#include <QTimer>
 
 #include <cstring>
 
@@ -22,9 +24,14 @@ struct Toplevel {
     QString title;
     bool activated = false;
     bool fullscreen = false;
+    bool maximized = false;
+    bool minimized = false;
+    // When it was last asked to fill the room, in milliseconds, and whether it
+    // is to be asked again when a second has gone.
+    qint64 maximizeAsked = 0;
+    bool askAgain = false;
     // A dialog, which belongs to another window.
     bool child = false;
-    bool seen = false;
 };
 
 class Watcher : public QObject
@@ -35,6 +42,7 @@ public:
 
     void add(zwlr_foreign_toplevel_handle_v1 *handle);
     void done(Toplevel *toplevel);
+    void fill(quint64 id);
     void closed(Toplevel *toplevel);
     void close(quint64 id);
     void activate(quint64 id);
@@ -77,12 +85,18 @@ const zwlr_foreign_toplevel_handle_v1_listener handleListener = {
         Toplevel *toplevel = toplevelOf(data);
         toplevel->activated = false;
         toplevel->fullscreen = false;
+        toplevel->maximized = false;
+        toplevel->minimized = false;
         const auto *state = static_cast<const uint32_t *>(states->data);
         for (size_t i = 0; i < states->size / sizeof(uint32_t); ++i) {
             if (state[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED)
                 toplevel->activated = true;
             else if (state[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_FULLSCREEN)
                 toplevel->fullscreen = true;
+            else if (state[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MAXIMIZED)
+                toplevel->maximized = true;
+            else if (state[i] == ZWLR_FOREIGN_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED)
+                toplevel->minimized = true;
         }
     },
     // done
@@ -178,15 +192,37 @@ void Watcher::add(zwlr_foreign_toplevel_handle_v1 *handle)
 
 void Watcher::done(Toplevel *toplevel)
 {
-    // Another program's window fills the room below the strip from the start.
-    if (!toplevel->seen && !toplevel->child && !toplevel->fullscreen
-            && toplevel->appId != QLatin1String(OtherWindows::own)) {
-        zwlr_foreign_toplevel_handle_v1_set_maximized(toplevel->handle);
-        wl_display_flush(m_display);
-    }
-    toplevel->seen = true;
+    fill(toplevel->id);
     m_windows->update(toplevel->id, toplevel->appId, toplevel->title, toplevel->activated,
                       toplevel->child);
+}
+
+// Another program's window fills the room below the strip, from the start and
+// also after it has come loose, as when Firefox's row of tabs is dragged or
+// double-clicked. labwc maximizes it first (rc.xml). A window that will not be
+// maximized is asked at most once a second.
+void Watcher::fill(quint64 id)
+{
+    Toplevel *toplevel = m_toplevels.value(id);
+    if (!toplevel || toplevel->child || toplevel->fullscreen || toplevel->maximized
+            || toplevel->minimized || toplevel->appId == QLatin1String(OtherWindows::own))
+        return;
+    const qint64 wait = toplevel->maximizeAsked + 1000 - QDateTime::currentMSecsSinceEpoch();
+    if (wait > 0) {
+        if (!toplevel->askAgain) {
+            toplevel->askAgain = true;
+            QTimer::singleShot(wait, this, [this, id] {
+                if (Toplevel *again = m_toplevels.value(id)) {
+                    again->askAgain = false;
+                    fill(id);
+                }
+            });
+        }
+        return;
+    }
+    toplevel->maximizeAsked = QDateTime::currentMSecsSinceEpoch();
+    zwlr_foreign_toplevel_handle_v1_set_maximized(toplevel->handle);
+    wl_display_flush(m_display);
 }
 
 void Watcher::closed(Toplevel *toplevel)

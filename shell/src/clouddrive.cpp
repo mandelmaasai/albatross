@@ -117,28 +117,30 @@ void CloudDrive::setProvider(const QString &provider)
     m_provider = provider;
     OAuth::Provider oauth;
     if (provider == QLatin1String("onedrive")) {
-        oauth = {OAuth::Way::DeviceCode,
-                 QStringLiteral("https://login.microsoftonline.com/common/oauth2/v2.0/devicecode"),
-                 QStringLiteral("https://login.microsoftonline.com/common/oauth2/v2.0/token"),
-                 QStringLiteral("offline_access openid email Files.ReadWrite")};
+        oauth = OAuth::microsoft(QStringLiteral("Files.ReadWrite"));
     } else if (provider == QLatin1String("googledrive")) {
-        oauth = {OAuth::Way::Loopback,
+        oauth = {QStringLiteral("google"),
                  QStringLiteral("https://accounts.google.com/o/oauth2/v2/auth"),
                  QStringLiteral("https://oauth2.googleapis.com/token"),
-                 QStringLiteral("https://www.googleapis.com/auth/drive")};
+                 QStringLiteral("https://www.googleapis.com/auth/drive"),
+                 {{QStringLiteral("access_type"), QStringLiteral("offline")},
+                  {QStringLiteral("prompt"), QStringLiteral("consent")}}};
     } else {
-        oauth = {OAuth::Way::PastedCode,
+        oauth = {QStringLiteral("dropbox"),
                  QStringLiteral("https://www.dropbox.com/oauth2/authorize"),
-                 QStringLiteral("https://api.dropboxapi.com/oauth2/token"), QString()};
+                 QStringLiteral("https://api.dropboxapi.com/oauth2/token"), QString(),
+                 {{QStringLiteral("token_access_type"), QStringLiteral("offline")}},
+                 // Dropbox only accepts the very address that is registered, with its port.
+                 QStringLiteral("localhost"), 27351};
     }
     m_auth = new OAuth(provider, oauth, &m_network, this);
-    connect(m_auth, &OAuth::waiting, this, [this](const QString &code, const QUrl &page) {
+    connect(m_auth, &OAuth::waiting, this, [this](const QUrl &page) {
         m_waiting = true;
-        m_code = code;
-        m_codePage = page;
+        m_signInPage = page;
         say(QString());
         emit stateChanged();
     });
+    connect(m_auth, &OAuth::backAsked, this, &CloudDrive::backAsked);
     connect(m_auth, &OAuth::succeeded, this, [this] {
         m_waiting = false;
         say(QString());
@@ -162,12 +164,7 @@ QString CloudDrive::state() const
 
 QString CloudDrive::clientId() const
 {
-    const QString own = m_auth ? m_auth->clientId() : QString();
-    if (!own.isEmpty())
-        return own;
-    // Outlook and OneDrive can use the same app at Microsoft.
-    return m_provider == QLatin1String("onedrive") ? Accounts::ownClientId(QStringLiteral("outlook"))
-                                                   : QString();
+    return m_auth ? m_auth->clientId() : QString();
 }
 
 bool CloudDrive::registered() const
@@ -196,12 +193,6 @@ void CloudDrive::signIn(const QString &clientId, const QString &clientSecret)
     say(QString());
     if (m_auth)
         m_auth->start(clientId, clientSecret);
-}
-
-void CloudDrive::submitCode(const QString &code)
-{
-    if (m_auth)
-        m_auth->finish(code);
 }
 
 void CloudDrive::cancelSignIn()

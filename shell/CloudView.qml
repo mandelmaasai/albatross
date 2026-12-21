@@ -176,12 +176,9 @@ FocusScope {
                       label: view.service === "dropbox" ? "App key" : "Application (client) ID" }]
         }
         waiting: view.drive?.state === "waiting"
-        code: view.drive?.code ?? ""
-        codePage: view.drive?.codePage ?? ""
-        asksForCode: view.service === "dropbox"
+        signInPage: view.drive?.signInPage ?? ""
         notice: view.drive?.message ?? ""
         onSubmitted: values => view.drive.signIn(values.client ?? "", values.secret ?? "")
-        onCodeSubmitted: code => view.drive.submitCode(code)
         onCancelled: view.drive.cancelSignIn()
         onWebChosen: view.webChosen()
     }
@@ -195,12 +192,36 @@ FocusScope {
         y: 12
         width: Math.min(280, parent.width * 0.24)
         height: parent.height - 24
+        // What Create and the line under it take, above the folders.
+        readonly property int createBand: 74
 
+        CreateButton {
+            id: createButton
+
+            objectName: "cloudCreate"
+            x: 8
+            y: 4
+            width: parent.width - 16
+            text: "Create"
+            KeyNavigation.tab: tree
+            Keys.onDownPressed: tree.forceActiveFocus()
+            Keys.onRightPressed: list.forceActiveFocus()
+            onClicked: view.createRequested(createButton)
+        }
+        Rectangle {
+            objectName: "cloudDivider"
+            x: 4
+            y: 64
+            width: parent.width - 8
+            height: 2
+            color: Theme.edge
+        }
         Rectangle {
             id: topRow
 
             objectName: "cloudTop"
             x: 4
+            y: sidebar.createBand
             width: parent.width - 8
             height: 56
             radius: 8
@@ -237,7 +258,7 @@ FocusScope {
 
             objectName: "cloudTree"
             anchors.fill: parent
-            anchors.topMargin: Theme.barHeight
+            anchors.topMargin: Theme.barHeight + sidebar.createBand
             anchors.leftMargin: 4
             anchors.rightMargin: 4
             clip: true
@@ -246,7 +267,7 @@ FocusScope {
             keyNavigationEnabled: false
             model: view.folderRows
             currentIndex: view.folderRows.findIndex(row => row.id === view.currentFolder)
-            KeyNavigation.tab: createButton
+            KeyNavigation.backtab: createButton
 
             // Up and down open the folder above or below, as on the computer.
             Keys.onPressed: event => {
@@ -259,6 +280,8 @@ FocusScope {
                         view.openRow(rows[at - 1])
                     else if (at === 0)
                         view.openTop()
+                    else
+                        createButton.forceActiveFocus()
                     break
                 case Qt.Key_Down:
                     if (at + 1 < rows.length)
@@ -444,14 +467,6 @@ FocusScope {
                 text: view.selected !== null && Deck.entry("cloud", view.service, view.selected.id)
                       ? "Take off deck" : "On Deck"
                 onClicked: Deck.toggle(view.deckItem(view.selected))
-            }
-            BarButton {
-                id: createButton
-
-                objectName: "cloudCreate"
-                text: "+ Create"
-                KeyNavigation.backtab: tree
-                onClicked: view.createRequested(createButton)
             }
             BarButton {
                 objectName: "cloudRefresh"

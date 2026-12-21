@@ -401,7 +401,7 @@ void Flathub::remove(const QString &id)
     begin(id, true);
     run({QStringLiteral("uninstall"), QStringLiteral("--user"), QStringLiteral("--noninteractive"),
          id},
-        [this](bool ok, const QString &) {
+        [this, id](bool ok, const QString &) {
             if (!ok) {
                 end(false);
                 return;
@@ -409,7 +409,15 @@ void Flathub::remove(const QString &id)
             // Also what only that app needed, which can be large.
             run({QStringLiteral("uninstall"), QStringLiteral("--user"),
                  QStringLiteral("--noninteractive"), QStringLiteral("--unused")},
-                [this](bool, const QString &) { end(true); });
+                [this, id](bool, const QString &) {
+                    // What the app saved to be quick, and its temporary files, are of no use
+                    // when it is gone. Its settings and what it was given to keep stay, so
+                    // that they are there if it comes back.
+                    const QString left = QDir::homePath() + QStringLiteral("/.var/app/") + id;
+                    for (const QString &part : {QStringLiteral("/cache"), QStringLiteral("/tmp")})
+                        QDir(left + part).removeRecursively();
+                    end(true);
+                });
         });
 }
 

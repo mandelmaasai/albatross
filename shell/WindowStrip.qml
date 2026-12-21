@@ -10,6 +10,8 @@ Window {
     // Measured as the home screen is, which is 720 high, but never smaller.
     readonly property real unit: Math.max(1, Math.min(Screen.width / 1280, Screen.height / 720))
     property bool placed: false
+    // The program in front is playing sound.
+    property bool playing: false
 
     // The button beside the albatross was pressed.
     signal switchAsked()
@@ -76,9 +78,19 @@ Window {
             onClicked: strip.switchAsked()
         }
 
+        VolumeControl {
+            id: volume
+
+            objectName: "stripVolume"
+            anchors.left: switcher.right
+            anchors.leftMargin: 16
+            anchors.verticalCenter: parent.verticalCenter
+            visible: strip.playing || dragging
+        }
+
         Text {
             objectName: "stripTitle"
-            anchors.left: switcher.right
+            anchors.left: volume.visible ? volume.right : switcher.right
             anchors.right: parent.right
             anchors.margins: 16
             anchors.verticalCenter: parent.verticalCenter

@@ -797,12 +797,15 @@ void writeTable(QXmlStreamWriter &writer, const QVariantMap &table)
         return qBound(narrowestColumn, pixels, widestColumn) * twips;
     };
     QHash<std::pair<int, int>, QString> shown;
+    // How the text of a cell looks, where it is not as usual.
+    QHash<std::pair<int, int>, QVariantMap> looks;
     const QVariantList cells = table.value(QStringLiteral("cells")).toList();
     for (const QVariant &found : cells) {
         const QVariantMap cell = found.toMap();
-        shown.insert({cell.value(QStringLiteral("row")).toInt(),
-                      cell.value(QStringLiteral("column")).toInt()},
-                     cell.value(QStringLiteral("shown")).toString());
+        const std::pair<int, int> place{cell.value(QStringLiteral("row")).toInt(),
+                                        cell.value(QStringLiteral("column")).toInt()};
+        shown.insert(place, cell.value(QStringLiteral("shown")).toString());
+        looks.insert(place, cell);
     }
     writer.writeStartElement(QStringLiteral("w:tbl"));
     writer.writeStartElement(QStringLiteral("w:tblPr"));
@@ -837,8 +840,30 @@ void writeTable(QXmlStreamWriter &writer, const QVariantMap &table)
             writer.writeEndElement();
             writer.writeStartElement(QStringLiteral("w:p"));
             const QString text = Office::clean(shown.value({r, c}));
+            const QVariantMap look = looks.value({r, c});
+            const int alignment = look.value(QStringLiteral("alignment")).toInt();
+            if (alignment == Qt::AlignHCenter || alignment == Qt::AlignRight
+                    || alignment == Qt::AlignJustify) {
+                writer.writeStartElement(QStringLiteral("w:pPr"));
+                element(writer, "w:jc", alignment == Qt::AlignHCenter ? QStringLiteral("center")
+                                        : alignment == Qt::AlignRight ? QStringLiteral("right")
+                                                                      : QStringLiteral("both"));
+                writer.writeEndElement();
+            }
             if (!text.isEmpty()) {
                 writer.writeStartElement(QStringLiteral("w:r"));
+                QTextCharFormat format;
+                const QString family = look.value(QStringLiteral("family")).toString().left(60);
+                if (!family.isEmpty())
+                    format.setFontFamilies({family});
+                if (look.value(QStringLiteral("bold")).toBool())
+                    format.setFontWeight(QFont::Bold);
+                format.setFontItalic(look.value(QStringLiteral("italic")).toBool());
+                format.setFontUnderline(look.value(QStringLiteral("underline")).toBool());
+                const int size = look.value(QStringLiteral("pointSize")).toInt();
+                if (size >= 6 && size <= 96)
+                    format.setFontPointSize(size);
+                writeRunProperties(writer, format, 12);
                 writer.writeStartElement(QStringLiteral("w:t"));
                 writer.writeAttribute(QStringLiteral("xml:space"), QStringLiteral("preserve"));
                 writer.writeCharacters(text);
@@ -1139,9 +1164,21 @@ QByteArray Docx::write(const QTextDocument &document, const QVariantList &tables
             const QVariantList list = table.value(QStringLiteral("cells")).toList();
             for (const QVariant &one : list) {
                 const QVariantMap cell = one.toMap();
-                cells.append(QJsonObject{{QStringLiteral("row"), cell.value(QStringLiteral("row")).toInt()},
-                                         {QStringLiteral("column"), cell.value(QStringLiteral("column")).toInt()},
-                                         {QStringLiteral("text"), cell.value(QStringLiteral("text")).toString()}});
+                QJsonObject kept{{QStringLiteral("row"), cell.value(QStringLiteral("row")).toInt()},
+                                 {QStringLiteral("column"), cell.value(QStringLiteral("column")).toInt()},
+                                 {QStringLiteral("text"), cell.value(QStringLiteral("text")).toString()}};
+                // How it looks, where that is not as usual.
+                for (const char *flag : {"bold", "italic", "underline"}) {
+                    if (cell.value(QLatin1String(flag)).toBool())
+                        kept.insert(QLatin1String(flag), true);
+                }
+                for (const char *number : {"alignment", "pointSize"}) {
+                    if (cell.value(QLatin1String(number)).toInt() != 0)
+                        kept.insert(QLatin1String(number), cell.value(QLatin1String(number)).toInt());
+                }
+                if (!cell.value(QStringLiteral("family")).toString().isEmpty())
+                    kept.insert(QStringLiteral("family"), cell.value(QStringLiteral("family")).toString());
+                cells.append(kept);
             }
             QJsonArray widths;
             for (const QVariant &width : table.value(QStringLiteral("widths")).toList())
@@ -1195,10 +1232,33 @@ QVariantList Docx::tables(const QByteArray &bytes)
             const int row = cell.value(QLatin1String("row")).toInt(-1);
             const int column = cell.value(QLatin1String("column")).toInt(-1);
             const QString text = cell.value(QLatin1String("text")).toString().left(4000);
-            if (row >= 0 && row < rows && column >= 0 && column < columns && !text.isEmpty())
-                cells.append(QVariantMap{{QStringLiteral("row"), row},
-                                         {QStringLiteral("column"), column},
-                                         {QStringLiteral("text"), text}});
+            if (row < 0 || row >= rows || column < 0 || column >= columns)
+                continue;
+            QVariantMap one{{QStringLiteral("row"), row},
+                            {QStringLiteral("column"), column},
+                            {QStringLiteral("text"), text}};
+            // How it looks. The table checks the values again when it takes them.
+            bool looks = false;
+            for (const char *flag : {"bold", "italic", "underline"}) {
+                if (cell.value(QLatin1String(flag)).toBool()) {
+                    one.insert(QLatin1String(flag), true);
+                    looks = true;
+                }
+            }
+            for (const char *number : {"alignment", "pointSize"}) {
+                const int value = cell.value(QLatin1String(number)).toInt();
+                if (value != 0) {
+                    one.insert(QLatin1String(number), value);
+                    looks = true;
+                }
+            }
+            const QString family = cell.value(QLatin1String("family")).toString().left(60);
+            if (!family.isEmpty()) {
+                one.insert(QStringLiteral("family"), family);
+                looks = true;
+            }
+            if (!text.isEmpty() || looks)
+                cells.append(one);
         }
         QVariantList widths;
         const QJsonArray sizes = table.value(QLatin1String("widths")).toArray();

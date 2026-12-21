@@ -3,7 +3,10 @@
 #include "mime.h"
 
 #include <QDateTime>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QLocale>
+#include <QNetworkReply>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QTimer>
@@ -22,25 +25,39 @@ struct Server
 {
     QString host;
     quint16 port;
+    // Encrypted from the start, or after asking for it (STARTTLS). Nothing is said
+    // about who one is before that.
     bool encryptedFromStart;
+    bool startTls = false;
 };
 
 Server imapServer(const QString &provider)
 {
     if (testImap)
         return {QStringLiteral("127.0.0.1"), testImap, false};
-    return {provider == QLatin1String("gmail") ? QStringLiteral("imap.gmail.com")
-                                               : QStringLiteral("outlook.office365.com"),
-            993, true};
+    if (provider == QLatin1String("icloudmail"))
+        return {QStringLiteral("imap.mail.me.com"), 993, true};
+    if (provider == QLatin1String("yahoomail"))
+        return {QStringLiteral("imap.mail.yahoo.com"), 993, true};
+    return {QStringLiteral("imap.gmail.com"), 993, true};
 }
 
 Server smtpServer(const QString &provider)
 {
     if (testSmtp)
         return {QStringLiteral("127.0.0.1"), testSmtp, false};
-    if (provider == QLatin1String("gmail"))
-        return {QStringLiteral("smtp.gmail.com"), 465, true};
-    return {QStringLiteral("smtp-mail.outlook.com"), 587, false};
+    if (provider == QLatin1String("icloudmail"))
+        return {QStringLiteral("smtp.mail.me.com"), 587, false, true};
+    if (provider == QLatin1String("yahoomail"))
+        return {QStringLiteral("smtp.mail.yahoo.com"), 465, true};
+    return {QStringLiteral("smtp.gmail.com"), 465, true};
+}
+
+// Apple wants only the name before the @ when mail is read, but all of it when it is sent.
+QString imapName(const QString &provider, const QString &address)
+{
+    return provider == QLatin1String("icloudmail") ? address.section(QLatin1Char('@'), 0, 0)
+                                                   : address;
 }
 
 QByteArray quoted(const QString &value)
@@ -51,10 +68,39 @@ QByteArray quoted(const QString &value)
     return '"' + result + '"';
 }
 
-QByteArray xoauth(const QString &address, const QString &token)
+// Somebody in a mail from Graph, as it is written in a mail: Name <address>.
+QString person(const QJsonValue &value)
 {
-    return ("user=" + address + QLatin1String("\x01" "auth=Bearer ") + token
-            + QLatin1String("\x01\x01")).toUtf8().toBase64();
+    const QJsonObject who = value.toObject().value(QLatin1String("emailAddress")).toObject();
+    const QString address = who.value(QLatin1String("address")).toString();
+    QString name = who.value(QLatin1String("name")).toString().simplified();
+    if (name.isEmpty() || name == address)
+        return address;
+    // A comma would otherwise look like the start of the next one.
+    static const QRegularExpression special(QStringLiteral("[,;:<>@()\\[\\]\"\\\\]"));
+    if (name.contains(special))
+        name = QLatin1Char('"') + name.remove(QLatin1Char('"')).remove(QLatin1Char('\\'))
+                + QLatin1Char('"');
+    return name + QLatin1String(" <") + address + QLatin1Char('>');
+}
+
+QString people(const QJsonValue &list)
+{
+    QStringList result;
+    for (const QJsonValue &one : list.toArray())
+        result.append(person(one));
+    return result.join(QLatin1String(", "));
+}
+
+QDateTime graphDate(const QJsonObject &mail)
+{
+    return QDateTime::fromString(mail.value(QLatin1String("receivedDateTime")).toString(),
+                                 Qt::ISODate).toLocalTime();
+}
+
+QString mailPath(const QString &ref)
+{
+    return QLatin1String("messages/") + QString::fromLatin1(QUrl::toPercentEncoding(ref));
 }
 
 // "Tue, 3 Mar 2026 09:15:00 +0100 (CET)"
@@ -183,9 +229,6 @@ private:
             } else {
                 m_untagged.append(response);
             }
-        } else if (response.text.startsWith('+')) {
-            // Sign-in with a token was turned down; this gets the final answer.
-            m_socket.write("\r\n");
         } else if (!m_tag.isEmpty() && response.text.startsWith(m_tag + ' ')) {
             if (!response.text.mid(m_tag.size() + 1).startsWith("OK")) {
                 fail(m_failure);
@@ -217,15 +260,14 @@ private:
 class MailBox::Smtp : public QObject
 {
 public:
-    Smtp(MailBox *box, const Server &server, bool startTls, const QByteArray &signIn,
+    Smtp(MailBox *box, const Server &server, const QByteArray &signIn,
          const QString &from, const QStringList &to, const QByteArray &message)
         : QObject(box)
         , m_box(box)
-        , m_startTls(startTls)
     {
         // What is said, and the code that has to come back.
         m_steps.append({"EHLO albatross", 250});
-        if (startTls) {
+        if (server.startTls) {
             m_steps.append({"STARTTLS", 220});
             m_steps.append({"EHLO albatross", 250});
         }
@@ -312,7 +354,6 @@ private:
     QList<std::pair<QByteArray, int>> m_steps;
     QByteArray m_last;
     int m_expected = 220; // The greeting.
-    bool m_startTls;
     bool m_done = false;
 };
 
@@ -332,22 +373,33 @@ void MailBox::setProvider(const QString &provider)
     if (provider == m_provider || !m_provider.isEmpty())
         return;
     m_provider = provider;
-    if (provider == QLatin1String("outlook")) {
-        m_auth = new OAuth(provider,
-                {OAuth::Way::DeviceCode,
-                 QStringLiteral("https://login.microsoftonline.com/common/oauth2/v2.0/devicecode"),
-                 QStringLiteral("https://login.microsoftonline.com/common/oauth2/v2.0/token"),
-                 QStringLiteral("offline_access openid email "
-                                "https://outlook.office.com/IMAP.AccessAsUser.All "
-                                "https://outlook.office.com/SMTP.Send")},
+    prepare();
+}
+
+void MailBox::setAccount(const QString &account)
+{
+    if (account == m_account || !m_account.isEmpty())
+        return;
+    m_account = account;
+    prepare();
+}
+
+// Once both the service and the account are known.
+void MailBox::prepare()
+{
+    if (m_provider.isEmpty() || m_account.isEmpty())
+        return;
+    if (m_provider == QLatin1String("outlook")) {
+        m_auth = new OAuth(m_account,
+                OAuth::microsoft(QStringLiteral("Mail.ReadWrite Mail.Send")),
                 &m_network, this);
-        connect(m_auth, &OAuth::waiting, this, [this](const QString &code, const QUrl &page) {
+        connect(m_auth, &OAuth::waiting, this, [this](const QUrl &page) {
             m_waiting = true;
-            m_code = code;
-            m_codePage = page;
+            m_signInPage = page;
             say(QString());
             emit stateChanged();
         });
+        connect(m_auth, &OAuth::backAsked, this, &MailBox::backAsked);
         connect(m_auth, &OAuth::succeeded, this, [this] {
             m_waiting = false;
             say(QString());
@@ -366,29 +418,17 @@ QString MailBox::state() const
 {
     if (m_waiting)
         return QStringLiteral("waiting");
+    if (m_account.isEmpty())
+        return QStringLiteral("signedout");
     const bool ready = m_auth ? m_auth->signedIn()
-                              : !Accounts::load(m_provider).value(QLatin1String("password"))
+                              : !Accounts::load(m_account).value(QLatin1String("password"))
                                          .toString().isEmpty();
     return ready ? QStringLiteral("ready") : QStringLiteral("signedout");
 }
 
 QString MailBox::address() const
 {
-    return Accounts::load(m_provider).value(QLatin1String("address")).toString();
-}
-
-QString MailBox::clientId() const
-{
-    const QString own = m_auth ? m_auth->clientId() : QString();
-    if (!own.isEmpty())
-        return own;
-    // Outlook and OneDrive can use the same app at Microsoft.
-    return m_auth ? Accounts::ownClientId(QStringLiteral("onedrive")) : QString();
-}
-
-bool MailBox::registered() const
-{
-    return m_auth && m_auth->hasRegistered();
+    return Accounts::load(m_account).value(QLatin1String("address")).toString();
 }
 
 void MailBox::say(const QString &notice)
@@ -410,7 +450,7 @@ void MailBox::setBusy(bool busy)
 void MailBox::signInWithPassword(const QString &address, const QString &password)
 {
     const QString who = address.trimmed();
-    // Google shows app passwords in groups of four.
+    // Google and Yahoo show app passwords in groups of four.
     QString word = password;
     word.remove(QLatin1Char(' '));
     if (Mime::addresses(who).size() != 1 || word.isEmpty()
@@ -423,10 +463,10 @@ void MailBox::signInWithPassword(const QString &address, const QString &password
     // Kept only if the server accepts it.
     auto *imap = new Imap(this, imapServer(m_provider));
     imap->whenGreeted([this, imap, who, word] {
-        imap->command("LOGIN " + quoted(who) + ' ' + quoted(word),
+        imap->command("LOGIN " + quoted(imapName(m_provider, who)) + ' ' + quoted(word),
                       tr("The address or the app password was not accepted."),
                       [this, imap, who, word](const QList<Imap::Response> &) {
-            Accounts::save(m_provider, {{QStringLiteral("address"), who},
+            Accounts::save(m_account, {{QStringLiteral("address"), who},
                                         {QStringLiteral("password"), word}});
             imap->finish();
             say(QString());
@@ -435,11 +475,13 @@ void MailBox::signInWithPassword(const QString &address, const QString &password
     });
 }
 
-void MailBox::signIn(const QString &clientId)
+void MailBox::signIn()
 {
     say(QString());
-    if (m_auth)
-        m_auth->start(clientId, QString());
+    if (!m_auth)
+        return;
+    m_auth->setHome(m_home);
+    m_auth->start(QString(), QString());
 }
 
 void MailBox::cancelSignIn()
@@ -451,35 +493,9 @@ void MailBox::cancelSignIn()
     emit stateChanged();
 }
 
-void MailBox::signOut()
+void MailBox::forget(const QString &account)
 {
-    if (m_auth)
-        m_auth->signOut();
-    else
-        Accounts::remove(m_provider);
-    m_messages.clear();
-    m_message.clear();
-    say(QString());
-    emit messagesChanged();
-    emit messageChanged();
-    emit stateChanged();
-}
-
-void MailBox::secret(std::function<void(const QString &)> done)
-{
-    if (!m_auth) {
-        done(Accounts::load(m_provider).value(QLatin1String("password")).toString());
-        return;
-    }
-    m_auth->token(this, [this, done](const QString &token, const QString &error) {
-        if (error.isEmpty()) {
-            done(token);
-            return;
-        }
-        say(error);
-        setBusy(false);
-        emit stateChanged();
-    });
+    Accounts::remove(account);
 }
 
 void MailBox::withInbox(std::function<void(Imap *, qint64, int)> work)
@@ -487,38 +503,187 @@ void MailBox::withInbox(std::function<void(Imap *, qint64, int)> work)
     if (state() != QLatin1String("ready"))
         return;
     setBusy(true);
-    secret([this, work](const QString &secret) {
-        auto *imap = new Imap(this, imapServer(m_provider));
-        imap->whenGreeted([this, imap, work, secret] {
-            const QByteArray signIn = m_auth
-                    ? "AUTHENTICATE XOAUTH2 " + xoauth(address(), secret)
-                    : "LOGIN " + quoted(address()) + ' ' + quoted(secret);
-            imap->command(signIn, tr("Signing in did not work."),
-                          [this, imap, work](const QList<Imap::Response> &) {
-                imap->command("SELECT INBOX", tr("The inbox could not be opened."),
-                              [imap, work](const QList<Imap::Response> &answers) {
-                    static const QRegularExpression exists(QStringLiteral("^\\* (\\d+) EXISTS"));
-                    static const QRegularExpression validity(QStringLiteral("UIDVALIDITY (\\d+)"));
-                    int count = 0;
-                    qint64 version = 0;
-                    for (const auto &answer : answers) {
-                        const QString text = QString::fromLatin1(answer.text);
-                        if (const auto found = exists.match(text); found.hasMatch())
-                            count = found.captured(1).toInt();
-                        if (const auto found = validity.match(text); found.hasMatch())
-                            version = found.captured(1).toLongLong();
-                    }
-                    work(imap, version, count);
-                });
+    const QString password = Accounts::load(m_account).value(QLatin1String("password")).toString();
+    auto *imap = new Imap(this, imapServer(m_provider));
+    imap->whenGreeted([this, imap, work, password] {
+        imap->command("LOGIN " + quoted(imapName(m_provider, address())) + ' ' + quoted(password),
+                      tr("Signing in did not work."),
+                      [imap, work](const QList<Imap::Response> &) {
+            imap->command("SELECT INBOX", tr("The inbox could not be opened."),
+                          [imap, work](const QList<Imap::Response> &answers) {
+                static const QRegularExpression exists(QStringLiteral("^\\* (\\d+) EXISTS"));
+                static const QRegularExpression validity(QStringLiteral("UIDVALIDITY (\\d+)"));
+                int count = 0;
+                qint64 version = 0;
+                for (const auto &answer : answers) {
+                    const QString text = QString::fromLatin1(answer.text);
+                    if (const auto found = exists.match(text); found.hasMatch())
+                        count = found.captured(1).toInt();
+                    if (const auto found = validity.match(text); found.hasMatch())
+                        version = found.captured(1).toLongLong();
+                }
+                work(imap, version, count);
             });
         });
     });
 }
 
+void MailBox::ask(const QByteArray &verb, const QString &path, const QByteArray &body,
+                  const QString &failure, Answer done)
+{
+    m_auth->token(this, [this, verb, path, body, failure, done](const QString &token,
+                                                                const QString &error) {
+        if (!error.isEmpty()) {
+            emit stateChanged(); // Perhaps signed out.
+            done({}, error);
+            return;
+        }
+        QNetworkRequest request = Net::request(
+                Net::url(QLatin1String("https://graph.microsoft.com/v1.0/me/") + path), token);
+        // An ID that stays when the mail is moved, for On Deck, and text rather than pages.
+        request.setRawHeader("Prefer",
+                             "IdType=\"ImmutableId\", outlook.body-content-type=\"text\"");
+        if (!body.isEmpty())
+            // A mail that is sent goes as it is written, the rest is JSON.
+            request.setHeader(QNetworkRequest::ContentTypeHeader,
+                              body.startsWith('{') ? QStringLiteral("application/json")
+                                                   : QStringLiteral("text/plain"));
+        Net::send(&m_network, request, verb, body, this,
+                  [this, failure, done](int status, const QByteArray &answer, QNetworkReply *reply) {
+            if (status == 401)
+                m_auth->forgetToken();
+            if (status < 200 || status >= 300 || reply->error() != QNetworkReply::NoError)
+                done({}, Net::errorText(status, answer, failure));
+            else
+                done(QJsonDocument::fromJson(answer).object(), QString());
+        });
+    });
+}
+
+void MailBox::listOutlook()
+{
+    setBusy(true);
+    ask("GET", QLatin1String("mailFolders/inbox/messages?$orderby=receivedDateTime%20desc"
+                             "&$select=id,from,subject,receivedDateTime,isRead&$top=")
+                + QString::number(listed),
+        {}, tr("The mail could not be listed."),
+        [this](const QJsonObject &answer, const QString &error) {
+        setBusy(false);
+        if (!error.isEmpty()) {
+            say(error);
+            return;
+        }
+        m_messages.clear();
+        for (const QJsonValue &value : answer.value(QLatin1String("value")).toArray()) {
+            const QJsonObject mail = value.toObject();
+            m_messages.append(QVariantMap{
+                    {QStringLiteral("ref"), mail.value(QLatin1String("id")).toString()},
+                    {QStringLiteral("from"),
+                     Mime::senderName(person(mail.value(QLatin1String("from"))))},
+                    {QStringLiteral("subject"), mail.value(QLatin1String("subject")).toString()},
+                    {QStringLiteral("date"), graphDate(mail)},
+                    {QStringLiteral("unread"), !mail.value(QLatin1String("isRead")).toBool(true)}});
+        }
+        emit messagesChanged();
+    });
+}
+
+void MailBox::openOutlook(const QString &ref)
+{
+    setBusy(true);
+    ask("GET", mailPath(ref) + QLatin1String("?$select=from,toRecipients,replyTo,subject,"
+                                             "receivedDateTime,internetMessageId,body,"
+                                             "hasAttachments,isRead"),
+        {}, tr("That mail could not be opened."),
+        [this, ref](const QJsonObject &mail, const QString &error) {
+        if (!error.isEmpty()) {
+            say(error);
+            setBusy(false);
+            return;
+        }
+        if (!mail.value(QLatin1String("hasAttachments")).toBool()) {
+            showOutlook(ref, mail, {});
+            return;
+        }
+        // Only what they are called: they are not fetched.
+        ask("GET", mailPath(ref) + QLatin1String("/attachments?$select=name,isInline"), {},
+            QString(), [this, ref, mail](const QJsonObject &answer, const QString &) {
+            QStringList names;
+            for (const QJsonValue &value : answer.value(QLatin1String("value")).toArray()) {
+                const QJsonObject attachment = value.toObject();
+                if (!attachment.value(QLatin1String("isInline")).toBool())
+                    names.append(attachment.value(QLatin1String("name")).toString());
+            }
+            showOutlook(ref, mail, names);
+        });
+    });
+}
+
+void MailBox::showOutlook(const QString &ref, const QJsonObject &mail,
+                          const QStringList &attachments)
+{
+    const QString from = person(mail.value(QLatin1String("from")));
+    const QString replyTo = people(mail.value(QLatin1String("replyTo")));
+    m_message = {
+        {QStringLiteral("ref"), ref},
+        {QStringLiteral("from"), from},
+        {QStringLiteral("to"), people(mail.value(QLatin1String("toRecipients")))},
+        {QStringLiteral("replyTo"), replyTo.isEmpty() ? from : replyTo},
+        {QStringLiteral("subject"), mail.value(QLatin1String("subject")).toString()},
+        {QStringLiteral("date"), graphDate(mail)},
+        {QStringLiteral("messageId"), mail.value(QLatin1String("internetMessageId")).toString()},
+        {QStringLiteral("text"), Mime::shown(mail.value(QLatin1String("body")).toObject()
+                                                     .value(QLatin1String("content")).toString(),
+                                             attachments)}};
+    emit messageChanged();
+    if (mail.value(QLatin1String("isRead")).toBool()) {
+        setBusy(false);
+        return;
+    }
+    ask("PATCH", mailPath(ref), "{\"isRead\":true}", tr("The mail could not be marked as read."),
+        [this, ref](const QJsonObject &, const QString &error) {
+        setBusy(false);
+        if (error.isEmpty())
+            markRead(ref);
+        else
+            say(error);
+    });
+}
+
+void MailBox::markRead(const QString &ref)
+{
+    for (QVariant &entry : m_messages) {
+        QVariantMap message = entry.toMap();
+        if (message.value(QStringLiteral("ref")).toString() == ref) {
+            message.insert(QStringLiteral("unread"), false);
+            entry = message;
+        }
+    }
+    emit messagesChanged();
+}
+
+void MailBox::sendOutlook(const QByteArray &message)
+{
+    ask("POST", QStringLiteral("sendMail"), message.toBase64(), tr("The mail was not sent."),
+        [this](const QJsonObject &, const QString &error) {
+        setBusy(false);
+        say(error.isEmpty() ? tr("Sent.") : error);
+        if (error.isEmpty())
+            emit sent();
+    });
+}
+
 void MailBox::refresh()
 {
+    if (state() != QLatin1String("ready"))
+        return;
     say(QString());
-    withInbox([this](Imap *imap, qint64 validity, int count) { listInbox(imap, validity, count); });
+    if (m_auth)
+        listOutlook();
+    else
+        withInbox([this](Imap *imap, qint64 validity, int count) {
+            listInbox(imap, validity, count);
+        });
 }
 
 void MailBox::listInbox(Imap *imap, qint64 validity, int count)
@@ -561,6 +726,13 @@ void MailBox::listInbox(Imap *imap, qint64 validity, int count)
 
 void MailBox::open(const QString &ref)
 {
+    if (m_auth) {
+        if (state() != QLatin1String("ready") || ref.isEmpty())
+            return;
+        say(QString());
+        openOutlook(ref);
+        return;
+    }
     const qint64 version = ref.section(QLatin1Char(':'), 0, 0).toLongLong();
     bool number = false;
     const qint64 uid = ref.section(QLatin1Char(':'), 1).toLongLong(&number);
@@ -602,14 +774,7 @@ void MailBox::open(const QString &ref)
             // It has been read.
             imap->command("UID STORE " + id + " +FLAGS.SILENT (\\Seen)", gone,
                           [this, imap, ref](const QList<Imap::Response> &) {
-                for (QVariant &entry : m_messages) {
-                    QVariantMap message = entry.toMap();
-                    if (message.value(QStringLiteral("ref")).toString() == ref) {
-                        message.insert(QStringLiteral("unread"), false);
-                        entry = message;
-                    }
-                }
-                emit messagesChanged();
+                markRead(ref);
                 imap->finish();
             });
         });
@@ -636,19 +801,16 @@ void MailBox::send(const QString &to, const QString &subject, const QString &tex
     }
     say(tr("Sending..."));
     setBusy(true);
-    secret([this, recipients, subject, text, inReplyTo](const QString &secret) {
-        const QString from = address();
-        QByteArray signIn = "AUTH XOAUTH2 " + xoauth(from, secret);
-        if (!m_auth) {
-            QByteArray plain;
-            plain += '\0';
-            plain += from.toUtf8();
-            plain += '\0';
-            plain += secret.toUtf8();
-            signIn = "AUTH PLAIN " + plain.toBase64();
-        }
-        const Server server = smtpServer(m_provider);
-        new Smtp(this, server, !server.encryptedFromStart && !testSmtp, signIn, from, recipients,
-                 Mime::compose(from, recipients, subject, text, inReplyTo));
-    });
+    const QString from = address();
+    const QByteArray message = Mime::compose(from, recipients, subject, text, inReplyTo);
+    if (m_auth) {
+        sendOutlook(message);
+        return;
+    }
+    QByteArray plain;
+    plain += '\0';
+    plain += from.toUtf8();
+    plain += '\0';
+    plain += Accounts::load(m_account).value(QLatin1String("password")).toString().toUtf8();
+    new Smtp(this, smtpServer(m_provider), "AUTH PLAIN " + plain.toBase64(), from, recipients, message);
 }

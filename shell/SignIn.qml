@@ -12,11 +12,9 @@ FocusScope {
     // What to type, as {key, label, value, secret}.
     property var fields: []
     property string action: "Sign in"
-    // Waiting for the company: a code to type there, or one to type here.
+    // Waiting for the company, whose page is open in the browser.
     property bool waiting: false
-    property string code
-    property url codePage
-    property bool asksForCode: false
+    property url signInPage
     property string notice
     // Albatross has an app of its own registered: then only "Sign in" is pressed, and the
     // fields for the user's own app are behind "Use my own app".
@@ -25,19 +23,22 @@ FocusScope {
     // Starts with the user's own app, when one was used before.
     property bool startWithOwn: false
     property bool own: startWithOwn
-    readonly property bool simple: registered && !own
+    // Only signing in: neither an app of one's own nor the web page is offered.
+    property bool plain: false
+    readonly property bool simple: plain ? fields.length === 0 : registered && !own
+    // A page of the company's where what is to be typed is made, and what the button
+    // that opens it says.
+    property url helpPage
+    property string helpText
     readonly property color words: Theme.text
     readonly property color faint: Theme.label
 
     signal submitted(var values)
-    signal codeSubmitted(string code)
     signal cancelled()
     signal webChosen()
 
     function enter() {
-        if (waiting && asksForCode)
-            codeField.forceActiveFocus()
-        else if (waiting)
+        if (waiting)
             cancel.forceActiveFocus()
         else if (inputs.count > 0 && !simple)
             (inputs.itemAt(0) as Field).forceActiveFocus()
@@ -62,6 +63,12 @@ FocusScope {
         const at = form.Window.activeFocusItem
         if (at)
             at.nextItemInFocusChain(forward).forceActiveFocus()
+    }
+
+    // The page has been opened in the browser, which may be behind Albatross.
+    onWaitingChanged: {
+        if (waiting)
+            SigningIn.pageOpened()
     }
 
     Keys.onDownPressed: step(true)
@@ -91,6 +98,7 @@ FocusScope {
             }
             Text {
                 width: parent.width
+                visible: !form.waiting
                 text: form.simple ? form.registeredExplanation : form.explanation
                 textFormat: Text.PlainText
                 color: form.faint
@@ -119,37 +127,13 @@ FocusScope {
                 }
             }
             Text {
-                objectName: "signInCode"
-                width: parent.width
-                visible: form.waiting && form.code !== ""
-                horizontalAlignment: Text.AlignHCenter
-                text: form.code
-                textFormat: Text.PlainText
-                color: form.words
-                font.pixelSize: 40
-                font.bold: true
-                font.letterSpacing: 4
-            }
-            Text {
                 width: parent.width
                 visible: form.waiting
-                text: form.code !== ""
-                      ? "Open " + form.codePage + " on this computer or your phone and type the code."
-                      : form.asksForCode ? "Sign in on the page that opened, and copy the code it shows here."
-                                         : "Sign in on the page that opened in the browser, then come back."
+                text: "Sign in on the page that opened in the browser, then come back."
                 textFormat: Text.PlainText
                 color: form.faint
                 font.pixelSize: 16
                 wrapMode: Text.Wrap
-            }
-            Field {
-                id: codeField
-
-                visible: form.waiting && form.asksForCode
-                width: parent.width
-                inputName: "field-code"
-                placeholder: "Code"
-                onAccepted: form.codeSubmitted(codeField.text.trim())
             }
             Text {
                 objectName: "signInNotice"
@@ -175,17 +159,22 @@ FocusScope {
                     onClicked: form.send()
                 }
                 BarButton {
-                    objectName: "codeButton"
-                    visible: form.waiting && form.asksForCode
-                    checked: true
-                    text: "Continue"
-                    onClicked: form.codeSubmitted(codeField.text.trim())
+                    objectName: "helpPage"
+                    visible: !form.waiting && form.helpText !== ""
+                    text: form.helpText
+                    onClicked: {
+                        Qt.openUrlExternally(form.helpPage)
+                        SigningIn.pageOpened()
+                    }
                 }
                 BarButton {
                     objectName: "openPage"
-                    visible: form.waiting && form.codePage.toString() !== ""
-                    text: "Open the page"
-                    onClicked: Qt.openUrlExternally(form.codePage)
+                    visible: form.waiting && form.signInPage.toString() !== ""
+                    text: "Open the page again"
+                    onClicked: {
+                        Qt.openUrlExternally(form.signInPage)
+                        SigningIn.pageOpened()
+                    }
                 }
                 BarButton {
                     id: cancel
@@ -197,7 +186,7 @@ FocusScope {
                 }
                 BarButton {
                     objectName: "useOwnApp"
-                    visible: !form.waiting && form.registered && !form.own
+                    visible: !form.plain && !form.waiting && form.registered && !form.own
                     text: "Use my own app"
                     onClicked: {
                         form.own = true
@@ -206,7 +195,7 @@ FocusScope {
                 }
                 BarButton {
                     objectName: "useRegistered"
-                    visible: !form.waiting && form.registered && form.own
+                    visible: !form.plain && !form.waiting && form.registered && form.own
                     text: "Use Albatross's app"
                     onClicked: {
                         form.own = false
@@ -215,7 +204,7 @@ FocusScope {
                 }
                 BarButton {
                     objectName: "useWeb"
-                    visible: !form.waiting
+                    visible: !form.plain && !form.waiting
                     text: "Use the web page instead"
                     onClicked: form.webChosen()
                 }

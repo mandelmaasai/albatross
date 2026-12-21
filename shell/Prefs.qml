@@ -27,14 +27,13 @@ Settings {
     property bool slack: false
     property bool googlemessages: false
     property bool element: false
-    // Mail services in Emails, off until added.
+    // The email accounts, as [{id, name, service}], and how many have been made, so
+    // that none gets the id of one that was removed. See Mails.
+    property string mailAccounts: "[]"
+    property int mailMade: 0
+    // From when there was one account for each service. Mails takes them over.
     property bool gmail: false
     property bool outlook: false
-    property bool protonmail: false
-    property bool icloudmail: false
-    property bool yahoomail: false
-    // Where the Outlook inbox turned up after signing in.
-    property string outlookAddress: ""
     // Which app Diggy opens the files of an ending with, as {".drawio": "flatpak:..."}.
     property string openWith: "{}"
     // Cloud drives shown in Diggy, also off until added.
@@ -62,16 +61,14 @@ Settings {
     property bool deckTurned: false
     // Set when the service's web page is wanted instead of Albatross's own view.
     property bool whatsappWeb: false
-    property bool gmailWeb: false
-    property bool outlookWeb: false
     property bool onedriveWeb: false
     property bool googledriveWeb: false
     property bool dropboxWeb: false
     // Keeps the chats running to show new messages on the home screen. That
     // costs memory, so it can be turned off.
     property bool showUnread: true
-    // What may not show a notice in the corner, by the key of a mail or chat
-    // service, or "flathub" and "debian" for apps that are ready, as ["gmail"].
+    // What may not show a notice in the corner, by the key of an email account or a
+    // chat service, or "flathub" and "debian" for apps that are ready, as ["mail1"].
     property string quietNotices: "[]"
     // Where icons on the home screen have been moved to, as {name: [x, y]}. The
     // others have their places in the ring.

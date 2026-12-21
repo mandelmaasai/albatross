@@ -662,3 +662,80 @@ Not tried with the real Steam, which needs an x86 computer. To try there: that i
 | Remove works for these too, with the same rights as for Debian apps: any profile that is not restricted, with its own password. Never a part of the computer, and never if something else would go with it. An archive that was added by hand is left | It was added by hand, and is taken away the same way |
 | **Apps** is on the home screen also with both stores off, when there is something from Debian or installed by hand | Otherwise there would be nowhere to remove it |
 | Albatross looks again three seconds after `/var/lib/dpkg` or `/usr/share/applications` changes | An app installed over ssh shows without a restart. It is asked of the computer only. **The time it takes has not been measured** |
+
+## 2026-12-21: Buttons for the volume
+
+| Decision | Reason |
+|---|---|
+| A fifth button stands furthest to the left in the arc around the black half circle. It brings out one that turns the sound off, furthest to the left, and plus and minus above each other with a line and a circle to drag between them | The developer's design. The volume keys are not on every keyboard, and not on a touch screen or a gamepad |
+| While the sound is off, or all the way down, the button is red with a crossed out loudspeaker | The developer wants it seen at once on the home screen |
+| The five stand evenly, with the network straight above the middle. The button for the keyboard on the screen is just right of the middle, as there are then six | Five in the old places would not have room |
+| The strip over another program has minus, the line and plus to the left, only while that program plays sound. Not in Albatross's own apps | The developer's design. Albatross's own apps play no sound |
+| All of them change the volume of the whole computer, as the keys do, not that of one program | One volume is easy to understand. With one for each program, a program could be silent though the computer is loud, with nothing to show why |
+| Plus and dragging turn the sound on if it was off. Minus leaves it off | As the keys do. Nobody wants the sound to start when pressing minus |
+| `pw-dump` is now asked every other second also while another program is in front | It is how the strip knows that something plays. **What it costs on an old computer has not been measured** |
+| The buttons run the same small script as the keys (`distro/package/volume`), one at a time. While the circle is dragged only the latest volume is set | Nothing new to install |
+
+## 2026-12-21: Other programs' windows stay in their place
+
+| Decision | Why |
+|---|---|
+| Every program's window fills the screen below the strip and cannot be moved. labwc maximizes it before it is first drawn (a window rule in `distro/package/rc.xml`), and gives it no title bar of its own: the strip is its bar | Firefox could be dragged by its row of tabs inside the screen, with the strip and Albatross behind it, and its lower edge, such as the bottom of Outlook, was then off the screen. The developer wants each app inside Albatross's frame |
+| A window that is maximized is not torn loose by dragging it (`resistance` in `rc.xml`). One that comes loose anyway, as when the row of tabs is double-clicked, is maximized again by Albatross (`src/waylandwindows.cpp`), at most once a second for each window | Firefox draws its own tabs and asks to be moved or unmaximized from them. A window that refuses must not be asked without end |
+| Not `fixedPosition` | It would also keep a window from following the room as the strip comes and goes, and the top of the window would be under the strip |
+| Dialogs, which belong to another window or have a fixed size, keep their size, in the middle | A small question filling the screen would be odd |
+
+**Not tried on Linux:** the window rules and the resistance in labwc 0.8.3 (Debian 13), and the maximizing again. Only `waylandwindows.cpp` was checked, on the Mac against stand-in headers.
+
+## 2026-12-21: Create in Diggy, formatting in tables, one alignment button, search in Settings
+
+| Decision | Why |
+|---|---|
+| **Create** is the top of the left side in Diggy and in cloud drives, in the aurora green with a plus with round ends (`shell/CreateButton.qml`), with a line under it before the places. It is the only button that is filled from the start. In the trash it is dimmed | It is the one thing to press to make something. On the left it is found in the same place whatever folder is shown. The aurora green is what the brand uses to catch the eye, and a plain filled button needs no other picture. The keyboard ring is put outside it, with a gap, as it would not show on the same colour |
+| The cells of a table in Inks take what the buttons of the toolbar do: bold, italic, underline, font, size and placing. The titles and the lists do not apply and are dimmed. A row is higher when a cell in it has a large size | A table is for figures and short words, and has no titles. Making a row higher keeps large letters from being cut off |
+| That look is kept in the DOCX file, in Albatross's own copy of the table and as ordinary run and paragraph properties for other programs. A cell with a look and no words is kept too | Otherwise it was lost the next time the document was opened |
+| The **brush** in the toolbar takes the look of where the cursor is (the title, the letters and the placing) and gives it, once, to what is chosen next: text, after a moment with the mouse button up, or cells, when tapped or Enter is pressed. Taking it again, or pressing the brush, cancels it | It is how Word's format painter works, and "make this look like that" is how people think about it |
+| The four buttons for placing the text are one in Inks. It shows the way it is placed where the cursor is, and a list of Left, Middle, Right and Both sides opens below it. The list is put in the window of the app, above the page, so that it takes the clicks (the text took them when it lay over it). Cells still has four buttons | It saves room in the toolbar, as asked. Cells was not asked about |
+| The list of the style choice is wide enough for "Numbering" | The word came outside the box |
+| The search on the home screen also looks in the titles of the blocks in Settings (`inside` in `shell/topics.js`), such as Keyboards under Controls and Updates under About, and opens the page with the block in view. A test checks that every title there is written on its page | They were not found by their names, only by the topic. A title that is changed on a page would otherwise lead to nothing |
+
+**Not tried on Linux or on a screen with touch.**
+
+## 2026-12-22: Nothing is left behind by an app that is removed
+
+| Decision | Why |
+|---|---|
+| Removing a Flathub app also removes its `cache` and `tmp` in `~/.var/app/<app>`, besides the runtimes that nothing else needs. Its settings and data stay | The cache and the temporary files have no use when the app is gone. The settings and the data are the user's, and are there again if the app comes back. **Open question for the developer:** should those go too? |
+| Firefox is held to 100 MB of saved pages: Albatross writes `user.js` into each Firefox profile (`src/firefoxlook.cpp`), unless the profile has one of somebody's own. Policies cannot set it, as `browser.cache.*` is not among the preferences they may set | A measured Firefox cache of 568 MB in a test machine, where Firefox keeps up to a gigabyte by default. That is too much for an old computer, and 100 MB gives the speed for the pages visited most |
+| `distro/vm/space.sh` shows what takes room on a machine, and changes nothing | To find out what to take away, from measurements and not from guesses |
+
+**Measured 2026-12-22 in the developer's virtual machine (7.95 GB used, ARM):** the home folder 4.5 GB (Flathub 2.2 GB, `.cache` 0.8 GB of which Firefox 0.57, documents 0.5, the source 0.28), `/usr` 2.9 GB (including build tools), two kernels of 170 MB each, apt's lists 155 MB and cache 93 MB, the journal 51 MB, and 30 packages that nothing needs. No package is left as only settings (all were purged).
+
+## 2026-12-21: Signing in to Microsoft without a code, and Outlook through Graph
+
+| Decision | Why |
+|---|---|
+| Outlook and OneDrive sign in as Google Drive does: Microsoft's page opens in the browser, and the browser goes back to Albatross by itself. The code to type on Microsoft's page is gone | The developer tried it: the code could not be copied and was too long to remember, so it had to be photographed. Microsoft also advises organisations to block signing in with a code |
+| Outlook is read and sent through Microsoft Graph, as OneDrive already was, and no longer with IMAP and SMTP | IMAP is off from the start in Outlook.com, and sending with SMTP is off in organisations with Microsoft's security defaults. Nobody should have to change such settings, or lower the protection |
+| Albatross's app at Microsoft is registered (one ID for both), and its ID is in `shell/registered-apps.json`. An ID that a user typed before is recognised as Albatross's own | It is not a secret. Only **Sign in** is pressed |
+| The page that ends the sign-in has a button, **Go back to Albatross Emails** or **Go back to Albatross Diggy**, which puts Albatross in front of the browser with that service open. The browser stays open. The page is made by Albatross, and the button carries a secret that no other web page knows | The developer's wish: to be told where to go, and be taken there |
+| Dropbox signs in in the same way, with an app registered for Albatross, and no longer with a code to paste. It is sent back to port 27351, always the same | Dropbox only accepts the exact address that is registered, port and all. If something else uses the port, the sign-in cannot start |
+| When a sign-in page is opened, the browser is put in front if it was open already | The page could otherwise open in a window behind Albatross |
+| It also asks for `profile` | Some work accounts tell no address, only the name one signs in with, and a mail needs a sender |
+
+**Tried 2026-12-21 in the developer's virtual machine, with a work account:** Outlook and OneDrive work. An administrator had to approve Albatross once for the organisation first, as is normal for mail. Dropbox works too, with access to the whole Dropbox (an app registered for "App folder" only shows a folder of its own, and that choice cannot be changed afterwards). So does the button back to Albatross. Not tried: a private Microsoft account.
+
+## 2026-12-21: Email accounts are added in Settings, and each has a name
+
+| Decision | Why |
+|---|---|
+| Emails has a **Settings** button in the top right corner, which leads to Settings, Emails. There **Add Email Account** opens a window: a name and the service, **Next**, signing in, and **OK**. The accounts are listed there and can be removed. The + in Emails is gone, and so is **Sign out** | The developer's design. There is one place to add and remove, and one account for each service was too few: work and private mail are often both Outlook |
+| An account has a tab in Emails with the picture of the service and the name the user gave it, such as "Work". A profile can have five | The developer's wish. The name says more than the service does, and five tabs fit |
+| The account is added when the service has accepted the sign-in, and nothing is kept if it did not | No tab that does not work |
+| Mail is no longer shown as web pages, and **Use the web page instead** and **Use my own app** are gone for mail | The developer's wish: one way, without choices that need explaining. They remain for the cloud drives |
+| iCloud Mail and Yahoo Mail are read and sent by Albatross itself, as Gmail is, with an app password | They were web pages only. The code was there already, so it only needed their servers |
+| Proton Mail is no longer in Emails. It is still reached in the browser | It cannot be read by other programs without Proton's own paid program beside |
+| What an account is kept under is never used again after it is removed | A mail put on deck must not lead to another account |
+| Gmail and Outlook from before are taken over as accounts with those names, still signed in | Nobody should have to sign in again |
+
+**Not tried with real accounts:** Gmail, iCloud Mail, Yahoo Mail and a private Microsoft account. The servers of Apple, Yahoo and Google were greeted and offer the way of signing in that is used.

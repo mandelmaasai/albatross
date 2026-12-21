@@ -40,6 +40,7 @@
 #include <QLocalSocket>
 #include <QMimeData>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QPainter>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -1687,10 +1688,24 @@ private slots:
         QCOMPARE(flathub->property("percent").toInt(), -1);
         screenshot("installed");
 
+        // What the app has left in the home folder: the cache goes with it, the settings stay.
+        const QString left = QDir::homePath() + "/.var/app/org.example.Game";
+        QVERIFY(QDir().mkpath(left + "/cache/thumbs"));
+        QVERIFY(QDir().mkpath(left + "/config"));
+        QFile saved(left + "/cache/thumbs/one");
+        QVERIFY(saved.open(QIODevice::WriteOnly));
+        saved.write("x");
+        saved.close();
+        QFile settings(left + "/config/settings");
+        QVERIFY(settings.open(QIODevice::WriteOnly));
+        settings.write("y");
+        settings.close();
         QVERIFY(QMetaObject::invokeMethod(flathub, "remove", Q_ARG(QString, "org.example.Game")));
         QFile::remove(here + "/has");
         QTRY_COMPARE(text("noticeCardText"), "Game is removed.");
         QTRY_VERIFY(!find("app-Game"));
+        QVERIFY(!QDir(left + "/cache").exists());
+        QVERIFY(QFile::exists(left + "/config/settings"));
 
         // What did not work stays, until it is tried again or taken away.
         touch("break");
@@ -3308,6 +3323,195 @@ private slots:
         QVERIFY(QFile::remove(path));
     }
 
+    // After a title comes text: the line after a title is Normal.
+    void theLineAfterATitleIsNormal()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "editorText");
+        const auto style = [this](Qt::Key key) { press(key, Qt::ControlModifier | Qt::AltModifier); };
+        style(Qt::Key_2);
+        type("Heading");
+        press(Qt::Key_Return);
+        type("Body");
+        QCOMPARE(find("writer")->property("contents").toList().size(), 1);
+        QCOMPARE(find("styleChoice")->property("value").toString(), "Normal");
+        QCOMPARE(formatOf("Body").fontPointSize(), 14.0);
+        QVERIFY(!isBold("Body"));
+        // A title that is split in the middle keeps its style on both parts.
+        press(Qt::Key_Up);
+        press(Qt::Key_End);
+        press(Qt::Key_Left);
+        press(Qt::Key_Left);
+        press(Qt::Key_Return);
+        QCOMPARE(find("writer")->property("contents").toList().size(), 2);
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    // One button places the text and shows how it is placed. The brush gives the look of
+    // one part to another: a title, or the letters of a cell.
+    void inksHasOneAlignmentButtonAndABrush()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "editorText");
+        const auto writer = [this] { return find("writer"); };
+        const auto shownAlignment = [this] { return find("alignShown")->property("source").toString(); };
+        const auto style = [this](Qt::Key key) { press(key, Qt::ControlModifier | Qt::AltModifier); };
+        style(Qt::Key_1);
+        type("Chapter");
+        press(Qt::Key_Return);
+        style(Qt::Key_0);
+        type("plain words");
+
+        // The four buttons are one, and the list opens below it.
+        QVERIFY(visible("alignChoice"));
+        QVERIFY(!visible("align-Middle"));
+        QVERIFY(shownAlignment().endsWith("align-left.svg"));
+        clickItem("alignChoice");
+        QVERIFY(visible("align-Left"));
+        QVERIFY(visible("align-Middle"));
+        QVERIFY(visible("align-Right"));
+        QVERIFY(visible("align-Both sides"));
+        screenshot("inks-alignment-list");
+        clickItem("align-Middle");
+        QVERIFY(!visible("align-Middle"));
+        QCOMPARE(focused(), "editorText");
+        QTRY_VERIFY(shownAlignment().endsWith("align-center.svg"));
+        // The symbol follows the cursor through the document.
+        press(Qt::Key_Up);
+        QTRY_VERIFY(shownAlignment().endsWith("align-left.svg"));
+        press(Qt::Key_Down);
+        QTRY_VERIFY(shownAlignment().endsWith("align-center.svg"));
+        // With the keyboard: open, move, choose.
+        QVERIFY(QMetaObject::invokeMethod(find("alignChoice"), "forceActiveFocus"));
+        press(Qt::Key_Down);
+        QVERIFY(visible("align-Left"));
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QVERIFY(shownAlignment().endsWith("align-right.svg"));
+
+        // The brush takes the title and gives it to the other line.
+        QObject *editor = find("editorText");
+        QCOMPARE(writer()->property("contents").toList().size(), 1);
+        QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 0), Q_ARG(int, 7)));
+        clickItem("brushButton");
+        QVERIFY(writer()->property("painting").toBool());
+        QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 8), Q_ARG(int, 13)));
+        QTRY_VERIFY_WITH_TIMEOUT(!writer()->property("painting").toBool(), 3000);
+        QCOMPARE(writer()->property("contents").toList().size(), 2);
+        QCOMPARE(formatOf("plain").fontPointSize(), Headings::size(1, 14));
+        QVERIFY(isBold("plain"));
+        QTRY_VERIFY(shownAlignment().endsWith("align-left.svg"));
+        // Used once: the next choice is left alone.
+        QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 0), Q_ARG(int, 3)));
+        QTest::qWait(700);
+        QVERIFY(!writer()->property("painting").toBool());
+
+        // A table has no titles and no lists, but letters and placing.
+        press(Qt::Key_End, Qt::ControlModifier);
+        clickItem("addTable");
+        QTRY_COMPARE(focused(), "table-0");
+        QVERIFY(!find("styleChoice")->property("enabled").toBool());
+        QVERIFY(!find("bulletButton")->property("enabled").toBool());
+        const auto table = [this] { return find("table-0")->parent(); };
+        const auto look = [this, table](int row, int column) {
+            QVariantMap made;
+            QObject *sheet = table()->property("spreadsheet").value<QObject *>();
+            QMetaObject::invokeMethod(sheet, "format", Q_RETURN_ARG(QVariantMap, made),
+                                      Q_ARG(int, row), Q_ARG(int, column));
+            return made;
+        };
+        type("Hello");
+        press(Qt::Key_Return);
+        clickItem("tableCell-0-A1");
+        const int plainHeight = table()->property("height").toInt();
+        clickItem("boldButton");
+        QVERIFY(look(0, 0).value("bold").toBool());
+        QVERIFY(!look(1, 1).value("bold").toBool());
+        QCOMPARE(focused(), "table-0");
+        // The size, chosen in the list, which then gives the keyboard back to the table.
+        clickItem("sizeChoice");
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QCOMPARE(look(0, 0).value("pointSize").toInt(), 24);
+        QCOMPARE(focused(), "table-0");
+        QVERIFY(table()->property("height").toInt() > plainHeight); // The row is higher.
+        clickItem("alignChoice");
+        clickItem("align-Right");
+        QCOMPARE(look(0, 0).value("alignment").toInt(), int(Qt::AlignRight));
+        QCOMPARE(focused(), "table-0");
+        screenshot("inks-table-look");
+
+        // The brush gives it to another cell, once.
+        clickItem("tableCell-0-A1");
+        clickItem("brushButton");
+        QVERIFY(writer()->property("painting").toBool());
+        clickItem("tableCell-0-B2");
+        QVERIFY(!writer()->property("painting").toBool());
+        QVERIFY(look(1, 1).value("bold").toBool());
+        QCOMPARE(look(1, 1).value("pointSize").toInt(), 24);
+        QCOMPARE(look(1, 1).value("alignment").toInt(), int(Qt::AlignRight));
+        QVERIFY(!look(2, 2).value("bold").toBool());
+
+        // Kept in the file, also for a cell without words, and back when it is opened.
+        QVERIFY(QMetaObject::invokeMethod(table(), "focusGrid"));
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "editorText");
+        const QString path = doc()->property("path").toString();
+        QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(path) && !doc()->property("modified").toBool(), 5000);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        file.close();
+        const QVariantList kept = Docx::tables(bytes);
+        QCOMPARE(kept.size(), 1);
+        bool first = false;
+        bool empty = false;
+        for (const QVariant &found : kept.first().toMap().value("cells").toList()) {
+            const QVariantMap cell = found.toMap();
+            if (cell.value("row").toInt() == 0 && cell.value("column").toInt() == 0)
+                first = cell.value("bold").toBool() && cell.value("pointSize").toInt() == 24
+                        && cell.value("alignment").toInt() == int(Qt::AlignRight);
+            if (cell.value("row").toInt() == 1 && cell.value("column").toInt() == 1)
+                empty = cell.value("text").toString().isEmpty() && cell.value("bold").toBool();
+        }
+        QVERIFY(first);
+        QVERIFY(empty);
+        const QByteArray body = Zip::Reader(bytes).read("word/document.xml");
+        QVERIFY(body.contains("<w:b/>"));
+        QVERIFY(body.contains("<w:sz w:val=\"48\"/>"));
+        QVERIFY(body.contains("<w:jc w:val=\"right\"/>"));
+
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        clickApp("app-Diggy");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument", Q_ARG(QVariant, path),
+                                          Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "editorText");
+        QTRY_VERIFY(find("table-0"));
+        QVERIFY(look(0, 0).value("bold").toBool());
+        QCOMPARE(look(0, 0).value("pointSize").toInt(), 24);
+        QVERIFY(look(1, 1).value("bold").toBool());
+        QVERIFY(!doc()->property("modified").toBool());
+
+        closeWithEscape();
+        QCOMPARE(opened(), "Diggy");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QVERIFY(QFile::remove(path));
+    }
+
     // Chosen text in Inks becomes a thing to do in On Deck.
     void textFromInksBecomesAThingToDo()
     {
@@ -3758,38 +3962,139 @@ private slots:
     // The chat pages themselves are not loaded here, so their counts are given.
     // --- Emails ---
 
-    void mailServicesAreAddedAndShown()
+    void emailAccountsAreAddedAndRemoved()
     {
+        FakeImap imap;
+        MailBox::setTestServer(imap.serverPort(), 0);
         clickApp("app-Emails");
         QTRY_COMPARE(opened(), "Emails");
         QTRY_COMPARE(focused(), "openSettings");
-        QVERIFY(!find("tab-gmail"));
+        QVERIFY(!visible("addMail"));
         screenshot("emails-empty");
 
-        clickItem("addMail");
-        QTRY_COMPARE(focused(), "add-gmail");
+        // The button in the corner leads to the right page in Settings.
+        clickItem("cornerSettings");
+        QTRY_COMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "Emails");
+        QTRY_COMPARE(focused(), "topicList");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "addMailAccount");
         press(Qt::Key_Return);
-        QVERIFY(settingsContain("gmail=true"));
-        screenshot("add-mail");
-        press(Qt::Key_Escape); // Closes the list, not Emails.
-        QCOMPARE(opened(), "Emails");
-        QTRY_COMPARE(focused(), "tab-gmail");
-        QCOMPARE(find("emails")->property("current").toString(), "gmail");
+        QTRY_COMPARE(focused(), "mailName");
+
+        // A name is needed, and then the service, all with the keyboard.
+        clickItem("addMailNext");
+        QCOMPARE(text("addMailProblem"), "Give the account a name first.");
+        QCOMPARE(focused(), "mailName");
+        type("Work");
+        press(Qt::Key_Return);
+        QCOMPARE(focused(), "mailSystem");
+        QCOMPARE(find("mailSystem")->property("options").toStringList(),
+                 QStringList({"Gmail", "Outlook", "iCloud Mail", "Yahoo Mail"}));
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        QTest::qWait(250);
+        screenshot("add-mail-name");
+        press(Qt::Key_Return);
+        QCOMPARE(find("mailSystem")->property("value").toString(), "iCloud Mail");
+        QCOMPARE(focused(), "addMailNext");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "field-address");
+        QVERIFY(!visible("useWeb"));
+        QVERIFY(!visible("useOwnApp"));
+        QTest::qWait(250);
+        screenshot("add-mail-password");
+
+        // The page where the password is made opens in the browser.
+        m_urls.clear();
+        clickItem("helpPage");
+        QCOMPARE(m_urls, QStringList("https://account.apple.com"));
+
+        // Going back keeps the name, and nothing has been added.
+        clickItem("addMailBack");
+        QTRY_COMPARE(focused(), "mailName");
+        QCOMPARE(text("mailName"), "Work");
+        clickItem("addMailNext");
+        QTRY_COMPARE(focused(), "field-address");
+        type("me@example.com");
+        clickItem("field-password");
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("signInNotice"), "The address or the app password was not accepted.");
+        QVERIFY(!find("account-Work"));
+        clearText("field-password");
+        type("abcd abcd abcd abcd");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "addMailOk");
+        QVERIFY(text("addMailDone").startsWith("Work now has a tab in Emails."));
+        QVERIFY(text("addMailDone").contains("me@example.com"));
+        // Apple is told only what is before the @.
+        QVERIFY(imap.commands.contains("LOGIN \"me\" \"abcdabcdabcdabcd\""));
+        QTest::qWait(250);
+        screenshot("add-mail-done");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "addMailAccount");
+        QVERIFY(find("account-Work"));
+        screenshot("settings-mail");
+
+        // Two accounts cannot have the same name.
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "mailName");
+        type("work");
+        clickItem("addMailNext");
+        QCOMPARE(text("addMailProblem"), "Another account has that name.");
+        press(Qt::Key_Escape); // Closes the window, not Settings.
+        QTRY_COMPARE(focused(), "addMailAccount");
+        QCOMPARE(opened(), "Settings");
+
+        // Five is the most.
+        for (const QString name : {"Two", "Three", "Four", "Five", "Six"})
+            addMail(name, "gmail");
+        QCOMPARE(mailAccounts().size(), 5);
+        QVERIFY(find("account-Five"));
+        QVERIFY(!find("account-Six"));
+        QVERIFY(!find("addMailAccount")->property("enabled").toBool());
+        QVERIFY(text("mailHelp").startsWith("You have 5 accounts"));
+        closeWithEscape();
+
+        // A tab for each, with its name and the picture of the service.
+        clickApp("app-Emails");
+        const QString work = "tab-" + mailKey("Work");
+        QTRY_COMPARE(focused(), work);
+        QCOMPARE(find(work)->property("text").toString(), "Work");
+        QCOMPARE(find(work)->property("icon").toString(), "icloudmail.png");
+        QVERIFY(find("tab-" + mailKey("Five")));
+        QTest::qWait(250);
         screenshot("emails");
         closeWithEscape();
         QCOMPARE(opened(), "");
 
-        // The same accounts are handled in Settings.
+        // Removing asks first, and takes the password away.
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         clickItem("topic-Emails");
-        QVERIFY(find("toggle-gmail")->property("checked").toBool());
-        screenshot("settings-mail");
-        clickItem("toggle-gmail");
-        QVERIFY(settingsContain("gmail=false"));
-        press(Qt::Key_Left);
+        const QString key = mailKey("Work");
+        QVERIFY(!Accounts::load(key).isEmpty());
+        clickItem("removeMail-Work");
+        QTRY_COMPARE(focused(), "keepMail");
+        QTest::qWait(250);
+        screenshot("remove-mail");
+        press(Qt::Key_Return);
+        QVERIFY(find("account-Work"));
+        clickItem("removeMail-Work");
+        clickItem("removeMailYes");
+        QTRY_VERIFY(!find("account-Work"));
+        QVERIFY(Accounts::load(key).isEmpty());
+        QVERIFY(find("addMailAccount")->property("enabled").toBool());
+        // Its key is not used again, as On Deck may still have mail from it.
+        addMail("Work", "gmail");
+        QVERIFY(mailKey("Work") != key);
+        removeAllMail();
+        QTRY_VERIFY(!find("account-Two"));
         closeWithEscape();
         QCOMPARE(opened(), "");
+        MailBox::setTestServer(0, 0);
     }
 
     // --- On Deck ---
@@ -3812,20 +4117,12 @@ private slots:
         closeWithEscape();
         QTRY_VERIFY(visible("deckBadge"));
 
-        // Mail, without a web page the text is typed.
-        clickApp("app-Emails");
-        QTRY_COMPARE(focused(), "openSettings");
-        clickItem("addMail");
-        clickItem("add-protonmail");
-        press(Qt::Key_Escape);
-        QTRY_COMPARE(focused(), "tab-protonmail");
-        clickItem("addToDeck");
-        QTRY_COMPARE(focused(), "deckInput");
-        for (const QChar letter : QString("answer Emails"))
-            QTest::keyClick(m_window, letter.toLatin1());
-        press(Qt::Key_Return);
-        QTRY_COMPARE(focused(), "tab-protonmail");
-        closeWithEscape();
+        // A mail, in the second of two accounts.
+        addMail("Home", "gmail");
+        addMail("Work", "yahoomail");
+        const QString work = mailKey("Work");
+        QVERIFY(QMetaObject::invokeMethod(singleton("Deck"), "add", Q_ARG(QVariant, QVariantMap({
+                {"kind", "mail"}, {"service", work}, {"ref", "1:2"}, {"title", "answer Emails"}}))));
 
         // A note of one's own.
         openDeck();
@@ -3857,7 +4154,7 @@ private slots:
         // Mail opens where it is, and going back leads to the list.
         openSource("deck-answer Emails");
         QTRY_COMPARE(opened(), "Emails");
-        QCOMPARE(find("emails")->property("current").toString(), "protonmail");
+        QCOMPARE(find("emails")->property("current").toString(), work);
         closeWithEscape();
         QTRY_COMPARE(opened(), "On Deck");
 
@@ -3891,38 +4188,8 @@ private slots:
         QVERIFY(!visible("deckBadge"));
 
         // Back to no mail, as before.
-        clickApp("app-Settings");
-        QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Emails");
-        clickItem("toggle-protonmail");
-        press(Qt::Key_Left);
-        closeWithEscape();
+        removeAllMail();
         QVERIFY(QDir(m_root + "/Sooner").removeRecursively());
-    }
-
-    void whereTheOutlookInboxTurnedUpIsRemembered()
-    {
-        clickApp("app-Emails");
-        QTRY_COMPARE(opened(), "Emails");
-        const QVariantMap outlook{
-            {"key", "outlook"}, {"url", "https://outlook.office.com/mail/"},
-            {"inboxes", QStringList{"https://outlook.live.com/mail/"}},
-            {"signedOut", "https://www.microsoft.com/"}};
-        const auto land = [&](const QString &address) {
-            QVERIFY(QMetaObject::invokeMethod(find("emails"), "landed",
-                                              Q_ARG(QVariant, outlook), Q_ARG(QVariant, address)));
-        };
-        land("https://login.live.com/");
-        QVERIFY(!settingsContain("outlookAddress=https"));
-        land("https://outlook.live.com/mail/0/inbox");
-        QVERIFY(settingsContain("outlookAddress=https://outlook.live.com/mail/"));
-        land("https://www.microsoft.com/outlook"); // Signed out.
-        // Written a moment later.
-        QTRY_VERIFY([&] {
-            QFile file(m_outside + "/.config/albatross/settings.ini");
-            return file.open(QIODevice::ReadOnly) && !file.readAll().contains("outlookAddress=https");
-        }());
-        closeWithEscape();
     }
 
     void newMessagesShowOnTheSquidIcon()
@@ -4003,11 +4270,13 @@ private slots:
 
         clickApp("app-Emails");
         QTRY_COMPARE(focused(), "openSettings");
-        clickItem("addMail");
-        clickItem("add-gmail");
-        press(Qt::Key_Escape);
-        QTRY_COMPARE(focused(), "tab-gmail");
+        closeWithEscape();
+        // An account that is no longer signed in to asks for it in Emails.
+        addMail("Home", "gmail");
+        clickApp("app-Emails");
+        QTRY_COMPARE(focused(), "tab-" + mailKey("Home"));
         QVERIFY(!visible("addToDeck")); // Each mail is put there by itself.
+        QVERIFY(!visible("useWeb"));
         clickItem("field-address");
         type("me@example.com");
         clickItem("field-password");
@@ -4079,40 +4348,148 @@ private slots:
         clickItem("remove-Lunch on Friday");
         closeWithEscape();
 
-        // Outlook signs in on Microsoft's page, and then to the mail with a token.
+        // Outlook signs in on Microsoft's page, and is then asked through Graph.
         FakeHttp microsoft;
-        microsoft.handle = [](const FakeHttp::Request &request) -> FakeHttp::Reply {
-            if (request.target.contains("devicecode"))
-                return {200, "{\"device_code\":\"d\",\"user_code\":\"WXYZ-9\",\"interval\":1,\n                                 \"verification_uri\":\"https://microsoft.com/devicelogin\"}", {}};
-            const QByteArray who = QByteArray("{\"email\":\"me@outlook.com\"}").toBase64();
-            return {200, "{\"access_token\":\"mail-token\",\"refresh_token\":\"r\",\"expires_in\":3600,\n                             \"id_token\":\"x." + who + ".y\"}", {}};
+        bool refused = false;
+        microsoft.handle = [&refused](const FakeHttp::Request &request) -> FakeHttp::Reply {
+            const QByteArray &to = request.target;
+            if (refused)
+                return to.endsWith("/token") ? FakeHttp::Reply{400, "{\"error\":\"invalid_grant\"}", {}}
+                                             : FakeHttp::Reply{401, "{}", {}};
+            if (to.endsWith("/token")) {
+                // A work account that tells no address, only the name one signs in with.
+                const QByteArray who =
+                        QByteArray("{\"preferred_username\":\"me@work.example\"}").toBase64();
+                return {200, "{\"access_token\":\"mail-token\",\"refresh_token\":\"r\","
+                             "\"expires_in\":3600,\"id_token\":\"x." + who + ".y\"}", {}};
+            }
+            if (to.contains("/mailFolders/inbox/messages"))
+                return {200, "{\"value\":[{\"id\":\"M1=\",\"subject\":\"The offer\",\"isRead\":false,"
+                             "\"receivedDateTime\":\"2026-12-11T10:30:00Z\","
+                             "\"from\":{\"emailAddress\":{\"name\":\"Berg, Bo\","
+                             "\"address\":\"bo@example.com\"}}}]}", {}};
+            if (to.contains("/messages/M1%3D/attachments"))
+                return {200, "{\"value\":[{\"name\":\"logo.png\",\"isInline\":true},"
+                             "{\"name\":\"offer.pdf\",\"isInline\":false}]}", {}};
+            if (to.contains("/messages/M1%3D") && request.method == "GET")
+                return {200, "{\"subject\":\"The offer\",\"isRead\":false,\"hasAttachments\":true,"
+                             "\"receivedDateTime\":\"2026-12-11T10:30:00Z\","
+                             "\"internetMessageId\":\"<offer@example.com>\","
+                             "\"from\":{\"emailAddress\":{\"name\":\"Berg, Bo\","
+                             "\"address\":\"bo@example.com\"}},\"replyTo\":[],"
+                             "\"body\":{\"contentType\":\"text\",\"content\":\"Here it is.\\r\\n\"}}", {}};
+            if (to.endsWith("/sendMail"))
+                return {202, {}, {}};
+            return {200, "{}", {}};
         };
         Net::setTestServer(microsoft.url());
-        clickApp("app-Emails");
-        QTRY_COMPARE(opened(), "Emails");
-        clickItem("addMail");
-        clickItem("add-outlook");
-        clickItem("addDone");
-        QTRY_VERIFY(find("tab-outlook"));
-        QTest::qWait(200);
-        clickItem("tab-outlook");
-        clickItem("field-client");
-        type("app-id");
+        Accounts::setRegisteredForTest(
+                {{"microsoft", QJsonObject{{"clientId", "albatross-id"}}}});
+        // One view at a time, as they have the same names in them.
+        removeAllMail();
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Emails");
+        clickItem("addMailAccount");
+        QTRY_COMPARE(focused(), "mailName");
+        type("Job");
         press(Qt::Key_Return);
-        QTRY_VERIFY(isShown("signInCode", "WXYZ-9"));
-        screenshot("sign-in-code");
-        QTRY_VERIFY_WITH_TIMEOUT(isShown("mail-Old news"), 8000);
-        QVERIFY(imap.commands.join('\n').contains("AUTHENTICATE XOAUTH2 "
-                + QByteArray("user=me@outlook.com\x01" "auth=Bearer mail-token\x01\x01").toBase64()));
-        clickItem("signOutMail");
-        clickItem("tab-gmail");
-        clickItem("signOutMail");
-        QVERIFY(visible("field-address"));
-        clickItem("addMail");
-        clickItem("add-gmail");
-        clickItem("add-outlook");
-        clickItem("addDone");
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "signInButton");
+        QVERIFY(!visible("useOwnApp"));
+        QVERIFY(!visible("useWeb"));
+        QTest::qWait(250);
+        screenshot("add-mail-outlook");
+        m_urls.clear();
+        press(Qt::Key_Return);
+        QTRY_COMPARE(m_urls.size(), 1);
+        screenshot("sign-in-waiting");
+        // Given up, and begun again.
+        clickItem("cancelSignIn");
+        QVERIFY(mailAccounts().isEmpty());
+        m_urls.clear();
+        clickItem("signInButton");
+        QTRY_COMPARE(m_urls.size(), 1);
+        const QUrlQuery asked{QUrl(m_urls.first())};
+        QCOMPARE(asked.queryItemValue("client_id"), "albatross-id");
+        QVERIFY(m_urls.first().startsWith("https://login.microsoftonline.com/common/oauth2/v2.0/authorize?"));
+        QCOMPARE(asked.queryItemValue("scope", QUrl::FullyDecoded),
+                 "offline_access openid email profile Mail.ReadWrite Mail.Send");
+        const QByteArray after = browserComesBack("good");
+        QVERIFY(after.contains("<h1>Signed in</h1>"));
+        QVERIFY(after.contains(">Go back to Albatross Settings</a>"));
+        QTRY_COMPARE(focused(), "addMailOk");
+        QVERIFY(text("addMailDone").contains("me@work.example"));
+        QVERIFY(microsoft.asked("POST", "/token").first().body.contains("code=good"));
+        // Loaded again, the page is the same and nothing more happens.
+        QVERIFY(browserComesBack("good").contains("<h1>Signed in</h1>"));
+        QCOMPARE(microsoft.asked("POST", "/token").size(), 1);
+
+        // Its button puts Albatross in front of the browser, as one left it.
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        QSignalSpy front(others, &OtherWindows::albatrossAsked);
+        others->update(70, "firefox-esr", "Signed in", true);
+        QTRY_VERIFY(others->inFront());
+        QVERIFY(browse("/back?key=guess").startsWith("HTTP/1.1 404"));
+        QVERIFY(front.isEmpty());
+        QVERIFY(browse(buttonOn(after)).startsWith("HTTP/1.1 204"));
+        QTRY_COMPARE(front.size(), 1);
+        others->remove(70);
+        QTest::qWait(200);
+        QCOMPARE(opened(), "Settings");
+        clickItem("addMailOk");
+        QTRY_VERIFY(find("account-Job"));
         closeWithEscape();
+        clickApp("app-Emails");
+        QTRY_VERIFY(find("tab-" + mailKey("Job")));
+        QTRY_VERIFY(isShown("mail-The offer"));
+        QTest::qWait(300);
+        const FakeHttp::Request inbox = microsoft.asked("GET", "/mailFolders/inbox").first();
+        QCOMPARE(inbox.headers.value("authorization"), QByteArray("Bearer mail-token"));
+        QVERIFY(inbox.headers.value("prefer").contains("ImmutableId"));
+
+        // Read, and then marked as read there.
+        clickItem("mail-The offer");
+        QTRY_COMPARE(text("mailText"), "Here it is.\n\nAttached: offer.pdf");
+        QTRY_COMPARE(microsoft.asked("PATCH", "/messages/M1%3D").size(), 1);
+        QCOMPARE(microsoft.asked("PATCH", "/messages/M1%3D").first().body,
+                 QByteArray("{\"isRead\":true}"));
+        screenshot("outlook");
+
+        // Answered, as the mail itself and in the same conversation.
+        QTest::qWait(300);
+        clickItem("replyMail");
+        QCOMPARE(text("mailTo"), "\"Berg, Bo\" <bo@example.com>");
+        type("Yes");
+        clickItem("sendMail");
+        QTRY_VERIFY(!visible("sendMail"));
+        const FakeHttp::Request letter = microsoft.asked("POST", "/me/sendMail").first();
+        QCOMPARE(letter.headers.value("content-type"), QByteArray("text/plain"));
+        const QByteArray sentMail = QByteArray::fromBase64(letter.body);
+        QVERIFY(sentMail.startsWith("From: <me@work.example>\r\n"));
+        QVERIFY(sentMail.contains("To: bo@example.com\r\n"));
+        QVERIFY(sentMail.contains("In-Reply-To: <offer@example.com>"));
+
+        // When Microsoft no longer accepts the sign-in, it is asked for in Emails, and the
+        // button on the last page leads there.
+        refused = true;
+        clickItem("refreshMail"); // The token is turned down,
+        QTRY_VERIFY(!microsoft.asked("GET", "/mailFolders/inbox").isEmpty());
+        QTest::qWait(300);
+        clickItem("refreshMail"); // and no new one is given.
+        QTRY_VERIFY(isShown("signInButton"));
+        refused = false;
+        m_urls.clear();
+        clickItem("signInButton");
+        QTRY_COMPARE(m_urls.size(), 1);
+        QVERIFY(browserComesBack("good").contains(">Go back to Albatross Emails</a>"));
+        QTRY_VERIFY(isShown("mail-The offer"));
+        closeWithEscape();
+        removeAllMail();
+        Accounts::setRegisteredForTest({});
         QCOMPARE(opened(), "");
         Net::setTestServer({});
         MailBox::setTestServer(0, 0);
@@ -4127,8 +4504,6 @@ private slots:
         FakeHttp cloud;
         cloud.handle = [&](const FakeHttp::Request &request) -> FakeHttp::Reply {
             const QByteArray &to = request.target;
-            if (to.contains("devicecode"))
-                return {200, "{\"device_code\":\"d\",\"user_code\":\"ABCD-1234\",\"interval\":1,\n                                 \"verification_uri\":\"https://microsoft.com/devicelogin\"}", {}};
             if (to.endsWith("/token"))
                 return {200, "{\"access_token\":\"t\",\"refresh_token\":\"r\",\"expires_in\":3600}", {}};
             if (to.contains("/root/children") && request.method == "GET")
@@ -4157,9 +4532,16 @@ private slots:
         clickItem("field-client");
         clearText("field-client");
         type("app-id");
+        m_urls.clear();
         press(Qt::Key_Return);
-        QTRY_COMPARE(text("signInCode"), "ABCD-1234");
-        QTRY_VERIFY_WITH_TIMEOUT(find("cloud-Report.docx"), 8000);
+        QTRY_COMPARE(m_urls.size(), 1);
+        QVERIFY(m_urls.first().contains("prompt=select_account"));
+        const QByteArray after = browserComesBack("good");
+        QVERIFY(after.contains(">Go back to Albatross Diggy</a>"));
+        QTRY_VERIFY(find("cloud-Report.docx"));
+        browse(buttonOn(after));
+        QTRY_COMPARE(find("files")->property("drive").toString(), "onedrive");
+        QTRY_VERIFY(find("cloud-Report.docx"));
         QTest::qWait(300);
         QCOMPARE(cloud.asked("GET", "/root/children").first().headers.value("authorization"),
                  QByteArray("Bearer t"));
@@ -4321,12 +4703,16 @@ private slots:
         press(Qt::Key_Return);
         QTRY_COMPARE(m_urls.size(), 1);
         QVERIFY(m_urls.first().startsWith("https://www.dropbox.com/oauth2/authorize?client_id=key"));
-        clickItem("field-code");
-        type("pasted");
-        press(Qt::Key_Return);
+        QVERIFY(m_urls.first().contains("token_access_type=offline"));
+        // As it is registered with Dropbox, to the letter.
+        QCOMPARE(QUrlQuery(QUrl(m_urls.first())).queryItemValue("redirect_uri", QUrl::FullyDecoded),
+                 "http://localhost:27351");
+        QVERIFY(!m_urls.first().contains("scope="));
+        browserComesBack("good");
         QTRY_VERIFY(find("cloud-Å.docx"));
         const QByteArray form = cloud.asked("POST", "/oauth2/token").first().body;
-        QVERIFY(form.contains("code=pasted") && form.contains("code_verifier="));
+        QVERIFY(form.contains("code=good") && form.contains("code_verifier="));
+        QVERIFY(form.contains("redirect_uri=http://localhost:27351"));
 
         clickItem("tab-googledrive");
         m_urls.clear();
@@ -4338,21 +4724,14 @@ private slots:
         QTRY_COMPARE(m_urls.size(), 1);
         const QUrl page(m_urls.first());
         QCOMPARE(page.host(), "accounts.google.com");
-        const QUrlQuery asked(page);
-        const QUrl back(asked.queryItemValue("redirect_uri", QUrl::FullyDecoded));
-        QCOMPARE(back.host(), "127.0.0.1");
+        QCOMPARE(QUrl(QUrlQuery(page).queryItemValue("redirect_uri", QUrl::FullyDecoded)).host(),
+                 "127.0.0.1");
+        QCOMPARE(QUrlQuery(page).queryItemValue("access_type"), "offline");
+        QCOMPARE(QUrlQuery(page).queryItemValue("prompt"), "consent");
         // The browser is sent back. A stranger without the right state is ignored.
-        const auto visit = [&back](const QByteArray &query) {
-            QTcpSocket socket;
-            socket.connectToHost(QHostAddress::LocalHost, quint16(back.port()));
-            if (!socket.waitForConnected(2000))
-                return;
-            socket.write("GET /?" + query + " HTTP/1.1\r\nHost: x\r\n\r\n");
-            QTest::qWait(300);
-        };
-        visit("code=bad&state=guess");
+        browserComesBack("bad", "guess");
         QCOMPARE(cloud.asked("POST", "/token").size(), 1); // Only Dropbox's.
-        visit("code=good&state=" + asked.queryItemValue("state").toLatin1());
+        browserComesBack("good");
         QTRY_VERIFY(find("cloud-Plan"));
         QVERIFY(cloud.asked("POST", "/token").last().body.contains("client_secret=hidden"));
         screenshot("google-drive");
@@ -4386,8 +4765,16 @@ private slots:
         Accounts::remove("dropbox");
         Accounts::remove("googledrive");
         Accounts::setRegisteredForTest(
-                {{"dropbox", QJsonObject{{"clientId", "albatross-key"}}},
+                {{"microsoft", QJsonObject{{"clientId", "albatross-id"}}},
+                 {"dropbox", QJsonObject{{"clientId", "albatross-key"}}},
                  {"google", QJsonObject{{"clientId", "albatross-google"}, {"clientSecret", "shh"}}}});
+
+        // Albatross's ID is not the user's own, also when the user typed it before it was built in.
+        Accounts::save("onedrive", {{"clientId", "albatross-id"}});
+        QCOMPARE(Accounts::ownClientId("onedrive"), "");
+        Accounts::save("onedrive", {{"clientId", "mine"}});
+        QCOMPARE(Accounts::ownClientId("onedrive"), "mine");
+        Accounts::remove("onedrive");
 
         clickApp("app-Diggy");
         QTRY_COMPARE(focused(), "folderTree");
@@ -4413,9 +4800,7 @@ private slots:
         clickItem("signInButton");
         QTRY_COMPARE(m_urls.size(), 1);
         QVERIFY(m_urls.first().startsWith("https://www.dropbox.com/oauth2/authorize?client_id=albatross-key"));
-        clickItem("field-code");
-        type("pasted");
-        press(Qt::Key_Return);
+        browserComesBack("good");
         QTRY_VERIFY(find("cloud-Å.docx"));
         QVERIFY(Accounts::load("dropbox").value("registered").toBool());
         QCOMPARE(Accounts::load("dropbox").value("clientId").toString(), "albatross-key");
@@ -4442,9 +4827,7 @@ private slots:
         press(Qt::Key_Return);
         QTRY_COMPARE(m_urls.size(), 1);
         QVERIFY(m_urls.first().startsWith("https://www.dropbox.com/oauth2/authorize?client_id=mine"));
-        clickItem("field-code");
-        type("pasted");
-        press(Qt::Key_Return);
+        browserComesBack("good");
         QTRY_VERIFY(find("cloud-Å.docx"));
         QVERIFY(!Accounts::load("dropbox").value("registered").toBool());
         clickItem("cloudSignOut");
@@ -4672,17 +5055,22 @@ private slots:
         FakeImap imap;
         MailBox::setTestServer(imap.serverPort(), 0);
         imap.inbox = {{21, true, "From: Bo <bo@example.com>\r\nSubject: Old news\r\n\r\nOld."}};
+        QObject *watch = find("mailWatch");
+        watch->setProperty("first", 50);
+        // An account from when there was one for each service is taken over, with its password.
         {
             MailBox box;
             box.setProvider("gmail");
+            box.setAccount("gmail");
             box.signInWithPassword("me@example.com", "abcd abcd abcd abcd");
             QTRY_COMPARE(box.state(), QString("ready"));
         }
-        QObject *watch = find("mailWatch");
-        QObject *gmail = find("mailWatch-gmail");
-        QVERIFY(gmail);
-        watch->setProperty("first", 50);
         prefs->setProperty("gmail", true);
+        QVERIFY(QMetaObject::invokeMethod(singleton("Mails"), "takeOver"));
+        QVERIFY(!prefs->property("gmail").toBool());
+        QCOMPARE(mailKey("Gmail"), QString("gmail"));
+        QTRY_VERIFY(find("mailWatch-gmail"));
+        QObject *gmail = find("mailWatch-gmail");
         QTRY_COMPARE(gmail->property("messages").toList().size(), 1);
         QTest::qWait(100);
         QVERIFY(!visible("noticeCard"));
@@ -4718,12 +5106,7 @@ private slots:
         QVERIFY(!visible("noticeCard"));
         QVERIFY(QMetaObject::invokeMethod(notices, "allow", Q_ARG(QVariant, "gmail"),
                                           Q_ARG(QVariant, true)));
-        prefs->setProperty("gmail", false);
-        {
-            MailBox box;
-            box.setProvider("gmail");
-            box.signOut();
-        }
+        removeAllMail();
         MailBox::setTestServer(0, 0);
         watch->setProperty("first", 1000000000);
 
@@ -5165,29 +5548,34 @@ private slots:
 
     void settingsAndPowerHaveTheirPlacesByTheBird()
     {
-        // Past the icon furthest to the left is Settings, and below it power.
-        // With nine icons, as long as Apps is not there, that is Terminal.
+        // Past the icon furthest to the left is the volume, then Settings, and
+        // below it power. With nine icons, as long as Apps is not there, that is
+        // Terminal.
         goTo("app-Terminal");
         press(Qt::Key_Left);
+        QCOMPARE(focused(), "volumeButton");
+        press(Qt::Key_Down);
         QCOMPARE(focused(), "app-Settings");
         QCOMPARE(find("appName")->property("text").toString(), "Settings");
         QVERIFY(visible("settingsGlass") && visible("powerGlass"));
         QVERIFY(visible("networkGlass") && visible("batteryGlass"));
         // In the middle of the lower edge, the name at the very bottom and the
-        // buttons in an arc over it, two mirroring the other two.
+        // buttons in an arc over it, two mirroring the other two, with the
+        // network straight above.
         const QPoint middle = centreOf("logo");
         QVERIFY(qAbs(middle.x() - m_window->width() / 2) <= 1);
         QVERIFY(m_window->height() - middle.y() < 40);
-        const QPoint toSettings = centreOf("app-Settings") - middle;
-        const QPoint toPower = centreOf("powerButton") - middle;
-        QVERIFY(qAbs(toSettings.x() + toPower.x()) <= 1);
-        QVERIFY(qAbs(toSettings.y() - toPower.y()) <= 1);
-        QVERIFY(centreOf("app-Settings").x() - 29 > 0); // Whole on the screen.
-        const QPoint toNetwork = centreOf("network") - middle;
-        const QPoint toBattery = centreOf("battery") - middle;
-        QVERIFY(qAbs(toNetwork.x() + toBattery.x()) <= 1);
-        QVERIFY(qAbs(toNetwork.y() - toBattery.y()) <= 1);
-        QVERIFY(toNetwork.y() < toSettings.y());
+        const auto mirrored = [&](const char *left, const char *right) {
+            const QPoint a = centreOf(left) - middle;
+            const QPoint b = centreOf(right) - middle;
+            return qAbs(a.x() + b.x()) <= 1 && qAbs(a.y() - b.y()) <= 1;
+        };
+        QVERIFY(mirrored("volumeButton", "powerButton"));
+        QVERIFY(mirrored("app-Settings", "battery"));
+        QVERIFY(qAbs(centreOf("network").x() - middle.x()) <= 1);
+        QVERIFY(centreOf("volumeButton").x() < centreOf("app-Settings").x());
+        QVERIFY(centreOf("network").y() < centreOf("app-Settings").y());
+        QVERIFY(centreOf("app-Settings").y() < centreOf("volumeButton").y());
         screenshot("settings-highlighted");
         // Along the arc from Settings to power.
         press(Qt::Key_Down);
@@ -5210,7 +5598,7 @@ private slots:
         QCOMPARE(opened(), "");
 
         // Space presses none of them: it opens the search.
-        for (int down = 0; down < 4; ++down) {
+        for (int down = 0; down < 5; ++down) {
             goTo("app-Terminal");
             press(Qt::Key_Left);
             for (int i = 0; i < down; ++i)
@@ -5257,6 +5645,7 @@ private slots:
         QVERIFY(visible("plugIcon") && !visible("charge"));
         goTo("app-Terminal");
         press(Qt::Key_Left);
+        press(Qt::Key_Down);
         press(Qt::Key_Down);
         QCOMPARE(find("appName")->property("text").toString(), "Connected");
         press(Qt::Key_Down);
@@ -5375,28 +5764,7 @@ private slots:
 
     void theVolumeKeysShowTheVolume()
     {
-        // The real script, with a stand-in for the sound server's program.
-        const QString base = m_home.path() + "/sound";
-        QVERIFY(QDir().mkpath(base));
-        QFile script(base + "/wpctl");
-        QVERIFY(script.open(QIODevice::WriteOnly));
-        script.write("#!/bin/sh\n"
-                     "cd '" + base.toUtf8() + "'\n"
-                     "level=$(cat level 2>/dev/null || echo 40)\n"
-                     "case \"$*\" in\n"
-                     "*'5%+') echo $((level + 5)) > level ;;\n"
-                     "*'5%-') echo $((level - 5)) > level ;;\n"
-                     "*'set-mute'*toggle) touch muted ;;\n"
-                     "*'set-mute'*) rm -f muted ;;\n"
-                     "get-volume*) printf 'Volume: 0.%02d' $level; "
-                     "if [ -e muted ]; then printf ' [MUTED]'; fi; echo ;;\n"
-                     "esac\n");
-        script.close();
-        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
-        const QByteArray path = qgetenv("PATH");
-        qputenv("PATH", base.toLocal8Bit() + ':' + path);
-        qputenv("ALBATROSS_VOLUME", ALBATROSS_SOURCE "/distro/package/volume");
-
+        const QByteArray path = standInForWpctl();
         QVERIFY(!visible("volumeBar"));
         press(Qt::Key_VolumeUp);
         QTRY_VERIFY(visible("volumeBar"));
@@ -5415,6 +5783,222 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!visible("volumeBar"), 3000);
         qputenv("PATH", path);
         qunsetenv("ALBATROSS_VOLUME");
+    }
+
+    void theVolumeButtonBringsOutPlusMinusAndSoundOff()
+    {
+        const QByteArray path = standInForWpctl();
+        const QString base = m_home.path() + "/sound/";
+        auto *sound = m_engine.singletonInstance<Sound *>("Albatross", "Sound");
+        QVERIFY(sound);
+        sound->look();
+        QTRY_COMPARE(sound->level(), 40);
+        QVERIFY(!sound->silent());
+        const auto heard = [&](const char *name) {
+            QFile file(base + name);
+            return file.open(QIODevice::ReadOnly) ? file.readAll().trimmed() : QByteArray();
+        };
+        const auto picture = [this] {
+            return find("volumeIcon")->property("source").toUrl().fileName();
+        };
+        const auto out = [this] { return find("volume-off")->property("enabled").toBool(); };
+
+        QCOMPARE(picture(), "volume.svg");
+        QVERIFY(!out() && !visible("volume-off") && !visible("volumeSlider"));
+        clickItem("volumeButton");
+        QTRY_VERIFY(out() && visible("volume-off") && visible("volumeSlider"));
+        QTest::qWait(300);
+        QCOMPARE(find("appName")->property("text").toString(), "Volume 40%");
+        screenshot("volume-buttons");
+        // The one that turns the sound off is furthest to the left. Plus is
+        // straight above minus, with the line between them.
+        const QPoint off = centreOf("volume-off");
+        const QPoint plus = centreOf("volume-louder");
+        const QPoint minus = centreOf("volume-quieter");
+        const QPoint line = centreOf("volumeSlider");
+        QVERIFY(off.x() < plus.x() && plus.x() < centreOf("volumeButton").x());
+        QVERIFY(qAbs(plus.x() - minus.x()) <= 1 && qAbs(plus.x() - line.x()) <= 1);
+        QVERIFY(plus.y() < line.y() && line.y() < minus.y());
+
+        clickItem("volume-louder");
+        QTRY_COMPARE(heard("level"), "45");
+        QCOMPARE(find("appName")->property("text").toString(), "Louder · 45%");
+        clickItem("volume-quieter");
+        clickItem("volume-quieter");
+        QTRY_COMPARE(heard("level"), "35");
+        // The corner is for the keys: here the line shows it.
+        QVERIFY(!visible("volumeBar"));
+
+        // The circle is dragged up along the line. What the computer has in the
+        // end is where it was let go.
+        auto *slider = qobject_cast<QQuickItem *>(find("volumeSlider"));
+        const auto along = [&](double share) {
+            return slider->mapToScene(QPointF(slider->width() / 2, slider->height() * (1 - share)))
+                    .toPoint();
+        };
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, along(0.35));
+        for (const double share : {0.4, 0.5, 0.6, 0.7, 0.8})
+            QTest::mouseMove(m_window, along(share));
+        QVERIFY(qAbs(sound->level() - 80) <= 3); // At once.
+        screenshot("volume-dragged");
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, along(0.8));
+        const int chosen = sound->level();
+        QTRY_COMPARE(heard("level"), QByteArray::number(chosen));
+        QTest::qWait(300);
+        QCOMPARE(sound->level(), chosen);
+        // Past the end of the line it stops.
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, along(0.8));
+        QTest::mouseMove(m_window, along(2));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, along(2));
+        QTRY_COMPARE(heard("level"), "100");
+
+        // Off: it is seen on the button also when the rest is folded.
+        clickItem("volume-off");
+        QTRY_VERIFY(QFile::exists(base + "muted"));
+        QVERIFY(sound->silent());
+        QCOMPARE(sound->level(), 100); // Kept for when it is turned on.
+        QCOMPARE(picture(), "muted-light.svg");
+        screenshot("volume-off");
+        clickItem("volumeButton");
+        QTRY_VERIFY(!visible("volume-off"));
+        QCOMPARE(picture(), "muted-light.svg");
+        QCOMPARE(find("appName")->property("text").toString(), "Sound is off");
+        screenshot("volume-off-folded");
+        // Quieter leaves it off, and louder turns it on.
+        sound->quieter();
+        QTRY_COMPARE(heard("level"), "95");
+        QVERIFY(QFile::exists(base + "muted"));
+        sound->louder();
+        QTRY_VERIFY(!QFile::exists(base + "muted"));
+        QCOMPARE(picture(), "volume.svg");
+
+        // With the keyboard, out of the pointer's way.
+        QTest::mouseMove(m_window, QPoint(m_window->width() - 5, 5));
+        goTo("app-Terminal");
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "volumeButton");
+        const auto chosenOne = [this](const char *name) {
+            return find(name)->property("selected").toBool();
+        };
+        press(Qt::Key_Return);
+        QTRY_VERIFY(out());
+        QVERIFY(chosenOne("volume-louder"));
+        press(Qt::Key_Down);
+        QVERIFY(chosenOne("volume-quieter") && !chosenOne("volume-louder"));
+        QTRY_COMPARE(heard("level"), "100");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(heard("level"), "95");
+        press(Qt::Key_Left);
+        QVERIFY(chosenOne("volume-off"));
+        QCOMPARE(find("appName")->property("text").toString(), "Turn off sound");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(QFile::exists(base + "muted"));
+        QCOMPARE(find("appName")->property("text").toString(), "Turn on sound");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!QFile::exists(base + "muted"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!out());
+        QCOMPARE(focused(), "volumeButton");
+        // Tab goes through them and on along the arc.
+        press(Qt::Key_Return);
+        for (int i = 0; i < 2; ++i)
+            press(Qt::Key_Tab);
+        QCOMPARE(focused(), "app-Settings");
+        QTRY_VERIFY(!out());
+        // A click beside them folds them.
+        clickItem("volumeButton");
+        QTRY_VERIFY(out());
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, QPoint(10, 10));
+        QTRY_VERIFY(!out());
+
+        QTest::mouseMove(m_window, QPoint(m_window->width() - 5, 5));
+        qputenv("PATH", path);
+        qunsetenv("ALBATROSS_VOLUME");
+        sound->look();
+        // Nothing to play sound with is not the same as turned off.
+        QTRY_COMPARE(sound->level(), -1);
+        QCOMPARE(picture(), "muted.svg");
+        goTo("app-Web");
+    }
+
+    void theStripHasTheVolumeWhileTheProgramPlays()
+    {
+        const QByteArray path = standInForWpctl();
+        const QString base = m_home.path() + "/sound/";
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        auto *sound = m_engine.singletonInstance<Sound *>("Albatross", "Sound");
+        auto *strip = m_window->findChild<QQuickWindow *>("strip");
+        QVERIFY(others && sound && strip);
+        const auto plays = [this](const char *program) {
+            writeSystemFile("dump.json", QByteArray(R"([{"id": 31, "type": "PipeWire:Interface:Node",
+                "info": {"state": "running", "props": {"media.class": "Stream/Output/Audio",
+                         "application.process.binary": ")") + program + "\"}}}]");
+        };
+        writeSystemFile("dump.json", "[]");
+        const QString program = m_home.path() + "/pw-dump-strip";
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(("#!/bin/sh\ncat '" + m_home.path() + "/system/dump.json'\n").toUtf8());
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_PWDUMP", program.toLocal8Bit());
+
+        auto *control = strip->findChild<QQuickItem *>("stripVolume");
+        auto *title = strip->findChild<QQuickItem *>("stripTitle");
+        QVERIFY(control && title);
+        others->update(1, "albatross", "Albatross", false);
+        others->update(2, "firefox-esr", "A film", true);
+        QTRY_VERIFY(strip->isVisible());
+        QVERIFY(sound->listening());
+        QTest::qWait(300);
+        QVERIFY(!control->isVisible());
+        const double before = title->x();
+
+        // Another program that plays is not this one.
+        plays("vlc");
+        QTRY_COMPARE_WITH_TIMEOUT(sound->playing(), QStringList{"vlc"}, 5000);
+        QVERIFY(!control->isVisible());
+
+        plays("firefox-esr");
+        QTRY_VERIFY_WITH_TIMEOUT(control->isVisible(), 5000);
+        QTRY_COMPARE(sound->level(), 40);
+        QVERIFY(title->x() > before);
+        QTest::qWait(200);
+        screenshot("strip-volume", strip);
+        const auto middle = [&](const char *name) {
+            auto *item = strip->findChild<QQuickItem *>(name);
+            return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+        };
+        QVERIFY(middle("stripSwitch").x() < middle("volumeQuieter").x());
+        QVERIFY(middle("volumeQuieter").x() < middle("volumeTrack").x());
+        QVERIFY(middle("volumeTrack").x() < middle("volumeLouder").x());
+        QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, middle("volumeLouder"));
+        QTRY_COMPARE(sound->level(), 45);
+        QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, middle("volumeQuieter"));
+        QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, middle("volumeQuieter"));
+        QTRY_COMPARE(sound->level(), 35);
+
+        // It does not go away while it is dragged, though the sound stops.
+        const QPoint centre = middle("volumeTrack");
+        QTest::mousePress(strip, Qt::LeftButton, Qt::NoModifier, centre);
+        writeSystemFile("dump.json", "[]");
+        QTRY_VERIFY_WITH_TIMEOUT(sound->playing().isEmpty(), 5000);
+        QVERIFY(control->isVisible());
+        QTest::mouseRelease(strip, Qt::LeftButton, Qt::NoModifier, centre);
+        QTRY_VERIFY(!control->isVisible());
+        QCOMPARE(title->x(), before);
+        QTRY_VERIFY(QFile(base + "level").exists());
+        QTRY_COMPARE(sound->level(), 50);
+
+        others->remove(2);
+        others->update(1, "albatross", "Albatross", true);
+        QTRY_VERIFY(!strip->isVisible());
+        others->remove(1);
+        qputenv("ALBATROSS_PWDUMP", "none");
+        qputenv("PATH", path);
+        qunsetenv("ALBATROSS_VOLUME");
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
     }
 
     // The windows are made up: elsewhere than on Linux there are none to see.
@@ -5522,6 +6106,11 @@ private slots:
         old.close();
         QCOMPARE(FirefoxLook::apply({root.path()}), 1);
         QCOMPARE(slurp(written), wanted);
+
+        // The saved pages are kept to 100 MB, in a profile of ours and not in one of somebody's own.
+        QVERIFY(slurp(root.filePath("abc.default-esr/user.js")).contains("browser.cache.disk.capacity\", 102400"));
+        QVERIFY(slurp(root.filePath("abc.default-esr/user.js")).contains("smart_size.enabled\", false"));
+        QVERIFY(!root.exists("own.made/user.js"));
     }
 
     // Esc held over another program closes it, as the strip's button does. The
@@ -7283,6 +7872,53 @@ private slots:
         backHome();
     }
 
+    // The titles inside the topics are found too: Keyboards is in Controls, Updates in About.
+    void aTitleInsideSettingsIsReachedFromTheSearch()
+    {
+        press(Qt::Key_Space);
+        type("keyboards");
+        QCOMPARE(find("result-0")->property("title").toString(), "Keyboards");
+        QCOMPARE(find("result-0")->property("detail").toString(), "Settings, Controls");
+        press(Qt::Key_Return);
+        QCOMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "Controls");
+        backHome();
+
+        press(Qt::Key_Space);
+        type("updates");
+        QCOMPARE(find("result-0")->property("title").toString(), "Updates");
+        QCOMPARE(find("result-0")->property("detail").toString(), "Settings, About");
+        press(Qt::Key_Return);
+        QCOMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "About");
+        // Its block is brought into view, not only its page.
+        QTRY_VERIFY(find("settings")->property("blockShown").toBool());
+        QTest::qWait(300);
+        screenshot("search-updates");
+        backHome();
+    }
+
+    // Every title that the search knows is written on the page that it points to.
+    void theTitlesOfTheSearchAreOnTheirPages()
+    {
+        const auto source = [](const char *name) {
+            QFile file(QStringLiteral(":/qt/qml/Albatross/") + QLatin1String(name));
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        const QString topics = source("topics.js");
+        const QString pages = source("SettingsView.qml") + source("ProfileSettings.qml");
+        QVERIFY(!topics.isEmpty());
+        QVERIFY(!pages.isEmpty());
+        const QRegularExpression entry(QStringLiteral("\\{ name: \"([^\"]+)\", topic: \"([^\"]+)\" \\}"));
+        int found = 0;
+        for (auto match = entry.globalMatch(topics); match.hasNext();) {
+            const QString name = match.next().captured(1);
+            QVERIFY2(pages.contains("title: \"" + name + "\""), qPrintable(name));
+            ++found;
+        }
+        QVERIFY(found >= 10);
+    }
+
     // Also when another document is open, which is then put away.
     void aFileIsOpenedFromTheSearch()
     {
@@ -7712,10 +8348,10 @@ private:
         return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
     }
 
-    // From the tree, on to the button above the list.
+    // From the tree, up to the Create button above it.
     void toCreate()
     {
-        press(Qt::Key_Tab);
+        press(Qt::Key_Backtab);
         QCOMPARE(focused(), "createButton");
     }
 
@@ -7756,6 +8392,7 @@ private:
         return nullptr;
     }
 
+    QObject *find(const QString &objectName) const { return find(objectName.toUtf8().constData()); }
     QObject *find(const char *objectName) const
     {
         if (QObject *object = m_window->findChild<QObject *>(objectName))
@@ -7925,6 +8562,71 @@ private:
         QTest::qWait(200);
     }
 
+    // The browser is sent back to this computer from the sign-in page that was opened last,
+    // with a code from the company, and with the right state unless another is given.
+    // Gives the page that is shown there then.
+    // Email accounts, without going through Settings.
+    void addMail(const QString &name, const QString &service)
+    {
+        QVariant key;
+        QVERIFY(QMetaObject::invokeMethod(singleton("Mails"), "nextKey", Q_RETURN_ARG(QVariant, key)));
+        QVERIFY(QMetaObject::invokeMethod(singleton("Mails"), "add", Q_ARG(QVariant, key),
+                                          Q_ARG(QVariant, name), Q_ARG(QVariant, service)));
+    }
+
+    QVariantList mailAccounts()
+    {
+        return singleton("Mails")->property("list").toList();
+    }
+
+    // What the account with this name is kept under.
+    QString mailKey(const QString &name)
+    {
+        for (const QVariant &account : mailAccounts()) {
+            if (account.toMap().value("name") == name)
+                return account.toMap().value("key").toString();
+        }
+        return {};
+    }
+
+    void removeAllMail()
+    {
+        for (const QVariant &account : mailAccounts()) {
+            const QVariant key = account.toMap().value("key");
+            Accounts::remove(key.toString());
+            QVERIFY(QMetaObject::invokeMethod(singleton("Mails"), "remove", Q_ARG(QVariant, key)));
+        }
+    }
+
+    QByteArray browserComesBack(const QByteArray &code, const QByteArray &state = {})
+    {
+        const QUrlQuery asked{QUrl(m_urls.last())};
+        return browse("/?code=" + code + "&state="
+                      + (state.isEmpty() ? asked.queryItemValue("state").toLatin1() : state));
+    }
+
+    // What the browser gets from the address it was sent back to.
+    QByteArray browse(const QByteArray &target)
+    {
+        const QUrl home(QUrlQuery(QUrl(m_urls.last())).queryItemValue("redirect_uri",
+                                                                      QUrl::FullyDecoded));
+        QTcpSocket socket;
+        QByteArray answer;
+        connect(&socket, &QTcpSocket::readyRead, &socket, [&] { answer += socket.readAll(); });
+        socket.connectToHost(QHostAddress::LocalHost, quint16(home.port()));
+        if (!socket.waitForConnected(2000))
+            return {};
+        socket.write("GET " + target + " HTTP/1.1\r\nHost: x\r\n\r\n");
+        QTest::qWait(300);
+        return answer;
+    }
+
+    // Where the button on that page leads.
+    static QByteArray buttonOn(const QByteArray &page)
+    {
+        return page.mid(page.indexOf("href=\"") + 6).split('"').first();
+    }
+
     // Whether some item of this name can be seen and says this. There is one
     // sign-in form for each mail service.
     bool isShown(const char *objectName, const QString &words = {}) const
@@ -7969,6 +8671,37 @@ private:
                 return found;
         }
         return nullptr;
+    }
+
+    // The real script for the volume, with a stand-in for the sound server's
+    // program: 40 percent, and on. Gives back what PATH was.
+    QByteArray standInForWpctl()
+    {
+        const QString base = m_home.path() + "/sound";
+        QDir(base).removeRecursively();
+        QDir().mkpath(base);
+        QFile script(base + "/wpctl");
+        if (!script.open(QIODevice::WriteOnly))
+            qFatal("no stand-in for wpctl");
+        script.write("#!/bin/sh\n"
+                     "cd '" + base.toUtf8() + "'\n"
+                     "level=$(cat level 2>/dev/null || echo 40)\n"
+                     "case \"$*\" in\n"
+                     "*'5%+') echo $((level + 5)) > level ;;\n"
+                     "*'5%-') echo $((level - 5)) > level ;;\n"
+                     "set-volume*'%') echo \"$3\" | tr -d % > level ;;\n"
+                     "*'set-mute'*toggle) touch muted ;;\n"
+                     "*'set-mute'*' 1') touch muted ;;\n"
+                     "*'set-mute'*) rm -f muted ;;\n"
+                     "get-volume*) echo $level | awk '{ printf \"Volume: %.2f\", $1 / 100 }'; "
+                     "if [ -e muted ]; then printf ' [MUTED]'; fi; echo ;;\n"
+                     "esac\n");
+        script.close();
+        script.setPermissions(QFile::ReadOwner | QFile::ExeOwner);
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", base.toLocal8Bit() + ':' + path);
+        qputenv("ALBATROSS_VOLUME", ALBATROSS_SOURCE "/distro/package/volume");
+        return path;
     }
 
     // Saves pictures when ALBATROSS_SCREENSHOTS names a folder.

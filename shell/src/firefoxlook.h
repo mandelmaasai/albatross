@@ -7,6 +7,9 @@
 // when it starts (policies.json turns that on). A userChrome.css that somebody wrote
 // themselves, without the file's first line, is left alone.
 //
+// It also writes a user.js with a limit of 100 MB for the pages that Firefox saves, which
+// is otherwise up to a gigabyte, with the same care for one that is somebody's own.
+//
 // Done when Albatross starts and when a Firefox window appears, so that a Firefox
 // profile made just now has it from its next start.
 namespace FirefoxLook {

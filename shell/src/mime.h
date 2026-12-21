@@ -25,6 +25,9 @@ QStringList addresses(const QString &list);
 // ever fetched from the net to show a mail. Attachments are only named.
 QString body(const QByteArray &message);
 
+// Text as it is shown: without needless empty lines, and with the names of the attachments.
+QString shown(QString text, const QStringList &attachments);
+
 // A plain text message, ready to be sent.
 QByteArray compose(const QString &from, const QStringList &to, const QString &subject,
                    const QString &text, const QString &inReplyTo);

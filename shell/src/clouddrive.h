@@ -16,8 +16,8 @@ class CloudDrive : public QObject
     Q_PROPERTY(QString provider READ provider WRITE setProvider NOTIFY stateChanged)
     // "signedout", "waiting" for the sign-in, or "ready".
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
-    Q_PROPERTY(QString code READ code NOTIFY stateChanged)
-    Q_PROPERTY(QUrl codePage READ codePage NOTIFY stateChanged)
+    // Where one signs in, while waiting.
+    Q_PROPERTY(QUrl signInPage READ signInPage NOTIFY stateChanged)
     Q_PROPERTY(QString clientId READ clientId NOTIFY stateChanged)
     // Albatross has an app of its own registered, so that only "Sign in" need be pressed.
     Q_PROPERTY(bool registered READ registered NOTIFY stateChanged)
@@ -38,8 +38,7 @@ public:
     QString provider() const { return m_provider; }
     void setProvider(const QString &provider);
     QString state() const;
-    QString code() const { return m_code; }
-    QUrl codePage() const { return m_codePage; }
+    QUrl signInPage() const { return m_signInPage; }
     QString clientId() const;
     bool registered() const;
     QVariantList entries() const { return m_entries; }
@@ -49,7 +48,6 @@ public:
     QString message() const { return m_message; }
 
     Q_INVOKABLE void signIn(const QString &clientId, const QString &clientSecret = {});
-    Q_INVOKABLE void submitCode(const QString &code);
     Q_INVOKABLE void cancelSignIn();
     Q_INVOKABLE void signOut();
 
@@ -75,6 +73,8 @@ public:
     Q_INVOKABLE void remove(const QVariantMap &entry);
 
 signals:
+    // The button to go back to Albatross was pressed, after signing in in the browser.
+    void backAsked();
     void stateChanged();
     void entriesChanged();
     void foldersChanged();
@@ -120,8 +120,7 @@ private:
     QNetworkAccessManager m_network;
     OAuth *m_auth = nullptr;
     QString m_provider;
-    QString m_code;
-    QUrl m_codePage;
+    QUrl m_signInPage;
     QString m_message;
     QVariantList m_entries;
     QVariantList m_trail;

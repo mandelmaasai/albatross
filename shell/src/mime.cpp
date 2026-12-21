@@ -257,16 +257,20 @@ QString Mime::body(const QByteArray &message)
 {
     Parts parts;
     read(message, parts, 0);
-    QString result = !parts.plain.trimmed().isEmpty() ? parts.plain
-                     : QTextDocumentFragment::fromHtml(parts.page).toPlainText();
-    result.remove(QLatin1Char('\r'));
-    result.remove(QChar::ObjectReplacementCharacter); // Where pictures were.
+    return shown(!parts.plain.trimmed().isEmpty() ? parts.plain
+                 : QTextDocumentFragment::fromHtml(parts.page).toPlainText(), parts.attachments);
+}
+
+QString Mime::shown(QString text, const QStringList &attachments)
+{
+    text.remove(QLatin1Char('\r'));
+    text.remove(QChar::ObjectReplacementCharacter); // Where pictures were.
     static const QRegularExpression gaps(QStringLiteral("\n[ \t]*\n([ \t]*\n)+"));
-    result.replace(gaps, QStringLiteral("\n\n"));
-    result = result.trimmed();
-    if (!parts.attachments.isEmpty())
-        result += QStringLiteral("\n\nAttached: ") + parts.attachments.join(QStringLiteral(", "));
-    return result;
+    text.replace(gaps, QStringLiteral("\n\n"));
+    text = text.trimmed();
+    if (!attachments.isEmpty())
+        text += QStringLiteral("\n\nAttached: ") + attachments.join(QStringLiteral(", "));
+    return text;
 }
 
 QByteArray Mime::compose(const QString &from, const QStringList &to, const QString &subject,

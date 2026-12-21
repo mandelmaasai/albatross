@@ -6,7 +6,6 @@
 #include <QObject>
 #include <QPointer>
 #include <QTcpServer>
-#include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 #include <functional>
@@ -51,18 +50,22 @@ class OAuth : public QObject
     Q_OBJECT
 
 public:
-    enum class Way {
-        DeviceCode, // A short code is typed on the company's page (Microsoft).
-        Loopback,   // The browser is sent back to this computer (Google).
-        PastedCode  // The company shows a code that is typed here (Dropbox).
-    };
     struct Provider
     {
-        Way way = Way::DeviceCode;
-        QString authorize; // Or where a device code is asked for.
+        // Whose app it is, as in registered-apps.json.
+        QString company;
+        QString authorize;
         QString token;
         QString scope;
+        // What else the company wants to know when the page is opened.
+        QUrlQuery extra;
+        // What this computer is called in the address the browser is sent back to, and
+        // the port, or 0 for any that is free.
+        QString home = QStringLiteral("127.0.0.1");
+        quint16 port = 0;
     };
+    // Outlook and OneDrive sign in the same way, and only ask for different permissions.
+    static Provider microsoft(const QString &permissions);
 
     OAuth(const QString &account, const Provider &provider, QNetworkAccessManager *network,
           QObject *parent = nullptr);
@@ -72,12 +75,13 @@ public:
     QString clientId() const;
     // Albatross has an app of its own registered with this company.
     bool hasRegistered() const;
+    // Where the button on the last page leads: "Diggy", "Emails" or "Settings".
+    void setHome(const QString &home) { m_home = home; }
     // The e-mail address of who signed in, if the company told.
     QString address() const;
 
     // An empty ID means Albatross's own app, if there is one.
     void start(const QString &clientId, const QString &clientSecret);
-    void finish(const QString &code); // For PastedCode.
     void cancel();
     void signOut();
 
@@ -88,20 +92,22 @@ public:
     void forgetToken() { m_access.clear(); }
 
 signals:
-    // The user has to visit the page, and type the code if there is one.
-    void waiting(const QString &code, const QUrl &page);
+    // The user has to sign in on the page, which has been opened in the browser.
+    void waiting(const QUrl &page);
     void succeeded();
     void failed(const QString &message);
+    // The button to go back to Albatross was pressed in the browser.
+    void backAsked();
 
 private:
-    void askForDeviceCode();
-    void poll();
     void listen();
     void answerBrowser();
+    QByteArray pageAfter(bool signedIn) const;
     void exchange(QUrlQuery form);
     bool store(const QByteArray &answer);
 
     QString m_account;
+    QString m_home = QStringLiteral("Diggy");
     Provider m_provider;
     QNetworkAccessManager *m_network;
 
@@ -112,11 +118,13 @@ private:
     QString m_verifier;
     QString m_state;
     QString m_redirect;
-    QString m_deviceCode;
+    // What the button on the last page asks for, so that no other page can.
+    QString m_back;
+    // The browser has not been sent back yet.
+    bool m_expected = false;
     QString m_access;
     qint64 m_expires = 0;
     // Counts the attempts, so that answers to a given up one are ignored.
     int m_attempt = 0;
-    QTimer m_pollTimer;
     QPointer<QTcpServer> m_server;
 };

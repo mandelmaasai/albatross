@@ -9,6 +9,7 @@ Frost {
     property point center
     property real radius
     property bool highlighted: false
+    property color tint: "#d9f5f5f4"
 
     x: center.x - radius
     y: center.y - radius
@@ -21,7 +22,7 @@ Frost {
     Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: "#d9f5f5f4"
+        color: glass.tint
         border.color: glass.highlighted ? Theme.focus : Theme.edge
         border.width: glass.highlighted ? 4 : 2
     }

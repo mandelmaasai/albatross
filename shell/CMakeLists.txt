@@ -26,8 +26,8 @@ find_package(ZLIB REQUIRED)
 
 file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png images/*.jpg)
 
-set_source_files_properties(Theme.qml Prefs.qml Deck.qml Cloud.qml WhatsApp.qml Switching.qml Pixels.qml
-                            Jobs.qml Notices.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(Theme.qml Prefs.qml Deck.qml Cloud.qml WhatsApp.qml Switching.qml SigningIn.qml Pixels.qml
+                            Jobs.qml Notices.qml Mails.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # Poppins, the typeface of the interface, under the licence in fonts/OFL.txt.
 set(fonts fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf)
@@ -74,9 +74,11 @@ qt_add_qml_module(albatross_ui
         Pane.qml
         FilePreview.qml
         BarButton.qml
+        CreateButton.qml
         HomeButton.qml
         SwitchButton.qml
         Switching.qml
+        SigningIn.qml
         Pixels.qml
         Appearing.qml
         Switcher.qml
@@ -93,6 +95,10 @@ qt_add_qml_module(albatross_ui
         NoticeCard.qml
         NoticeWindow.qml
         MailWatch.qml
+        Mails.qml
+        MailSignIn.qml
+        AddMailSheet.qml
+        RemoveMailSheet.qml
         FailedSheet.qml
         BusySheet.qml
         ScreenKeyboard.qml
@@ -108,6 +114,7 @@ qt_add_qml_module(albatross_ui
         InkPicture.qml
         ToolButton.qml
         Choice.qml
+        AlignChoice.qml
         Sheet.qml
         ImagePicker.qml
         Prefs.qml
@@ -139,6 +146,8 @@ qt_add_qml_module(albatross_ui
         UpdateSettings.qml
         WifiView.qml
         VolumeBar.qml
+        VolumeTrack.qml
+        VolumeControl.qml
         Breadcrumb.qml
         Cells.qml
         FunctionWindow.qml

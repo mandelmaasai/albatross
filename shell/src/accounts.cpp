@@ -10,6 +10,7 @@
 #include <QRandomGenerator>
 #include <QSaveFile>
 #include <QTcpSocket>
+#include <QTimer>
 
 namespace {
 
@@ -96,8 +97,11 @@ QJsonObject Accounts::registered(const QString &account)
 QString Accounts::ownClientId(const QString &account)
 {
     const QJsonObject saved = load(account);
-    return saved.value(QLatin1String("registered")).toBool()
-            ? QString() : saved.value(QLatin1String("clientId")).toString();
+    const QString id = saved.value(QLatin1String("clientId")).toString();
+    // Somebody may have typed the ID of Albatross's own app before it was built in.
+    const bool albatross = saved.value(QLatin1String("registered")).toBool()
+            || id == registered(account).value(QLatin1String("clientId")).toString().trimmed();
+    return albatross ? QString() : id;
 }
 
 void Accounts::setRegisteredForTest(const QJsonObject &apps)
@@ -181,8 +185,22 @@ OAuth::OAuth(const QString &account, const Provider &provider, QNetworkAccessMan
     , m_provider(provider)
     , m_network(network)
 {
-    m_pollTimer.setSingleShot(true);
-    connect(&m_pollTimer, &QTimer::timeout, this, &OAuth::poll);
+}
+
+OAuth::Provider OAuth::microsoft(const QString &permissions)
+{
+    const QString base = QStringLiteral("https://login.microsoftonline.com/common/oauth2/v2.0/");
+    Provider provider;
+    provider.company = QStringLiteral("microsoft");
+    provider.authorize = base + QLatin1String("authorize");
+    provider.token = base + QLatin1String("token");
+    // "email" is not told for every work account; "profile" gives the name one signs in with.
+    provider.scope = QLatin1String("offline_access openid email profile ") + permissions;
+    // Asks which account, also when the browser is signed in to one already.
+    provider.extra.addQueryItem(QStringLiteral("prompt"), QStringLiteral("select_account"));
+    // Microsoft only lets the port differ from what was registered for this name.
+    provider.home = QStringLiteral("localhost");
+    return provider;
 }
 
 bool OAuth::signedIn() const
@@ -197,7 +215,7 @@ QString OAuth::clientId() const
 
 bool OAuth::hasRegistered() const
 {
-    return !Accounts::registered(m_account).isEmpty();
+    return !Accounts::registered(m_provider.company).isEmpty();
 }
 
 QString OAuth::address() const
@@ -212,7 +230,7 @@ void OAuth::start(const QString &clientId, const QString &clientSecret)
     m_clientSecret = clientSecret.trimmed();
     m_registered = m_clientId.isEmpty();
     if (m_registered) {
-        const QJsonObject own = Accounts::registered(m_account);
+        const QJsonObject own = Accounts::registered(m_provider.company);
         m_clientId = own.value(QLatin1String("clientId")).toString().trimmed();
         m_clientSecret = own.value(QLatin1String("clientSecret")).toString().trimmed();
     }
@@ -220,20 +238,14 @@ void OAuth::start(const QString &clientId, const QString &clientSecret)
         emit failed(tr("The app's ID is needed."));
         return;
     }
-    if (m_provider.way == Way::DeviceCode) {
-        askForDeviceCode();
-        return;
-    }
 
     m_verifier = randomText();
     m_state = randomText();
     m_redirect.clear();
-    if (m_provider.way == Way::Loopback) {
-        listen();
-        if (m_redirect.isEmpty()) {
-            emit failed(tr("The sign-in could not be started."));
-            return;
-        }
+    listen();
+    if (m_redirect.isEmpty()) {
+        emit failed(tr("The sign-in could not be started."));
+        return;
     }
 
     QUrlQuery query;
@@ -243,82 +255,52 @@ void OAuth::start(const QString &clientId, const QString &clientSecret)
             QCryptographicHash::hash(m_verifier.toLatin1(), QCryptographicHash::Sha256)
             .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)));
     query.addQueryItem(QStringLiteral("code_challenge_method"), QStringLiteral("S256"));
-    if (m_provider.way == Way::Loopback) {
-        query.addQueryItem(QStringLiteral("redirect_uri"), m_redirect);
+    query.addQueryItem(QStringLiteral("redirect_uri"), m_redirect);
+    query.addQueryItem(QStringLiteral("state"), m_state);
+    // Without it, what the app is registered for (Dropbox).
+    if (!m_provider.scope.isEmpty())
         query.addQueryItem(QStringLiteral("scope"), m_provider.scope);
-        query.addQueryItem(QStringLiteral("state"), m_state);
-        query.addQueryItem(QStringLiteral("access_type"), QStringLiteral("offline"));
-        query.addQueryItem(QStringLiteral("prompt"), QStringLiteral("consent"));
-    } else {
-        query.addQueryItem(QStringLiteral("token_access_type"), QStringLiteral("offline"));
-    }
+    for (const auto &[name, value] : m_provider.extra.queryItems())
+        query.addQueryItem(name, value);
     QUrl page(m_provider.authorize);
     page.setQuery(query);
-    emit waiting(QString(), page);
+    emit waiting(page);
     QDesktopServices::openUrl(page);
-}
-
-void OAuth::askForDeviceCode()
-{
-    QUrlQuery form;
-    form.addQueryItem(QStringLiteral("client_id"), m_clientId);
-    form.addQueryItem(QStringLiteral("scope"), m_provider.scope);
-    const int attempt = m_attempt;
-    Net::post(m_network, Net::url(m_provider.authorize), form, this,
-              [this, attempt](int status, const QByteArray &body, QNetworkReply *) {
-        if (attempt != m_attempt)
-            return;
-        const QJsonObject answer = QJsonDocument::fromJson(body).object();
-        m_deviceCode = answer.value(QLatin1String("device_code")).toString();
-        const QString code = answer.value(QLatin1String("user_code")).toString();
-        const QUrl page(answer.value(QLatin1String("verification_uri")).toString());
-        if (m_deviceCode.isEmpty() || code.isEmpty() || page.scheme() != QLatin1String("https")) {
-            emit failed(Net::errorText(status, body, tr("The sign-in could not be started.")));
-            return;
-        }
-        m_pollTimer.setInterval(qMax(1, answer.value(QLatin1String("interval")).toInt(5)) * 1000);
-        m_pollTimer.start();
-        emit waiting(code, page);
-    });
-}
-
-void OAuth::poll()
-{
-    QUrlQuery form;
-    form.addQueryItem(QStringLiteral("grant_type"),
-                      QStringLiteral("urn:ietf:params:oauth:grant-type:device_code"));
-    form.addQueryItem(QStringLiteral("client_id"), m_clientId);
-    form.addQueryItem(QStringLiteral("device_code"), m_deviceCode);
-    const int attempt = m_attempt;
-    Net::post(m_network, Net::url(m_provider.token), form, this,
-              [this, attempt](int status, const QByteArray &body, QNetworkReply *) {
-        if (attempt != m_attempt)
-            return;
-        const QString error = QJsonDocument::fromJson(body).object()
-                                      .value(QLatin1String("error")).toString();
-        if (error == QLatin1String("authorization_pending")) {
-            m_pollTimer.start();
-        } else if (error == QLatin1String("slow_down")) {
-            m_pollTimer.setInterval(m_pollTimer.interval() + 5000);
-            m_pollTimer.start();
-        } else if (status == 200 && store(body)) {
-            emit succeeded();
-        } else {
-            emit failed(Net::errorText(status, body, tr("Signing in did not work.")));
-        }
-    });
 }
 
 void OAuth::listen()
 {
     m_server = new QTcpServer(this);
     // Only this computer can reach it, and only while signing in.
-    if (!m_server->listen(QHostAddress::LocalHost)) {
+    if (!m_server->listen(QHostAddress::LocalHost, m_provider.port)) {
         delete m_server;
         return;
     }
-    m_redirect = QStringLiteral("http://127.0.0.1:%1").arg(m_server->serverPort());
+    m_redirect = QStringLiteral("http://%1:%2").arg(m_provider.home).arg(m_server->serverPort());
+    m_back = randomText();
+    m_expected = true;
     connect(m_server, &QTcpServer::newConnection, this, &OAuth::answerBrowser);
+}
+
+// What the browser shows when one has signed in, with a button back. Nothing in
+// it is fetched from anywhere.
+QByteArray OAuth::pageAfter(bool signedIn) const
+{
+    const QString title = signedIn ? tr("Signed in") : tr("Not signed in");
+    const QString text = signedIn ? tr("You can close this page.")
+                                  : tr("Go back and try again.");
+    return QStringLiteral(
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width\"><title>%1</title><style>"
+            "body{margin:0;min-height:100vh;display:flex;flex-direction:column;"
+            "align-items:center;justify-content:center;text-align:center;"
+            "background:#f5f5f4;color:#222;font:20px Poppins,sans-serif}"
+            "h1{margin:0;font-size:36px}p{margin:16px 0 32px;color:#4b4b4b}"
+            "a{padding:16px 32px;border-radius:32px;background:#174f43;color:#fff;"
+            "font-weight:bold;text-decoration:none}a:hover{background:#397b70}"
+            "a:focus{outline:4px solid #397b70;outline-offset:4px}</style></head>"
+            "<body><h1>%1</h1><p>%2</p><a href=\"/back?key=%3\" autofocus>%4</a></body></html>")
+            .arg(title, text, m_back, tr("Go back to Albatross %1").arg(m_home)).toUtf8();
 }
 
 void OAuth::answerBrowser()
@@ -326,28 +308,45 @@ void OAuth::answerBrowser()
     while (QTcpSocket *socket = m_server->nextPendingConnection()) {
         connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
         connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
-            if (!socket->canReadLine())
+            // Only the first line matters, and it is answered once.
+            if (socket->state() != QAbstractSocket::ConnectedState || !socket->canReadLine())
                 return;
             // "GET /?code=...&state=... HTTP/1.1"
             const QList<QByteArray> words = socket->readLine(8192).split(' ');
             const QUrl asked = words.size() > 1 ? QUrl::fromEncoded(words.at(1)) : QUrl();
             const QUrlQuery query(asked);
+            const auto answer = [socket](const QByteArray &status, const QByteArray &page) {
+                socket->write("HTTP/1.1 " + status + "\r\nContent-Type: text/html; charset=utf-8\r\n"
+                              "Cache-Control: no-store\r\nConnection: close\r\nContent-Length: "
+                              + QByteArray::number(page.size()) + "\r\n\r\n" + page);
+                socket->flush();
+                socket->disconnectFromHost();
+            };
+            if (asked.path() == QLatin1String("/back")) {
+                // Without a new page, so that the button is still there.
+                const bool ours = query.queryItemValue(QStringLiteral("key")) == m_back;
+                answer(ours ? "204 No Content" : "404 Not Found", {});
+                if (ours)
+                    emit backAsked();
+                return;
+            }
             const bool ours = query.queryItemValue(QStringLiteral("state")) == m_state;
             const QString code = query.queryItemValue(QStringLiteral("code"), QUrl::FullyDecoded);
-
-            const QByteArray page = ours && !code.isEmpty()
-                    ? "<h1>Signed in</h1><p>You can go back to Albatross.</p>"
-                    : "<h1>Not signed in</h1><p>Go back to Albatross and try again.</p>";
-            socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
-                          "Connection: close\r\nContent-Length: " + QByteArray::number(page.size())
-                          + "\r\n\r\n" + page);
-            socket->flush();
-            socket->disconnectFromHost();
             // Anything else, such as the browser asking for an icon, is ignored.
-            if (!ours || !m_server)
+            if (!ours) {
+                answer("404 Not Found", {});
                 return;
-            m_server->close();
-            m_server->deleteLater();
+            }
+            answer("200 OK", pageAfter(!code.isEmpty()));
+            // The page may be loaded again, but a code is only used once.
+            if (!m_expected)
+                return;
+            m_expected = false;
+            // The button works for a while.
+            QTimer::singleShot(10 * 60 * 1000, m_server, [server = m_server.data()] {
+                server->close();
+                server->deleteLater();
+            });
             if (code.isEmpty()) {
                 emit failed(tr("Signing in did not work."));
                 return;
@@ -359,16 +358,6 @@ void OAuth::answerBrowser()
             exchange(form);
         });
     }
-}
-
-void OAuth::finish(const QString &code)
-{
-    if (code.trimmed().isEmpty() || m_verifier.isEmpty())
-        return;
-    QUrlQuery form;
-    form.addQueryItem(QStringLiteral("grant_type"), QStringLiteral("authorization_code"));
-    form.addQueryItem(QStringLiteral("code"), code.trimmed());
-    exchange(form);
 }
 
 void OAuth::exchange(QUrlQuery form)
@@ -467,7 +456,6 @@ void OAuth::token(QObject *context, Token done)
 void OAuth::cancel()
 {
     ++m_attempt;
-    m_pollTimer.stop();
     m_verifier.clear();
     if (m_server) {
         m_server->close();

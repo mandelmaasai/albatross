@@ -34,15 +34,22 @@
         <action name="Raise" />
       </mousebind>
     </context>
-    <context name="TitleBar">
-      <mousebind button="Left" action="Drag">
-        <action name="Move" />
-      </mousebind>
-    </context>
-    <context name="Close">
-      <mousebind button="Left" action="Click">
-        <action name="Close" />
-      </mousebind>
-    </context>
   </mouse>
+  <!-- A window that fills the room is not torn loose by dragging it, as by the
+       row of tabs in Firefox. Albatross maximizes one that comes loose anyway. -->
+  <resistance>
+    <unSnapThreshold>100000</unSnapThreshold>
+    <unMaximizeThreshold>100000</unMaximizeThreshold>
+  </resistance>
+  <!-- Every program's window fills the screen below the strip from the start,
+       before it is first drawn, and has no title bar of labwc's to be dragged
+       by: the strip is its bar. Dialogs ("dialog") keep their own size. The
+       room changes as the strip comes and goes, and a maximized window follows
+       it, so no window is given a fixed position. -->
+  <windowRules>
+    <windowRule identifier="*" serverDecoration="no" />
+    <windowRule identifier="*" type="normal">
+      <action name="Maximize" />
+    </windowRule>
+  </windowRules>
 </labwc_config>

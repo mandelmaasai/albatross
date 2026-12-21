@@ -83,13 +83,17 @@ These speak directly with the company's servers, always encrypted, and fetch no 
 
 | Service | Connects to | When |
 |---|---|---|
-| Gmail | imap.gmail.com, smtp.gmail.com | While Emails is open. Once signed in, also every 5 minutes to look for new mail (imap.gmail.com), unless its notices are turned off under Settings, Notices |
-| Outlook | outlook.office365.com, smtp-mail.outlook.com, login.microsoftonline.com | The same |
+| Gmail | imap.gmail.com, smtp.gmail.com | When an account is added and while Emails is open. Also every 5 minutes to look for new mail (imap.gmail.com), unless the account's notices are turned off under Settings, Notices |
+| iCloud Mail | imap.mail.me.com, smtp.mail.me.com (Apple) | The same (imap.mail.me.com for new mail) |
+| Yahoo Mail | imap.mail.yahoo.com, smtp.mail.yahoo.com | The same (imap.mail.yahoo.com for new mail) |
+| Outlook | graph.microsoft.com, login.microsoftonline.com | The same (graph.microsoft.com for new mail) |
 | OneDrive | graph.microsoft.com, login.microsoftonline.com, and the download address Microsoft gives for a file | While Diggy shows it, and until a changed file has been sent |
 | Google Drive | www.googleapis.com, oauth2.googleapis.com | The same |
 | Dropbox | api.dropboxapi.com, content.dropboxapi.com | The same |
 
-Signing in to Outlook, the cloud drives and Google happens on the company's own page in the computer's browser. While signing in to Google Drive, Albatross also listens on this computer only (127.0.0.1) for the browser to come back.
+Signing in to Outlook, the cloud drives and Google happens on the company's own page in the computer's browser. While signing in there, Albatross also listens on this computer only (127.0.0.1) for the browser to come back, and for ten minutes after that, for the button on the last page that leads back to Albatross.
+
+For Gmail, iCloud Mail and Yahoo Mail, a button opens the page where an app password is made, in the browser: myaccount.google.com, account.apple.com or login.yahoo.com. It is only opened when the button is pressed.
 
 Looking for new mail only lists the newest mail in the inbox, as Emails does when it is opened, and marks nothing as read. The notice it gives is shown only on this computer.
 
@@ -120,15 +124,10 @@ Meta learns that a device called Albatross is linked, with the phone number, the
 
 "Show new messages on the home screen" is **on** by default: the chats that are on then connect when Albatross starts and stay connected, so that the number on Squid is right. It can be turned off in Settings.
 
-Mail and cloud drives shown as web pages connect only when opened:
+Cloud drives shown as web pages connect only when opened:
 
 | Service | Connects to |
 |---|---|
-| Gmail | accounts.google.com, mail.google.com |
-| Outlook | outlook.office.com, login.microsoftonline.com, outlook.live.com (Microsoft) |
-| Proton Mail | account.proton.me, mail.proton.me |
-| iCloud Mail | www.icloud.com (Apple) |
-| Yahoo Mail | mail.yahoo.com, login.yahoo.com |
 | OneDrive | onedrive.live.com (Microsoft) |
 | Google Drive | drive.google.com |
 | Dropbox | www.dropbox.com |
@@ -150,7 +149,7 @@ The rest of this is about the prototype, where a profile's password keeps others
 |---|---|
 | `~/.config/albatross/profiles.json` of the first profile | The names of the profiles, and a salted hash of each password. Never the password itself. In the prototype also the secret behind the code from the phone, and the codes written down |
 | `~/.local/share/albatross-profiles` of the first profile | The home folders of the other profiles |
-| `~/.config/albatross/accounts.json` | The Gmail app password, sign-in tokens and the IDs of registered apps. Only the user can read the file |
+| `~/.config/albatross/accounts.json` | App passwords for mail with their addresses, sign-in tokens and the IDs of registered apps. Only the user can read the file |
 | `~/.local/share/albatross` | WhatsApp: the keys of the link (`whatsapp.db`), the chats with their messages (`messages.db`), and the pictures and GIFs that have been looked at or sent (`media`, at most about 300 MB). Anyone who gets these files can read the messages and use the link. Only the user can read them |
 | `~/.config/albatross/ondeck.ini` | On Deck: names and places of marked files; subjects of marked mail; the text of marked chat messages and whom the chat is with |
 | `~/Albatross/.cloud` | A file from a cloud drive while it is being worked on |
@@ -162,7 +161,7 @@ The passwords of wireless networks are kept by NetworkManager in `/etc/NetworkMa
 
 For a profile that signs in with a code from the phone, the installed Albatross keeps the secret and the unused codes in `/var/lib/albatross/totp`, which only root can read. The code makes no network connection: the phone and the computer only count the time, and the QR picture is made on the computer.
 
-Signing out removes the password or the tokens. Mail itself is not stored. Unlinking WhatsApp removes the keys, the chats, the messages and their pictures. Disappearing messages are removed when their time is up.
+Signing out of a cloud drive removes its tokens, and removing an email account removes its password or tokens. Mail itself is not stored. Unlinking WhatsApp removes the keys, the chats, the messages and their pictures. Disappearing messages are removed when their time is up.
 
 ## Verification
 

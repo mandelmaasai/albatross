@@ -1,9 +1,12 @@
+pragma ComponentBehavior: Bound
+
+import QtQml
 import QtQuick
 
-// Looks for new mail every few minutes, to tell about it with a notice: in Gmail
-// and Outlook, when they are signed in to in Emails's own view and their notices
-// are on. Each look is a short connection to the company's mail server, as when
-// Emails is refreshed. The first look only notes what is there already.
+// Looks for new mail every few minutes, to tell about it with a notice: in every email
+// account that has its notices on. Each look is a short connection to the company's
+// mail server, as when Emails is refreshed. The first look only notes what is there
+// already.
 Item {
     id: watch
 
@@ -14,13 +17,12 @@ Item {
 
     // Mail that was not there at the last look and is not read, the newest first,
     // as MailBox lists it: {ref, from, subject, date, unread}.
-    signal arrived(string service, var mails)
+    signal arrived(string account, var mails)
 
     component Watcher: MailBox {
         id: box
 
-        readonly property bool wanted: Prefs[provider] === true && Prefs[provider + "Web"] !== true
-                                       && Notices.allowed(provider)
+        readonly property bool wanted: Notices.allowed(account)
         // The mail at the last look, by ref. Null before the first.
         property var known: null
 
@@ -54,26 +56,25 @@ Item {
         }
     }
 
-    Watcher {
-        id: gmail
+    Instantiator {
+        id: boxes
 
-        objectName: "mailWatch-gmail"
-        provider: "gmail"
-        onFresh: mails => watch.arrived(provider, mails)
-        onBegun: soon.restart()
-    }
-    Watcher {
-        id: outlook
+        model: Mails.list
+        delegate: Watcher {
+            required property var modelData
 
-        objectName: "mailWatch-outlook"
-        provider: "outlook"
-        onFresh: mails => watch.arrived(provider, mails)
-        onBegun: soon.restart()
+            objectName: "mailWatch-" + modelData.key
+            provider: modelData.service
+            account: modelData.key
+            onFresh: mails => watch.arrived(account, mails)
+            onBegun: soon.restart()
+        }
+        onObjectAdded: soon.restart()
     }
 
     function look() {
-        gmail.look()
-        outlook.look()
+        for (let i = 0; i < boxes.count; ++i)
+            (boxes.objectAt(i) as Watcher).look()
     }
 
     Timer {
@@ -85,7 +86,7 @@ Item {
     }
     Timer {
         interval: watch.every
-        running: gmail.wanted || outlook.wanted
+        running: Mails.list.some(account => Notices.allowed(account.key))
         repeat: true
         onTriggered: watch.look()
     }

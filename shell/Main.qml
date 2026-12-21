@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Window
 import "apps.js" as Apps
 import "chats.js" as Chats
-import "mail.js" as Mail
 import "topics.js" as Topics
 
 Window {
@@ -138,10 +137,29 @@ Window {
     readonly property bool homeSeen: openedApp === "" && !OtherWindows.inFront
                                      && visibility !== Window.Minimized
 
+    // The program in front is playing sound: the strip over it then has buttons
+    // for the volume.
+    readonly property bool frontPlays: {
+        const front = OtherWindows.inFront ? OtherWindows.list.find(found => found.front) : undefined
+        if (!front)
+            return false
+        const id = front.appId.toLowerCase()
+        const name = appCalled(id)
+        return Sound.playing.some(playing => playing === id
+                                             || (name !== "" && appCalled(playing) === name))
+    }
+
     Binding {
         target: Sound
         property: "listening"
-        value: window.homeSeen && window.openApps.some(name => name !== "")
+        value: OtherWindows.inFront
+               || (window.homeSeen && window.openApps.some(name => name !== ""))
+    }
+
+    // Another program may have changed the volume.
+    onHomeSeenChanged: {
+        if (homeSeen)
+            Sound.look()
     }
 
     // The name of the opened app. Empty means the home screen is shown.
@@ -149,6 +167,8 @@ Window {
     property string openedView: ""
     property string openedUrl: ""
     property string openedTopic: ""
+    // The block of the topic to show, when it was searched for by its title.
+    property string openedBlock: ""
     // What the terminal runs instead of a shell, when something was opened in it.
     property string openedCommand: ""
     // The document chosen on the home screen, or empty for a new one.
@@ -225,6 +245,7 @@ Window {
         openedApp = app.name
         openedUrl = app.url ?? ""
         openedTopic = app.topic ?? ""
+        openedBlock = app.block ?? ""
         openedCommand = app.command ?? ""
         openedDocument = app.document ?? ""
         // "New" among the small icons gives an empty document; only the app, none.
@@ -282,6 +303,8 @@ Window {
                 filesLoader.item.openPath(openedPath)
         } else if (group === "settings" && settingsLoader.item && openedTopic !== "") {
             settingsLoader.item.topic = openedTopic
+            settingsLoader.item.showBlock(openedBlock)
+            openedBlock = ""
         } else if (group === "web" && browserLoader.item) {
             browserLoader.item.url = openedUrl
         }
@@ -540,7 +563,7 @@ Window {
             open({ name: "Web", icon: "firefox.png", view: "web",
                    url: address + encodeURIComponent(found.name) })
         } else if (found.kind === "setting")
-            open({ name: "Settings", view: "settings", topic: found.topic })
+            open({ name: "Settings", view: "settings", topic: found.topic, block: found.block ?? "" })
         else
             open({ name: "Diggy", view: "files", path: found.path })
     }
@@ -558,6 +581,7 @@ Window {
 
     // Other programs have no albatross button, so a strip with one lies above them.
     WindowStrip {
+        playing: window.frontPlays
         onSwitchAsked: window.showSwitcher()
     }
 
@@ -575,6 +599,19 @@ Window {
 
         interval: 500
         onTriggered: OtherWindows.activateBrowser()
+    }
+
+    // Signing in to a mail service or a cloud drive, which is done in the browser.
+    Connections {
+        target: SigningIn
+
+        function onPageOpened() {
+            browserTimer.restart()
+        }
+
+        function onBackAsked(kind, service) {
+            window.openNotice({ kind: kind, service: service, ref: "" })
+        }
     }
 
     // A web page opened from the home screen is in the computer's browser. When
@@ -693,6 +730,9 @@ Window {
             window.requestActivate()
         }
         switcher.visible = false
+        // Only to what was there already.
+        if (target.kind === "front")
+            return
         if (target.kind === "apps") {
             open(Apps.list.find(app => app.view === "apps"))
         } else if (target.kind === "settings") {
@@ -745,16 +785,16 @@ Window {
 
     MailWatch {
         objectName: "mailWatch"
-        onArrived: (service, mails) => {
-            if (window.seeing("mail", service))
+        onArrived: (account, mails) => {
+            if (window.seeing("mail", account))
                 return
-            const entry = Mail.list.find(found => found.key === service)
+            const entry = Mails.find(account)
             const one = mails.length === 1
-            Notices.post({ source: service, icon: entry.icon,
+            Notices.post({ source: account, icon: entry.icon,
                            title: one ? mails[0].from || entry.name : entry.name,
                            text: one ? mails[0].subject || "New mail" : mails.length + " new emails",
-                           target: one ? { kind: "mail", service: service, ref: mails[0].ref }
-                                       : { kind: "mail", service: service } })
+                           target: one ? { kind: "mail", service: account, ref: mails[0].ref }
+                                       : { kind: "mail", service: account } })
         }
     }
 
@@ -989,7 +1029,7 @@ Window {
             event.accepted = true
         }
 
-        // Past the outermost icon to the left is Settings, and downwards the
+        // Past the outermost icon to the left is the volume, and downwards the
         // power button, the two ends of the arc of buttons around the bird.
         // Above the top ones is the search box.
         function arrow(dx, dy) {
@@ -998,7 +1038,7 @@ Window {
             if (ring.currentIndex !== before)
                 return
             if (dx < 0)
-                buttons.enterSettings()
+                buttons.enterVolume()
             else if (dy > 0)
                 buttons.enterPower()
             else if (dy < 0)
@@ -1071,7 +1111,7 @@ Window {
             case Qt.Key_Tab:
                 if (ring.currentIndex === ring.apps.length - 1) {
                     ring.currentIndex = 0
-                    buttons.enterSettings()
+                    buttons.enterVolume()
                 } else {
                     ring.step(1)
                 }
@@ -1133,6 +1173,7 @@ Window {
             edge: stage.edge
             apps: window.searchable
             topics: Topics.list(account.currentId !== "", account.role)
+            blocks: Topics.blocks(account.currentId !== "", account.role)
             web: Prefs.webSearch
             screenKeyboard: Prefs.screenKeyboard
             layout: Prefs.keyboard || Keyboards.computer
