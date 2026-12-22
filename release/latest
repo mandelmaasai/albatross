@@ -1,5 +1,5 @@
 albatross 1
-version 0.7.7
-note New features in email
-file 1b944ffc5ef06d52691e5c02f0ab6749ffc4358140bbdf41e1b109bd2c0d35d2 albatross_0.7.7_amd64.deb
-file a434b504b2727f04d3b95f32f42dc2206a50532fdc7afa759d8d7e69c9a282b9 albatross_0.7.7_arm64.deb
+version 0.8
+note profile encryption and update features
+file bc62a4e1c84f5d5d2917a456310a9b5efc19ce0a5a8e5b705dc52d6e1635af23 albatross_0.8_amd64.deb
+file 2da9ed365563a8d7127df7ac9bd243bdea3f81709b41e4afca9f61b492900c62 albatross_0.8_arm64.deb
