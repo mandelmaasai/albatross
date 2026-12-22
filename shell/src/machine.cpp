@@ -29,8 +29,10 @@ QString field(const QString &path, const QString &key)
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
         return {};
-    while (!file.atEnd()) {
-        const QString line = QString::fromUtf8(file.readLine());
+    // Read whole: the files in /proc say that they are empty, so atEnd() is true
+    // before anything has been read.
+    const QStringList lines = QString::fromUtf8(file.readAll()).split(u'\n');
+    for (const QString &line : lines) {
         const qsizetype colon = line.indexOf(u':');
         if (colon > 0 && line.left(colon).trimmed() == key)
             return line.mid(colon + 1).trimmed();
