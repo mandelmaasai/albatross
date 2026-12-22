@@ -25,11 +25,13 @@
 #include "../src/qrcode.h"
 #include "../system/totp.h"
 #include "greetd.h"
+#include "machine.h"
 #include "profiles.h"
 #include "roundicons.h"
 #include "sound.h"
 #include "spreadsheet.h"
 #include "terminal.h"
+#include "typing.h"
 
 #include <QDir>
 #include <QFile>
@@ -140,6 +142,19 @@ private slots:
     void cleanupTestCase() { QDesktopServices::unsetUrlHandler("https"); }
 
     // --- Home screen ---
+
+    void theNameOfTheProcessorIsMadeShort()
+    {
+        QCOMPARE(Machine::tidy("Intel(R) Core(TM) i5-4200U CPU @ 1.60GHz"), "Intel Core i5-4200U");
+        QCOMPARE(Machine::tidy("AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx"),
+                 "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx");
+        QCOMPARE(Machine::tidy("AMD A6-9225 RADEON R4, 5 COMPUTE CORES 2C+3G"),
+                 "AMD A6-9225 RADEON R4, 5 COMPUTE CORES 2C+3G");
+        QCOMPARE(Machine::tidy("Intel(R) Pentium(R) CPU N3540 @ 2.16GHz"), "Intel Pentium N3540");
+        QCOMPARE(Machine::tidy("AMD Athlon 64 X2 Dual Core Processor 5000+"),
+                 "AMD Athlon 64 X2 Dual Core 5000+");
+        QCOMPARE(Machine::tidy(""), "");
+    }
 
     void theMarkIsInAWinterNightHalfCircle()
     {
@@ -3721,8 +3736,15 @@ private slots:
         QTest::qWait(300);
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        // About comes first, where Profile is not.
+        // About comes first, and Settings opens on it.
         QCOMPARE(find("settings")->property("topics").toList().first().toString(), "About");
+        QCOMPARE(find("settings")->property("topic").toString(), "About");
+        QTRY_VERIFY(visible("aboutBanner") && visible("computerBlock") && visible("updatesBlock"));
+        // What the computer is, read from the computer itself.
+        QVERIFY(!text("computerName").isEmpty());
+        QVERIFY(text("computerMemory").endsWith(" GB"));
+        QVERIFY(text("computerStorage").endsWith(" GB"));
+        screenshot("settings-about");
         clickItem("topic-Diggy");
         QObject *storage = singleton("Storage");
         QVERIFY(storage);
@@ -3744,6 +3766,25 @@ private slots:
         QVERIFY(text("storageTotal").startsWith("Disk: "));
         QTest::qWait(300);
         screenshot("settings-storage");
+
+        // Encrypting the whole disk: what it means, then its password. Not built
+        // yet, so the last button cannot be pressed, and nothing is changed.
+        QVERIFY(visible("toggle-encryptStorage"));
+        QVERIFY(!find("toggle-encryptStorage")->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("toggle-encryptStorage"), "forceActiveFocus"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("diskSheet"));
+        QCOMPARE(focused(), "diskNext");
+        QTest::qWait(300);
+        screenshot("disk-encrypt");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "diskPassword");
+        QVERIFY(visible("diskNotReady"));
+        QVERIFY(!find("diskNext")->property("enabled").toBool());
+        screenshot("disk-encrypt-password");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("diskSheet"));
+        QCOMPARE(focused(), "toggle-encryptStorage");
 
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -5502,6 +5543,9 @@ private slots:
         clickItem("topic-Notices");
         QVERIFY(find("notice-gmail")->property("checked").toBool());
         QVERIFY(visible("notice-flathub"));
+        // The notice in the picture comes and goes by itself.
+        QTRY_COMPARE_WITH_TIMEOUT(find("noticeExampleCard")->property("opacity").toReal(), 1.0, 6000);
+        QTest::qWait(500);
         screenshot("notices-settings");
         clickItem("notice-gmail");
         QVERIFY(!find("notice-gmail")->property("checked").toBool());
@@ -7069,6 +7113,51 @@ private slots:
         QCOMPARE(run("/bin/sh", {ALBATROSS_SOURCE "/distro/package/update", "install"}),
                  qMakePair(1, QString("This has to be run as administrator.\n")));
 
+        // Debian's updates, from a program in apt-get's place that tells what it is
+        // asked. Among them a newer Firefox and a new Linux.
+        QVERIFY(write(latest, "albatross 1\nversion 0.2\n"));
+        QVERIFY(sign("ours"));
+        QVERIFY(write(base + "/apt-get",
+                      "#!/bin/sh\n"
+                      "echo \"$*\" >> \"$(dirname \"$0\")/apt-asked\"\n"
+                      "case \"$*\" in\n"
+                      "*--simulate*) [ -f \"$(dirname \"$0\")/apt-done\" ] && exit 0\n"
+                      "  echo 'Inst firefox-esr [128.5.0esr-1~deb13u1] (128.6.0esr-1~deb13u1 "
+                      "Debian-Security:13/stable-security [amd64])'\n"
+                      "  echo 'Inst linux-image-6.12.9-amd64 (6.12.9-1 Debian:13.3/stable [amd64])'\n"
+                      "  echo 'Conf firefox-esr (128.6.0esr-1~deb13u1 Debian-Security:13/stable-security [amd64])'\n"
+                      "  echo 'Inst libssl3t64 [3.5.1-1] (3.5.4-1~deb13u1 Debian-Security:13/stable-security [amd64])' ;;\n"
+                      "*install*) echo 'pmstatus:firefox-esr:50.0:Unpacking' >&3; "
+                      "touch \"$(dirname \"$0\")/apt-done\" ;;\n"
+                      "esac\n"));
+        QVERIFY(QFile::setPermissions(base + "/apt-get", QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_APT_GET", (base + "/apt-get").toLocal8Bit());
+        qputenv("ALBATROSS_LISTS_STAMP", (base + "/lists-updated").toLocal8Bit());
+        const auto asked = [&base] {
+            QFile file(base + "/apt-asked");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        QCOMPARE(check(), qMakePair(0, QString("current 0.2\ndebian 3\nfirefox 128.6.0\nlinux 6.12.9\nothers 1\n")));
+        QCOMPARE(asked().count("update"), 1);
+        // Checking fetches the lists every time; starting Firefox once an hour.
+        const auto firefox = [&](const char *command) {
+            return run("/bin/sh", {ALBATROSS_SOURCE "/distro/package/update", command});
+        };
+        QCOMPARE(firefox("firefox-check"), qMakePair(0, QString("firefox 128.6.0\n")));
+        QCOMPARE(firefox("firefox-check"), qMakePair(0, QString("firefox 128.6.0\n")));
+        QCOMPARE(asked().count("update"), 1);
+        QCOMPARE(firefox("firefox"),
+                 qMakePair(0, QString("begun\npart 0 100 firefox\npmstatus:firefox-esr:50.0:Unpacking\n"
+                                      "installed firefox 128.6.0\n")));
+        QVERIFY(asked().contains("install --yes --only-upgrade --no-install-recommends "
+                                 "--option Dpkg::Options::=--force-confold firefox-esr"));
+        // Now there is nothing newer.
+        QCOMPARE(firefox("firefox-check"), qMakePair(0, QString()));
+        QCOMPARE(firefox("firefox"), qMakePair(1, QString("begun\nFirefox is up to date.\n")));
+        QCOMPARE(check(), qMakePair(0, QString("current 0.2\n")));
+        qunsetenv("ALBATROSS_APT_GET");
+        qunsetenv("ALBATROSS_LISTS_STAMP");
+
         // Without keys nothing is accepted.
         QVERIFY(write(base + "/signers", "# No keys yet.\n"));
         QCOMPARE(check(), qMakePair(1, QString("Updates are not set up in this version.\n")));
@@ -7106,22 +7195,48 @@ private slots:
         clickItem("topic-About");
         QTRY_VERIFY(visible("checkUpdates"));
         QTest::qWait(300);
+        screenshot("update-check");
         // Nothing has been looked for by itself.
         QVERIFY(!QFile::exists(base + "/asked"));
         press(Qt::Key_Right);
         QCOMPARE(focused(), "checkUpdates");
         press(Qt::Key_Return);
-        QTRY_COMPARE(text("updateStatus"), "Version 0.3 is available.");
-        QCOMPARE(text("updateNotes"), "A clock");
+        // What was found is listed, with a name and a description.
+        QTRY_COMPARE(text("updateStatus"), "This can be updated:");
+        QVERIFY(visible("updateTable") && visible("updateRow-albatross"));
+        QVERIFY(!find("updateRow-debian"));
+        // Install is what comes next, and is brought into view. The password is not
+        // asked for on the page.
+        QTRY_COMPARE(focused(), "installUpdate");
+        QTRY_VERIFY(qobject_cast<QQuickItem *>(find("installUpdate"))->mapToScene(QPointF(0, 0)).y()
+                    + 40 < m_window->height());
+        QVERIFY(!visible("updatePassword"));
         screenshot("update-found");
 
-        clickItem("updatePassword");
+        // A window asks for it, and says what is installed.
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("updateSheet"));
+        QCOMPARE(focused(), "updatePassword");
+        QCOMPARE(text("installing-albatross"), "•  Albatross 0.3");
+        QTest::qWait(300);
+        screenshot("update-password");
+        // Esc gives up, and the keyboard is back at Install.
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("updateSheet"));
+        QCOMPARE(focused(), "installUpdate");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "updatePassword");
         type("wrong");
         press(Qt::Key_Return);
-        QTRY_COMPARE(text("updateProblem"), "Wrong password.");
-        QVERIFY(visible("installUpdate"));
+        // A wrong password is told in the window, which stays.
+        QTRY_COMPARE(text("updateSheetProblem"), "Wrong password.");
+        QVERIFY(visible("updateSheet"));
+        QTRY_COMPARE(focused(), "updatePassword");
+        QVERIFY(find("updatePassword")->property("text").toString().isEmpty());
         type("secret");
         press(Qt::Key_Return);
+        // Once it has begun the window goes, and About shows how far it has come.
+        QTRY_VERIFY(!visible("updateSheet"));
         // A bar fills as far as it has come.
         QTRY_COMPARE(text("updatePercent"), "20%");
         QCOMPARE(text("updateStatus"),
@@ -7135,10 +7250,129 @@ private slots:
         QTRY_COMPARE(text("noticeCardText"),
                      "Albatross 0.3 is installed. Log in again to use it.");
         QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "dismiss"));
-        QCOMPARE(text("updateStatus"), "Version 0.3 is installed. Log in again to use it.");
+        QCOMPARE(text("updateStatus"), "Albatross 0.3 is installed. Log in again to use it.");
         screenshot("update-installed");
         closeWithEscape();
         QCOMPARE(opened(), "");
+        qunsetenv("ALBATROSS_UPDATER");
+    }
+
+    // When Firefox starts, Debian is asked for a newer one. Pressing the notice asks
+    // whether to update; then Firefox closes, its icon goes round, and it opens again.
+    void aNewFirefoxIsOfferedWhenItStarts()
+    {
+        const QString base = m_outside + "/firefox-test";
+        QVERIFY(QDir().mkpath(base));
+        QFile script(base + "/update");
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\n"
+                     "here=$(dirname \"$0\")\n"
+                     "echo \"$1\" >> \"$here/asked\"\n"
+                     "case $1 in\n"
+                     "check) echo 'current 0.3'\n"
+                     "    [ -f \"$here/updated\" ] || { echo 'debian 2'; echo 'firefox 128.6.0'; } ;;\n"
+                     "firefox-check) [ -f \"$here/updated\" ] || echo 'firefox 128.6.0' ;;\n"
+                     "firefox) echo begun; echo 'part 0 100 firefox'; echo 'pmstatus:firefox-esr:40:x'\n"
+                     "    i=0; while [ ! -f \"$here/go\" ] && [ $i -lt 400 ]; "
+                     "do sleep 0.05; i=$((i + 1)); done\n"
+                     "    touch \"$here/updated\"; echo 'installed firefox 128.6.0' ;;\n"
+                     "esac\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_UPDATER", script.fileName().toLocal8Bit());
+        const auto asked = [&base] {
+            QFile file(base + "/asked");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        QObject *updater = singleton("Updater");
+
+        // Check for updates tells of Debian's updates and the new Firefox.
+        clickItem("app-Settings");
+        QCOMPARE(opened(), "Settings");
+        clickItem("topic-About");
+        QVERIFY(find("toggle-firefoxUpdates")->property("checked").toBool());
+        // The last test left it installed, which hides the button.
+        QVERIFY(QMetaObject::invokeMethod(updater, "check"));
+        QTRY_COMPARE(text("updateStatus"), "These can be updated:");
+        QVERIFY(visible("updateRow-firefox") && visible("updateRow-debian"));
+        QVERIFY(!find("updateRow-albatross") && !find("updateRow-linux"));
+        QVERIFY(visible("installUpdate"));
+        screenshot("update-debian");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        m_urls.clear();
+        goTo("app-Web");
+        press(Qt::Key_Return);
+        QCOMPARE(m_urls, QStringList{"https://duckduckgo.com/"});
+        QTRY_COMPARE(updater->property("firefoxState").toString(), "found");
+        QTRY_COMPARE(text("noticeCardText"), "A new version is ready. Press here to update.");
+        QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "open"));
+        QTRY_VERIFY(visible("firefoxSheet"));
+        QCOMPARE(focused(), "firefoxUpdate");
+        QTest::qWait(300);
+        screenshot("firefox-sheet");
+        // Not now: nothing is done, and the next start tells again without asking.
+        press(Qt::Key_Left);
+        press(Qt::Key_Return);
+        QVERIFY(!visible("firefoxSheet"));
+        QCOMPARE(asked().count("firefox-check"), 1);
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        goTo("app-Web");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("noticeCardText"), "A new version is ready. Press here to update.");
+        QCOMPARE(asked().count("firefox-check"), 1);
+
+        // Update: home, with the icon going round, and Firefox again when ready.
+        QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "open"));
+        QTRY_VERIFY(visible("firefoxSheet"));
+        m_urls.clear();
+        press(Qt::Key_Return);
+        QCOMPARE(opened(), "");
+        QTRY_COMPARE(updater->property("firefoxState").toString(), "installing");
+        QTRY_VERIFY(find("progress-Web"));
+        QTRY_COMPARE(updater->property("percent").toInt(), 70);
+        screenshot("firefox-updating");
+        QVERIFY(m_urls.isEmpty());
+        {
+            QFile go(base + "/go");
+            QVERIFY(go.open(QIODevice::WriteOnly));
+        }
+        QTRY_COMPARE(m_urls, QStringList{"https://duckduckgo.com/"});
+        QCOMPARE(opened(), "Web");
+        QTRY_COMPARE(text("noticeCardText"), "Firefox is updated.");
+        // It is not looked for again as it opens.
+        QCOMPARE(asked().count("firefox-check"), 1);
+        closeWithEscape();
+        dismissNotices();
+
+        // The next start asks again, and finds nothing newer.
+        goTo("app-Web");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(asked().count("firefox-check"), 2);
+        QTRY_COMPARE(updater->property("firefoxState").toString(), "");
+        closeWithEscape();
+
+        // Turned off under Settings, About, nothing is asked when it starts.
+        clickItem("app-Settings");
+        QCOMPARE(opened(), "Settings");
+        clickItem("topic-About");
+        // Far down the page: the keys bring it into view.
+        QVERIFY(QMetaObject::invokeMethod(find("toggle-firefoxUpdates"), "forceActiveFocus"));
+        press(Qt::Key_Return);
+        QVERIFY(settingsContain("firefoxUpdates=false"));
+        press(Qt::Key_Left);
+        closeWithEscape();
+        goTo("app-Web");
+        press(Qt::Key_Return);
+        QTest::qWait(300);
+        QCOMPARE(asked().count("firefox-check"), 2);
+        closeWithEscape();
+        singleton("Prefs")->setProperty("firefoxUpdates", true);
+        // Nothing is left to install, as for the tests after this.
+        QVERIFY(QMetaObject::invokeMethod(updater, "check"));
+        QTRY_COMPARE(updater->property("state").toString(), "current");
         qunsetenv("ALBATROSS_UPDATER");
     }
 
@@ -7223,6 +7457,13 @@ private slots:
         clickItem("key-back");
         clickItem("loginKeyboardButton");
         QVERIFY(!visible("loginKeyboard"));
+        // A press beside it puts it away.
+        clickItem("loginKeyboardButton");
+        QVERIFY(visible("loginKeyboard"));
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, QPoint(40, 40));
+        QTest::qWait(100);
+        QVERIFY(!visible("loginKeyboard"));
+        QCOMPARE(focused(), "loginPassword");
 
         // With the arrows: left of the password is the button.
         press(Qt::Key_Left);
@@ -7297,12 +7538,15 @@ private slots:
         };
 
         clickApp("app-Settings");
-        QTRY_VERIFY(find("topic-Profile") && visible("changePicture"));
+        // Settings opens on About, which comes before Profile.
+        QTRY_VERIFY(find("topic-Profile") && visible("computerBlock"));
+        clickItem("topic-Profile");
+        QTRY_VERIFY(visible("changePicture"));
         press(Qt::Key_Right);
         press(Qt::Key_Down);
         press(Qt::Key_Down);
         QCOMPARE(focused(), "phoneCode");
-        QCOMPARE(find("phoneCode")->property("text").toString(), "Add a phone code");
+        QCOMPARE(find("phoneCode")->property("text").toString(), "Set up");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "codePassword");
         screenshot("code-password");
@@ -7337,7 +7581,7 @@ private slots:
         QVERIFY(visible("codeWritten"));
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "phoneCode");
-        QCOMPARE(find("phoneCode")->property("text").toString(), "Remove the phone code");
+        QCOMPARE(find("phoneCode")->property("text").toString(), "Remove");
         screenshot("code-on");
 
         // Taking it away asks for a code too.
@@ -7618,39 +7862,92 @@ private slots:
         QVERIFY(profiles.logIn(profiles.list().first().toMap().value("id").toString(), "secret"));
 
         clickApp("app-Settings");
-        QTRY_VERIFY(find("topic-Profile") && visible("changePicture"));
+        // Settings opens on About, which comes before Profile.
+        QTRY_VERIFY(find("topic-Profile") && visible("computerBlock"));
+        clickItem("topic-Profile");
+        QTRY_VERIFY(visible("changePicture"));
         QTRY_VERIFY(visible("profileBlock"));
         QCOMPARE(text("profileCount"), "1 of 5 profiles.");
         QVERIFY(!visible("ownerOnly"));
         QVERIFY(find("profileEntry-Ada"));
 
+        const auto encryptionOf = [&profiles](const QString &name) {
+            const QVariantList all = profiles.list();
+            for (const QVariant &profile : all) {
+                if (profile.toMap().value("name").toString() == name)
+                    return profile.toMap().value("encryption").toString();
+            }
+            return QString();
+        };
+
         // From the password button down to the button, past one's own row, which
-        // cannot be pressed. The fields are in a window that it opens.
+        // can be pressed to encrypt it. The fields are in a window that it opens.
         QVERIFY(!visible("newName"));
+        QCOMPARE(text("encryption-Ada"), "Not encrypted");
         press(Qt::Key_Right);
         press(Qt::Key_Down);
         press(Qt::Key_Down);
         press(Qt::Key_Down);
+        QCOMPARE(focused(), "profileEntry-Ada");
+        press(Qt::Key_Down);
         QTRY_COMPARE(focused(), "addProfile");
         press(Qt::Key_Return);
+
+        // First the name and what the profile may do, as four boxes. Kiosk is not
+        // there yet and cannot be chosen.
         QTRY_COMPARE(focused(), "newName");
         type("Ben");
         press(Qt::Key_Down);
+        QCOMPARE(focused(), "role-owner");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "role-restricted");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "role-kiosk");
+        press(Qt::Key_Return);
+        QCOMPARE(focused(), "role-kiosk");
+        QCOMPARE(find("addProfileSheet")->property("role").toString(), QString());
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "role-user");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "nextProfile");
+        QTest::qWait(300);
+        screenshot("profile-add");
+        // Then its password, and encryption, which is ticked from the start.
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "newPassword");
         type("hidden");
         press(Qt::Key_Down);
-        type("hidden");
+        type("other");
         press(Qt::Key_Down);
+        QCOMPARE(focused(), "encryptNew");
+        QVERIFY(find("encryptNew")->property("checked").toBool());
+        screenshot("profile-add-password");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "toOwner");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("addProfileProblem"), "The two passwords are not the same.");
+        clearText("repeatedPassword");
+        QVERIFY(QMetaObject::invokeMethod(find("repeatedPassword"), "forceActiveFocus"));
+        type("hidden");
+        press(Qt::Key_Return);
+        // Last, the owner's password.
+        QTRY_COMPARE(focused(), "ownerPassword");
+        QCOMPARE(text("addProfileSummary"),
+                 "Ben is added as a User. The profile is encrypted the first time Ben signs in.");
         type("wrong");
         press(Qt::Key_Return);
         QTRY_COMPARE(text("addProfileProblem"), "That is not the password of Ada.");
         QCOMPARE(profiles.list().size(), 1);
-        clearText("ownerPassword");
+        QTRY_COMPARE(focused(), "ownerPassword");
         type("secret");
-        screenshot("profile-add");
+        screenshot("profile-add-owner");
         press(Qt::Key_Return);
         QTRY_COMPARE(text("addProfileResult"), "Ben is added.");
         QTRY_COMPARE(text("profileCount"), "2 of 5 profiles.");
         QVERIFY(find("profileEntry-Ben"));
+        QCOMPARE(roleOf(profiles, "Ben"), "user");
+        QCOMPARE(encryptionOf("Ben"), "pending");
+        QTRY_COMPARE(text("encryption-Ben"), "Encrypted at the next sign-in");
         QVERIFY(!visible("addProfileProblem"));
 
         QVERIFY(!visible("newName"));
@@ -7663,53 +7960,155 @@ private slots:
         QTRY_COMPARE(focused(), "newName");
         type("Fay");
         press(Qt::Key_Down);
-        type("hidden");
-        press(Qt::Key_Down);
-        type("hidden");
-        press(Qt::Key_Down);
-        type("secret");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "nextProfile");
         press(Qt::Key_Return);
         QTRY_VERIFY(text("addProfileProblem").contains("5 profiles"));
         QCOMPARE(profiles.list().size(), 5);
         press(Qt::Key_Escape);
 
-        // Another profile is pressed to choose what it may do.
+        // Another profile is pressed to choose what it may do, and the password is
+        // asked for after Save.
         clickItem("profileEntry-Ben");
         QTRY_VERIFY(visible("profileSheet"));
-        QCOMPARE(focused(), "role-user");
+        QTRY_COMPARE(focused(), "role-user");
+        QVERIFY(!visible("approvePassword"));
+        press(Qt::Key_Left);
         press(Qt::Key_Down);
         QCOMPARE(focused(), "role-restricted");
         press(Qt::Key_Return);
         press(Qt::Key_Down);
+        QCOMPARE(focused(), "encryptProfile");
+        QVERIFY(find("encryptProfile")->property("checked").toBool());
+        QTest::qWait(300);
+        screenshot("profile-role");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "saveRole");
+        press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "approvePassword");
+        QCOMPARE(text("profileSummary"), "Ben becomes a Restricted user.");
         type("wrong");
         press(Qt::Key_Return);
         QTRY_COMPARE(text("profileProblem"), "Wrong password.");
         QCOMPARE(roleOf(profiles, "Ben"), "user");
-        clearText("approvePassword");
+        QTRY_COMPARE(focused(), "approvePassword");
         type("secret");
-        screenshot("profile-role");
+        screenshot("profile-role-password");
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("profileSheet"));
         QCOMPARE(roleOf(profiles, "Ben"), "restricted");
         QTRY_COMPARE(focused(), "profileEntry-Ben");
 
-        // Removing asks once more, and takes the folder of the profile too.
+        // Not encrypted after all, before it was done.
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "role-restricted");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "encryptProfile");
+        press(Qt::Key_Return);
+        QVERIFY(!find("encryptProfile")->property("checked").toBool());
+        clickItem("saveRole");
+        QTRY_COMPARE(focused(), "approvePassword");
+        QCOMPARE(text("profileSummary"), "Ben's profile is not encrypted after all.");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("profileSheet"));
+        QCOMPARE(encryptionOf("Ben"), QString());
+        QTRY_COMPARE(text("encryption-Ben"), "Not encrypted");
+
+        // An owner gives another profile a new password: the new one twice, then
+        // the owner's own.
+        clickItem("profileEntry-Ben");
+        QTRY_VERIFY(visible("profileSheet"));
+        clickItem("resetProfilePassword");
+        QTRY_COMPARE(focused(), "resetPassword");
+        QVERIFY(!visible("resetWarning"));
+        type("fresh");
+        press(Qt::Key_Down);
+        type("fresh");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "approvePassword");
+        QCOMPARE(text("profileSummary"), "Ben gets a new password.");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("profileSheet"));
+
+        // One's own profile: only encrypting, with one's own password. It is done
+        // at the next sign-in, and then cannot be undone.
+        clickItem("profileEntry-Ada");
+        QTRY_COMPARE(focused(), "encryptProfile");
+        QVERIFY(!visible("role-owner") && !visible("removeProfile"));
+        press(Qt::Key_Return);
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "approvePassword");
+        QCOMPARE(text("profileSummary"), "Your profile is encrypted the next time you sign in.");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("profileSheet"));
+        QCOMPARE(encryptionOf("Ada"), "pending");
+        const QString ada = idOf(profiles, "Ada");
+        profiles.logOut();
+        QVERIFY(profiles.logIn(ada, "secret"));
+        QCOMPARE(encryptionOf("Ada"), "on");
+        QCOMPARE(profiles.setEncryption(ada, false, "secret"), "Encryption cannot be turned off.");
+
+        // Ben signs in with the new password. Once encrypted, a new password from an
+        // owner cannot open the files: they go, and the profile starts over.
+        const QString benId = idOf(profiles, "Ben");
+        QCOMPARE(profiles.setEncryption(benId, true, "secret"), QString());
+        profiles.logOut();
+        QVERIFY(profiles.logIn(benId, "fresh"));
+        QCOMPARE(encryptionOf("Ben"), "on");
+        QVERIFY(QDir().mkpath(Profiles::homeOf(benId) + "/Albatross"));
+        profiles.logOut();
+        QVERIFY(profiles.logIn(ada, "secret"));
+        // Settings again, to read the profiles anew.
+        closeWithEscape();
+        clickApp("app-Settings");
+        QTRY_VERIFY(find("topic-Profile"));
+        clickItem("topic-Profile");
+        QTRY_COMPARE(text("encryption-Ben"), "Encrypted");
+        // Further down than the screen reaches: the keyboard brings it into view.
+        QVERIFY(QMetaObject::invokeMethod(find("profileEntry-Ben"), "forceActiveFocus"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("profileSheet"));
+        clickItem("resetProfilePassword");
+        QTRY_COMPARE(focused(), "resetPassword");
+        QVERIFY(visible("resetWarning"));
+        type("again");
+        press(Qt::Key_Down);
+        type("again");
+        QTest::qWait(300);
+        screenshot("profile-reset");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "approvePassword");
+        QCOMPARE(text("profileSummary"),
+                 "Ben gets a new password. Ben's files are removed, and the profile starts over empty.");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("profileSheet"));
+        QCOMPARE(encryptionOf("Ben"), "pending");
+        QVERIFY(!QDir(Profiles::homeOf(benId) + "/Albatross").exists());
+
+        // Removing asks once more, then for the password, and takes the folder of
+        // the profile too.
         const QString ben = idOf(profiles, "Ben");
         const QString benHome = Profiles::homeOf(ben);
         QVERIFY(QDir().mkpath(benHome + "/Albatross"));
-        press(Qt::Key_Return);
+        clickItem("profileEntry-Ben");
         QTRY_VERIFY(visible("profileSheet"));
         clickItem("removeProfile");
         QTRY_COMPARE(focused(), "keepProfile");
         QVERIFY(visible("removeWarning"));
         screenshot("profile-remove");
         clickItem("removeForGood");
+        QTRY_COMPARE(focused(), "approvePassword");
+        QCOMPARE(text("profileSummary"), "Ben is removed, with all of its files.");
+        press(Qt::Key_Return);
         QTRY_COMPARE(text("profileProblem"), "Wrong password."); // None was typed.
         QCOMPARE(profiles.list().size(), 5);
-        QVERIFY(QMetaObject::invokeMethod(find("approvePassword"), "forceActiveFocus"));
         type("secret");
-        clickItem("removeForGood");
+        clickItem("confirmProfile");
         QTRY_VERIFY(!visible("profileSheet"));
         QCOMPARE(profiles.list().size(), 4);
         QVERIFY(!QDir(benHome).exists());
@@ -7733,7 +8132,10 @@ private slots:
         QVERIFY(profiles.logIn(profiles.list().first().toMap().value("id").toString(), "secret"));
 
         clickApp("app-Settings");
-        QTRY_VERIFY(find("topic-Profile") && visible("changePicture"));
+        // Settings opens on About, which comes before Profile.
+        QTRY_VERIFY(find("topic-Profile") && visible("computerBlock"));
+        clickItem("topic-Profile");
+        QTRY_VERIFY(visible("changePicture"));
         // Logging out is done with the power button, not here.
         QVERIFY(!find("logOut"));
         QVERIFY(visible("ownBlock") && visible("profileBlock"));
@@ -8027,6 +8429,7 @@ private slots:
         screenshot("settings");
         clickItem("topic-Appearance"); // Settings opens on About.
         clickItem("choice-night");
+        clickItem("topic-Time and Date");
         clickItem("choice-false"); // 12-hour clock.
         press(Qt::Key_Left);
         QVERIFY(settingsContain("wallpaper=night"));
@@ -8078,6 +8481,140 @@ private slots:
         }
         closeWithEscape();
         qunsetenv("ALBATROSS_LABWC");
+    }
+
+    // Under Time and Date the zone is chosen and the clock set, only by pressing. It is
+    // asked of timedatectl, here a program of the tests' own that keeps what it is
+    // told, and refuses everything when there is a file "refuse".
+    void settingsSetTheTimeZoneAndTheClock()
+    {
+        const QString base = m_home.path() + "/timedatectl";
+        QVERIFY(QDir().mkpath(base));
+        const auto keep = [&base](const char *name, const QByteArray &content) {
+            QFile file(base + "/" + name);
+            return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+        };
+        QVERIFY(keep("zone", "Europe/Stockholm\n"));
+        QVERIFY(keep("ntp", "yes\n"));
+        QFile script(base + "/timedatectl");
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\n"
+                     "here='" + base.toUtf8() + "'\n"
+                     "[ \"$1\" = --no-ask-password ] || exit 1\n"
+                     "shift\n"
+                     "echo \"$*\" >> \"$here/log\"\n"
+                     "[ \"$1\" != show ] && [ -e \"$here/refuse\" ] && exit 1\n"
+                     "case $1 in\n"
+                     "show) echo \"Timezone=$(cat \"$here/zone\")\"; echo \"NTP=$(cat \"$here/ntp\")\" ;;\n"
+                     "set-timezone) echo \"$2\" > \"$here/zone\" ;;\n"
+                     "set-ntp) if [ \"$2\" = true ]; then echo yes; else echo no; fi > \"$here/ntp\" ;;\n"
+                     "set-time) grep -qx no \"$here/ntp\" ;;\n"
+                     "*) exit 1 ;;\n"
+                     "esac\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_TIMEDATECTL", script.fileName().toLocal8Bit());
+        const auto log = [&base] {
+            QFile file(base + "/log");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        QObject *zones = singleton("TimeZones");
+
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Time and Date");
+        QTRY_COMPARE(text("timeZoneName"), "Stockholm, Sweden");
+        QVERIFY(zones->property("automatic").toBool());
+        QVERIFY(!visible("setTimeButton"));
+        screenshot("settings-time-zone");
+
+        // The list opens at the place in use. Down and Enter choose the next.
+        clickItem("chooseTimeZone");
+        QTRY_COMPARE(focused(), "zone-Europe/Stockholm");
+        QObject *list = find("timeZoneList");
+        const auto current = [list] {
+            return list->property("currentItem").value<QObject *>()->property("zone").toString();
+        };
+        QCOMPARE(current(), "Europe/Stockholm");
+        QVERIFY(find("region-Europe")->property("checked").toBool());
+        screenshot("time-zone-sheet");
+        press(Qt::Key_Down);
+        const QString next = current();
+        QVERIFY(next.startsWith("Europe/") && next != "Europe/Stockholm");
+        press(Qt::Key_Return);
+        QVERIFY(!visible("timeZoneSheet"));
+        QTRY_COMPARE(zones->property("zone").toString(), next);
+        QVERIFY(log().contains("set-timezone " + next));
+        QCOMPARE(focused(), "chooseTimeZone");
+
+        // Right goes to the next part of the world, and a place there is pressed.
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "zone-" + next);
+        press(Qt::Key_Right);
+        press(Qt::Key_Right);
+        QVERIFY(find("region-America")->property("checked").toBool());
+        const QString american = current();
+        QVERIFY(american.startsWith("America/"));
+        clickVisible(qPrintable("zone-" + american));
+        QTRY_COMPARE(zones->property("zone").toString(), american);
+        // Closed without a choice, nothing changes.
+        clickItem("chooseTimeZone");
+        press(Qt::Key_Down);
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("timeZoneSheet"));
+        QTest::qWait(300);
+        QCOMPARE(zones->property("zone").toString(), american);
+
+        // Turned off, the clock is set by hand, with the buttons and the keys.
+        QTRY_VERIFY(!zones->property("busy").toBool());
+        clickItem("toggle-automaticTime");
+        QTRY_VERIFY(!zones->property("automatic").toBool());
+        QVERIFY(log().contains("set-ntp false"));
+        QTRY_VERIFY(visible("setTimeButton"));
+        clickItem("setTimeButton");
+        QCOMPARE(focused(), "step-day");
+        QObject *sheet = find("timeSetSheet");
+        sheet->setProperty("year", 2027);
+        sheet->setProperty("month", 1);
+        sheet->setProperty("day", 31);
+        sheet->setProperty("hour", 23);
+        sheet->setProperty("minute", 0);
+        screenshot("time-set-sheet");
+        // February has fewer days.
+        clickItem("up-month");
+        QCOMPARE(sheet->property("day").toInt(), 28);
+        QCOMPARE(focused(), "step-month");
+        press(Qt::Key_Left);
+        press(Qt::Key_Up); // Round to the 1st.
+        for (int i = 0; i < 4; ++i)
+            press(Qt::Key_Right);
+        QCOMPARE(focused(), "step-minute");
+        press(Qt::Key_Down); // Round to 59.
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "setTime");
+        press(Qt::Key_Return);
+        QVERIFY(!visible("timeSetSheet"));
+        QTRY_VERIFY(log().contains("set-time 2027-02-01 23:59:00"));
+        QCOMPARE(focused(), "setTimeButton");
+        QVERIFY(text("timeProblem").isEmpty());
+
+        // What the computer refuses is told, and nothing is shown as changed.
+        // The switch waits while the computer is being asked.
+        QTRY_VERIFY(!zones->property("busy").toBool());
+        QVERIFY(keep("refuse", ""));
+        clickItem("toggle-automaticTime");
+        QTRY_VERIFY(!text("timeProblem").isEmpty());
+        QVERIFY(!zones->property("automatic").toBool());
+        QVERIFY(QFile::remove(base + "/refuse"));
+        QTRY_VERIFY(!zones->property("busy").toBool());
+        clickItem("toggle-automaticTime");
+        QTRY_VERIFY(zones->property("automatic").toBool());
+        QVERIFY(text("timeProblem").isEmpty());
+        QVERIFY(!visible("setTimeButton"));
+
+        closeWithEscape();
+        qunsetenv("ALBATROSS_TIMEDATECTL");
+        QVERIFY(QMetaObject::invokeMethod(zones, "refresh"));
     }
 
     void addressBarTellsAddressesFromSearches_data()
@@ -8213,12 +8750,13 @@ private slots:
         clickItem("key-p");
         QCOMPARE(text("searchInput"), "App");
         screenshot("keyboard");
-        clickItem("key-close");
+        // A press beside it closes the search, and the keyboard with it.
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, QPoint(40, 300));
+        QTest::qWait(200);
         QVERIFY(!visible("screenKeyboard"));
-        QCOMPARE(focused(), "searchInput");
+        QVERIFY(!visible("searchInput"));
 
         // With the arrows or a gamepad: down past the results to the button.
-        press(Qt::Key_Escape);
         press(Qt::Key_Space);
         press(Qt::Key_Down);
         QCOMPARE(focused(), "keyboardButton");
@@ -8247,7 +8785,6 @@ private slots:
                 <= find("screenKeyboard")->property("y").toReal());
         screenshot("keyboard-arrows");
         press(Qt::Key_Up);
-        press(Qt::Key_Up);
         QCOMPARE(focused(), "searchInput");
         QVERIFY(find("result-0")->property("selected").toBool());
         press(Qt::Key_Escape);
@@ -8272,6 +8809,195 @@ private slots:
         QTest::qWait(300);
         QCOMPARE(centreOf("app-Settings"), settingsBefore);
         qunsetenv("ALBATROSS_LABWC");
+    }
+
+    // Auto on the keyboard on the screen makes it come by itself where there is
+    // something to write, also in other programs. Close is in the corner, signs
+    // are behind "?123", and a field for numbers gets only those.
+    void theKeyboardComesByItselfWithAuto()
+    {
+        QObject *prefs = singleton("Prefs");
+        auto *typing = m_engine.singletonInstance<Typing *>("Albatross", "Typing");
+        backHome();
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Controls");
+        clickItem("toggle-screenKeyboard");
+        closeWithEscape();
+        backHome();
+        dismissNotices();
+
+        // Three rows of letters, and a row with Space and Auto. The numbers are
+        // to the right. Nothing closes it but a press beside it.
+        press(Qt::Key_Space);
+        clickItem("keyboardButton");
+        QVERIFY(visible("screenKeyboard"));
+        QObject *board = find("screenKeyboard");
+        QVERIFY(board->property("height").toReal() < 260);
+        QVERIFY(!find("key-close"));
+        QVERIFY(!visible("keyboardAuto"));
+        QCOMPARE(centreOf("key-auto").y(), centreOf("key-space").y());
+        QVERIFY(centreOf("key-auto").x() > centreOf("key-space").x());
+        QVERIFY(centreOf("key-a").y() > centreOf("key-q").y());
+        QVERIFY(centreOf("key-shift").y() > centreOf("key-a").y());
+        QVERIFY(centreOf("key-space").y() > centreOf("key-shift").y());
+        QCOMPARE(centreOf("key-1").y(), centreOf("key-q").y());
+        QVERIFY(centreOf("key-1").x() > centreOf("key-back").x());
+        QCOMPARE(centreOf("key-0").y(), centreOf("key-space").y());
+        clickItem("key-1");
+        clickItem("key-0");
+        QCOMPARE(text("searchInput"), "10");
+        clickItem("key-back");
+        clickItem("key-back");
+
+        // On a screen higher than wide, the numbers are a row above the letters,
+        // and Auto is in the corner.
+        board->setProperty("upright", true);
+        QTest::qWait(100); // The rows are laid out again.
+        QVERIFY(visible("keyboardAuto"));
+        QVERIFY(!find("key-auto"));
+        QVERIFY(centreOf("key-1").y() < centreOf("key-q").y());
+        QVERIFY(centreOf("keyboardAuto").y() < centreOf("key-1").y());
+        screenshot("keyboard-upright");
+        board->setProperty("upright", false);
+        QTest::qWait(100); // The rows are laid out again.
+        QVERIFY(find("key-auto"));
+
+        // Signs, and back to the letters.
+        clickItem("key-signs");
+        QVERIFY(!find("key-q"));
+        clickItem("key-@");
+        clickItem("key-?");
+        clickItem("key-letters");
+        clickItem("key-a");
+        QCOMPARE(text("searchInput"), "@?a");
+        QCOMPARE(focused(), "searchInput");
+
+        // Auto says what it does.
+        QVERIFY(!prefs->property("autoKeyboard").toBool());
+        QVERIFY(!typing->outside());
+        clickItem("key-auto");
+        QVERIFY(prefs->property("autoKeyboard").toBool());
+        QVERIFY(typing->outside());
+        QTRY_VERIFY(text("noticeCardText").contains("by itself"));
+        screenshot("keyboard-auto");
+        dismissNotices();
+
+        // Now the search has it at once.
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("screenKeyboard"));
+        press(Qt::Key_Space);
+        QVERIFY(visible("screenKeyboard"));
+        QCOMPARE(focused(), "searchInput");
+        press(Qt::Key_Escape);
+
+        // In an app, when a field gets the keys.
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        QVERIFY(!find("autoKeyboard"));
+        clickItem("topic-Emails");
+        QTRY_VERIFY(isShown("signatureText"));
+        find("signatureText")->setProperty("text", "");
+        clickItem("signatureText");
+        QTRY_VERIFY(find("autoKeyboard"));
+        QCOMPARE(find("autoKeyboard")->property("kind").toString(), "letters");
+        QCOMPARE(focused(), "signatureText");
+        clickVisible("key-shift");
+        clickVisible("key-h");
+        clickVisible("key-i");
+        clickVisible("key-enter");
+        clickVisible("key-j");
+        clickVisible("key-back");
+        clickVisible("key-o");
+        QCOMPARE(text("signatureText"), "Hi\no");
+        QCOMPARE(focused(), "signatureText");
+        screenshot("keyboard-auto-app");
+
+        // A press beside it puts it away, and one on the field brings it back.
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(m_window->width() - 40, m_window->height() - 40));
+        QTRY_VERIFY(!find("autoKeyboard"));
+        QCOMPARE(focused(), "signatureText");
+        type("k");
+        QVERIFY(!find("autoKeyboard"));
+        QCOMPARE(text("signatureText"), "Hi\nok");
+        clickItem("signatureText");
+        QTRY_VERIFY(find("autoKeyboard"));
+        find("signatureText")->setProperty("text", "");
+
+        // A field for numbers gets a small keyboard with only those.
+        QQmlComponent component(&m_engine);
+        component.setData("import QtQuick\n"
+                          "TextInput { objectName: \"numberField\"; width: 200; height: 40;"
+                          " inputMethodHints: Qt.ImhDigitsOnly }", QUrl());
+        auto *numbers = qobject_cast<QQuickItem *>(component.create());
+        QVERIFY(numbers);
+        numbers->setParentItem(m_window->contentItem());
+        numbers->forceActiveFocus();
+        QTRY_VERIFY(find("autoKeyboard"));
+        QTest::qWait(100); // Laid out.
+        QObject *pad = find("autoKeyboard");
+        QCOMPARE(pad->property("kind").toString(), "digits");
+        QVERIFY(pad->property("width").toReal() < 400);
+        QVERIFY(!visibleItem(m_window->contentItem(), "key-a"));
+        QVERIFY(visibleItem(m_window->contentItem(), "keyboardAuto"));
+        clickVisible("key-4");
+        clickVisible("key-2");
+        clickVisible("key-0");
+        clickVisible("key-back");
+        QCOMPARE(numbers->property("text").toString(), "42");
+        // The field is high up, so the keyboard is at the bottom.
+        QVERIFY(centreOf("autoKeyboard").y() > m_window->height() / 2);
+        screenshot("keyboard-numbers");
+        // Low down, it is at the top instead.
+        numbers->setY(m_window->height() - 50);
+        QTRY_VERIFY(centreOf("autoKeyboard").y() < m_window->height() / 2);
+        delete numbers;
+        QTRY_VERIFY(!find("autoKeyboard"));
+
+        // Another program that waits for writing gets it in a window of its own.
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        QObject *shelf = find("keyboardWindow");
+        QVERIFY(shelf);
+        others->update(951, "browser", "Browser", true);
+        QTRY_VERIFY(others->inFront());
+        QVERIFY(!shelf->property("visible").toBool());
+        typing->setOutsideKind("letters");
+        QTRY_VERIFY(shelf->property("visible").toBool());
+        QObject *outside = find("keyboardOutside");
+        screenshot("keyboard-outside", qobject_cast<QQuickWindow *>(shelf));
+        QSignalSpy typed(typing, &Typing::typedOutside);
+        QSignalSpy erased(typing, &Typing::erasedOutside);
+        QSignalSpy entered(typing, &Typing::enteredOutside);
+        const auto pressOutside = [outside](const char *key) {
+            const QVariant entry = QVariantMap{{"key", key}, {"label", key}, {"units", 1}};
+            QVERIFY(QMetaObject::invokeMethod(outside, "press", Q_ARG(QVariant, entry)));
+        };
+        pressOutside("a");
+        pressOutside("back");
+        pressOutside("enter");
+        QCOMPARE(typed.size(), 1);
+        QCOMPARE(typed.first().first().toString(), "a");
+        QCOMPARE(erased.size(), 1);
+        QCOMPARE(entered.size(), 1);
+        typing->setOutsideKind("phone");
+        QCOMPARE(outside->property("kind").toString(), "phone");
+        // A press in the program beside the field: it waits no longer.
+        typing->setOutsideKind("");
+        QVERIFY(!shelf->property("visible").toBool());
+        others->remove(951);
+        QTRY_VERIFY(!others->inFront());
+
+        // Auto off, and the keyboard on the screen off. The one over the other
+        // program is gone with it.
+        QVERIFY(!find("keyboardOutside"));
+        QVERIFY(QMetaObject::invokeMethod(find("screenKeyboard"), "toggleAuto"));
+        QVERIFY(!prefs->property("autoKeyboard").toBool());
+        QVERIFY(!typing->outside());
+        clickItem("topic-Controls");
+        clickItem("toggle-screenKeyboard");
+        closeWithEscape();
+        backHome();
     }
 
     void aTopicOfSettingsIsReachedFromTheSearch()

@@ -22,6 +22,18 @@ FocusScope {
         page.contentY = 0
         if (topic === "Diggy")
             Storage.refresh()
+        else if (topic === "Time and Date")
+            TimeZones.refresh()
+    }
+
+    // The clocks of Albatross follow a new time zone at once.
+    Connections {
+        target: TimeZones
+
+        function onChanged() {
+            Date.timeZoneUpdated()
+            timePage.now = new Date()
+        }
     }
 
     signal homeClicked()
@@ -83,7 +95,7 @@ FocusScope {
             const found = titled(pages, title)
             if (!found)
                 return
-            const top = found.mapToItem(pages, 0, 0).y - 8
+            const top = found.mapToItem(page.contentItem, 0, 0).y - 8 - page.padding
             page.contentY = Math.max(0, Math.min(top, page.contentHeight - page.height))
             blockShown = true
         })
@@ -253,29 +265,72 @@ FocusScope {
             parentItem = parentItem.parent
         if (!parentItem)
             return
-        const top = focusItem.mapToItem(pages, 0, 0).y
+        // With room around it, as the page has at the top.
+        const top = focusItem.mapToItem(page.contentItem, 0, 0).y - page.padding
+        const bottom = top + focusItem.height + 2 * page.padding
         if (top < page.contentY)
-            page.contentY = top
-        else if (top + focusItem.height > page.contentY + page.height)
-            page.contentY = top + focusItem.height - page.height
+            page.contentY = Math.max(0, top)
+        else if (bottom > page.contentY + page.height)
+            page.contentY = bottom - page.height
     }
 
     Flickable {
         id: page
 
+        // The room around the page, which the banner of About goes over.
+        readonly property int padding: 24
+
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
         anchors.left: sidebar.right
         anchors.right: parent.right
-        anchors.margins: 24
-        contentHeight: pages.height
+        contentWidth: width
+        contentHeight: pages.y + pages.height + padding
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+
+        // About begins with the aurora, from edge to edge, with the bird and the name
+        // on it. It moves with the page.
+        Item {
+            id: aboutBanner
+
+            objectName: "aboutBanner"
+            visible: settings.topic === "About"
+            width: page.width
+            height: Math.round(Math.max(170, Math.min(260, width * 0.24)))
+            clip: true
+
+            Image {
+                anchors.fill: parent
+                source: "images/background-aurora.jpg"
+                sourceSize.width: 1360
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+            }
+            // Darker, so that the name stands out.
+            Rectangle {
+                anchors.fill: parent
+                color: "#4d000000"
+            }
+            Image {
+                objectName: "aboutLogo"
+                anchors.centerIn: parent
+                width: Math.min(320, parent.width * 0.48)
+                height: width * 180 / 699
+                source: "images/logo-white.svg"
+                sourceSize: Qt.size(2 * width, 2 * height)
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+            }
+        }
 
         Item {
             id: pages
 
-            width: Math.min(640, parent.width)
+            x: page.padding
+            y: settings.topic === "About" ? aboutBanner.height + page.padding : page.padding
+            // About has two cards side by side, and room for them.
+            width: Math.min(settings.topic === "About" ? 1000 : 640, page.width - 2 * page.padding)
             height: childrenRect.height
 
             // Down and Right go to the next choice on the page, and Up back. What a
@@ -348,21 +403,6 @@ FocusScope {
                 }
                 SettingsBlock {
                     width: parent.width
-                    title: "Clock"
-                    icon: "images/apps/clock.svg"
-
-                    Options {
-                        width: parent.width
-                        value: Prefs.clock24
-                        choices: [
-                            { label: "24-hour", value: true },
-                            { label: "12-hour", value: false }
-                        ]
-                        onChosen: value => Prefs.clock24 = value
-                    }
-                }
-                SettingsBlock {
-                    width: parent.width
                     title: "Home screen"
                     icon: "images/settings/home.svg"
                     visible: Prefs.iconPlaces !== "{}"
@@ -424,7 +464,9 @@ FocusScope {
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "A button for it shows by the albatross when you search."
+                        text: "A button for it shows by the albatross when you search. Turn on Auto "
+                              + "on the keyboard, and it comes up by itself when there is something "
+                              + "to write, in the browser too."
                         color: Theme.muted
                         font.pixelSize: 15
                     }
@@ -440,6 +482,125 @@ FocusScope {
                         wrapMode: Text.Wrap
                         text: "The sign-in screen keeps the keyboard that the computer was set up with."
                         color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+            }
+
+            // The same for every profile on the computer.
+            Column {
+                id: timePage
+
+                property date now: new Date()
+
+                width: parent.width
+                spacing: 16
+                visible: settings.topic === "Time and Date"
+
+                Timer {
+                    interval: 2000
+                    running: timePage.visible
+                    repeat: true
+                    onTriggered: timePage.now = new Date()
+                }
+
+                SettingsBlock {
+                    width: parent.width
+                    title: "Time zone"
+                    icon: "images/settings/time-and-date.svg"
+
+                    Text {
+                        objectName: "timeZoneName"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        text: TimeZones.placeName(TimeZones.zone)
+                        color: Theme.text
+                        font.pixelSize: 20
+                        font.bold: true
+                    }
+                    Text {
+                        objectName: "timeNow"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "It is " + (Prefs.clock24 ? Qt.formatTime(timePage.now, "HH:mm")
+                                                        : Qt.formatTime(timePage.now, "h:mm AP"))
+                              + " on " + timePage.now.toLocaleDateString(Qt.locale("en_GB"),
+                                                                         "dddd d MMMM yyyy") + "."
+                        color: Theme.label
+                        font.pixelSize: 17
+                    }
+                    BarButton {
+                        id: chooseZoneButton
+
+                        objectName: "chooseTimeZone"
+                        enabled: TimeZones.available
+                        text: "Choose another time zone…"
+                        onClicked: timeZoneSheet.begin()
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        visible: !TimeZones.available
+                        text: "This works in the installed Albatross."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+                SettingsBlock {
+                    width: parent.width
+                    title: "Clock"
+                    icon: "images/apps/clock.svg"
+
+                    Options {
+                        width: parent.width
+                        value: Prefs.clock24
+                        choices: [
+                            { label: "24-hour", value: true },
+                            { label: "12-hour", value: false }
+                        ]
+                        onChosen: value => Prefs.clock24 = value
+                    }
+                    Toggle {
+                        id: automaticTime
+
+                        objectName: "toggle-automaticTime"
+                        width: parent.width
+                        text: "Set the time by itself"
+                        checked: TimeZones.automatic
+                        onToggled: {
+                            if (TimeZones.available && !TimeZones.busy)
+                                TimeZones.setAutomatic(!TimeZones.automatic)
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: TimeZones.automatic
+                              ? "The computer asks a clock on the internet for the right time now and "
+                                + "then. Only the time is asked for. That clock is Debian's, and it sees "
+                                + "your network address."
+                              : "The clock goes on by itself, but nothing checks that it is right. Set "
+                                + "it here if it is wrong."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                    BarButton {
+                        id: setTimeButton
+
+                        objectName: "setTimeButton"
+                        visible: !TimeZones.automatic
+                        enabled: TimeZones.available
+                        text: "Set the date and time…"
+                        onClicked: timeSetSheet.begin()
+                    }
+                    Text {
+                        objectName: "timeProblem"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        visible: text !== ""
+                        text: TimeZones.problem
+                        color: Theme.danger
                         font.pixelSize: 15
                     }
                 }
@@ -600,6 +761,35 @@ FocusScope {
                         text: "Albatross is the system and its settings. Diggy is your documents and "
                               + "the other files in the Albatross folder. Apps are those installed from "
                               + "Flathub, with what they need."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+
+                    // The whole disk, for an owner. Each profile is encrypted on its
+                    // own under Profile.
+                    Rectangle {
+                        visible: account.owner
+                        width: parent.width
+                        height: 1
+                        color: Theme.line
+                    }
+                    Toggle {
+                        id: diskToggle
+
+                        objectName: "toggle-encryptStorage"
+                        visible: account.owner
+                        width: parent.width
+                        text: "Encrypt storage"
+                        checked: false
+                        onToggled: diskSheet.begin()
+                    }
+                    Text {
+                        visible: account.owner
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Not encrypted. Turn this on to encrypt everything on the computer, so "
+                              + "that nobody can read it without a password, also if it is stolen. "
+                              + "Each profile can also be encrypted on its own, under Profile."
                         color: Theme.muted
                         font.pixelSize: 15
                     }
@@ -831,119 +1021,264 @@ FocusScope {
             }
 
             // What may tell about itself in the corner: each email account and chat
-            // that is on, and the app stores.
+            // that is on, and the app stores, as one table. Above it, a notice
+            // shown as it comes.
             Column {
                 id: noticesPage
 
-                readonly property var chats: Chats.list.filter(entry => Prefs[entry.key])
+                readonly property var rows: Mails.list.map(entry => ({ app: "Emails", key: entry.key,
+                                                                         name: entry.name, icon: entry.icon }))
+                    .concat(Chats.list.filter(entry => Prefs[entry.key])
+                                      .map(entry => ({ app: "Squid", key: entry.key, name: entry.name,
+                                                       icon: entry.icon })))
+                    .concat(account.role === "restricted" ? []
+                            : [{ app: "Apps", key: "flathub", name: "Flathub", icon: "flathub.svg" },
+                               { app: "Apps", key: "debian", name: "Debian", icon: "debian.svg" }])
 
                 width: parent.width
                 spacing: 16
                 visible: settings.topic === "Notices"
 
-                Text {
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    text: "A notice comes for a moment in the corner of the screen. Press it to go "
-                          + "there. Ctrl and Enter does the same. Choose here what may show one."
-                    color: Theme.label
-                    font.pixelSize: 17
-                }
                 SettingsBlock {
+                    objectName: "noticesBlock"
                     width: parent.width
-                    title: "Emails"
-                    icon: "images/apps/email.svg"
+                    title: "Notices"
+                    icon: "images/settings/notices.svg"
 
-                    Repeater {
-                        model: Mails.list
+                    // A notice glides in over a picture of the screen, stays a while
+                    // and fades. Only while the page is shown: one small card moving
+                    // for less than a second, every five.
+                    Item {
+                        id: example
 
-                        delegate: Toggle {
-                            required property var modelData
+                        objectName: "noticeExample"
+                        width: parent.width
+                        height: Math.round(width * 315 / 900)
+                        clip: true
 
-                            objectName: "notice-" + modelData.key
-                            width: parent.width
-                            text: modelData.name
-                            icon: modelData.icon
-                            checked: Notices.allowed(modelData.key)
-                            onToggled: Notices.allow(modelData.key, !checked)
+                        Image {
+                            anchors.fill: parent
+                            source: "images/settings/notice-example.jpg"
+                            sourceSize.width: 900
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                        }
+                        Rectangle {
+                            id: exampleCard
+
+                            objectName: "noticeExampleCard"
+                            readonly property real scale: example.width / 900
+
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: 24 * scale
+                            width: 560 * scale
+                            height: exampleWords.height + 40 * scale
+                            radius: 18 * scale
+                            color: Theme.panel
+                            border.color: Theme.edge
+                            border.width: 1
+
+                            transform: Translate {
+                                id: exampleShift
+                            }
+
+                            Column {
+                                id: exampleWords
+
+                                x: 26 * exampleCard.scale
+                                y: 20 * exampleCard.scale
+                                width: parent.width - 2 * x
+                                spacing: 4 * exampleCard.scale
+
+                                Text {
+                                    text: "Keyboard"
+                                    color: Theme.text
+                                    font.pixelSize: Math.max(11, 26 * exampleCard.scale)
+                                    font.bold: true
+                                }
+                                Text {
+                                    width: parent.width
+                                    wrapMode: Text.Wrap
+                                    text: "It will now come up by itself when there is something to write."
+                                    color: Theme.label
+                                    font.pixelSize: Math.max(10, 22 * exampleCard.scale)
+                                }
+                            }
+                        }
+                        SequentialAnimation {
+                            running: noticesPage.visible && Qt.application.state === Qt.ApplicationActive
+                            loops: Animation.Infinite
+                            onRunningChanged: {
+                                if (!running) {
+                                    exampleCard.opacity = 1
+                                    exampleShift.x = 0
+                                }
+                            }
+
+                            PropertyAction {
+                                target: exampleCard
+                                property: "opacity"
+                                value: 0
+                            }
+                            PauseAnimation {
+                                duration: 600
+                            }
+                            ParallelAnimation {
+                                NumberAnimation {
+                                    target: exampleCard
+                                    property: "opacity"
+                                    to: 1
+                                    duration: 260
+                                    easing.type: Easing.OutQuad
+                                }
+                                NumberAnimation {
+                                    target: exampleShift
+                                    property: "x"
+                                    from: 40
+                                    to: 0
+                                    duration: 420
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+                            PauseAnimation {
+                                duration: 3200
+                            }
+                            NumberAnimation {
+                                target: exampleCard
+                                property: "opacity"
+                                to: 0
+                                duration: 300
+                            }
+                            PauseAnimation {
+                                duration: 600
+                            }
                         }
                     }
                     Text {
-                        objectName: "noticeMailHelp"
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: Mails.list.length === 0
-                              ? "No email yet. Add an account under Emails."
-                              : "Albatross looks for new mail every 5 minutes, also when Emails is "
-                                + "closed."
-                        color: Theme.muted
-                        font.pixelSize: 15
+                        text: "A notice comes for a moment in the corner of the screen."
+                        color: Theme.label
+                        font.pixelSize: 17
                     }
-                }
-                SettingsBlock {
-                    width: parent.width
-                    title: "Squid"
-                    icon: "images/apps/squid.svg"
 
+                    // The table: what it comes from, and whether it may show one.
+                    Row {
+                        visible: noticesPage.rows.length > 0
+                        width: parent.width
+                        spacing: 12
+
+                        Text {
+                            width: Math.round(parent.width * 0.3)
+                            text: "App"
+                            color: Theme.muted
+                            font.pixelSize: 15
+                            font.bold: true
+                        }
+                        Text {
+                            width: parent.width - x - 96
+                            text: "Name"
+                            color: Theme.muted
+                            font.pixelSize: 15
+                            font.bold: true
+                        }
+                        Text {
+                            width: 84
+                            horizontalAlignment: Text.AlignRight
+                            text: "On"
+                            color: Theme.muted
+                            font.pixelSize: 15
+                            font.bold: true
+                        }
+                    }
                     Repeater {
-                        model: noticesPage.chats
+                        model: noticesPage.rows
 
-                        delegate: Toggle {
+                        delegate: Rectangle {
+                            id: noticeRow
+
                             required property var modelData
+                            readonly property bool checked: Notices.allowed(modelData.key)
+
+                            function flip() {
+                                Notices.allow(modelData.key, !checked)
+                            }
 
                             objectName: "notice-" + modelData.key
                             width: parent.width
-                            text: modelData.name
-                            icon: modelData.icon
-                            checked: Notices.allowed(modelData.key)
-                            onToggled: Notices.allow(modelData.key, !checked)
-                        }
-                    }
-                    Text {
-                        objectName: "noticeChatHelp"
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: noticesPage.chats.length === 0
-                              ? "No chats yet. Add them under Squid."
-                              : Prefs.showUnread
-                                ? "A new message shows who it is from. Messages in a chat you have "
-                                  + "silenced in WhatsApp show nothing."
-                                : "Squid can only tell you about new messages while it is open. Turn "
-                                  + "on \"Show new messages on the home screen\" under Squid to hear "
-                                  + "about them all the time."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                }
-                SettingsBlock {
-                    width: parent.width
-                    visible: account.role !== "restricted"
-                    title: "Apps"
-                    icon: "images/apps/software.svg"
+                            height: 52
+                            radius: 10
+                            color: rowArea.containsMouse ? Theme.hover : Theme.panel
+                            border.color: activeFocus ? Theme.focus : Theme.line
+                            border.width: activeFocus ? 4 : 1
+                            activeFocusOnTab: true
 
-                    Toggle {
-                        objectName: "notice-flathub"
-                        width: parent.width
-                        text: "Apps from Flathub"
-                        icon: "flathub.svg"
-                        checked: Notices.allowed("flathub")
-                        onToggled: Notices.allow("flathub", !checked)
-                    }
-                    Toggle {
-                        objectName: "notice-debian"
-                        width: parent.width
-                        text: "Apps from Debian"
-                        icon: "debian.svg"
-                        checked: Notices.allowed("debian")
-                        onToggled: Notices.allow("debian", !checked)
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Says when an app is ready or removed. Press it to go to Apps. When "
-                              + "something goes wrong, you are always told."
-                        color: Theme.muted
-                        font.pixelSize: 15
+                            Keys.onPressed: event => {
+                                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                                        || event.key === Qt.Key_Space) {
+                                    if (!event.isAutoRepeat)
+                                        noticeRow.flip()
+                                    event.accepted = true
+                                }
+                            }
+
+                            Text {
+                                x: 12
+                                width: Math.round(parent.width * 0.3) - 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                elide: Text.ElideRight
+                                text: noticeRow.modelData.app
+                                color: Theme.label
+                                font.pixelSize: 16
+                            }
+                            ServiceIcon {
+                                id: rowIcon
+
+                                x: Math.round(parent.width * 0.3) + 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                icon: noticeRow.modelData.icon || ""
+                                size: 28
+                            }
+                            Text {
+                                x: rowIcon.x + rowIcon.width + 10
+                                width: parent.width - x - 96
+                                anchors.verticalCenter: parent.verticalCenter
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                                text: noticeRow.modelData.name
+                                color: Theme.text
+                                font.pixelSize: 17
+                            }
+                            Rectangle {
+                                anchors.right: parent.right
+                                anchors.rightMargin: 14
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 56
+                                height: 30
+                                radius: 15
+                                color: noticeRow.checked ? Theme.accent : Theme.edge
+
+                                Rectangle {
+                                    x: noticeRow.checked ? parent.width - width - 3 : 3
+                                    y: 3
+                                    width: 24
+                                    height: 24
+                                    radius: 12
+                                    color: Theme.panel
+                                }
+                            }
+                            MouseArea {
+                                id: rowArea
+
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: {
+                                    noticeRow.forceActiveFocus()
+                                    noticeRow.flip()
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1136,8 +1471,11 @@ FocusScope {
                               + "Flathub, if turned on, is contacted when you search or install.\n\n"
                               + "Debian's package servers, if Debian packages are turned on, are contacted "
                               + "when you install, remove or update the lists.\n\n"
-                              + "Under About, Check for updates connects to GitHub, and installing also to "
-                              + "Debian. Nothing is looked for until you ask."
+                              + "Under About, Check for updates connects to GitHub and Debian. So does "
+                              + "starting Firefox, at most once an hour, to look for a new Firefox, "
+                              + "unless that is turned off there.\n\n"
+                              + "A clock of Debian's on the internet is asked for the time now and then, "
+                              + "unless that is turned off under Time and Date."
                         color: Theme.text
                         font.pixelSize: 17
                     }
@@ -1145,34 +1483,111 @@ FocusScope {
             }
 
             Column {
+                id: aboutPage
+
                 width: parent.width
                 spacing: 16
                 visible: settings.topic === "About"
 
-                SettingsBlock {
-                    width: parent.width
-                    title: "About"
-                    icon: "images/settings/about.svg"
+                // The two cards side by side when there is room, else one under the other.
+                readonly property bool wide: width >= 760
 
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Albatross, an early prototype.\n"
-                              + "Version " + (Qt.application.version || "unknown") + "\n\n"
-                              + "Your documents are in the folder Albatross in your home folder."
-                        color: Theme.text
-                        font.pixelSize: 17
+                Grid {
+                    id: aboutCards
+
+                    width: parent.width
+                    columns: aboutPage.wide ? 2 : 1
+                    spacing: 16
+
+                    readonly property real cardWidth: aboutPage.wide && updatesBlock.visible
+                                                      ? (width - spacing) / 2 : width
+                    readonly property real tallest: Math.max(computerBlock.implicitHeight,
+                                                             updatesBlock.implicitHeight)
+
+                    SettingsBlock {
+                        id: computerBlock
+
+                        objectName: "computerBlock"
+                        width: aboutCards.cardWidth
+                        height: aboutPage.wide ? aboutCards.tallest : implicitHeight
+                        title: "This computer"
+                        icon: "images/settings/computer.svg"
+
+                        Repeater {
+                            model: [
+                                { key: "computerName", name: "Name", value: Machine.name },
+                                // The version the package was made as, which main.cpp gives.
+                                { key: "computerSystem", name: "OS",
+                                  value: Qt.application.version
+                                         ? "Albatross " + Qt.application.version : "" },
+                                { key: "computerSerial", name: "Serial number", value: Machine.serial },
+                                { key: "computerMemory", name: "Memory",
+                                  value: Machine.memory > 0
+                                         ? Math.ceil(Machine.memory / 1073741824) + " GB" : "" },
+                                { key: "computerProcessor", name: "Processor", value: Machine.processor },
+                                { key: "computerStorage", name: "Storage",
+                                  value: Machine.disk > 0 ? Math.round(Machine.disk / 1e9) + " GB" : "" }
+                            ]
+
+                            delegate: Column {
+                                id: fact
+
+                                required property var modelData
+                                required property int index
+
+                                width: computerBlock.contentWidth
+                                spacing: 12
+
+                                // A thin line between the rows.
+                                Rectangle {
+                                    visible: fact.index > 0
+                                    width: parent.width
+                                    height: 1
+                                    color: Theme.line
+                                }
+                                Row {
+                                    width: parent.width
+                                    spacing: 12
+
+                                    Text {
+                                        width: Math.round(parent.width * 0.42)
+                                        wrapMode: Text.Wrap
+                                        text: fact.modelData.name
+                                        color: Theme.muted
+                                        font.pixelSize: 17
+                                    }
+                                    Text {
+                                        objectName: fact.modelData.key
+                                        width: parent.width - x
+                                        wrapMode: Text.Wrap
+                                        textFormat: Text.PlainText
+                                        text: fact.modelData.value || "Not known"
+                                        color: fact.modelData.value ? Theme.text : Theme.muted
+                                        font.pixelSize: 17
+                                        font.weight: Font.Medium
+                                    }
+                                }
+                            }
+                        }
                     }
-                }
-                SettingsBlock {
-                    width: parent.width
-                    title: "Updates"
-                    icon: "images/settings/updates.svg"
-                    visible: account.role !== "restricted"
 
-                    UpdateSettings {
-                        width: parent.width
-                        profiles: account
+                    SettingsBlock {
+                        id: updatesBlock
+
+                        objectName: "updatesBlock"
+                        visible: account.role !== "restricted"
+                        width: aboutCards.cardWidth
+                        height: aboutPage.wide ? aboutCards.tallest : implicitHeight
+                        title: "Updates"
+                        icon: "images/settings/updates.svg"
+
+                        UpdateSettings {
+                            id: updateSettings
+
+                            width: parent.width
+                            profiles: account
+                            onInstallAsked: updateSheet.begin(rows)
+                        }
                     }
                 }
             }
@@ -1198,6 +1613,16 @@ FocusScope {
         profiles: account
         onChanged: profilePage.changed = true
         onClosed: profilePage.focusPassword()
+    }
+    DiskSheet {
+        id: diskSheet
+
+        onClosed: diskToggle.forceActiveFocus()
+    }
+    UpdateSheet {
+        id: updateSheet
+
+        onClosed: updateSettings.focusInstall()
     }
     CodeSheet {
         id: codeSheet
@@ -1232,6 +1657,16 @@ FocusScope {
             else
                 accountButton(mailAccountSheet.account?.key ?? "")
         }
+    }
+    TimeZoneSheet {
+        id: timeZoneSheet
+
+        onClosed: chooseZoneButton.forceActiveFocus()
+    }
+    TimeSetSheet {
+        id: timeSetSheet
+
+        onClosed: setTimeButton.forceActiveFocus()
     }
     AvatarSheet {
         id: avatarSheet

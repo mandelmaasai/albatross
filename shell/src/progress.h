@@ -26,7 +26,7 @@ inline QString lastWords(const QString &output)
     const QStringList all = output.split(u'\n', Qt::SkipEmptyParts);
     for (auto it = all.crbegin(); it != all.crend(); ++it) {
         if (!it->startsWith(u"progress ") && !it->startsWith(u"dlstatus:")
-            && !it->startsWith(u"pmstatus:"))
+            && !it->startsWith(u"pmstatus:") && !it->startsWith(u"part "))
             return *it;
     }
     return {};

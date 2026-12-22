@@ -9,7 +9,9 @@ if [ "$1" = remove ]; then
         file=/etc/pam.d/$service
         if [ -f "$file" ]; then
             sed -i -e '/^# Albatross: the code from the phone\.$/d' \
-                -e '\#pam_google_authenticator\.so.*/var/lib/albatross/totp/#d' "$file"
+                -e '\#pam_google_authenticator\.so.*/var/lib/albatross/totp/#d' \
+                -e '/^# Albatross: encrypting the folder at sign-in\.$/d' \
+                -e '\#pam_exec\.so.*/usr/libexec/albatross/profiles at-login#d' "$file"
         fi
     done
     systemctl daemon-reload > /dev/null 2>&1 || true

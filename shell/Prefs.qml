@@ -19,6 +19,8 @@ Settings {
     property string keyboard: ""
     // A keyboard can be shown on the screen, for touch screens.
     property bool screenKeyboard: false
+    // It comes by itself where there is something to write, in other programs too.
+    property bool autoKeyboard: false
     // Chat services are off until the user turns them on.
     property bool whatsapp: false
     property bool messenger: false
@@ -72,6 +74,9 @@ Settings {
     // What may not show a notice in the corner, by the key of an email account or a
     // chat service, or "flathub" and "debian" for apps that are ready, as ["mail1"].
     property string quietNotices: "[]"
+    // When Firefox starts, Debian is asked whether there is a newer one (at most
+    // once an hour), and the user is asked whether to install it.
+    property bool firefoxUpdates: true
     // Where icons on the home screen have been moved to, as {name: [x, y]}. The
     // others have their places in the ring.
     property string iconPlaces: "{}"

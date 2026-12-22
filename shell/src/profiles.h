@@ -21,10 +21,12 @@ class Profiles : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    // All of them, as {id, name, owner, role, avatar, code}, the first made first.
-    // The role is "owner", "user" or "restricted" (system/profiles.cpp). The avatar is
-    // empty, or {kind: "icon", glyph, tint}, or {kind: "image", image: the address of a
+    // All of them, as {id, name, owner, role, avatar, code, encryption}, the first made
+    // first. The role is "owner", "user" or "restricted" (system/profiles.cpp). The avatar
+    // is empty, or {kind: "icon", glyph, tint}, or {kind: "image", image: the address of a
     // round picture}. The code is whether one from the phone is asked for at sign-in.
+    // The encryption of its folder is "on", "pending" (done at its next sign-in, when
+    // the password is there to lock it with) or empty.
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
     // The one that is logged in; empty when nobody is.
     Q_PROPERTY(QString currentId READ currentId CONSTANT)
@@ -74,15 +76,26 @@ public:
     QString problem() const { return m_problem; }
     bool codeAsked() const { return m_codeAsked; }
 
-    // Adds a profile, a "user". When there are others, an owner's password is
-    // needed. Gives what is wrong, or nothing.
+    // Adds a profile, a "user" unless another role is given; the first is always
+    // the owner. When there are others, an owner's password is needed. Encrypting
+    // is done at its first sign-in. Gives what is wrong, or nothing.
     Q_INVOKABLE QString create(const QString &name, const QString &password,
-                               const QString &ownerPassword = {});
+                               const QString &ownerPassword = {}, const QString &role = {},
+                               bool encrypt = false);
     // What an owner does to another profile, with their own password. Each gives
     // what is wrong, or nothing. The role counts the next time it logs in.
     Q_INVOKABLE QString setRole(const QString &id, const QString &role, const QString &password);
     // Takes the profile away, with all that it has.
     Q_INVOKABLE QString remove(const QString &id, const QString &password);
+    // A new password for another profile. One that is encrypted loses its files,
+    // which are locked with the old password, starts over empty, and is encrypted
+    // again at its next sign-in.
+    Q_INVOKABLE QString resetPassword(const QString &id, const QString &newPassword,
+                                      const QString &password);
+    // Encrypts the folder of a profile at its next sign-in, or no longer, if that
+    // has not happened yet. For one's own profile, or an owner's for another, with
+    // the password of the one asking. Once done it cannot be undone here.
+    Q_INVOKABLE QString setEncryption(const QString &id, bool on, const QString &password);
     // For the one logged in. Gives what is wrong, or nothing.
     Q_INVOKABLE QString changePassword(const QString &password, const QString &newPassword);
     // A picture for the one logged in, shown on the login screen: a picture and a colour

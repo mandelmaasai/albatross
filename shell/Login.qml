@@ -54,6 +54,20 @@ Window {
         writingField()?.forceActiveFocus()
     }
 
+    // A press beside the keyboard puts it away, but not one on its button or
+    // where the writing is.
+    Connections {
+        target: Typing
+
+        function onPressed(where, x, y) {
+            if (where !== window || !window.typingOnScreen)
+                return
+            const on = item => item && item.visible && item.contains(item.mapFromItem(null, x, y))
+            if (!on(board) && !on(keyboardButton) && !on(window.writingField()))
+                window.hideKeyboard()
+        }
+    }
+
 
     // Back to before the password.
     function startOver() {
@@ -160,6 +174,7 @@ Window {
     }
 
     Component.onCompleted: {
+        Typing.watch(window)
         // Installed, it is all there is on the screen.
         if (profiles.system)
             showFullScreen()
@@ -808,6 +823,7 @@ Window {
             id: board
 
             objectName: "loginKeyboard"
+            autoChoice: false
             visible: window.typingOnScreen
             layout: Keyboards.computer
             // Left of the card.

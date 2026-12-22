@@ -9,7 +9,7 @@ import QtQuick
 Item {
     id: notices
 
-    // The one shown, as {source, title, text, picture, icon, failure, target}, or
+    // The one shown, as {source, title, text, picture, icon, failure, target, stay}, or
     // null. "source" is what can be turned off under Settings, Notices: the key
     // of a mail or chat service, "flathub" or "debian"; empty for what always
     // shows. "picture" is an app's picture, "icon" one in images/services.
@@ -80,10 +80,13 @@ Item {
     }
 
     function wait() {
-        if (held || (shown.failure && !onHome))
+        if (held || (shown.failure && !onHome)) {
             fade.stop()
-        else
+        } else {
+            // A notice can ask to stay longer, in milliseconds.
+            fade.interval = shown.stay ?? notices.stay
             fade.restart()
+        }
     }
 
     onOnHomeChanged: if (shown) wait()
@@ -92,7 +95,6 @@ Item {
     Timer {
         id: fade
 
-        interval: notices.stay
         onTriggered: notices.dismiss()
     }
 }

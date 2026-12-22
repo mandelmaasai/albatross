@@ -29,7 +29,8 @@ Item {
     property var starting: []
     // Something is being changed that shutting down would cut off.
     readonly property bool updating: Updater.state === "installing"
-    readonly property bool busy: updating || working.length > 0
+    readonly property bool updatingFirefox: Updater.firefoxState === "installing"
+    readonly property bool busy: updating || updatingFirefox || working.length > 0
 
     // The icons of the home screen for apps that are not there yet.
     readonly property var placeholders: working
@@ -82,13 +83,20 @@ Item {
         if (!app)
             return null
         if (!app.members)
-            return doing(app.job)
+            return doingWithOne(app)
         for (const member of app.members) {
-            const found = doing(member.job)
+            const found = doingWithOne(member)
             if (found)
                 return found
         }
         return null
+    }
+
+    // The browser is Web in the ring, and is updated by itself.
+    function doingWithOne(app) {
+        if (app.view === "web" && updatingFirefox)
+            return { kind: "update", percent: Updater.percent }
+        return doing(app.job)
     }
 
     // What is written by the bird for an icon that something is done with.
@@ -96,11 +104,12 @@ Item {
         const now = doingWith(app)
         if (!now)
             return ""
-        const name = app.name.length > 18 ? app.name.slice(0, 17) + "…" : app.name
+        const name = now.kind === "update" ? "Firefox"
+                     : app.name.length > 18 ? app.name.slice(0, 17) + "…" : app.name
         if (now.kind === "failed")
             return name + " was not added"
         const verb = now.kind === "install" ? "Adding " : now.kind === "remove" ? "Removing "
-                                                                                : "Starting "
+                     : now.kind === "update" ? "Updating " : "Starting "
         return verb + name + (now.percent >= 0 ? " · " + now.percent + "%" : "…")
     }
 
@@ -173,10 +182,28 @@ Item {
         target: Updater
 
         function onFinishedInstalling(ok) {
-            jobs.say(ok ? "Albatross " + Updater.version + " is installed. Log in again to use it."
-                        : "The update did not work.", !ok,
+            jobs.say(ok ? jobs.updatedText() : "The update did not work.", !ok,
                      { target: { kind: "settings", topic: "About" } })
         }
+
+        function onFirefoxInstalled(ok) {
+            jobs.say(ok ? "Firefox is updated." : "Firefox could not be updated.", !ok,
+                     { picture: "images/apps/firefox.png",
+                       target: ok ? { kind: "front" } : { kind: "settings", topic: "About" } })
+        }
+    }
+
+    // What is said when the updates are installed.
+    function updatedText() {
+        const albatross = Updater.installedAlbatross
+        if (Updater.restart && Updater.installedDebian)
+            return (albatross ? "Albatross " + Updater.version + " and Debian's updates are"
+                              : "Debian's updates are")
+                   + " installed. Restart the computer to use them."
+        if (albatross)
+            return "Albatross " + Updater.version + " is installed. Log in again to use it."
+        return "Debian's updates are installed."
+               + (Updater.firefox !== "" ? " Close Firefox and open it again to use the new one." : "")
     }
 
     // A window that was not there before, or one that comes to the front, is

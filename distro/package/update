@@ -1,16 +1,32 @@
 #!/bin/sh
-# Looks for a newer version of Albatross, and installs it. Installed as
-# /usr/libexec/albatross/update.
+# Looks for a newer version of Albatross, and for Debian's updates (among them
+# Firefox), and installs them. Installed as /usr/libexec/albatross/update.
 #
-#   update check     as anybody: prints "current <version>" and, if there is a
-#                    newer one, "available <version>" and "note <what is new>"
-#   update install   through sudo, for a profile that is not restricted, whose
-#                    password comes on standard input
+#   update check          through sudo: prints "current <version>" and, if there
+#                         is a newer Albatross, "available <version>" and "note
+#                         <what is new>". Then, after fetching Debian's lists,
+#                         "debian <number>" if Debian has updates, "firefox
+#                         <version>" if a newer Firefox is among them, "linux
+#                         <version>" if a new Linux is (which needs a restart),
+#                         and "others <number>" for the rest
+#   update install        through sudo, for a profile that is not restricted, whose
+#                         password comes on standard input: all of that
+#   update firefox-check  through sudo, for a profile that is not restricted, when
+#                         Firefox is started: "firefox <version>" if there is a
+#                         newer one. Debian's lists are fetched at most once an hour
+#   update firefox        through sudo, for the same: installs only the newer
+#                         Firefox. Needs no password: it is only Debian's own
+#                         newer version of what is installed already
+#
+# Without sudo, as in the tests, Debian is left out, unless ALBATROSS_APT_GET
+# names a program to use in place of apt-get.
 #
 # What is wrong is printed on the last line, and it ends with 1. Installing
-# prints "begun" when the password has been accepted, then how much of the new
-# version has been fetched ("progress 45", in percent), and then what apt says of
-# how far it has come ("dlstatus:..." and "pmstatus:...").
+# prints "begun" when the password has been accepted, "part <from> <to> <what>"
+# for the share of the whole that the next step is (in percent; what is "fetch",
+# "albatross", "debian" or "firefox"), how much of the new
+# version has been fetched ("progress 45", in percent of that step), and what
+# apt says of how far it has come ("dlstatus:..." and "pmstatus:...").
 #
 # A version is made known by a small file, "latest", with its number and the
 # checksums of its packages, and a signature of that file made with a key that
@@ -23,12 +39,18 @@ signers=/usr/share/albatross/release-signers
 manifest_address=https://raw.githubusercontent.com/mandelmaasai/albatross/main/release
 packages_address=https://github.com/mandelmaasai/albatross/releases/download
 installed=
+apt_get=apt-get
+lists_stamp=/var/lib/albatross/lists-updated
 # For the tests. Not as administrator, who takes nothing from the outside.
 if [ "$(id -u)" != 0 ]; then
     signers=${ALBATROSS_SIGNERS:-$signers}
     manifest_address=${ALBATROSS_MANIFEST_ADDRESS:-$manifest_address}
     installed=${ALBATROSS_INSTALLED:-}
+    apt_get=${ALBATROSS_APT_GET:-}
+    lists_stamp=${ALBATROSS_LISTS_STAMP:-}
 fi
+# What apt prints is read, so it has to be in English.
+export LC_ALL=C
 
 fail() {
     echo "$1"
@@ -120,6 +142,52 @@ current() {
     fi
 }
 
+# A restricted profile may not change the computer. sudo says who asked.
+not_restricted() {
+    [ -n "${SUDO_USER:-}" ] || return 0
+    if id -nG "$SUDO_USER" 2> /dev/null | tr ' ' '\n' | grep -qx albatross-restricted; then
+        fail "This profile cannot update the computer."
+    fi
+}
+
+# Fetches Debian's lists of packages, unless that was done less than $1 minutes ago.
+fetch_lists() {
+    if [ "$1" -gt 0 ] && [ -n "$lists_stamp" ] && [ -f "$lists_stamp" ] &&
+        [ -z "$(find "$lists_stamp" -mmin +"$1" 2> /dev/null)" ]; then
+        return 0
+    fi
+    "$apt_get" update >&2 || fail "Debian could not be reached."
+    if [ -n "$lists_stamp" ]; then
+        mkdir -p "$(dirname "$lists_stamp")" && touch "$lists_stamp"
+    fi
+}
+
+# What Debian's updates would install: "name new-version", one to a line. New
+# packages that an update needs, such as a new Linux, are among them; nothing is
+# taken away.
+debian_updates() {
+    "$apt_get" --simulate --with-new-pkgs --no-install-recommends upgrade |
+        awk '$1 == "Inst" { version = $0; sub(/^[^(]*\(/, "", version); sub(/ .*/, "", version)
+                           print $2, version }'
+}
+
+# Firefox's version among the updates, as "128.6.0", or nothing.
+firefox_in() {
+    awk '$1 == "firefox-esr" { sub(/esr.*/, "", $2); print $2 }'
+}
+
+# A new Linux among them, as "6.12.9", or nothing. Its package is named after it,
+# as linux-image-6.12.9-amd64; linux-image-amd64 only points to it.
+linux_in() {
+    awk '$1 ~ /^linux-image-[0-9]/ { name = $1; sub(/^linux-image-/, "", name)
+                                    sub(/-[a-z].*$/, "", name); print name; exit }'
+}
+
+# How many are neither Firefox nor a part of Linux.
+others_in() {
+    awk '$1 != "firefox-esr" && $1 !~ /^linux-/ { n++ } END { print n + 0 }'
+}
+
 check() {
     folder=$(mktemp -d)
     trap 'rm -rf "$folder"' EXIT
@@ -130,6 +198,53 @@ check() {
         echo "available $latest"
         sed -n 's/^note /note /p' "$folder/latest" | head -n 20
     fi
+    [ -n "$apt_get" ] || return 0
+    fetch_lists 0
+    debian_updates > "$folder/debian"
+    count=$(wc -l < "$folder/debian" | tr -d ' ')
+    [ "$count" -gt 0 ] || return 0
+    echo "debian $count"
+    firefox=$(firefox_in < "$folder/debian")
+    [ -z "$firefox" ] || echo "firefox $firefox"
+    linux=$(linux_in < "$folder/debian")
+    [ -z "$linux" ] || echo "linux $linux"
+    others=$(others_in < "$folder/debian")
+    [ "$others" -eq 0 ] || echo "others $others"
+}
+
+# For whoever starts Firefox: is there a newer one?
+firefox_check() {
+    [ -n "$apt_get" ] || return 0
+    not_restricted
+    fetch_lists 60
+    firefox=$(debian_updates | firefox_in)
+    [ -z "$firefox" ] || echo "firefox $firefox"
+}
+
+# Debian's apt, as a unit of its own, so that it is finished also if one logs
+# out. How far apt has come goes to standard output, as in packages.
+apt_unit() {
+    if [ "$(id -u)" != 0 ]; then
+        "$apt_get" --option APT::Status-Fd=3 "$@" 3>&1 >&2
+        return
+    fi
+    systemd-run --quiet --wait --collect --pipe --unit=albatross-update \
+        --setenv=DEBIAN_FRONTEND=noninteractive --setenv=LC_ALL=C --expand-environment=no \
+        /bin/sh -c 'exec apt-get --option APT::Status-Fd=3 "$@" 3>&1 >&2' apt-get "$@"
+}
+
+install_firefox() {
+    [ -n "$apt_get" ] || fail "This has to be run as administrator."
+    not_restricted
+    echo begun
+    fetch_lists 60
+    firefox=$(debian_updates | firefox_in)
+    [ -n "$firefox" ] || fail "Firefox is up to date."
+    echo "part 0 100 firefox"
+    apt_unit install --yes --only-upgrade --no-install-recommends \
+        --option Dpkg::Options::=--force-confold firefox-esr ||
+        fail "Firefox could not be updated. See journalctl -u albatross-update."
+    echo "installed firefox $firefox"
 }
 
 install_latest() {
@@ -146,33 +261,58 @@ install_latest() {
     mkdir -m 755 "$folder"
     now=$(current) || fail "$now"
     read_manifest "$folder"
-    [ -n "$latest" ] && newer "$latest" "$now" || fail "There is nothing newer to install."
+    albatross=
+    if [ -n "$latest" ] && newer "$latest" "$now"; then
+        albatross=$latest
+    fi
+    # What a new version needs comes from Debian too.
+    fetch_lists 0
+    debian_updates > "$folder/debian"
+    [ -n "$albatross" ] || [ -s "$folder/debian" ] || fail "There is nothing newer to install."
 
-    # The name is put together here, not taken from the file.
-    package=albatross_${latest}_$(dpkg --print-architecture).deb
-    wanted=$(awk -v name="$package" '$1 == "file" && $3 == name { print $2 }' "$folder/latest")
-    [ -n "$wanted" ] || fail "That version has no package for this computer."
-    fetch_shown "$packages_address/v$latest/$package" "$folder/$package" 209715200 ||
-        fail "The package could not be fetched."
-    [ "$(checksum "$folder/$package")" = "$wanted" ] ||
-        fail "The package is not the one that was signed. Nothing was installed."
+    if [ -n "$albatross" ]; then
+        # Fetching it is the first part of the whole, and installing it the next.
+        if [ -s "$folder/debian" ]; then
+            fetching="0 30" installing="30 50"
+        else
+            fetching="0 40" installing="40 100"
+        fi
+        # The name is put together here, not taken from the file.
+        package=albatross_${latest}_$(dpkg --print-architecture).deb
+        wanted=$(awk -v name="$package" '$1 == "file" && $3 == name { print $2 }' "$folder/latest")
+        [ -n "$wanted" ] || fail "That version has no package for this computer."
+        echo "part $fetching fetch"
+        fetch_shown "$packages_address/v$latest/$package" "$folder/$package" 209715200 ||
+            fail "The package could not be fetched."
+        [ "$(checksum "$folder/$package")" = "$wanted" ] ||
+            fail "The package is not the one that was signed. Nothing was installed."
+        echo "part $installing albatross"
+        apt_unit install --yes --no-install-recommends \
+            --option Dpkg::Options::=--force-confold "$folder/$package" ||
+            fail "The installation did not work. See journalctl -u albatross-update."
+        echo "installed $latest"
+    fi
 
-    # What a new version needs comes from Debian.
-    apt-get update >&2 || true
-    # As a unit of its own, so that it is finished also if one logs out.
-    # How far apt has come goes to standard output, as in packages.
-    systemd-run --quiet --wait --collect --pipe --unit=albatross-update \
-        --setenv=DEBIAN_FRONTEND=noninteractive --expand-environment=no \
-        /bin/sh -c 'exec apt-get --option APT::Status-Fd=3 "$@" 3>&1 >&2' apt-get \
-        install --yes --no-install-recommends \
-        --option Dpkg::Options::=--force-confold "$folder/$package" ||
-        fail "The installation did not work. See journalctl -u albatross-update."
+    # Then Debian's updates, Firefox among them, as they are after Albatross.
+    debian_updates > "$folder/debian"
+    if [ -s "$folder/debian" ]; then
+        if [ -n "$albatross" ]; then
+            echo "part 50 100 debian"
+        else
+            echo "part 0 100 debian"
+        fi
+        apt_unit upgrade --yes --with-new-pkgs --no-install-recommends \
+            --option Dpkg::Options::=--force-confold ||
+            fail "Debian's updates did not work. See journalctl -u albatross-update."
+        echo "installed debian $(wc -l < "$folder/debian" | tr -d ' ')"
+    fi
     rm -rf "$folder"
-    echo "installed $latest"
 }
 
 case $1 in
 check) check ;;
 install) install_latest ;;
-*) fail "Use: update check or install." ;;
+firefox-check) firefox_check ;;
+firefox) install_firefox ;;
+*) fail "Use: update check, install, firefox-check or firefox." ;;
 esac

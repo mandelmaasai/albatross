@@ -85,24 +85,30 @@ Column {
                 font.pixelSize: 22
             }
         }
-        BarButton {
-            id: changePicture
+        Row {
+            spacing: 12
 
-            objectName: "changePicture"
-            text: "Change picture"
-            KeyNavigation.down: changePassword
-            onClicked: page.pictureRequested()
-        }
-        BarButton {
-            id: changePassword
+            BarButton {
+                id: changePicture
 
-            objectName: "changePassword"
-            text: "Change password"
-            KeyNavigation.up: changePicture
-            KeyNavigation.down: phoneCode
-            onClicked: {
-                page.changed = false
-                page.passwordRequested()
+                objectName: "changePicture"
+                text: "Change picture"
+                KeyNavigation.right: changePassword
+                KeyNavigation.down: changePassword
+                onClicked: page.pictureRequested()
+            }
+            BarButton {
+                id: changePassword
+
+                objectName: "changePassword"
+                text: "Change password"
+                KeyNavigation.left: changePicture
+                KeyNavigation.up: changePicture
+                KeyNavigation.down: phoneCode
+                onClicked: {
+                    page.changed = false
+                    page.passwordRequested()
+                }
             }
         }
         Text {
@@ -114,12 +120,32 @@ Column {
             color: Theme.muted
             font.pixelSize: 15
         }
+    }
+
+    // A code from the phone as well as the password.
+    SettingsBlock {
+        id: mfaBlock
+
+        objectName: "mfaBlock"
+        width: parent.width
+        title: "MFA"
+        icon: "images/settings/mfa.svg"
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "Setting up multi-factor authentication (MFA) adds a critical second layer of "
+                  + "security to your profile, preventing hackers from breaking in even if they "
+                  + "steal your password."
+            color: Theme.label
+            font.pixelSize: 17
+        }
         BarButton {
             id: phoneCode
 
             objectName: "phoneCode"
             danger: page.profiles.code
-            text: page.profiles.code ? "Remove the phone code" : "Add a phone code"
+            text: page.profiles.code ? "Remove" : "Set up"
             Keys.onUpPressed: changePassword.forceActiveFocus()
             Keys.onDownPressed: {
                 if (page.profiles.owner)
@@ -136,7 +162,7 @@ Column {
             wrapMode: Text.Wrap
             text: page.profiles.code
                   ? "On. A code from your phone is asked for when you sign in."
-                  : "Also ask for a code from your phone when you sign in."
+                  : "Off. Set it up to also ask for a code from your phone when you sign in."
             color: Theme.muted
             font.pixelSize: 15
         }
@@ -151,8 +177,8 @@ Column {
         title: "Profiles on this computer"
         icon: "images/settings/profiles.svg"
 
-        // An owner presses another profile to choose what it may do, or to
-        // remove it.
+        // An owner presses another profile to choose what it may do, to encrypt it
+        // or to remove it. Everybody can press their own, to encrypt it.
         Repeater {
             id: entries
 
@@ -163,12 +189,13 @@ Column {
 
                 required property var modelData
                 readonly property bool pressable: page.profiles.owner
-                                                  && modelData.id !== page.profiles.currentId
+                                                  || modelData.id === page.profiles.currentId
+                readonly property string encryption: modelData.encryption || ""
                 readonly property string role: modelData.role
 
                 objectName: "profileEntry-" + modelData.name
                 width: profileBlock.contentWidth
-                height: 52
+                height: 64
                 radius: 12
                 color: pressable && area.containsMouse ? Theme.hover : Theme.panel
                 border.color: activeFocus ? Theme.focus : pressable ? Theme.line : "transparent"
@@ -193,15 +220,29 @@ Column {
                     name: entry.modelData.name
                     picture: entry.modelData.avatar
                 }
-                Text {
+                Column {
                     x: 56
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - (entry.pressable ? 100 : 12)
-                    elide: Text.ElideRight
-                    text: entry.modelData.name + "  ·  " + Roles.name(entry.modelData.role)
-                    textFormat: Text.PlainText
-                    color: Theme.text
-                    font.pixelSize: 17
+
+                    Text {
+                        width: parent.width
+                        elide: Text.ElideRight
+                        text: entry.modelData.name + "  ·  " + Roles.name(entry.modelData.role)
+                        textFormat: Text.PlainText
+                        color: Theme.text
+                        font.pixelSize: 17
+                    }
+                    Text {
+                        objectName: "encryption-" + entry.modelData.name
+                        width: parent.width
+                        elide: Text.ElideRight
+                        text: entry.encryption === "on" ? "Encrypted"
+                              : entry.encryption === "pending" ? "Encrypted at the next sign-in"
+                              : "Not encrypted"
+                        color: entry.encryption === "on" ? Theme.accent : Theme.muted
+                        font.pixelSize: 14
+                    }
                 }
                 Text {
                     anchors.right: parent.right

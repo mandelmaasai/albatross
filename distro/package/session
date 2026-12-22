@@ -2,6 +2,9 @@
 # Albatross for the one who has logged in, run by greetd as that user. Logging
 # out ends it, and greetd shows the login screen again.
 . /usr/libexec/albatross/environment.sh
+# greetd may lock any amount of memory, for pam_fscrypt (greetd-service.conf); the
+# programs of the session get the usual 8 MB again.
+ulimit -l 8192 2> /dev/null || true
 # How Albatross knows which profile this is.
 USER=$(id -un)
 export USER
@@ -11,9 +14,11 @@ export XDG_DATA_DIRS
 # The profile's own copy of the window manager's settings, made anew at each login.
 # Albatross writes there which way the mouse wheel moves (Settings, Controls).
 labwc=$HOME/.config/albatross/labwc
-if mkdir -p "$labwc" && cp /etc/albatross/labwc/rc.xml "$labwc/rc.xml"; then
+# What goes wrong goes to the journal, not onto the screen before Albatross.
+if problem=$(mkdir -p "$labwc" 2>&1 && cp /etc/albatross/labwc/rc.xml "$labwc/rc.xml" 2>&1); then
     export ALBATROSS_LABWC="$labwc"
 else
+    echo "$problem" | systemd-cat -t albatross -p warning
     labwc=/etc/albatross/labwc
 fi
 exec systemd-cat -t albatross labwc -C "$labwc" -S /usr/libexec/albatross/albatross

@@ -279,8 +279,12 @@ QVariantList Profiles::users() const
             QString role = parts.value(5);
             if (!knownRole(role))
                 role = m_users.isEmpty() ? QStringLiteral("owner") : QStringLiteral("user");
+            QString encryption = parts.value(7);
+            if (encryption != QLatin1String("on") && encryption != QLatin1String("pending"))
+                encryption.clear();
             m_users.append(QVariantMap{{QStringLiteral("id"), parts.at(0)},
                                        {QStringLiteral("name"), parts.at(1)},
+                                       {QStringLiteral("encryption"), encryption},
                                        {QStringLiteral("owner"), role == QLatin1String("owner")},
                                        {QStringLiteral("role"), role},
                                        {QStringLiteral("code"),
@@ -329,6 +333,7 @@ QVariantList Profiles::list() const
         const QString role = roleOf(profile, result.isEmpty());
         result.append(QVariantMap{{QStringLiteral("id"), profile[u"id"].toString()},
                                   {QStringLiteral("name"), profile[u"name"].toString()},
+                                  {QStringLiteral("encryption"), profile[u"encryption"].toString()},
                                   {QStringLiteral("owner"), role == QLatin1String("owner")},
                                   {QStringLiteral("role"), role},
                                   {QStringLiteral("code"), !profile[u"code"].toString().isEmpty()},
@@ -450,8 +455,11 @@ QString Profiles::homeOf(const QString &id)
     return at == 0 ? baseHome() : baseHome() + QLatin1String("/.local/share/albatross-profiles/") + id;
 }
 
-QString Profiles::create(const QString &name, const QString &password, const QString &ownerPassword)
+QString Profiles::create(const QString &name, const QString &password, const QString &ownerPassword,
+                         const QString &role, bool encrypt)
 {
+    if (!role.isEmpty() && !knownRole(role))
+        return QStringLiteral("That role cannot be chosen yet.");
     if (system()) {
         const QString wanted = name.simplified();
         if (wanted.isEmpty())
@@ -472,7 +480,10 @@ QString Profiles::create(const QString &name, const QString &password, const QSt
         if (password.size() < shortestPassword)
             return tooShort();
         const Answer answer = ask(QStringLiteral("create"),
-                                  {userFor(wanted), wanted, password, ownerPassword}, true);
+                                  {userFor(wanted), wanted, password, ownerPassword,
+                                   role.isEmpty() ? QStringLiteral("user") : role,
+                                   encrypt ? QStringLiteral("encrypt") : QString()},
+                                  true);
         if (!answer.ok) {
             const QString problem = answer.text.trimmed();
             return problem.isEmpty() ? QStringLiteral("The profile could not be made.") : problem;
@@ -515,7 +526,10 @@ QString Profiles::create(const QString &name, const QString &password, const QSt
     QJsonObject profile{{QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
                         {QStringLiteral("name"), wanted},
                         {QStringLiteral("role"), profiles.isEmpty() ? QStringLiteral("owner")
-                                                                    : QStringLiteral("user")}};
+                                                 : role.isEmpty()   ? QStringLiteral("user")
+                                                                    : role}};
+    if (encrypt)
+        profile[u"encryption"] = QStringLiteral("pending");
     setPassword(profile, password);
     profiles.append(profile);
     if (!write(profiles))
@@ -605,6 +619,74 @@ QString Profiles::remove(const QString &id, const QString &password)
     // Only a folder made for a profile, named after it.
     if (!QUuid::fromString(id).isNull() && home.endsWith(u'/' + id))
         QDir(home).removeRecursively();
+    emit changed();
+    return {};
+}
+
+QString Profiles::resetPassword(const QString &id, const QString &newPassword,
+                                const QString &password)
+{
+    const QString failed = QStringLiteral("The password could not be saved.");
+    if (newPassword.size() < shortestPassword)
+        return tooShort();
+    if (system())
+        return askForOther(QStringLiteral("reset"), {id, newPassword, password}, failed);
+    QJsonArray profiles;
+    if (!read(&profiles))
+        return QStringLiteral("The list of profiles cannot be read.");
+    QString problem;
+    const int at = otherProfile(profiles, currentId(), id, password, &problem);
+    if (at < 0)
+        return problem;
+    QJsonObject profile = profiles[at].toObject();
+    if (profile[u"encryption"].toString() == QLatin1String("on")) {
+        // As the system's users: the files are gone. Only a folder made for a profile.
+        const QString home = homeOf(id);
+        if (at > 0 && !QUuid::fromString(id).isNull() && home.endsWith(u'/' + id)) {
+            QDir(home).removeRecursively();
+            QDir().mkpath(home);
+        }
+        profile[u"encryption"] = QStringLiteral("pending");
+    }
+    setPassword(profile, newPassword);
+    profiles[at] = profile;
+    if (!write(profiles))
+        return failed;
+    emit changed();
+    return {};
+}
+
+QString Profiles::setEncryption(const QString &id, bool on, const QString &password)
+{
+    const QString failed = QStringLiteral("That could not be changed.");
+    if (system())
+        return askForOther(QStringLiteral("encrypt"), {id, on ? QStringLiteral("on") : QStringLiteral("off"),
+                                                       password},
+                           failed);
+    QJsonArray profiles;
+    if (!read(&profiles))
+        return QStringLiteral("The list of profiles cannot be read.");
+    const int own = indexOf(profiles, currentId());
+    const int at = indexOf(profiles, id);
+    if (own < 0)
+        return QStringLiteral("No profile is logged in.");
+    if (at < 0)
+        return QStringLiteral("There is no such profile.");
+    if (at != own && roleOf(profiles[own].toObject(), own == 0) != QLatin1String("owner"))
+        return QStringLiteral("Only an owner of the computer can do that.");
+    if (!matches(profiles[own].toObject(), password))
+        return QStringLiteral("Wrong password.");
+    QJsonObject profile = profiles[at].toObject();
+    const QString now = profile[u"encryption"].toString();
+    if (on && now.isEmpty())
+        profile[u"encryption"] = QStringLiteral("pending");
+    else if (!on && now == QLatin1String("on"))
+        return QStringLiteral("Encryption cannot be turned off.");
+    else if (!on)
+        profile.remove(u"encryption");
+    profiles[at] = profile;
+    if (!write(profiles))
+        return failed;
     emit changed();
     return {};
 }
@@ -884,6 +966,13 @@ bool Profiles::logIn(const QString &id, const QString &password, const QString &
     if (at < 0 || !matches(profiles[at].toObject(), password))
         return false;
     QJsonObject profile = profiles[at].toObject();
+    // As the system's users are encrypted at sign-in; here nothing is, it is only
+    // shown.
+    if (profile[u"encryption"].toString() == QLatin1String("pending")) {
+        profile[u"encryption"] = QStringLiteral("on");
+        profiles[at] = profile;
+        write(profiles);
+    }
     if (!profile[u"code"].toString().isEmpty()) {
         if (code.trimmed().isEmpty())
             m_problem = QStringLiteral("Enter the code from your phone.");

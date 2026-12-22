@@ -1,77 +1,193 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Window
 import "keyboards.js" as Layouts
 
 // A keyboard on the screen, for those without one: pressed with a finger or the
 // mouse, or walked with the arrows and pressed with Enter. It only tells what
 // was pressed, and whoever shows it does the writing. A finger or the mouse
-// leaves the keyboard focus where it is, so the writing place keeps it.
+// leaves the keyboard focus where it is, so the writing place keeps it. A press
+// beside it puts it away, which whoever shows it sees to; Esc does too.
+//
+// On a screen wider than high it is low: three rows of letters and a row with
+// Space and Auto, which makes it come by itself where there is something to
+// write, and the numbers in a block of their own to the right. On a screen
+// higher than wide the numbers are a row above the letters, and Auto is in the
+// top right corner. "?123" changes the letters for signs. A field for numbers
+// gets a smaller keyboard with only those.
 FocusScope {
     id: board
 
     // The system's name for the layout.
     property string layout: "us"
+    // What is written: "letters", or only numbers: "digits", "decimal" (with a
+    // point) or "phone" (with a plus). See Typing.kindOf().
+    property string kind: "letters"
     // The largest it may be.
     property real room: 800
+    // The screen is higher than it is wide.
+    property bool upright: Window.height > Window.width
+    // Whether Auto is offered. Not on the sign-in screen, which keeps nobody's
+    // settings.
+    property bool autoChoice: true
     // The next letter is a capital.
     property bool shifted: false
-    // The highlighted key, while the keyboard has the focus.
-    property int row: 1
+    // Signs instead of letters.
+    property bool signs: false
+    // The highlighted key, while the keyboard has the focus. Row -1 is Auto in
+    // the corner, where it is.
+    property int row: 0
     property int column: 0
+
+    readonly property bool numbers: kind !== "" && kind !== "letters"
+    readonly property bool auto: autoChoice && Prefs.autoKeyboard
+    // Low, with the numbers to the right.
+    readonly property bool wide: !upright && !numbers
 
     signal typed(string text)
     signal erased()
     signal entered()
-    // The close key, or Esc.
+    // Esc.
     signal closed()
     // Up from the top row.
     signal leftUpwards()
 
     readonly property var letters: Layouts.find(layout).rows
-    // By row, each key as {key, label, units}: how wide it is, in letter keys.
+    // By row, each key as {key, label, units, joins, pad}: how wide it is, in
+    // keys, over how many gaps between keys it reaches, and whether it is in the
+    // block of numbers to the right. Those come last in their row.
     readonly property var keys: {
         const plain = text => Array.from(text).map(one => ({ key: one, label: one, units: 1 }))
-        const special = (key, label, units) => ({ key: key, label: label, units: units })
-        return [
-            plain(letters[0]).concat([special("back", "⌫", 1.6)]),
-            plain(letters[1]),
+        const special = (key, label, units, joins) => ({ key: key, label: label, units: units,
+                                                         joins: joins ?? 0 })
+        const padded = entries => entries.map(entry => Object.assign({ pad: true }, entry))
+        if (numbers) {
+            const last = kind === "decimal" ? plain(".").concat(plain("0"))
+                       : kind === "phone" ? plain("+").concat(plain("0"))
+                       : [special("0", "0", 2, 1)]
+            return [
+                plain("123"),
+                plain("456"),
+                plain("789"),
+                last.concat([special("back", "⌫", 1)]),
+                [special("enter", "Enter", 3, 2)]
+            ]
+        }
+        const change = signs ? special("letters", "ABC", 2.4) : special("signs", "?123", 2.4)
+        if (upright) {
+            return signs ? [
+                plain("1234567890").concat([special("back", "⌫", 1.6)]),
+                plain("@#$€£%&*()"),
+                plain("-_+=/\\:;\"'").concat([special("enter", "Enter", 1.8)]),
+                plain("!?<>[]{}|~^"),
+                [change, special("space", "Space", 6)]
+            ] : [
+                plain(letters[0]).concat([special("back", "⌫", 1.6)]),
+                plain(letters[1]),
+                plain(letters[2]).concat([special("enter", "Enter", 1.8)]),
+                [special("shift", "Shift", 1.8)].concat(plain(letters[3]), plain(",.-")),
+                [change, special("space", "Space", 6)]
+            ]
+        }
+        // The letters of the row of numbers, such as ß, go after the top row.
+        const extra = letters[0].replace(/[0-9]/g, "")
+        const bottom = [change, special("space", "Space", 6)]
+                .concat(autoChoice ? [special("auto", "Auto", 2.4)] : [])
+        const rows = signs ? [
+            plain("@#$€£%&*()").concat([special("back", "⌫", 1.6)]),
+            plain("-_+=/\\:;\"'").concat([special("enter", "Enter", 1.8)]),
+            plain("!?<>[]{}|~^"),
+            bottom
+        ] : [
+            plain(letters[1] + extra).concat([special("back", "⌫", 1.6)]),
             plain(letters[2]).concat([special("enter", "Enter", 1.8)]),
             [special("shift", "Shift", 1.8)].concat(plain(letters[3]), plain(",.-")),
-            [special("close", "✕  Close", 2.4), special("space", "Space", 6)]
+            bottom
         ]
+        const pad = [plain("123"), plain("456"), plain("789"), [special("0", "0", 3, 2)]]
+        return rows.map((entries, i) => entries.concat(padded(pad[i])))
     }
+    // Above the keys, in the corner: Auto, where it is not among the keys.
+    readonly property var heads: autoChoice && !wide ? ["auto"] : []
 
     readonly property int gap: 6
+    // Between the letters and the numbers.
+    readonly property int apart: 24
     readonly property int keyHeight: 48
-    // As wide as the widest row needs, or as there is room for.
+
+    function lettersOf(entries) {
+        return entries.filter(entry => !entry.pad)
+    }
+
+    function padOf(entries) {
+        return entries.filter(entry => !!entry.pad)
+    }
+
+    // A key's width, and a row's: units of this many pixels, and gaps.
+    function unitsOf(entries) {
+        return entries.reduce((sum, entry) => sum + entry.units, 0)
+    }
+
+    function gapsOf(entries) {
+        return entries.length === 0 ? 0
+               : (entries.length - 1 + entries.reduce((sum, entry) => sum + (entry.joins ?? 0), 0))
+                 * gap
+    }
+
+    // As wide as the widest rows need, or as there is room for. The keys for
+    // numbers alone are larger, as they are fewer.
     readonly property real unit: {
-        let fits = 56
-        for (const entries of keys) {
-            const units = entries.reduce((sum, entry) => sum + entry.units, 0)
-            fits = Math.min(fits, (room - 2 * 10 - (entries.length - 1) * gap) / units)
+        let fits = numbers ? 72 : 56
+        const pads = keys.map(padOf).filter(entries => entries.length > 0)
+        for (const entries of keys.map(lettersOf)) {
+            if (pads.length === 0) {
+                fits = Math.min(fits, (room - 20 - gapsOf(entries)) / unitsOf(entries))
+                continue
+            }
+            for (const pad of pads) {
+                fits = Math.min(fits, (room - 20 - apart - gapsOf(entries) - gapsOf(pad))
+                                      / (unitsOf(entries) + unitsOf(pad)))
+            }
         }
         return Math.floor(fits)
     }
 
+    function widthOfKey(entry) {
+        return entry.units * unit + (entry.joins ?? 0) * gap
+    }
+
     function widthOf(entries) {
-        return entries.reduce((sum, entry) => sum + entry.units * unit, 0)
-               + (entries.length - 1) * gap
+        return entries.length === 0 ? 0 : unitsOf(entries) * unit + gapsOf(entries)
     }
 
-    // Where the middle of a key is, from the middle of its row.
+    readonly property real lettersWidth: Math.max(...keys.map(entries => widthOf(lettersOf(entries))))
+    readonly property real padWidth: Math.max(...keys.map(entries => widthOf(padOf(entries))))
+
+    // Where the middle of a key is, from the left of the keys.
     function middleOf(entries, at) {
-        let left = -widthOf(entries) / 2
-        for (let i = 0; i < at; ++i)
-            left += entries[i].units * unit + gap
-        return left + entries[at].units * unit / 2
+        const entry = entries[at]
+        const part = entry.pad ? padOf(entries) : lettersOf(entries)
+        let left = entry.pad ? lettersWidth + apart + (padWidth - widthOf(part)) / 2
+                             : (lettersWidth - widthOf(part)) / 2
+        for (const before of part.slice(0, part.indexOf(entry)))
+            left += widthOfKey(before) + gap
+        return left + widthOfKey(entry) / 2
     }
 
-    // To the key in the row above or below that lies closest.
+    // To the key in the row above or below that lies closest. Above the top row
+    // is Auto, when it is in the corner.
     function step(direction) {
         const next = row + direction
-        if (next < 0 || next >= keys.length)
+        if (next >= keys.length)
             return false
+        if (next < 0) {
+            if (heads.length === 0)
+                return false
+            row = -1
+            column = 0
+            return true
+        }
         const from = middleOf(keys[row], column)
         let best = 0
         for (let i = 1; i < keys[next].length; ++i) {
@@ -92,9 +208,11 @@ FocusScope {
     function press(entry) {
         switch (entry.key) {
         case "shift": shifted = !shifted; break
+        case "signs": signs = true; shifted = false; break
+        case "letters": signs = false; break
+        case "auto": toggleAuto(); break
         case "back": erased(); break
         case "enter": entered(); break
-        case "close": closed(); break
         case "space": typed(" "); break
         default:
             typed(shown(entry))
@@ -102,34 +220,77 @@ FocusScope {
         }
     }
 
-    // Starts at the first letter.
+    // Saying so when it is turned on, as nothing is seen to happen then.
+    function toggleAuto() {
+        Prefs.autoKeyboard = !Prefs.autoKeyboard
+        if (Prefs.autoKeyboard) {
+            Notices.post({ source: "", title: "Keyboard",
+                           text: "It will now come up by itself when there is something to write." })
+        }
+    }
+
+    // Starts at the first letter, or at 1.
     function begin() {
-        row = 1
+        row = upright && !numbers ? 1 : 0
         column = 0
         forceActiveFocus()
     }
 
-    onLayoutChanged: {
-        row = 1
-        column = 0
+    // When the keys change, the highlight stays on one that is there.
+    function settle() {
+        if (row >= keys.length)
+            row = keys.length - 1
+        if (row < 0 && heads.length === 0)
+            row = 0
+        column = Math.max(0, Math.min(column, row < 0 ? 0 : keys[row].length - 1))
     }
 
-    implicitWidth: Math.max(...keys.map(widthOf)) + 20
-    implicitHeight: keys.length * keyHeight + (keys.length - 1) * gap + 20
+    onLayoutChanged: {
+        row = 0
+        column = 0
+    }
+    onKindChanged: {
+        signs = false
+        shifted = false
+        row = 0
+        column = 0
+    }
+    onKeysChanged: settle()
+    onHeadsChanged: settle()
+
+    implicitWidth: Math.max(lettersWidth + (padWidth > 0 ? apart + padWidth : 0),
+                            corner.visible ? corner.width : 0) + 20
+    implicitHeight: (heads.length > 0 ? keyHeight + gap : 0)
+                    + keys.length * keyHeight + (keys.length - 1) * gap + 20
 
     Keys.onPressed: event => {
         switch (event.key) {
-        case Qt.Key_Left: column = Math.max(0, column - 1); break
-        case Qt.Key_Right: column = Math.min(keys[row].length - 1, column + 1); break
+        case Qt.Key_Left:
+            column = Math.max(0, column - 1)
+            break
+        case Qt.Key_Right:
+            column = Math.min((row < 0 ? heads.length : keys[row].length) - 1, column + 1)
+            break
         case Qt.Key_Up:
-            if (!step(-1))
+            if (row < 0 || !step(-1))
                 leftUpwards()
             break
-        case Qt.Key_Down: step(1); break
+        case Qt.Key_Down:
+            if (row < 0) {
+                row = 0
+                column = keys[0].length - 1
+            } else {
+                step(1)
+            }
+            break
         case Qt.Key_Return:
         case Qt.Key_Enter:
-            if (!event.isAutoRepeat)
-                press(keys[row][column])
+            if (!event.isAutoRepeat) {
+                if (row < 0)
+                    toggleAuto()
+                else
+                    press(keys[row][column])
+            }
             break
         case Qt.Key_Escape:
             if (!event.isAutoRepeat)
@@ -156,57 +317,153 @@ FocusScope {
         anchors.fill: parent
     }
 
-    Column {
-        anchors.centerIn: parent
-        spacing: board.gap
+    // The same switch as in Settings, small.
+    component Switch: Rectangle {
+        property bool on: false
+
+        width: 46
+        height: 26
+        radius: 13
+        color: on ? Theme.accent : Theme.edge
+
+        Rectangle {
+            x: parent.on ? parent.width - width - 3 : 3
+            y: 3
+            width: 20
+            height: 20
+            radius: 10
+            color: Theme.panel
+        }
+    }
+
+    // Auto in the top right corner, on a screen higher than wide.
+    Rectangle {
+        id: corner
+
+        readonly property bool selected: board.activeFocus && board.row === -1
+
+        objectName: "keyboardAuto"
+        visible: board.heads.length > 0
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: 10
+        width: autoRow.implicitWidth + 36
+        height: board.keyHeight
+        radius: height / 2
+        color: autoArea.containsMouse ? Theme.hover : Theme.panel
+        border.color: selected ? Theme.focus : Theme.button
+        border.width: selected ? 4 : 2
+
+        Row {
+            id: autoRow
+
+            anchors.centerIn: parent
+            spacing: 10
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Auto"
+                color: Theme.button
+                font.weight: Font.Medium
+                font.pixelSize: 18
+            }
+            Switch {
+                anchors.verticalCenter: parent.verticalCenter
+                on: board.auto
+            }
+        }
+        MouseArea {
+            id: autoArea
+
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: board.toggleAuto()
+        }
+    }
+
+    // The letters, and the numbers to the right of them.
+    Row {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 10
+        spacing: board.apart
 
         Repeater {
-            model: board.keys
+            model: board.padWidth > 0 ? [false, true] : [false]
 
-            delegate: Row {
-                id: line
+            delegate: Column {
+                id: block
 
-                required property int index
-                required property var modelData
+                required property bool modelData
 
-                anchors.horizontalCenter: parent.horizontalCenter
+                width: modelData ? board.padWidth : board.lettersWidth
                 spacing: board.gap
 
                 Repeater {
-                    model: line.modelData
+                    model: board.keys
 
-                    delegate: Rectangle {
-                        id: cap
+                    delegate: Row {
+                        id: line
 
                         required property int index
                         required property var modelData
-                        readonly property bool selected: board.activeFocus && board.row === line.index
-                                                         && board.column === index
-                        readonly property bool held: modelData.key === "shift" && board.shifted
+                        // Where this block's keys start in the row.
+                        readonly property int first: block.modelData ? board.lettersOf(modelData).length : 0
 
-                        objectName: "key-" + modelData.key
-                        width: modelData.units * board.unit
-                        height: board.keyHeight
-                        radius: 8
-                        color: area.pressed || held ? Theme.accentSoft : Theme.panel
-                        border.color: selected ? Theme.focus : held ? Theme.accent : Theme.edge
-                        border.width: selected ? 4 : held ? 2 : 1
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: board.gap
 
-                        Text {
-                            anchors.centerIn: parent
-                            textFormat: Text.PlainText
-                            text: board.shown(cap.modelData)
-                            color: Theme.text
-                            font.pixelSize: cap.modelData.label.length === 1 ? 20 : 16
-                        }
-                        MouseArea {
-                            id: area
+                        Repeater {
+                            model: block.modelData ? board.padOf(line.modelData)
+                                                   : board.lettersOf(line.modelData)
 
-                            anchors.fill: parent
-                            onClicked: {
-                                board.row = line.index
-                                board.column = cap.index
-                                board.press(cap.modelData)
+                            delegate: Rectangle {
+                                id: cap
+
+                                required property int index
+                                required property var modelData
+                                readonly property int at: line.first + index
+                                readonly property bool selected: board.activeFocus
+                                                                 && board.row === line.index
+                                                                 && board.column === at
+                                readonly property bool held: modelData.key === "shift" && board.shifted
+
+                                objectName: "key-" + modelData.key
+                                width: board.widthOfKey(modelData)
+                                height: board.keyHeight
+                                radius: 8
+                                color: area.pressed || held ? Theme.accentSoft : Theme.panel
+                                border.color: selected ? Theme.focus : held ? Theme.accent : Theme.edge
+                                border.width: selected ? 4 : held ? 2 : 1
+
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 10
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        textFormat: Text.PlainText
+                                        text: board.shown(cap.modelData)
+                                        color: Theme.text
+                                        font.pixelSize: cap.modelData.label.length === 1
+                                                        ? (board.numbers ? 24 : 20) : 16
+                                    }
+                                    Switch {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        visible: cap.modelData.key === "auto"
+                                        on: board.auto
+                                    }
+                                }
+                                MouseArea {
+                                    id: area
+
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        board.row = line.index
+                                        board.column = cap.at
+                                        board.press(cap.modelData)
+                                    }
+                                }
                             }
                         }
                     }

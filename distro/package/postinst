@@ -45,6 +45,23 @@ if [ "$1" = configure ]; then
         fi
     done
 
+    # A profile that is to be encrypted is encrypted as it signs in, when its
+    # password is there to lock the folder with. Last among the checks, so that it
+    # only runs when the password (and the code) were right; optional, so that it
+    # never keeps anybody out. In the same file as the code from the phone.
+    for service in greetd login; do
+        file=/etc/pam.d/$service
+        if [ "$service" = greetd ] && [ -f "$file" ] \
+            && grep -Eq '^@include[[:space:]]+login([[:space:]]|$)' "$file"; then
+            sed -i -e '/^# Albatross: encrypting the folder at sign-in\.$/d' \
+                -e '\#pam_exec\.so.*/usr/libexec/albatross/profiles at-login#d' "$file"
+        elif [ -f "$file" ] && ! grep -q 'albatross/profiles at-login' "$file"; then
+            printf '%s\n%s\n' '# Albatross: encrypting the folder at sign-in.' \
+                'auth optional pam_exec.so quiet expose_authtok /usr/libexec/albatross/profiles at-login' \
+                >> "$file"
+        fi
+    done
+
     # The browser with DuckDuckGo. The folder is Firefox's, so it is copied.
     mkdir -p /etc/firefox/policies
     cp /usr/share/albatross/firefox-policies.json /etc/firefox/policies/policies.json
@@ -54,6 +71,9 @@ if [ "$1" = configure ]; then
     if [ ! -e /etc/albatross/environment ] && systemd-detect-virt --quiet --vm; then
         printf 'WLR_RENDERER=pixman\nQT_QUICK_BACKEND=software\n' > /etc/albatross/environment
     fi
+
+    # The serial number can be read at once, not only after the next start.
+    systemd-tmpfiles --create albatross.conf > /dev/null 2>&1 || true
 
     # greetd is not restarted here: that would end the session of whoever is
     # installing. It takes effect at the next start.

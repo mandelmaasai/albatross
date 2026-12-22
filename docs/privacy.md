@@ -12,9 +12,9 @@ No system has been built yet, so the list shows what is expected.
 
 | Connection | Purpose | Can be turned off |
 |---|---|---|
-| Debian package servers | Updates, and apps from Debian if turned on | Apps: yes, off until turned on. Updates: only when asked for |
+| Debian package servers | Updates, Firefox among them, and apps from Debian if turned on | Apps: yes, off until turned on. Updates: when asked for, and when Firefox starts unless that is turned off under **Settings, About** |
 | Search suggestions from DuckDuckGo (`duckduckgo.com/ac/`), or from Google (`suggestqueries.google.com`) if that is chosen | Searches on the internet to choose from in the search box on the home screen. What is typed there is sent, also if it is the name of one's own file, when two letters or more are typed and one pauses. No cookies are sent or kept, and the program names itself only "Albatross". DuckDuckGo, or Google, sees the network address | Yes: **Settings, Search**. On from the start, with DuckDuckGo |
-| Time server (NTP) | Correct clock | not decided |
+| Debian's time servers (`0.debian.pool.ntp.org` to `3.debian.pool.ntp.org`), through `systemd-timesyncd` | The right time on the clock | Yes: **Settings, Time and Date**, "Set the time by itself". On from the start |
 | Firefox background connections | Among other things protection from harmful sites and certificate checks | not investigated |
 
 Firefox's start page is DuckDuckGo, so the browser connects there when opened.
@@ -23,19 +23,25 @@ Turning off telemetry in Firefox does not stop all background connections. Which
 
 Chats, mail and cloud drives are all off until added. A service that is used connects to the company behind it, which can collect data about its users. Albatross does not control that.
 
+### The time
+
+`systemd-timesyncd` asks one of Debian's time servers for the time when the computer has a network, and then now and then. Only the time is asked for (NTP); the server, which is run by volunteers in the NTP Pool, sees the computer's network address. A clock that is wrong breaks secure web pages and the codes from the phone, so it is on from the start. Turned off under Settings, Time and Date, the clock is set by hand there and nothing is sent. The servers are Debian's choice, built into its `systemd-timesyncd`; **which ones it really contacts has not been measured**.
+
 ### Networks
 
 The network is handled by Debian's NetworkManager. It asks the network it joins for an address, as every computer does, and looking for wireless networks happens by radio, without connecting anywhere. It does not call out to see whether the internet can be reached: the Debian package that turns that on, `network-manager-config-connectivity-debian`, is not installed. This has not been measured.
 
-### Updates of Albatross
+### Updates of Albatross, Debian and Firefox
 
-Only when **Check for updates** or **Install** is pressed under Settings, About. Nothing is looked for by itself, and nothing about the computer or the user is sent. GitHub and Debian see the computer's network address and the time.
+When **Check for updates** or **Install** is pressed under Settings, About, and, unless that is turned off there ("Update web browser automatically"), when Firefox is started. Nothing else is looked for by itself, and nothing about the computer or the user is sent. GitHub and Debian see the computer's network address and the time, and Debian what is fetched.
 
 | Connects to | When |
 |---|---|
 | raw.githubusercontent.com | Check for updates, and again before installing: the number of the latest version and its signature |
 | github.com, and the download address it gives (under githubusercontent.com) | Install: the new version |
-| Debian package servers | Install: what the new version needs |
+| Debian package servers (deb.debian.org and security.debian.org, as the computer's own `apt` is set up) | Check for updates, and again before installing: Debian's lists of packages. Install: what the new version needs, and Debian's updates. When Firefox starts: the lists, if they are more than an hour old. Updating Firefox: the new Firefox |
+
+Firefox's own updater is not used: Firefox ESR comes from Debian, which sends Mozilla's fixes as its own security updates. How long after Mozilla they come has not been measured.
 
 ### Apps from Flathub
 

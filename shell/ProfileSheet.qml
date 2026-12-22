@@ -1,20 +1,29 @@
-pragma ComponentBehavior: Bound
-
 import QtQuick
-import "roles.js" as Roles
 
-// What an owner does to another profile: chooses what it may do, or removes it.
-// Both need the owner's password.
+// What is done to a profile, in steps. First the choices: for another profile, an
+// owner chooses what it may do; anybody can encrypt their own, and an owner
+// another's. Then, after Save, the password of the one asking, in a step of its
+// own. Removing another profile asks once more before that, and giving it a new
+// password asks for the new one first.
 Sheet {
     id: sheet
 
     required property Profiles profiles
     property string profileId: ""
     property string profileName: ""
+    // As it was, and as it is chosen.
+    property string startRole: "user"
     property string role: "user"
-    // Asking whether it is really to be removed.
-    property bool removing: false
+    property string encryption: ""
+    property bool encrypt: false
+    // "choose", "remove", "reset" or "password".
+    property string step: "choose"
+    // What the password is for: "save", "remove" or "reset".
+    property string action: "save"
     property string problem: ""
+    readonly property bool own: profileId === profiles.currentId
+    readonly property bool roleChanged: !own && role !== startRole
+    readonly property bool encryptionChanged: encrypt !== (encryption !== "")
 
     // The window was closed, by Cancel, Esc or a change.
     signal closed()
@@ -22,13 +31,20 @@ Sheet {
     function begin(profile) {
         profileId = profile.id
         profileName = profile.name
+        startRole = profile.role
         role = profile.role
-        removing = false
-        password.text = ""
+        encryption = profile.encryption || ""
+        encrypt = encryption !== ""
+        step = "choose"
         problem = ""
+        password.text = ""
         visible = true
-        roles.itemAt(Math.max(0, Roles.list.findIndex(entry => entry.key === role)))
-             .forceActiveFocus()
+        Qt.callLater(() => {
+            if (sheet.own)
+                encryptBox.forceActiveFocus()
+            else
+                roles.focusChosen()
+        })
     }
 
     function close() {
@@ -37,138 +53,242 @@ Sheet {
     }
 
     function save() {
-        problem = profiles.setRole(profileId, role, password.text)
-        if (problem === "")
+        if (!roleChanged && !encryptionChanged) {
             close()
+            return
+        }
+        ask("save")
     }
 
-    function askToRemove() {
-        removing = true
-        password.text = ""
+    function ask(what) {
+        action = what
+        step = "password"
         problem = ""
-        keep.forceActiveFocus()
+        password.text = ""
+        password.forceActiveFocus()
     }
 
-    function remove() {
-        problem = profiles.remove(profileId, password.text)
+    function back() {
+        problem = ""
+        // From the password back to the step before it; from that, to the choices.
+        if (step === "password" && action === "remove") {
+            step = "remove"
+            keep.forceActiveFocus()
+        } else if (step === "password" && action === "reset") {
+            step = "reset"
+            newPassword.forceActiveFocus()
+        } else {
+            step = "choose"
+            if (own)
+                encryptBox.forceActiveFocus()
+            else
+                roles.focusChosen()
+        }
+    }
+
+    // From the new password to the owner's.
+    function toOwner() {
+        problem = newPassword.text.length < 4 ? "The password needs at least 4 characters."
+                : newPassword.text !== newAgain.text ? "The two passwords are not the same."
+                : ""
         if (problem === "")
+            ask("reset")
+    }
+
+    function apply() {
+        if (action === "remove") {
+            problem = profiles.remove(profileId, password.text)
+        } else if (action === "reset") {
+            problem = profiles.resetPassword(profileId, newPassword.text, password.text)
+            if (problem === "" && encryption === "on")
+                encryption = "pending"
+        } else {
+            problem = roleChanged ? profiles.setRole(profileId, role, password.text) : ""
+            if (problem === "")
+                startRole = role
+            if (problem === "" && encryptionChanged) {
+                problem = profiles.setEncryption(profileId, encrypt, password.text)
+                if (problem === "")
+                    encryption = encrypt ? "pending" : ""
+            }
+        }
+        if (problem === "") {
             close()
+            return
+        }
+        password.text = ""
+        password.forceActiveFocus()
+    }
+
+    // What is about to happen, said once more before the password.
+    function summary() {
+        if (action === "remove")
+            return profileName + " is removed, with all of its files."
+        if (action === "reset")
+            return encryption === "on"
+                    ? profileName + " gets a new password. " + profileName
+                      + "'s files are removed, and the profile starts over empty."
+                    : profileName + " gets a new password."
+        const lines = []
+        if (roleChanged)
+            lines.push(profileName + " becomes " + (role === "owner" ? "an Owner"
+                        : role === "user" ? "a User" : "a Restricted user") + ".")
+        if (encryptionChanged)
+            lines.push(encrypt ? (own ? "Your profile is encrypted the next time you sign in."
+                                      : profileName + "'s profile is encrypted the next time "
+                                        + profileName + " signs in.")
+                               : (own ? "Your profile is not encrypted after all."
+                                      : profileName + "'s profile is not encrypted after all."))
+        return lines.join("\n")
     }
 
     objectName: "profileSheet"
-    title: removing ? "Remove " + profileName + "?" : profileName
-    panelWidth: 560
-    panelHeight: removing ? 320 : 500
+    title: step === "remove" ? "Remove " + profileName + "?"
+           : step === "reset" ? "A new password for " + profileName
+           : step === "password" ? "Your password"
+           : own ? "Your profile" : profileName
+    panelWidth: 640
+    panelHeight: step === "choose" ? (own ? 290 : 620) : step === "remove" ? 300
+                 : step === "reset" ? (encryption === "on" ? 410 : 330) : 340
     onDismissed: close()
 
+    // The choices.
     Column {
+        visible: sheet.step === "choose"
         width: parent.width
-        spacing: 10
+        spacing: 12
 
         Text {
-            objectName: "removeWarning"
-            visible: sheet.removing
+            visible: !sheet.own
             width: parent.width
             wrapMode: Text.Wrap
-            text: "The documents, settings, accounts and chats of " + sheet.profileName
-                  + " are removed for good. They cannot be put back."
             textFormat: Text.PlainText
+            text: "What may " + sheet.profileName + " do?"
+            color: Theme.label
+            font.pixelSize: 16
+        }
+        RoleChoice {
+            id: roles
+
+            visible: !sheet.own
+            width: parent.width
+            role: sheet.role
+            below: encryptBox
+            onChosen: chosen => sheet.role = chosen
+        }
+        CheckBox {
+            id: encryptBox
+
+            objectName: "encryptProfile"
+            width: parent.width
+            enabled: sheet.encryption !== "on"
+            checked: sheet.encrypt
+            text: sheet.own ? "Encrypt your profile" : "Encrypt " + sheet.profileName + "'s profile"
+            about: sheet.encryption === "on"
+                   ? "It is encrypted. That cannot be turned off."
+                   : "The files are locked with " + (sheet.own ? "your" : sheet.profileName + "'s")
+                     + " password, the next time " + (sheet.own ? "you sign" : "they sign")
+                     + " in. Without the password nobody can read them, also if the "
+                     + "computer is stolen. If the password is forgotten, the files are lost."
+            Keys.onUpPressed: {
+                if (!sheet.own)
+                    roles.focusChosen()
+            }
+            Keys.onDownPressed: saveRole.forceActiveFocus()
+            onToggled: sheet.encrypt = !sheet.encrypt
+        }
+    }
+
+    // Asking once more before removing.
+    Text {
+        objectName: "removeWarning"
+        visible: sheet.step === "remove"
+        width: parent.width
+        wrapMode: Text.Wrap
+        text: "The documents, settings, accounts and chats of " + sheet.profileName
+              + " are removed for good. They cannot be put back."
+        textFormat: Text.PlainText
+        color: Theme.text
+        font.pixelSize: 17
+    }
+
+    // A new password for another profile.
+    Column {
+        visible: sheet.step === "reset"
+        width: parent.width
+        spacing: 12
+
+        Field {
+            id: newPassword
+
+            inputName: "resetPassword"
+            width: parent.width
+            secret: true
+            placeholder: "New password"
+            onAccepted: newAgain.forceActiveFocus()
+            KeyNavigation.down: newAgain
+        }
+        Field {
+            id: newAgain
+
+            inputName: "resetAgain"
+            width: parent.width
+            secret: true
+            placeholder: "New password once more"
+            onAccepted: sheet.toOwner()
+            KeyNavigation.up: newPassword
+            KeyNavigation.down: resetNext
+        }
+        // The files of an encrypted profile are locked with the old password.
+        Rectangle {
+            objectName: "resetWarning"
+            visible: sheet.encryption === "on"
+            width: parent.width
+            height: resetWords.height + 24
+            radius: 10
+            color: Theme.dangerSoft
+
+            Text {
+                id: resetWords
+
+                x: 14
+                y: 12
+                width: parent.width - 28
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: sheet.profileName + "'s profile is encrypted with the old password. With a "
+                      + "new one, " + sheet.profileName + "'s files are lost for good, and the "
+                      + "profile starts over empty."
+                color: Theme.danger
+                font.pixelSize: 15
+            }
+        }
+        Text {
+            visible: sheet.step === "reset" && sheet.problem !== ""
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: sheet.problem
+            textFormat: Text.PlainText
+            color: Theme.danger
+            font.pixelSize: 15
+        }
+    }
+
+    // The password, last.
+    Column {
+        visible: sheet.step === "password"
+        width: parent.width
+        spacing: 12
+
+        Text {
+            objectName: "profileSummary"
+            width: parent.width
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: sheet.step === "password" ? sheet.summary() : ""
             color: Theme.text
             font.pixelSize: 17
         }
-
-        Repeater {
-            id: roles
-
-            model: Roles.list
-
-            delegate: Rectangle {
-                id: choice
-
-                required property var modelData
-                required property int index
-                readonly property bool chosen: sheet.role === modelData.key
-
-                function take(step) {
-                    const next = roles.itemAt(index + step)
-                    if (next)
-                        next.forceActiveFocus()
-                    else if (step > 0)
-                        password.forceActiveFocus()
-                }
-
-                objectName: "role-" + modelData.key
-                visible: !sheet.removing
-                width: parent.width
-                height: 72
-                radius: 12
-                color: chosen ? Theme.accentSoft : area.containsMouse ? Theme.hover : Theme.panel
-                border.color: activeFocus ? Theme.focus : chosen ? Theme.accent : Theme.line
-                border.width: activeFocus ? 4 : 2
-                activeFocusOnTab: true
-
-                Keys.onUpPressed: take(-1)
-                Keys.onDownPressed: take(1)
-                Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                            || event.key === Qt.Key_Space) {
-                        if (!event.isAutoRepeat)
-                            sheet.role = choice.modelData.key
-                        event.accepted = true
-                    }
-                }
-
-                Rectangle {
-                    x: 14
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 20
-                    height: 20
-                    radius: 10
-                    color: Theme.panel
-                    border.color: choice.chosen ? Theme.accent : Theme.button
-                    border.width: 2
-
-                    Rectangle {
-                        anchors.centerIn: parent
-                        visible: choice.chosen
-                        width: 10
-                        height: 10
-                        radius: 5
-                        color: Theme.accent
-                    }
-                }
-                Column {
-                    x: 48
-                    width: parent.width - x - 12
-                    anchors.verticalCenter: parent.verticalCenter
-
-                    Text {
-                        text: choice.modelData.name
-                        color: Theme.text
-                        font.pixelSize: 17
-                        font.bold: true
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: choice.modelData.about
-                        color: Theme.muted
-                        font.pixelSize: 13
-                    }
-                }
-                MouseArea {
-                    id: area
-
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    onClicked: {
-                        choice.forceActiveFocus()
-                        sheet.role = choice.modelData.key
-                    }
-                }
-            }
-        }
-
         Field {
             id: password
 
@@ -176,17 +296,8 @@ Sheet {
             width: parent.width
             secret: true
             placeholder: "Your password, to allow it"
-            onAccepted: {
-                if (sheet.removing)
-                    removeForGood.forceActiveFocus()
-                else
-                    sheet.save()
-            }
-            Keys.onUpPressed: {
-                if (!sheet.removing)
-                    roles.itemAt(Roles.list.length - 1).forceActiveFocus()
-            }
-            Keys.onDownPressed: (sheet.removing ? keep : saveRole).forceActiveFocus()
+            onAccepted: sheet.apply()
+            Keys.onDownPressed: confirm.forceActiveFocus()
         }
         Text {
             objectName: "profileProblem"
@@ -206,17 +317,42 @@ Sheet {
         objectName: "removeProfile"
         anchors.left: parent.left
         anchors.bottom: parent.bottom
-        visible: !sheet.removing
+        visible: sheet.step === "choose" && !sheet.own
         danger: true
         text: "Remove"
+        KeyNavigation.right: askReset
+        Keys.onUpPressed: encryptBox.forceActiveFocus()
+        onClicked: {
+            sheet.step = "remove"
+            sheet.action = "remove"
+            keep.forceActiveFocus()
+        }
+    }
+    BarButton {
+        id: askReset
+
+        objectName: "resetProfilePassword"
+        anchors.left: askRemove.right
+        anchors.leftMargin: 8
+        anchors.bottom: parent.bottom
+        visible: sheet.step === "choose" && !sheet.own
+        text: "New password"
+        KeyNavigation.left: askRemove
         KeyNavigation.right: cancel
-        Keys.onUpPressed: password.forceActiveFocus()
-        onClicked: sheet.askToRemove()
+        Keys.onUpPressed: encryptBox.forceActiveFocus()
+        onClicked: {
+            sheet.step = "reset"
+            sheet.action = "reset"
+            sheet.problem = ""
+            newPassword.text = ""
+            newAgain.text = ""
+            newPassword.forceActiveFocus()
+        }
     }
     Row {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        visible: !sheet.removing
+        visible: sheet.step === "choose"
         spacing: 8
 
         BarButton {
@@ -224,26 +360,26 @@ Sheet {
 
             objectName: "cancelRole"
             text: "Cancel"
-            KeyNavigation.left: askRemove
+            KeyNavigation.left: askReset.visible ? askReset : null
             KeyNavigation.right: saveRole
-            Keys.onUpPressed: password.forceActiveFocus()
+            Keys.onUpPressed: encryptBox.forceActiveFocus()
             onClicked: sheet.close()
         }
         BarButton {
             id: saveRole
 
             objectName: "saveRole"
-            checked: true
+            primary: true
             text: "Save"
             KeyNavigation.left: cancel
-            Keys.onUpPressed: password.forceActiveFocus()
+            Keys.onUpPressed: encryptBox.forceActiveFocus()
             onClicked: sheet.save()
         }
     }
     Row {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        visible: sheet.removing
+        visible: sheet.step === "remove"
         spacing: 8
 
         BarButton {
@@ -252,7 +388,6 @@ Sheet {
             objectName: "keepProfile"
             text: "Keep"
             KeyNavigation.right: removeForGood
-            Keys.onUpPressed: password.forceActiveFocus()
             onClicked: sheet.close()
         }
         BarButton {
@@ -262,8 +397,60 @@ Sheet {
             danger: true
             text: "Remove"
             KeyNavigation.left: keep
+            onClicked: sheet.ask("remove")
+        }
+    }
+    Row {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        visible: sheet.step === "reset"
+        spacing: 8
+
+        BarButton {
+            id: resetBack
+
+            objectName: "resetBack"
+            text: "Back"
+            KeyNavigation.right: resetNext
+            Keys.onUpPressed: newAgain.forceActiveFocus()
+            onClicked: sheet.back()
+        }
+        BarButton {
+            id: resetNext
+
+            objectName: "resetNext"
+            primary: true
+            text: "Next"
+            KeyNavigation.left: resetBack
+            Keys.onUpPressed: newAgain.forceActiveFocus()
+            onClicked: sheet.toOwner()
+        }
+    }
+    Row {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        visible: sheet.step === "password"
+        spacing: 8
+
+        BarButton {
+            id: backButton
+
+            objectName: "backProfile"
+            text: "Back"
+            KeyNavigation.right: confirm
             Keys.onUpPressed: password.forceActiveFocus()
-            onClicked: sheet.remove()
+            onClicked: sheet.back()
+        }
+        BarButton {
+            id: confirm
+
+            objectName: "confirmProfile"
+            primary: true
+            danger: sheet.action === "remove" || (sheet.action === "reset" && sheet.encryption === "on")
+            text: sheet.action === "remove" ? "Remove" : "Save"
+            KeyNavigation.left: backButton
+            Keys.onUpPressed: password.forceActiveFocus()
+            onClicked: sheet.apply()
         }
     }
 }

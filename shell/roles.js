@@ -8,8 +8,14 @@ const list = [
       about: "Can do everything, but not handle other profiles or open the terminal." },
     { key: "restricted", name: "Restricted user",
       about: "Only the apps that come with Albatross. Cannot get new apps, "
-             + "update the computer or open the terminal." }
+             + "update the computer or open the terminal." },
+    // Not there yet: shown greyed, so that one sees that it is coming.
+    { key: "kiosk", name: "Kiosk", later: true,
+      about: "One app only, for a shared computer. Coming later." }
 ]
+
+// The roles a profile can be given now.
+const ready = list.filter(role => !role.later)
 
 function name(key) {
     const found = list.find(role => role.key === key)

@@ -15,6 +15,8 @@ Rectangle {
     property bool primary: false
     // Takes something away: reddish, so that it is not pressed by mistake.
     property bool danger: false
+    // The keyboard or gamepad is on it, when that is kept by what holds it.
+    property bool highlighted: false
 
     signal clicked()
 
@@ -27,8 +29,9 @@ Rectangle {
     // the keyboard or gamepad is on it.
     color: area.containsMouse || primary ? (danger ? Theme.danger : Theme.button)
            : checked ? Theme.accentSoft : danger ? Theme.dangerSoft : Theme.panel
-    border.color: activeFocus ? Theme.focus : checked ? Theme.accent : danger ? Theme.danger : Theme.button
-    border.width: activeFocus ? 4 : 2
+    border.color: activeFocus || highlighted ? Theme.focus
+                  : checked ? Theme.accent : danger ? Theme.danger : Theme.button
+    border.width: activeFocus || highlighted ? 4 : 2
     opacity: enabled ? 1 : 0.4
     activeFocusOnTab: true
 

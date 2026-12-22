@@ -9,6 +9,9 @@ install(PROGRAMS ${files}/greeter ${files}/session ${files}/update
 install(FILES ${files}/environment.sh DESTINATION libexec/albatross)
 install(FILES ${files}/greetd-service.conf
         DESTINATION lib/systemd/system/greetd.service.d RENAME albatross.conf)
+# An encrypted profile is locked for good when the last of its programs has ended.
+install(FILES ${files}/lock.conf
+        DESTINATION lib/systemd/system/user-runtime-dir@.service.d RENAME albatross.conf)
 # Esc over other programs (shell/system/keys.c).
 install(FILES ${files}/albatross-keys.socket ${files}/albatross-keys.service
         DESTINATION lib/systemd/system)
@@ -24,6 +27,8 @@ install(FILES ${includes}/apt/apt.conf.d/90albatross DESTINATION /etc/apt/apt.co
 install(FILES ${includes}/dpkg/dpkg.cfg.d/albatross DESTINATION /etc/dpkg/dpkg.cfg.d)
 # A log that stays small.
 install(FILES ${files}/journal.conf DESTINATION lib/systemd/journald.conf.d RENAME albatross.conf)
+# The serial number under About in Settings, which else only root can read.
+install(FILES ${files}/serial.conf DESTINATION lib/tmpfiles.d RENAME albatross.conf)
 install(FILES ${files}/network.rules DESTINATION share/polkit-1/rules.d RENAME 50-albatross.rules)
 # Open and Save for programs from Flathub is answered by Albatross, not by GTK.
 install(FILES ${files}/portal/albatross.portal DESTINATION share/xdg-desktop-portal/portals)
@@ -77,8 +82,14 @@ set(needs
     layer-shell-qt
     # Sound on many computers, and without crackling on slow ones.
     alsa-ucm-conf alsa-topology-conf rtkit
-    # The clock, which the code from the phone depends on.
-    "systemd-timesyncd | time-daemon" libnss-systemd
+    # The clock, which the code from the phone depends on, and the time zones to
+    # choose among under Settings, Time and Date.
+    "systemd-timesyncd | time-daemon" libnss-systemd tzdata
+    # Encrypting the folder of a profile, locked with its password (Settings,
+    # Profile). pam_fscrypt opens it at sign-in.
+    fscrypt libpam-fscrypt
+    # Ending what a profile left running, so that its folder can be locked.
+    procps
     # The right Wi-Fi channels for the country, and Debian's usual protection.
     wireless-regdb apparmor
     # Video is decoded by the graphics card, which spares an old processor.

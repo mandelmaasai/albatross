@@ -782,3 +782,97 @@ Not tried with the real Steam, which needs an x86 computer. To try there: that i
 |---|---|
 | The half circle on the home screen has the round mark in Nordic Pine in its middle, 54 pixels, in place of "albatross" written out. `wordmark.svg` is gone | The developer asked for it. The half circle was made smaller, and the mark is clear of the name and the date written along its edge |
 | The film on the login screen has the mark in Winter Night at half strength in its upper left corner, 7 % of the screen's height, laid over the film by the login screen. It comes and goes with the film | The developer asked for a watermark. Winter Night shows both on the white of the first second and on the sky; Snow Light and Nordic Pine are lost on the white. Laid over the film, it needs no new film |
+
+## 2026-12-22: The keyboard on the screen comes by itself
+
+| Decision | Reason |
+|---|---|
+| On a screen wider than high the keyboard is low: three rows of letters, and a row with **?123**, **Space** and **Auto** (a switch). The numbers are a block of their own to the right, 1 2 3 at the top as on a telephone, and 0 under them. Letters that were in the row of numbers, such as ß, go after the top row | The developer's design: it takes less of the screen |
+| On a screen higher than wide it is as before: the numbers in a row above the letters, and Auto in the top right corner | The developer's wish: that is better there |
+| There is no Close button. A press beside the keyboard puts it away, and Esc does too | The developer's choice: one just touches beside it |
+| The sign-in screen has no Auto | It keeps nobody's settings, so Auto could not be kept there |
+| Turning Auto on says in a notice that the keyboard will come up by itself when there is something to write | Nothing is seen to happen when it is turned on |
+| With Auto on, the keyboard comes when a field in Albatross gets the keys, and goes when no field has them. A press beside it puts it away for that field; a press on the field brings it back, and it comes for the next field. Where the press goes, it still does what it does. The search opens with it shown, and a press beside it closes the search as before | As on a telephone or a computer with a touch screen |
+| It writes in a field by handing it key presses, as a real keyboard does (`shell/src/typing.cpp`) | Every field then works as it does with a real keyboard, also what it does on Enter |
+| It lies along the bottom, or along the top when the line being written would be under it. The apps keep their size | Windows and dialogs in Albatross have fixed sizes, and would not fit in what is left above a keyboard |
+| **?123** shows signs instead of letters, and **ABC** brings the letters back | Signs such as @ are needed for addresses and passwords |
+| A field for numbers only gets a smaller keyboard with 0 to 9, erase and Enter, and Auto above; for a decimal number also a point, for a telephone number a plus | Fewer and larger keys |
+| Over other programs, such as Firefox, Albatross is their input method while Auto is on, through the Wayland protocols `input-method-unstable-v2` and `virtual-keyboard-unstable-v1` (`shell/src/waylandtyping.cpp`, protocols from wlroots in `shell/protocols`). The program says when it waits for writing and of what kind, and the keyboard comes in a window of its own along the bottom (`shell/KeyboardWindow.qml`); the program gets the room above it. Text is handed over as text; erase and Enter are pressed on a keyboard of Albatross's own that has only those two keys | The same way as squeekboard on labwc, without a new program. The keyboard is made only while it is shown |
+| Over other programs it is used with a finger or the mouse, not with the arrows. It goes when the program stops waiting for writing, as when one presses beside the field | The program has to keep the keys, or it stops waiting for writing |
+
+**Not done:** with the arrows or a gamepad, the keyboard that comes by itself cannot be reached; it is for touch and the mouse. The search and the sign-in screen still have theirs.
+
+**Not tried:** the keyboard over other programs has only been built and tested on the Mac, without Wayland. It has to be tried in the virtual machine with Firefox: that it comes up, that a field for numbers (such as `<input type="number">`) gets the numbers, and that erase and Enter work.
+
+## 2026-12-22: Time zone and clock
+
+| Decision | Reason |
+|---|---|
+| **Settings, Time and Date** (first called Time zone) shows where the computer's clock is set for and what time it is there, and has **Choose another time zone** and the **Clock**: 24-hour or 12-hour (moved here from Appearance), "Set the time by itself", and **Set the date and time**. It comes after Controls, and not for a restricted profile | The first of the settings for a place, which the installation needs too. The developer tried it in the virtual machine (it works) and asked for the name. Everything about the clock is in one place |
+| A zone is chosen in two steps, only by pressing: a part of the world (Europe, Africa, America, Asia, Australia and the Pacific, Islands), then a country and city in a list with the time there now. Iceland, the Faroe Islands, the Canary Islands, Madeira, the Azores and Svalbard are under Europe. Antarctica and the zones without a place are left out | Nothing to write, so that it works with a finger alone. The time beside each place helps to find the right one without knowing what a time zone is called |
+| The places come from Qt's list of zones, with the country from the zone itself. Only one place per country and city is listed | Nothing new to install; on Debian it is `tzdata`, now named in the package |
+| The date and time are set with a button above and below each number (day, month, year, hour, minute), and **Set the clock**. Holding a button goes on. Setting it turns off "Set the time by itself" | Nothing to write here either. The clock cannot be set by hand while it sets itself |
+| "Set the time by itself" is `systemd-timesyncd` and Debian's time servers, **on from the start**. It is in the privacy list and can be turned off here | A clock that is wrong breaks secure web pages and the codes from the phone. Only the time is asked for |
+| The work is done by `timedatectl`, which asks systemd. A polkit rule lets a profile at the computer change the zone, the clock and whether it sets itself, without a password, but not a restricted profile | It is in Debian already, and the setting is the same for every profile. GNOME also lets the person at the computer change the zone; it asks for a password for the clock, but Albatross has no window for polkit to ask in |
+| Without `timedatectl`, as on the Mac, the zone is only shown | The Mac's clock is not Albatross's to set |
+
+**Not tried on Linux:** that the clocks of Albatross (Tick Tock, the date by the bird) follow a new zone without a restart, and the polkit rule. Built and tested on the Mac with a program in place of `timedatectl`.
+
+## 2026-12-22: Installing from a USB stick (not built)
+
+| Decision | Reason |
+|---|---|
+| Albatross will be made into an ISO with live-build in GitHub Actions, from the same package as today. Started from a USB stick, it runs as it is, without touching the computer, and has **Install** | The developer's choice of the three ways looked at (Debian's installer with its answers given in advance, Calamares, or one of Albatross's own) |
+| The installation is Albatross's own, in QML, with a short script as administrator that does the work: the whole disk is used, and the stick's system is copied to it | The same look and the same ways of steering as the rest. One choice of disk, no partitions to choose and no other system beside it, which is where the other ways are hard |
+| The installation is gone through only by pressing: clear choices and large buttons, so that it works with touch alone. **There is nothing to write until the installation is done**: the name and password of the first profile are given on the sign-in screen afterwards, as today | Somebody with only a touch screen must be able to install. The sign-in screen already makes the first profile, which becomes the owner |
+| Time zone and keyboard are chosen with the same windows as in Settings | They are made for pressing only |
+| Wi-Fi is asked for during the installation, with **Later** beside it. Its password is the one thing that is written before the installation is done, with the keyboard on the screen | The developer's wish. Nothing in the installation needs the internet, so it can always be put off |
+| Encryption is not chosen during the installation, but afterwards in Settings | The developer's choice (2026-12-22). See below |
+
+## 2026-12-22: Updates from Debian, and Firefox
+
+| Decision | Reason |
+|---|---|
+| **Check for updates** under Settings, About also fetches Debian's lists and counts Debian's updates; Firefox is among them, and so is a new Linux. **Install** installs a newer Albatross first, then Debian's updates (`apt-get upgrade --with-new-pkgs`, without what is only recommended). One button and one password for all of it | Before this, only Albatross was updated: the computer never got Debian's fixes for Linux, Firefox and the rest. The developer wants one button |
+| Looking needs the administrator, since only it may fetch Debian's lists, so it goes through sudo without a password. It installs nothing | `apt-get update` only fetches lists that Debian has signed |
+| A new Linux asks for a restart (**Restart now**), a new Albatross for logging in again | They are only used then |
+| Firefox ESR is Debian's, and Mozilla's own updater is not used. When Firefox is started from Albatross, and was not open, Albatross asks Debian in the background whether there is a newer one: `update firefox-check`, which fetches Debian's lists only if they are more than an hour old | Firefox gets fixes often, sometimes for holes that are already used. The developer wants to be asked when Firefox starts. Once an hour keeps it from fetching at every start |
+| A newer one gives a notice over Firefox, for 30 seconds: "A new version is ready. Press here to update." Pressing it shows **Update Firefox?** in Albatross, with **Update**, **Not now** and **Don't ask again**. Not now tells again at the next start, without asking Debian again | A notice does not stop what one is doing in Firefox, and the window explains it in Albatross, where it can be pressed, also with a gamepad |
+| Update closes Firefox's windows, goes to the home screen, where the Web icon goes round with how far it has come ("Updating Firefox" by the bird), and opens Firefox again when it is ready. `update firefox` installs only `firefox-esr`, without a password | The developer's design. It is only Debian's own newer version of what is installed, so a password would only be in the way |
+| Not for a restricted profile, which neither looks nor installs; the program also turns it away by its group | A restricted profile may not update the computer (roles.js). The owner's Check for updates brings Firefox to it too |
+| "Update web browser automatically" under Settings, About turns the looking off. Then nothing is fetched when Firefox starts; a new Firefox still comes with Check for updates | For those who do not want Albatross to ask the internet without their knowing. It is in the privacy list |
+| About has two cards: **This computer**, where OS says "Albatross" and the version, and **Updates**. The version is the one the package was made as (`ALBATROSS_VERSION`, which main.cpp gives the program) | The developer's design: the version where one looks for the computer's facts, and updates at the top of their own card |
+| What Check for updates finds is shown as a table of **Name** and **Description**: Albatross with its notes, Firefox, Linux, and the rest of Debian as one row. The check tells them apart (`firefox`, `linux`, `others`) | So that one sees what is going to be installed. Debian's other updates are often many small parts with names that say nothing to most |
+| **Install** opens a window that lists what is installed and asks for the password. It stays until the work has begun, so a wrong password is told there; then About shows how far it has come | The developer did not want a password field on the page. The window also says once more what is about to happen |
+
+**Not tried on Linux:** all of this has been built and tested on the Mac, with programs in place of `update` and `apt-get`. Pages open in Firefox are closed when it is updated, as Firefox is not set to open them again.
+
+## 2026-12-22: Encryption (each profile built, the whole disk not)
+
+The developer's wish: **both** the whole disk and each profile, turned on afterwards in Settings, not during the installation. The whole disk under **Settings, Diggy, Storage** ("Encrypt storage"); each profile under **Settings, Profile**, in the list of profiles.
+
+| What | How it could be done | To weigh |
+|---|---|---|
+| The whole disk | LUKS2. Encrypting a disk that is in use is done at the next start, before the system is mounted (`cryptsetup reencrypt --encrypt`, from the initramfs). It rewrites the whole disk once, and can go on after a power cut | Takes as long as writing the whole disk, about 10 to 60 minutes on an old computer, which must be plugged in. **A password is asked for at every start, before Albatross is there**: on a text screen, with a real keyboard only, not touch or a gamepad. Unlocking by itself with the computer's TPM chip avoids that, but few computers from about 2016 have TPM 2.0, and it then only protects a disk that is taken out |
+| Each profile | fscrypt, which is part of Linux's ext4: the profile's folder is locked with its password and opened at sign-in (`pam_fscrypt`), on Albatross's own sign-in screen, which has the keyboard on the screen | The owner can no longer read the other profiles' files. **A forgotten password means the files are lost**: the owner can give a new password, but not the files back. Changing the password must also change fscrypt's key, which `profiles password` has to do |
+| Speed | Processors with AES-NI, which nearly all Intel Core and AMD processors from about 2011 have, encrypt much faster than an old disk reads. Without it, as on some cheap Celeron and Pentium, Adiantum is used, which is made for weak processors | Both at once encrypts the files twice. With AES-NI that costs a few percent at most; **to be measured on the test computer** |
+
+**Each profile, as built (tried in the ARM VM 2026-12-22: encrypting a new profile, signing in and out, locking after logout, changing one's own password, an owner giving a new password; not yet on the x86 test computer):**
+
+| Decision | Reason |
+|---|---|
+| A profile is pressed in "Profiles on this computer", where each row says Encrypted, Not encrypted or Encrypted at the next sign-in. The window has **Encrypt <name>'s profile**. An owner can do it for anybody; everybody for their own profile | The developer's design |
+| It is done at the profile's **next sign-in**: PAM runs `profiles at-login` as root once the password (and the code from the phone) were right (`pam_exec` with the password, optional, last in `/etc/pam.d/login` or `greetd`). The folder is copied into a new, encrypted one (`fscrypt encrypt --source=pam_passphrase`), which takes its place. Until then it is only marked, in `/var/lib/albatross/encrypted` | The folder is locked with the profile's password, which is only there when it signs in. An owner does not know the others' passwords |
+| A new profile is encrypted unless that is unticked, at its first sign-in, when its folder is nearly empty | Safe by default, and cheap then |
+| Nothing is done if there is not room for a copy and 512 MB more, or if the profile is signed in elsewhere; anything that goes wrong leaves the folder as it was. The unencrypted copy is removed, but may lie on the disk until written over | Never lose files to it. Encrypting the whole disk is what removes that last trace |
+| Once done it cannot be turned off here; before that it can | Taking it off again would need the same copying, the other way, for little use |
+| Changing the password changes the password first, then fscrypt's lock (`fscrypt metadata change-passphrase`, given a terminal since it asks on one); if the lock cannot be changed, the old password is put back. What fscrypt said goes to the journal, without the passwords | If the two ever differed, the folder could not be opened. fscrypt only takes a new password for a login protector that already is the user's login password, so the other order failed (found in the VM 2026-12-22) |
+| When the last of a profile's programs has ended, what it left running is ended and its folder is locked for good (`profiles lock`, from `user-runtime-dir@`'s stop). Tried in the VM (2026-12-22): after logging out, `fscrypt status` said "Partially (incompletely locked)" | pam_fscrypt locks as the session ends, but a file that a program still has open keeps that part open until the computer is restarted |
+| greetd may lock any amount of memory (`LimitMEMLOCK=infinity`); the session sets it back to 8 MB for its own programs (`ulimit -l` in `session`) | pam_fscrypt keeps what it works with where it cannot be swapped out, and under the usual limit it could not open the folder at sign-in ("could not lock key in memory"), found in the VM 2026-12-22. 256 MB was not enough either: the folder stayed locked while the session ran |
+| An owner can give another profile a new password (**New password** in its window; `profiles reset`). For an encrypted profile the window warns in red: its files are locked with the old password, so they are removed and the profile starts over empty, to be encrypted again at its next sign-in. fscrypt's old lock is removed too, also when a profile is removed | A forgotten password is the common case in a family. Nobody but the profile can open its encrypted files, which is the point of it; the new folder must not be locked with the old lock |
+| The filesystem gets ext4's `encrypt` feature and fscrypt's files the first time a profile is encrypted, not before | Nothing changes on a computer where nobody uses it |
+| Kiosk is shown among the roles, greyed: coming later | The developer's wish |
+
+**The whole disk** is shown under Diggy, Storage, with what it means and a password for the disk, but the last button cannot be pressed: it needs a /boot of its own, which the coming installer makes.
+
+

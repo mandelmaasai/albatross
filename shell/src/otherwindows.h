@@ -56,6 +56,11 @@ public:
     // Puts a small window in the lower right corner, above every other window,
     // without taking the keys or any room. For the notices (NoticeWindow.qml).
     Q_INVOKABLE void placeNotice(QQuickWindow *notice, int margin);
+    // Puts a window along the bottom of the screen, above every other window,
+    // without taking the keys; the program above gets the room that is left.
+    // For the keyboard on the screen (KeyboardWindow.qml). Again if its height
+    // changes.
+    Q_INVOKABLE void placeKeyboard(QQuickWindow *keyboard);
 
     // A window has appeared or changed. "activated": it is the one typed in.
     // "child": a dialog that belongs to another window.

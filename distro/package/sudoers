@@ -9,6 +9,11 @@ _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 # their password.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles role
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles remove
+# Giving another profile a new password: only an owner, with their password.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles reset
+# Encrypting the folder of a profile at its next sign-in: one's own, or an
+# owner's for another. Only marks it; with the password of the one who asks.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles encrypt
 # A profile can change its own picture, which the login screen shows.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles avatar
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles code-start
@@ -17,6 +22,14 @@ _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 # Installing an update. The program itself asks for the profile's password,
 # turns away restricted profiles, and installs only what is signed.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update install
+# Looking for updates fetches Debian's lists, which only the administrator can.
+# Nothing is installed by it.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update check
+# A newer Firefox, looked for when it starts, and installed when the profile says
+# yes. Only Debian's own newer version of what is there; not for a restricted
+# profile, which the program turns away.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update firefox-check
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update firefox
 # Debian's own packages as apps. The program asks for the profile's password,
 # turns away restricted profiles, and takes only apps from Debian's own archive
 # (decisions.md).

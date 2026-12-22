@@ -9,3 +9,16 @@ polkit.addRule(function(action, subject) {
         return polkit.Result.YES;
     }
 });
+
+// Lets them choose the time zone, let the clock set itself or not, and set the
+// clock (Settings, Time and Date), which is the same for every profile. Not a
+// restricted profile.
+polkit.addRule(function(action, subject) {
+    var allowed = ["org.freedesktop.timedate1.set-timezone",
+                   "org.freedesktop.timedate1.set-ntp",
+                   "org.freedesktop.timedate1.set-time"];
+    if (allowed.indexOf(action.id) >= 0 && subject.local && subject.active
+            && subject.isInGroup("albatross") && !subject.isInGroup("albatross-restricted")) {
+        return polkit.Result.YES;
+    }
+});

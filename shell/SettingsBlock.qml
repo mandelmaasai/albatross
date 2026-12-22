@@ -11,7 +11,8 @@ Rectangle {
     readonly property real contentWidth: column.width
     default property alias content: body.data
 
-    height: column.height + 32
+    // A card beside another may be made as tall as that one.
+    implicitHeight: column.height + 32
     radius: 6
     color: Theme.panel
     border.color: Theme.line

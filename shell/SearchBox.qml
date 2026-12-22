@@ -26,6 +26,8 @@ FocusScope {
     // Whether a keyboard can be shown on the screen, which layout it has, where
     // its button is, and what that button blurs behind itself.
     property bool screenKeyboard: false
+    // It is shown as soon as the box opens.
+    property bool autoKeyboard: false
     property string layout: "us"
     property point keyboardSpot
     property Image backdrop: null
@@ -75,6 +77,8 @@ FocusScope {
         expanded = true
         current = 0
         input.forceActiveFocus()
+        if (screenKeyboard && autoKeyboard)
+            showKeyboard()
     }
 
     function close() {
@@ -283,6 +287,10 @@ FocusScope {
         }
         TextInput {
             id: input
+
+            // The keyboard that comes by itself is not wanted here: the search
+            // has one of its own.
+            property bool ownKeyboard: true
 
             objectName: "searchInput"
             anchors.left: glass.right

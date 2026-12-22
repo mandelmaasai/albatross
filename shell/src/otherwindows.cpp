@@ -122,6 +122,28 @@ void OtherWindows::placeNotice(QQuickWindow *notice, int margin)
 #endif
 }
 
+void OtherWindows::placeKeyboard(QQuickWindow *keyboard)
+{
+#ifdef ALBATROSS_WAYLAND
+    if (!keyboard || !QGuiApplication::platformName().startsWith(QLatin1String("wayland")))
+        return;
+    LayerShellQt::Window *layer = LayerShellQt::Window::get(keyboard);
+    LayerShellQt::Window::Anchors edges{LayerShellQt::Window::AnchorBottom};
+    edges.setFlag(LayerShellQt::Window::AnchorLeft);
+    edges.setFlag(LayerShellQt::Window::AnchorRight);
+    layer->setScope(QStringLiteral("albatross-keyboard"));
+    // Above a program that fills the screen too.
+    layer->setLayer(LayerShellQt::Window::LayerOverlay);
+    layer->setAnchors(edges);
+    // The field that is written in is not hidden under it.
+    layer->setExclusiveZone(keyboard->height());
+    // The field keeps the keys, or it would no longer wait for writing.
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+#else
+    Q_UNUSED(keyboard)
+#endif
+}
+
 void OtherWindows::update(quint64 id, const QString &appId, const QString &title, bool activated,
                           bool child)
 {

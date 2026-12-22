@@ -34,6 +34,8 @@ Sheet {
         textFormat: Text.PlainText
         text: Jobs.updating
               ? "Albatross is being updated. If you go on now, the computer may not start again."
+              : Jobs.updatingFirefox
+              ? "Firefox is being updated. If you go on now, it may not start again."
               : Jobs.working.length > 0
                 ? (Jobs.working[0].removing ? "Removing " : "Adding ") + Jobs.working[0].name
                   + " is not finished. If you go on now, it may not work."

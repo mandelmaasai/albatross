@@ -56,6 +56,7 @@ In every app, hold Esc, or hold down the albatross button, until the circle arou
 | On Deck on the home screen | Enter shows the six latest things, arrows or Tab between them, Esc closes them | Click On Deck, then a thing to go to it, or All |
 | On Deck | Arrows, Enter opens, Space ticks off, Delete takes off the list | Click to open; the circle ticks off, ✕ takes off; + New writes a note |
 | Settings | Up and Down between topics, Right into the choices, Left back, Enter to choose | Click |
+| Time and Date (in Settings) | **Choose another time zone**: Left and Right between the parts of the world, Up and Down through the places, Enter chooses, Esc closes. **Set the date and time**: Left and Right between the numbers, Up and Down change them, Right past the minutes to **Set the clock** | Press a part of the world, then a place. Press the arrows above and below a number, or hold them |
 | Squid | Tab between the tabs and +, Enter to show one, Down into it; arrows in the list of services, Esc closes it | Click a tab or + |
 | Emails | Tab between the tabs and Settings, Enter to show one, Down into it | Click a tab or Settings |
 | An email account | Arrows in the inbox, Enter reads, Right and Left between Reply, Star (Flag in Outlook) and Remove, Down scrolls the mail | Click a mail, then Reply, Star or Remove; the pen writes a new mail, the arrows in a circle fetch again, the gear opens Settings |
@@ -87,13 +88,14 @@ There is no gamepad support yet, and touch is untried.
 - `CloudView.qml`, `Cloud.qml` and `src/clouddrive.cpp` OneDrive, Google Drive and Dropbox
 - `SignIn.qml`, `SigningIn.qml`, `Field.qml` and `src/accounts.cpp` signing in; see `docs/accounts.md`
 - `ChatClient.qml`, `WhatsApp.qml` and `src/courier.cpp` WhatsApp
-- `Login.qml`, `ProfileSettings.qml`, `src/profiles.cpp` profiles
+- `Login.qml`, `ProfileSettings.qml`, `src/profiles.cpp` profiles; `AddProfileSheet.qml` (name and role, password and encryption, the owner's password) and `ProfileSheet.qml` (role, encryption, removing, then the password) are steps in a window; `RoleChoice.qml` the four roles as boxes and `CheckBox.qml` a box to tick. `DiskSheet.qml` encrypting the whole disk under Diggy, not built yet
 - `CodeSheet.qml` turning the code from the phone on and off, with `system/totp.h` (the codes) and `src/qrcode.h` (the square for the camera)
-- `ScreenKeyboard.qml` the keyboard on the screen, `keyboards.js` the languages, and `src/keyboard.cpp` which tells the window manager
+- `ScreenKeyboard.qml` the keyboard on the screen, `keyboards.js` the languages, and `src/keyboard.cpp` which tells the window manager. `src/typing.cpp` writes what is pressed on it in a field; with Auto on it comes by itself, and over other programs it is their input method (`src/waylandtyping.cpp`) in `KeyboardWindow.qml`
 - `src/greetd.cpp` logging in, and `system/profiles.cpp` the program that makes users, when installed
 - `src/escapekey.cpp` Esc held over another program's window, which closes it as the strip's button does (`WindowStrip.qml`). It is told of Esc by `system/keys.c`, a small helper that reads the keyboards and says only when Esc is pressed and let go
 - `src/firefoxlook.cpp` puts `firefox/userChrome.css`, larger buttons and fewer of them, in each Firefox profile
-- `UpdateSettings.qml` and `src/updater.cpp` Check for updates under Settings, About; the work is done by `distro/package/update`
+- `UpdateSettings.qml` and `src/updater.cpp` Check for updates under Settings, About: Albatross, and Debian's updates with Firefox among them; what is found is shown as a table of name and description, and `UpdateSheet.qml` asks for the password and says what is installed; the work is done by `distro/package/update`. `FirefoxSheet.qml` asks whether to update Firefox when a newer one was found as it started
+- `TimeZoneSheet.qml`, `TimeSetSheet.qml` and `src/timezones.cpp` the time zone and the clock under Settings, Time and Date, through `timedatectl`. Both are chosen only by pressing, so that the installation can use them too
 - `TerminalView.qml` and `src/terminal.cpp` the terminal. It needs libvterm; on the Mac: `arch -arm64 /opt/homebrew/bin/brew install libvterm`. In it, hold Esc to close and press it shortly for Esc; copy and paste are Ctrl+Shift+C and V (Command+C and V on the Mac)
 - `courier/` the helper that speaks WhatsApp, written in Go. It is built if Go 1.26 or newer is installed; the first build downloads the libraries it uses
 - `src/docx.cpp`, `src/xlsx.cpp`, with `src/office.cpp` and `src/zip.cpp`, the DOCX and XLSX files

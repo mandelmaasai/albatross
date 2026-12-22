@@ -256,6 +256,8 @@ Window {
         if (!inside) {
             shownKey = ""
             if (openedUrl !== "" && !embeddedBrowser) {
+                if (view === "web")
+                    lookForFirefox()
                 Qt.openUrlExternally(openedUrl)
                 // The browser may be open already, with the page in a new tab.
                 browserTimer.restart()
@@ -268,6 +270,53 @@ Window {
         if (again)
             arrive(shownKey)
         trim()
+    }
+
+    // Set while Firefox is opened again after it was updated.
+    property bool firefoxUpdated: false
+
+    // When Firefox starts, Debian is asked in the background whether there is a
+    // newer one (Settings, About). It is not asked while Firefox is open already.
+    function lookForFirefox() {
+        const running = OtherWindows.list.some(found => found.appId.toLowerCase().startsWith("firefox"))
+        if (running || firefoxUpdated || !Prefs.firefoxUpdates || account.role === "restricted")
+            return
+        if (Updater.firefoxState === "found")
+            tellOfFirefox()
+        else if (Updater.firefoxState === "" || Updater.firefoxState === "installed")
+            Updater.checkFirefox()
+    }
+
+    function tellOfFirefox() {
+        Notices.post({ source: "", picture: "images/apps/firefox.png", title: "Firefox",
+                       text: "A new version is ready. Press here to update.", stay: 30000,
+                       target: { kind: "firefox" } })
+    }
+
+    // Firefox is closed, updated while its icon goes round, and opened again.
+    function updateFirefox() {
+        for (const found of OtherWindows.list) {
+            if (found.appId.toLowerCase().startsWith("firefox"))
+                OtherWindows.closeWindow(found.id)
+        }
+        goHome()
+        Updater.installFirefox()
+    }
+
+    Connections {
+        target: Updater
+
+        function onFirefoxFound() {
+            window.tellOfFirefox()
+        }
+
+        function onFirefoxInstalled(ok) {
+            if (!ok)
+                return
+            window.firefoxUpdated = true
+            window.open(Apps.list.find(app => app.view === "web"))
+            window.firefoxUpdated = false
+        }
     }
 
     // Diggy, Inks and Cells are one program, which is in Diggy.
@@ -733,7 +782,9 @@ Window {
         // Only to what was there already.
         if (target.kind === "front")
             return
-        if (target.kind === "apps") {
+        if (target.kind === "firefox") {
+            firefoxSheet.begin()
+        } else if (target.kind === "apps") {
             open(Apps.list.find(app => app.view === "apps"))
         } else if (target.kind === "settings") {
             open({ name: "Settings", view: "settings", topic: target.topic })
@@ -1176,6 +1227,7 @@ Window {
             blocks: Topics.blocks(account.currentId !== "", account.role)
             web: Prefs.webSearch
             screenKeyboard: Prefs.screenKeyboard
+            autoKeyboard: Prefs.autoKeyboard
             layout: Prefs.keyboard || Keyboards.computer
             keyboardSpot: buttons.keyboardAt
             backdrop: wallpaper
@@ -1259,6 +1311,13 @@ Window {
             id: failedSheet
 
             onRetry: job => window.addAgain(job)
+            onClosed: stage.forceActiveFocus()
+        }
+
+        FirefoxSheet {
+            id: firefoxSheet
+
+            onAccepted: window.updateFirefox()
             onClosed: stage.forceActiveFocus()
         }
 
@@ -1625,6 +1684,122 @@ Window {
         onDismissed: window.closeSwitcher()
         onPicked: entry => window.goTo(entry)
     }
+
+    // With Auto on it, the keyboard on the screen comes by itself when a field
+    // in Albatross's own window gets the keys, as on a telephone, and goes again
+    // at a press beside it. The search has one of its own. It lies along the bottom, or along the top when the place
+    // being written would be under it, as the apps keep their size.
+    Item {
+        id: autoTyping
+
+        // Where it writes.
+        property Item field: null
+        // Put away for this field by a press beside it, or Esc: it comes again
+        // for the next, or when the field itself is pressed.
+        property Item closedFor: null
+        // Auto was turned off on it while it was shown for this field.
+        property Item keptFor: null
+        readonly property bool autoOn: Prefs.autoKeyboard
+        onAutoOnChanged: {
+            if (!autoOn)
+                keptFor = field
+        }
+        readonly property bool wanted: Prefs.screenKeyboard && field !== null && field !== closedFor
+                                       && (autoOn || field === keptFor)
+        // How far down the window the line being written ends. Looked at again
+        // when the cursor or the field moves.
+        readonly property real written: {
+            if (!field)
+                return 0
+            const cursor = field.cursorRectangle
+            return field.y * 0 + field.mapToItem(null, 0, cursor.y + cursor.height).y
+        }
+        readonly property bool high: written > window.height - (autoLoader.height + 16) * stage.scale
+
+        function look() {
+            const item = window.activeFocusItem
+            // Walked with the arrows, the keyboard has the keys and writes on.
+            for (let up = item; up; up = up.parent) {
+                if (up === autoLoader)
+                    return
+            }
+            const found = item && !item.ownKeyboard && Typing.kindOf(item) !== "" ? item : null
+            if (found !== field) {
+                field = found
+                closedFor = null
+            }
+        }
+
+        // A press beside the keyboard puts it away. Once the press has done what
+        // it does: on another field, the keyboard goes on writing there.
+        function pressedAt(x, y) {
+            const before = field
+            if (!before)
+                return
+            const board = autoLoader.item
+            if (board && board.contains(board.mapFromItem(null, x, y)))
+                return
+            Qt.callLater(() => {
+                if (field !== before)
+                    return
+                closedFor = before.contains(before.mapFromItem(null, x, y)) ? null : before
+            })
+        }
+
+        Component.onCompleted: Typing.watch(window)
+
+        Connections {
+            target: Typing
+
+            function onPressed(where, x, y) {
+                if (where === window)
+                    autoTyping.pressedAt(x, y)
+            }
+        }
+
+        anchors.fill: parent
+        z: 55
+
+        // Made only while it is shown.
+        Loader {
+            id: autoLoader
+
+            active: autoTyping.wanted
+            x: (parent.width - width) / 2
+            y: autoTyping.high ? 8 * stage.scale : parent.height - height - 8 * stage.scale
+            scale: stage.scale
+            transformOrigin: autoTyping.high ? Item.Top : Item.Bottom
+
+            sourceComponent: ScreenKeyboard {
+                objectName: "autoKeyboard"
+                kind: autoTyping.field ? Typing.kindOf(autoTyping.field) : "letters"
+                layout: Prefs.keyboard || Keyboards.computer
+                room: window.width / stage.scale - 16
+                width: implicitWidth
+                height: implicitHeight
+                onTyped: text => Typing.type(autoTyping.field, text)
+                onErased: Typing.erase(autoTyping.field)
+                onEntered: Typing.enter(autoTyping.field)
+                onClosed: {
+                    // Walked with the arrows, the writing gets the keys back.
+                    const field = autoTyping.field
+                    if (activeFocus)
+                        field?.forceActiveFocus()
+                    autoTyping.closedFor = field
+                }
+                onLeftUpwards: autoTyping.field?.forceActiveFocus()
+            }
+        }
+    }
+    onActiveFocusItemChanged: autoTyping.look()
+
+    // Other programs ask for the keyboard through the window manager.
+    Binding {
+        target: Typing
+        property: "outside"
+        value: Prefs.screenKeyboard && Prefs.autoKeyboard
+    }
+    KeyboardWindow {}
 
     // Above all of Albatross's own, so that it is seen also inside an app. Over
     // another program's window it is in a window of its own.

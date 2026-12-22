@@ -22,6 +22,7 @@ All commands on this page are run **on the Mac, in the project folder**, unless 
 1. Pushing a **tag** such as `v0.5` makes GitHub build, test and package that version for x86-64 (`amd64`) and ARM (`arm64`), and put both packages under [Releases](https://github.com/mandelmaasai/albatross/releases).
 2. Installed computers ignore them until the version is **signed**. `publish.sh` signs it with a key that only you have, and pushes `release/latest` and `release/latest.sig` to `main`.
 3. **Check for updates** reads those two files, checks the signature against the keys that came with the installed version, and offers the new one if its number is higher.
+4. The same button also fetches Debian's lists and offers Debian's updates, Firefox among them. They are signed by Debian, not by you, and come whether or not there is a new Albatross. **Install** installs Albatross first and Debian's updates after it.
 
 ## Step by step
 

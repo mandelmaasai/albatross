@@ -89,11 +89,15 @@ qt_add_qml_module(albatross_ui
         AvatarSheet.qml
         PasswordSheet.qml
         SteamSheet.qml
+        TimeZoneSheet.qml
+        TimeSetSheet.qml
+        FirefoxSheet.qml
         Jobs.qml
         ProgressCircle.qml
         Notices.qml
         NoticeCard.qml
         NoticeWindow.qml
+        KeyboardWindow.qml
         MailWatch.qml
         Mails.qml
         MailSignIn.qml
@@ -145,6 +149,10 @@ qt_add_qml_module(albatross_ui
         DocumentBar.qml
         TerminalView.qml
         UpdateSettings.qml
+        UpdateSheet.qml
+        CheckBox.qml
+        RoleChoice.qml
+        DiskSheet.qml
         WifiView.qml
         VolumeBar.qml
         VolumeTrack.qml
@@ -222,6 +230,8 @@ qt_add_qml_module(albatross_ui
         src/packages.cpp
         src/storage.h
         src/storage.cpp
+        src/machine.h
+        src/machine.cpp
         src/created.h
         src/created.cpp
         src/fonts.h
@@ -234,6 +244,10 @@ qt_add_qml_module(albatross_ui
         src/firefoxlook.cpp
         src/keyboard.h
         src/keyboard.cpp
+        src/timezones.h
+        src/timezones.cpp
+        src/typing.h
+        src/typing.cpp
     # intro.mp4 is the film that opens the login screen, see Login.qml.
     # firefox/userChrome.css: larger buttons in Firefox, see src/firefoxlook.h.
     RESOURCES ${images} ${fonts} ${registered_apps} images/intro.mp4 firefox/userChrome.css
@@ -254,23 +268,27 @@ else()
 endif()
 
 # The strip over other programs' windows, on Linux: the layer shell puts it
-# there, and a Wayland protocol tells which windows there are.
+# there, and a Wayland protocol tells which windows there are. Two more make
+# the keyboard on the screen the input method of other programs.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     enable_language(C)
     find_package(LayerShellQt REQUIRED)
     find_library(WAYLAND_CLIENT_LIBRARY wayland-client REQUIRED)
     find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
-    set(protocol wlr-foreign-toplevel-management-unstable-v1)
-    set(protocol_xml ${CMAKE_CURRENT_SOURCE_DIR}/protocols/${protocol}.xml)
-    set(protocol_header ${CMAKE_CURRENT_BINARY_DIR}/${protocol}-client-protocol.h)
-    set(protocol_code ${CMAKE_CURRENT_BINARY_DIR}/${protocol}-protocol.c)
-    add_custom_command(
-        OUTPUT ${protocol_header} ${protocol_code}
-        COMMAND ${WAYLAND_SCANNER} client-header ${protocol_xml} ${protocol_header}
-        COMMAND ${WAYLAND_SCANNER} private-code ${protocol_xml} ${protocol_code}
-        DEPENDS ${protocol_xml}
-        VERBATIM)
-    target_sources(albatross_ui PRIVATE src/waylandwindows.cpp ${protocol_header} ${protocol_code})
+    foreach(protocol wlr-foreign-toplevel-management-unstable-v1 input-method-unstable-v2
+                     virtual-keyboard-unstable-v1)
+        set(protocol_xml ${CMAKE_CURRENT_SOURCE_DIR}/protocols/${protocol}.xml)
+        set(protocol_header ${CMAKE_CURRENT_BINARY_DIR}/${protocol}-client-protocol.h)
+        set(protocol_code ${CMAKE_CURRENT_BINARY_DIR}/${protocol}-protocol.c)
+        add_custom_command(
+            OUTPUT ${protocol_header} ${protocol_code}
+            COMMAND ${WAYLAND_SCANNER} client-header ${protocol_xml} ${protocol_header}
+            COMMAND ${WAYLAND_SCANNER} private-code ${protocol_xml} ${protocol_code}
+            DEPENDS ${protocol_xml}
+            VERBATIM)
+        target_sources(albatross_ui PRIVATE ${protocol_header} ${protocol_code})
+    endforeach()
+    target_sources(albatross_ui PRIVATE src/waylandwindows.cpp src/waylandtyping.cpp)
     target_include_directories(albatross_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(albatross_ui PRIVATE LayerShellQt::Interface ${WAYLAND_CLIENT_LIBRARY})
     target_compile_definitions(albatross_ui PRIVATE ALBATROSS_WAYLAND)
@@ -334,7 +352,8 @@ endif()
 # with the program that handles the system's users beside it.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(albatross-profiles system/profiles.cpp)
-    target_link_libraries(albatross-profiles PRIVATE crypt)
+    # forkpty, for fscrypt, which asks for passwords on a terminal only.
+    target_link_libraries(albatross-profiles PRIVATE crypt util)
     set_target_properties(albatross-profiles PROPERTIES OUTPUT_NAME profiles)
     # Tells Albatross of Esc while another program is in front.
     enable_language(C)
