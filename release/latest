@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.1
-note New log off, profile security
-file db0fce9dac95f682aa156f3276bd246718d02e5e590b090bc3c2f3640664ba69 albatross_0.8.1_amd64.deb
-file 273d7bbb38b6e52b861c11ff78d4adb48e2601193cc5bcf27a870598cadabe61 albatross_0.8.1_arm64.deb
+version 0.8.2
+note Bluetooth, game controllers, Apps as stores, sound
+file 040178772b9f068e14e3a94b7a9f1076cdac8bbb9f2a5527b40b0d742b51d53a albatross_0.8.2_amd64.deb
+file fccbd19bc8fb72b5908a7f869864b1b4f8044c2f461a871644e6164f8a3fd4f8 albatross_0.8.2_arm64.deb
