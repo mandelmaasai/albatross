@@ -1,5 +1,5 @@
 albatross 1
-version 0.8
-note profile encryption and update features
-file bc62a4e1c84f5d5d2917a456310a9b5efc19ce0a5a8e5b705dc52d6e1635af23 albatross_0.8_amd64.deb
-file 2da9ed365563a8d7127df7ac9bd243bdea3f81709b41e4afca9f61b492900c62 albatross_0.8_arm64.deb
+version 0.8.1
+note New log off, profile security
+file db0fce9dac95f682aa156f3276bd246718d02e5e590b090bc3c2f3640664ba69 albatross_0.8.1_amd64.deb
+file 273d7bbb38b6e52b861c11ff78d4adb48e2601193cc5bcf27a870598cadabe61 albatross_0.8.1_arm64.deb
