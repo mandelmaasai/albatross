@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
 #include <QPair>
@@ -56,6 +57,8 @@ public:
     // Looks for half a minute, or until stopped.
     Q_INVOKABLE void search();
     Q_INVOKABLE void stopSearch();
+    // Pairs, trusts and connects, in one bluetoothctl that is spoken to as a
+    // person would, since only then does it answer BlueZ's questions (an agent).
     Q_INVOKABLE void pair(const QString &address);
     Q_INVOKABLE void connectTo(const QString &address);
     Q_INVOKABLE void disconnectFrom(const QString &address);
@@ -83,6 +86,9 @@ private:
     QString nameOf(const QString &address) const;
     void finish(const QString &problem);
     void refreshed();
+    // The next step of the pairing, from what bluetoothctl has written so far.
+    void pairing();
+    void endPairing(const QString &problem);
 
     QVariantList m_paired;
     QVariantList m_found;
@@ -94,6 +100,15 @@ private:
     bool m_refreshing = false;
     bool m_again = false;
     QProcess *m_scan = nullptr;
+    // The pairing: its bluetoothctl, what it has written, where the present
+    // step began in it, and since when.
+    QProcess *m_pair = nullptr;
+    QString m_pairOutput;
+    qsizetype m_pairFrom = 0;
+    int m_pairStep = 0;
+    int m_pairAnswered = 0;
+    QElapsedTimer m_pairSince;
+    QTimer m_pairTick;
     QTimer m_watch;
     QTimer m_look;
 };

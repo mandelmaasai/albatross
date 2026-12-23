@@ -1603,9 +1603,10 @@ private slots:
         qunsetenv("ALBATROSS_FLATPAK");
     }
 
-    // Xbox Cloud Gaming is a switch under Settings, Apps. On, it is under Apps on
-    // the home screen, and only says that it is not ready yet.
-    void xboxCloudGamingIsUnderAppsButNotReady()
+    // Cloud games is a switch under Settings, Apps. On, it is under Apps on the home
+    // screen, and only says that it is not ready yet. Microsoft's name is only in
+    // what it does, and About says that it is theirs.
+    void cloudGamesAreUnderAppsButNotReady()
     {
         QObject *prefs = singleton("Prefs");
         QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
@@ -1617,14 +1618,15 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("toggle-xcloud"), "forceActiveFocus"));
         press(Qt::Key_Return);
         QVERIFY(prefs->property("xcloud").toBool());
+        QVERIFY(text("trademarks").contains("not made by or connected with Microsoft"));
         press(Qt::Key_Left);
         closeWithEscape();
         QTRY_VERIFY(find("app-Apps"));
         clickApp("app-Apps");
-        QTRY_VERIFY(visible("member-Xbox Cloud Gaming"));
+        QTRY_VERIFY(visible("member-Cloud games"));
         QTest::qWait(300);
         screenshot("home-apps-xcloud");
-        clickApp("member-Xbox Cloud Gaming");
+        clickApp("member-Cloud games");
         QTRY_COMPARE(singleton("Notices")->property("shown").toMap().value("text").toString(),
                      "This is not ready yet. It comes in a later version.");
         QCOMPARE(opened(), "");
@@ -1956,6 +1958,21 @@ private slots:
             QFile file(here + "/" + log);
             return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
         };
+        // Web in the ring starts Firefox without a page, so that it opens with the
+        // tabs it had, and not one more.
+        {
+            qputenv("ALBATROSS_BROWSER",
+                    program("browser", "echo \"start $@\" >> \"$here/browser.log\"\n").toLocal8Bit());
+            m_urls.clear();
+            QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+            QTest::qWait(300);
+            clickApp("app-Web");
+            QTRY_COMPARE(asked("browser.log"), QString("start \n"));
+            QVERIFY(m_urls.isEmpty());
+            QFile::remove(here + "/browser.log");
+            QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+            QTest::qWait(300);
+        }
         const QString flatpak = program("flatpak",
                 "echo \"$@\" >> \"$here/flatpak.log\"\n"
                 "[ \"$1\" = list ] && [ ! -f \"$here/gone\" ] && "
@@ -6283,6 +6300,34 @@ private slots:
         QCOMPARE(text("charge"), "78%");
         QCOMPARE(find("appName")->property("text").toString(), "Battery 78%");
         screenshot("battery");
+
+        // Running low, a notice tells so, once at each of 20, 10 and 5 percent.
+        dismissNotices();
+        const auto told = [this] { return singleton("Notices")->property("shown").toMap(); };
+        writeSystemFile("sys/class/power_supply/BAT0/capacity", "19\n");
+        look();
+        QCOMPARE(told().value("title").toString(), "Battery low");
+        QCOMPARE(told().value("text").toString(), "19% left. Plug in the cord soon.");
+        screenshot("battery-low");
+        dismissNotices();
+        writeSystemFile("sys/class/power_supply/BAT0/capacity", "18\n");
+        look();
+        QVERIFY(told().isEmpty());
+        writeSystemFile("sys/class/power_supply/BAT0/capacity", "5\n");
+        look();
+        QCOMPARE(told().value("text").toString(),
+                 "5% left. Plug in the cord now, or the computer turns off soon.");
+        dismissNotices();
+        // With the cord in, it may be told again.
+        writeSystemFile("sys/class/power_supply/AC/online", "1\n");
+        look();
+        writeSystemFile("sys/class/power_supply/AC/online", "0\n");
+        look();
+        QCOMPARE(told().value("title").toString(), "Battery low");
+        dismissNotices();
+        writeSystemFile("sys/class/power_supply/BAT0/capacity", "78\n");
+        look();
+        QVERIFY(told().isEmpty());
         writeSystemFile("sys/class/power_supply/AC/online", "1\n");
         look();
         QVERIFY(visible("plugIcon") && !visible("charge"));
@@ -8900,6 +8945,19 @@ private slots:
                     "echo \"$*\" >> log\n"
                     "for word; do last=$word; done\n"
                     "case \"$*\" in\n"
+                    // Spoken to on its input, as Albatross pairs: it asks to
+                    // accept, as the Xbox controller makes BlueZ do.
+                    "'') echo 'Agent registered'\n"
+                    "    while read -r line; do echo \"$line\" >> log; set -- $line\n"
+                    "        case \"$line\" in\n"
+                    "        'scan on') echo 'Discovery started'; echo \"[NEW] Device $(grep Xbox all)\" ;;\n"
+                    "        'pair '*) device=$2; echo \"Attempting to pair with $2\"; printf '[agent] Accept pairing (yes/no): ' ;;\n"
+                    "        yes) grep \"$device\" all >> paired; echo 'Pairing successful' ;;\n"
+                    "        'trust '*) echo \"Changing $2 trust succeeded\" ;;\n"
+                    "        'connect '*) grep \"$2\" paired >> connected; echo 'Connection successful' ;;\n"
+                    "        quit) exit 0 ;;\n"
+                    "        esac\n"
+                    "    done ;;\n"
                     "show) printf 'Controller 00:11:22:33:44:55 (public)\\n\\tPowered: %s\\n' \"$(cat power)\" ;;\n"
                     "'power on') echo yes > power; echo 'Changing power on succeeded' ;;\n"
                     "'power off') echo no > power; echo 'Changing power off succeeded' ;;\n"
@@ -8909,8 +8967,6 @@ private slots:
                     "'info AA:'*) printf '\\033[0;94mDevice AA:BB:CC:DD:EE:FF (public)\\033[0m\\n\\tIcon: input-gaming\\n' ;;\n"
                     "'info 11:'*) printf '\\tIcon: audio-card\\n' ;;\n"
                     "*'scan on') exec sleep 30 ;;\n"
-                    "*'pair '*) grep \"$last\" all >> paired; echo 'Pairing successful' ;;\n"
-                    "'trust '*) echo 'Changing trust succeeded' ;;\n"
                     "'disconnect '*) grep -v \"$last\" connected > c; mv c connected; echo 'Successful disconnected' ;;\n"
                     "*'connect '*) grep \"$last\" paired >> connected; echo 'Connection successful' ;;\n"
                     "'remove '*) grep -v \"$last\" paired > p; mv p paired; echo 'Device has been removed' ;;\n"
@@ -8968,17 +9024,26 @@ private slots:
         press(Qt::Key_Up);
         QCOMPARE(focused(), "found-AA:BB:CC:DD:EE:FF");
         press(Qt::Key_Return);
-        // Paired, trusted so that it comes back by itself, and connected.
-        QTRY_VERIFY(!visible("bluetoothSheet"));
+        // Paired, trusted so that it comes back by itself, and connected. It
+        // waits two seconds for the device to be seen again.
+        QTRY_VERIFY_WITH_TIMEOUT(!visible("bluetoothSheet"), 10000);
         QCOMPARE(focused(), "bluetoothSearch");
         QVERIFY(!bluetooth->property("searching").toBool() || QTest::qWaitFor([&] {
             return !bluetooth->property("searching").toBool(); }));
-        const QString done = log();
-        const qsizetype pairing = done.indexOf("--timeout 40 pair AA:BB:CC:DD:EE:FF\n");
-        const qsizetype trusting = done.indexOf("trust AA:BB:CC:DD:EE:FF\n");
-        QVERIFY(pairing >= 0);
-        QVERIFY(trusting > pairing);
-        QVERIFY(done.indexOf("--timeout 20 connect AA:BB:CC:DD:EE:FF\n") > trusting);
+        // In one bluetoothctl, looking meanwhile, and its question answered, in
+        // this order (what else is asked meanwhile comes in between).
+        const auto inOrder = [&log] {
+            const QString done = log();
+            qsizetype at = done.indexOf("\nscan on\n");
+            for (const char *line : {"pair AA:BB:CC:DD:EE:FF\n", "yes\n", "trust AA:BB:CC:DD:EE:FF\n",
+                                     "connect AA:BB:CC:DD:EE:FF\n", "scan off\n", "quit\n"}) {
+                if (at < 0)
+                    return false;
+                at = done.indexOf(QLatin1String("\n") + QLatin1String(line), at);
+            }
+            return at >= 0;
+        };
+        QTRY_VERIFY(inOrder());
         QTRY_COMPARE(notices->property("shown").toMap().value("text").toString(),
                      "Xbox Wireless Controller is paired and can be used.");
         dismissNotices();
@@ -9058,13 +9123,19 @@ private slots:
         press(Qt::Key_Right);
         QCOMPARE(focused(), "toggle-reverseScroll");
         QCOMPARE(written(), before);
-        press(Qt::Key_Return);
+        // At first the page follows the fingers, as on a phone: what Albatross
+        // writes when it starts.
+        QVERIFY(!find("toggle-reverseScroll")->property("checked").toBool());
+        QVERIFY(QMetaObject::invokeMethod(singleton("Scrolling"), "setReversed", Q_ARG(bool, true)));
         QVERIFY(written().contains("<naturalScroll>yes</naturalScroll>"));
         QVERIFY(written().contains("A-Tab")); // The rest is as it was.
-        screenshot("settings-controls");
-        // Turned back, "no" is written out, or the mouse would stay turned.
+        // Turned on, the other way: "no" is written out, or the mouse would stay turned.
         press(Qt::Key_Return);
         QVERIFY(written().contains("<naturalScroll>no</naturalScroll>"));
+        QCOMPARE(written().count("<libinput>"), 1);
+        screenshot("settings-controls");
+        press(Qt::Key_Return);
+        QVERIFY(written().contains("<naturalScroll>yes</naturalScroll>"));
         QCOMPARE(written().count("<libinput>"), 1);
         press(Qt::Key_Down);
         QCOMPARE(focused(), "toggle-screenKeyboard");
@@ -9645,6 +9716,20 @@ private slots:
         QTest::qWait(300);
         screenshot("search-updates");
         backHome();
+
+        // Other words that people search with find the block, under its own name.
+        const QList<QStringList> words = {
+            { "patching", "Updates", "Settings, About" },
+            { "gamepad", "Game controller", "Settings, Controls" },
+            { "country", "Time zone", "Settings, Time and Date" },
+        };
+        for (const QStringList &word : words) {
+            press(Qt::Key_Space);
+            type(qPrintable(word[0]));
+            QCOMPARE(find("result-0")->property("title").toString(), word[1]);
+            QCOMPARE(find("result-0")->property("detail").toString(), word[2]);
+            backHome();
+        }
     }
 
     // Every title that the search knows is written on the page that it points to.
@@ -9658,14 +9743,14 @@ private slots:
         const QString pages = source("SettingsView.qml") + source("ProfileSettings.qml");
         QVERIFY(!topics.isEmpty());
         QVERIFY(!pages.isEmpty());
-        const QRegularExpression entry(QStringLiteral("\\{ name: \"([^\"]+)\", topic: \"([^\"]+)\" \\}"));
+        const QRegularExpression entry(QStringLiteral("\\{ name: \"([^\"]+)\", topic: \"([^\"]+)\""));
         int found = 0;
         for (auto match = entry.globalMatch(topics); match.hasNext();) {
             const QString name = match.next().captured(1);
             QVERIFY2(pages.contains("title: \"" + name + "\""), qPrintable(name));
             ++found;
         }
-        QVERIFY(found >= 10);
+        QVERIFY(found >= 20);
     }
 
     // Also when another document is open, which is then put away.

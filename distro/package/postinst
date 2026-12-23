@@ -78,6 +78,13 @@ if [ "$1" = configure ]; then
     # greetd is not restarted here: that would end the session of whoever is
     # installing. It takes effect at the next start.
     systemctl daemon-reload > /dev/null 2>&1 || true
+
+    # A game controller that is connected already gets the usual layout at once
+    # (pad.rules), not only when it is connected again.
+    udevadm control --reload > /dev/null 2>&1 || true
+    udevadm trigger --subsystem-match=input --property-match=ID_INPUT_JOYSTICK=1 \
+        --action=change > /dev/null 2>&1 || true
+
     systemctl enable greetd.service
     # Esc over other programs. Started now if systemd runs (not while the ISO is
     # built), so that it works without a restart.

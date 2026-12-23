@@ -94,4 +94,6 @@ Debian 13 has Firefox ESR 153. The policies are read from `/etc/firefox/policies
 
 **Esc over the browser**, and over every other program: `albatross-keys.socket` and `albatross-keys.service` start the helper `shell/system/keys.c`, which reads the keyboards and tells Albatross only when Esc is pressed and let go. It runs as a user of its own made by systemd, in the group `input`, without network or anything to write to, and only the group `albatross` may open its socket.
 
+**An Xbox controller over Bluetooth** is read by Linux with its right stick on Z and RZ and its triggers on BRAKE and GAS, where Firefox and games look for the triggers and find nothing. `pad.rules` (in udev) finds a controller with that layout, hides it from programs and starts `albatross-pad@.service`, which runs `shell/system/pad.c` for it: that makes a controller of its own with the usual layout (right stick RX and RY, triggers Z and RZ) and moves every press across, until the controller is gone. It runs as root for `/dev/uinput`, but with no powers beyond that, no network and nothing to write to.
+
 **Tried** in the virtual machine: `about:policies` shows the settings, and Esc held closes Firefox. **Not tried:** the toolbar set at every start, and `userChrome.css`.

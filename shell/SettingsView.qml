@@ -605,8 +605,8 @@ FocusScope {
                         objectName: "toggle-reverseScroll"
                         width: parent.width
                         text: "Scroll the other way"
-                        checked: Prefs.reverseScroll
-                        onToggled: Prefs.reverseScroll = !Prefs.reverseScroll
+                        checked: Prefs.classicScroll
+                        onToggled: Prefs.classicScroll = !Prefs.classicScroll
                     }
                     Text {
                         width: parent.width
@@ -1034,7 +1034,7 @@ FocusScope {
                 SettingsBlock {
                     width: parent.width
                     title: "Storage"
-                    icon: "images/services/harddrive.svg"
+                    icon: "images/settings/storage.svg"
 
                     // From the USB stick the home folder is in memory: there is no disk to
                     // share out, only room until the computer turns off.
@@ -1313,7 +1313,7 @@ FocusScope {
                 SettingsBlock {
                     width: parent.width
                     title: "Signature"
-                    icon: "images/editor/signature.svg"
+                    icon: "images/settings/signature.svg"
 
                     Text {
                         width: parent.width
@@ -2044,7 +2044,7 @@ FocusScope {
                 SettingsBlock {
                     width: parent.width
                     title: "Flathub"
-                    icon: "images/services/flathub.svg"
+                    icon: "images/settings/flathub.svg"
 
                     Toggle {
                         objectName: "toggle-flathub"
@@ -2067,7 +2067,7 @@ FocusScope {
                 SettingsBlock {
                     width: parent.width
                     title: "Debian packages"
-                    icon: "images/services/debian.svg"
+                    icon: "images/settings/debian.svg"
 
                     Toggle {
                         objectName: "toggle-debian"
@@ -2142,7 +2142,7 @@ FocusScope {
                 // Not built yet: on, it is under Apps on the home screen and only says so.
                 SettingsBlock {
                     width: parent.width
-                    title: "Xbox Cloud Gaming"
+                    title: "Cloud games"
                     icon: "images/apps/cloud-gaming.svg"
 
                     Toggle {
@@ -2155,8 +2155,8 @@ FocusScope {
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "Not ready yet. Turned on, it is shown under Apps on the home screen, "
-                              + "but does nothing."
+                        text: "Not ready yet. Turned on, Cloud games is shown under Apps on the "
+                              + "home screen, but does nothing."
                         color: Theme.muted
                         font.pixelSize: 15
                     }
@@ -2327,6 +2327,18 @@ FocusScope {
                         color: Theme.label
                         font.pixelSize: 16
                     }
+                }
+                // Microsoft asks for such a line where its name is used.
+                Text {
+                    objectName: "trademarks"
+                    width: parent.width
+                    leftPadding: 16
+                    rightPadding: 16
+                    wrapMode: Text.Wrap
+                    text: "Xbox is a trademark of the Microsoft group of companies. Albatross is not "
+                          + "made by or connected with Microsoft."
+                    color: Theme.muted
+                    font.pixelSize: 14
                 }
             }
         }

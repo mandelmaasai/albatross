@@ -12,8 +12,11 @@ Settings {
     property string wallpaper: "aurora"
     property string wallpaperFile: ""
     property bool clock24: true
-    // The mouse wheel moves the page the other way.
-    property bool reverseScroll: false
+    // The page moves as on computers before phones: a turn of the wheel towards
+    // oneself, or two fingers down, takes it up. Off, it follows the fingers as on a
+    // phone, which is what Albatross starts with. (Before 0.8.3 it was the other
+    // way round, under the name reverseScroll, which is not read any more.)
+    property bool classicScroll: false
     // The language of the keyboard, such as "se"; empty while the one that the
     // computer was set up with is used.
     property string keyboard: ""
@@ -53,7 +56,8 @@ Settings {
     property bool flathub: false
     // Apps from Debian's own archive, also off until the user turns it on.
     property bool debian: false
-    // Xbox Cloud Gaming under Apps on the home screen. It does nothing yet.
+    // Cloud games (Xbox games over the internet) under Apps on the home screen. It
+    // does nothing yet.
     property bool xcloud: false
     // Groups of apps on the home screen, as [{name, glyph, tint, members: [names]}].
     property string groups: "[]"

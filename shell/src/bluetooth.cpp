@@ -5,6 +5,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 
@@ -35,6 +36,8 @@ Bluetooth::Bluetooth(QObject *parent) : QObject(parent)
     connect(&m_watch, &QTimer::timeout, this, &Bluetooth::refresh);
     m_look.setInterval(2000);
     connect(&m_look, &QTimer::timeout, this, &Bluetooth::listFound);
+    m_pairTick.setInterval(250);
+    connect(&m_pairTick, &QTimer::timeout, this, &Bluetooth::pairing);
 }
 
 QList<QPair<QString, QString>> Bluetooth::devicesIn(const QString &output)
@@ -328,31 +331,127 @@ void Bluetooth::pair(const QString &address)
     if (!m_working.isEmpty() || address.isEmpty())
         return;
     stopSearch();
-    const QString name = nameOf(address);
     m_working = address;
     m_problem.clear();
     emit changed();
-    run({QStringLiteral("--timeout"), QStringLiteral("40"), QStringLiteral("pair"), address},
-        [this, address, name](bool ok, const QString &output) {
-            const bool paired = output.contains(QLatin1String("successful"))
-                    || output.contains(QLatin1String("AlreadyExists")) || !failed(ok, output);
-            if (!paired) {
-                finish(QStringLiteral("Could not pair with %1. Put it in pairing mode and try again.").arg(name));
-                return;
+    // Not with a command on its line: bluetoothctl then has no agent, and BlueZ
+    // refuses a device that wants its pairing confirmed ("No agent available"),
+    // as the Xbox controller does. Spoken to on its input it has one, as when a
+    // person types. It also looks for devices meanwhile, which a device that has
+    // only just been found may need to be paired.
+    const QString own = qEnvironmentVariable("ALBATROSS_BLUETOOTHCTL");
+    m_pair = new QProcess(this);
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C.UTF-8"));
+    m_pair->setProcessEnvironment(environment);
+    m_pair->setProcessChannelMode(QProcess::MergedChannels);
+    m_pairOutput.clear();
+    m_pairFrom = 0;
+    m_pairStep = 0;
+    m_pairAnswered = 0;
+    m_pairSince.start();
+    // Only while it is the pairing: one given up may still be leaving.
+    QProcess *process = m_pair;
+    connect(process, &QProcess::readyRead, this, [this, process] {
+        if (m_pair != process)
+            return;
+        m_pairOutput += plain(QString::fromUtf8(process->readAll()));
+        pairing();
+    });
+    connect(process, &QProcess::finished, this, [this, process] {
+        if (m_pair == process)
+            endPairing(QStringLiteral("Could not pair with %1. Put it in pairing mode and try again.")
+                               .arg(nameOf(m_working)));
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+        if (m_pair == process && error == QProcess::FailedToStart)
+            endPairing(QStringLiteral("Could not pair with %1.").arg(nameOf(m_working)));
+    });
+    m_pairTick.start();
+    process->start(own.isEmpty() ? QStringLiteral("bluetoothctl") : own, QStringList());
+}
+
+void Bluetooth::pairing()
+{
+    if (!m_pair)
+        return;
+    const QString address = m_working;
+    const QString name = nameOf(address);
+    const QString since = m_pairOutput.mid(m_pairFrom);
+    const qint64 elapsed = m_pairSince.elapsed();
+    const auto say = [this](const QString &line, int step) {
+        m_pair->write((line + u'\n').toUtf8());
+        m_pairStep = step;
+        m_pairFrom = m_pairOutput.size();
+        m_pairSince.restart();
+    };
+    enum { Starting, Looking, Pairing, Trusting, Connecting };
+    switch (m_pairStep) {
+    case Starting:
+        if (since.contains(QLatin1String("Agent registered")) || elapsed > 3000)
+            say(QStringLiteral("scan on"), Looking);
+        return;
+    case Looking:
+        // Paired once it has been seen again, or tried anyway after a while.
+        if ((m_pairOutput.contains(QLatin1String("Device ") + address) && elapsed > 2000) || elapsed > 10000)
+            say(QStringLiteral("pair ") + address, Pairing);
+        return;
+    case Pairing: {
+        // A code to compare or type in needs the person: not yet (docs/later.md).
+        static const QRegularExpression code(
+                QStringLiteral("Confirm passkey|Passkey:|PIN code|Enter passkey"));
+        if (code.match(since).hasMatch()) {
+            endPairing(QStringLiteral("%1 asks for a code. Albatross cannot do that yet.").arg(name));
+            return;
+        }
+        // "Accept pairing" and "Authorize service": the person asked for this
+        // device by choosing it.
+        const int asked = int(since.count(QLatin1String("(yes/no)")));
+        for (; m_pairAnswered < asked; ++m_pairAnswered)
+            m_pair->write("yes\n");
+        if (since.contains(QLatin1String("Pairing successful")) || since.contains(QLatin1String("AlreadyExists"))) {
+            say(QStringLiteral("trust ") + address, Trusting);
+        } else if (since.contains(QLatin1String("Failed to pair")) || since.contains(QLatin1String("not available"))
+                   || elapsed > 40000) {
+            endPairing(QStringLiteral("Could not pair with %1. Put it in pairing mode and try again.").arg(name));
+        }
+        return;
+    }
+    case Trusting:
+        // Trusted, it may connect by itself when it is turned on.
+        if (since.contains(QLatin1String("trust succeeded")) || since.contains(QLatin1String("Failed"))
+            || elapsed > 5000)
+            say(QStringLiteral("connect ") + address, Connecting);
+        return;
+    case Connecting:
+        if (since.contains(QLatin1String("Connection successful")) || since.contains(QLatin1String("Failed"))
+            || elapsed > 20000) {
+            for (qsizetype i = 0; i < m_found.size(); ++i) {
+                if (m_found[i].toMap()["address"].toString() == address)
+                    m_found.removeAt(i--);
             }
-            // Trusted, it may connect by itself when it is turned on.
-            run({QStringLiteral("trust"), address}, [this, address, name](bool, const QString &) {
-                run({QStringLiteral("--timeout"), QStringLiteral("20"), QStringLiteral("connect"), address},
-                    [this, address, name](bool, const QString &) {
-                        for (qsizetype i = 0; i < m_found.size(); ++i) {
-                            if (m_found[i].toMap()["address"].toString() == address)
-                                m_found.removeAt(i--);
-                        }
-                        finish({});
-                        emit pairedWith(name);
-                    });
-            });
-        });
+            endPairing({});
+            emit pairedWith(name);
+        }
+        return;
+    }
+}
+
+void Bluetooth::endPairing(const QString &problem)
+{
+    m_pairTick.stop();
+    if (QProcess *process = std::exchange(m_pair, nullptr)) {
+        if (process->state() == QProcess::NotRunning) {
+            process->deleteLater();
+        } else {
+            // Stops looking and leaves; a pairing not finished is given up with it.
+            process->write("scan off\nquit\n");
+            process->closeWriteChannel();
+            connect(process, &QProcess::finished, process, &QObject::deleteLater);
+            QTimer::singleShot(3000, process, [process] { process->kill(); });
+        }
+    }
+    finish(problem);
 }
 
 void Bluetooth::connectTo(const QString &address)

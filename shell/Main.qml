@@ -31,7 +31,7 @@ Window {
         const role = account.role
         const restricted = role === "restricted"
         // Apps is there when it has something to show: a store that is turned on,
-        // Steam, or Xbox Cloud Gaming.
+        // Steam, or Cloud games.
         const own = Apps.list.filter(app => app.view !== "apps" || window.storesOn)
                              .filter(app => app.view !== "terminal" || role === "owner")
                              .filter(app => app.view !== "apps" || !restricted)
@@ -96,7 +96,7 @@ Window {
                                      || Flathub.installed.some(app => app.id === steamId)
 
     // The small icons around Apps: the stores that are on, Steam if it is there,
-    // and Xbox Cloud Gaming.
+    // and Cloud games.
     readonly property var stores: {
         const list = []
         if (Prefs.flathub)
@@ -108,7 +108,7 @@ Window {
         if (steam)
             list.push(steam)
         if (Prefs.xcloud)
-            list.push({ name: "Xbox Cloud Gaming", soon: true, picture: "images/apps/cloud-gaming.svg" })
+            list.push({ name: "Cloud games", soon: true, picture: "images/apps/cloud-gaming.svg" })
         return list
     }
 
@@ -318,6 +318,11 @@ Window {
             if (openedUrl !== "" && !embeddedBrowser) {
                 if (view === "web")
                     lookForFirefox()
+                // Web in the ring: Firefox as it was left, with its tabs, and no new
+                // one. A page found in the search, or signing in, is a tab of its own.
+                if (openedUrl === Apps.webHome
+                        && (OtherWindows.activateBrowser() || Packages.startBrowser()))
+                    return
                 Qt.openUrlExternally(openedUrl)
                 // The browser may be open already, with the page in a new tab.
                 browserTimer.restart()
@@ -737,6 +742,32 @@ Window {
         }
     }
 
+    // The battery runs low without the cord: told at 20, 10 and 5 percent, each once,
+    // and again only after the cord has been in. Started below 20, it is told at once.
+    property int batteryTold: 101
+    function watchBattery() {
+        if (!Status.battery || Status.pluggedIn) {
+            batteryTold = 101
+            return
+        }
+        const step = [5, 10, 20].find(level => Status.charge <= level)
+        if (step === undefined || step >= batteryTold)
+            return
+        batteryTold = step
+        Notices.post({ source: "", picture: "images/settings/battery.svg", title: "Battery low",
+                       text: Status.charge + "% left. "
+                             + (step === 5 ? "Plug in the cord now, or the computer turns off soon."
+                                           : "Plug in the cord soon."),
+                       stay: step === 5 ? 30000 : 12000 })
+    }
+    Connections {
+        target: Status
+
+        function onChanged() {
+            window.watchBattery()
+        }
+    }
+
     // A web page opened from the home screen is in the computer's browser. When
     // that is no longer in front, one is back, and so goes home.
     Connections {
@@ -783,7 +814,7 @@ Window {
 
     // Installed, Albatross is all there is on the screen.
     // Which way the mouse wheel moves a page, set in the window manager.
-    readonly property bool reverseScroll: Prefs.reverseScroll
+    readonly property bool reverseScroll: !Prefs.classicScroll
     onReverseScrollChanged: Scrolling.setReversed(reverseScroll)
     // Written only once a keyboard has been chosen.
     readonly property string keyboardLayout: Prefs.keyboard
@@ -794,6 +825,7 @@ Window {
 
     Component.onCompleted: {
         Scrolling.setReversed(reverseScroll)
+        watchBattery()
         if (keyboardLayout !== "")
             Keyboards.setLayout(keyboardLayout)
         moveSavedNames()

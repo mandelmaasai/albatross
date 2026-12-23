@@ -239,7 +239,7 @@ Item {
         fanOpen = true
     }
 
-    // Apps: the stores that are on, Steam and Xbox Cloud Gaming, in small icons.
+    // Apps: the stores that are on, Steam and Cloud games, in small icons.
     function openStores(index) {
         fanItems = apps[index].stores.map(memberEntry)
         fanIndex = index

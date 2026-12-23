@@ -39,7 +39,7 @@ The reasons are in `docs/decisions.md`. Record new and changed decisions there.
 - `shell/` the interface
 - `distro/` package lists, defaults and ISO build
 - `design/` sketches and icons
-- `docs/` goals, decisions and the privacy promise
+- `docs/` goals, decisions, the privacy promise and what is left for later (`later.md`)
 - `.github/workflows/` automated builds
 
 ## Ways of working

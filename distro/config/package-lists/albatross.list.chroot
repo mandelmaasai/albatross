@@ -20,6 +20,7 @@ pipewire-pulse
 pipewire-alsa
 wireplumber
 bluez
+libspa-0.2-bluetooth
 # Updates.
 curl
 openssh-client

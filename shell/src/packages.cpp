@@ -585,6 +585,11 @@ bool Packages::browse(const QString &path)
             && QProcess::startDetached(browserProgram(), {path});
 }
 
+bool Packages::startBrowser()
+{
+    return hasBrowser() && QProcess::startDetached(browserProgram(), {});
+}
+
 bool Packages::start(const QString &name, const QString &file, const QString &part)
 {
     // An app takes a while to show. A second press would start a second one.

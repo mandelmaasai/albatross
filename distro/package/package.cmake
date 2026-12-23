@@ -30,6 +30,9 @@ install(FILES ${files}/journal.conf DESTINATION lib/systemd/journald.conf.d RENA
 # The serial number under About in Settings, which else only root can read.
 install(FILES ${files}/serial.conf DESTINATION lib/tmpfiles.d RENAME albatross.conf)
 install(FILES ${files}/network.rules DESTINATION share/polkit-1/rules.d RENAME 50-albatross.rules)
+# The usual layout for an Xbox controller over Bluetooth (shell/system/pad.c).
+install(FILES ${files}/albatross-pad@.service DESTINATION lib/systemd/system)
+install(FILES ${files}/pad.rules DESTINATION lib/udev/rules.d RENAME 65-albatross-pad.rules)
 # Bluetooth under Settings for every profile, through bluetoothctl.
 install(FILES ${files}/bluetooth.conf DESTINATION share/dbus-1/system.d RENAME albatross-bluetooth.conf)
 # Open and Save for programs from Flathub is answered by Albatross, not by GTK.
@@ -74,6 +77,9 @@ set(needs
     # The wireless networks, sound and Bluetooth.
     network-manager wpasupplicant pipewire pipewire-pulse pipewire-alsa wireplumber
     bluez
+    # Sound in Bluetooth speakers and headphones: PipeWire's part for Bluetooth,
+    # which Debian only recommends.
+    libspa-0.2-bluetooth
     # Apps from Flathub, and pictures for the apps from Debian (apt then fetches
     # AppStream's data with its lists).
     flatpak appstream xdg-desktop-portal xdg-desktop-portal-gtk

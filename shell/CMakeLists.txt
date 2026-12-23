@@ -387,7 +387,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     enable_language(C)
     add_executable(albatross-keys system/keys.c)
     set_target_properties(albatross-keys PROPERTIES AUTOMOC OFF)
-    install(TARGETS albatross albatross-profiles albatross-keys RUNTIME DESTINATION libexec/albatross)
+    # Gives an Xbox controller over Bluetooth the usual layout of a controller.
+    add_executable(albatross-pad system/pad.c)
+    set_target_properties(albatross-pad PROPERTIES AUTOMOC OFF)
+    install(TARGETS albatross albatross-profiles albatross-keys albatross-pad
+            RUNTIME DESTINATION libexec/albatross)
     if(TARGET albatross-flatpak)
         install(TARGETS albatross-flatpak RUNTIME DESTINATION libexec/albatross)
     endif()

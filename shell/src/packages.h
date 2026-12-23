@@ -90,6 +90,8 @@ public:
     // there also where no apps can be installed.
     Q_INVOKABLE bool hasBrowser() const;
     Q_INVOKABLE bool browse(const QString &path);
+    // Firefox without a page, so that it opens as it was left. False without it.
+    Q_INVOKABLE bool startBrowser();
 
 signals:
     void installedChanged();

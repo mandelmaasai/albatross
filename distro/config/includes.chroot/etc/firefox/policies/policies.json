@@ -6,7 +6,7 @@
     "SearchSuggestEnabled": false,
     "Homepage": {
       "URL": "https://duckduckgo.com/",
-      "StartPage": "homepage"
+      "StartPage": "previous-session"
     },
     "DownloadDirectory": "${home}/Albatross",
     "DisableTelemetry": true,
@@ -63,6 +63,14 @@
       },
       "media.gmp-gmpopenh264.enabled": {
         "Value": true,
+        "Status": "default"
+      },
+      "app.update.timerFirstInterval": {
+        "Value": 10000,
+        "Status": "default"
+      },
+      "app.update.timerMinimumDelay": {
+        "Value": 30,
         "Status": "default"
       }
     }

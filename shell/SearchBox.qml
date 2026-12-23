@@ -160,7 +160,9 @@ FocusScope {
                            detail: "Settings", picture: Topics.icon(topic) })
         }
         for (const block of blocks) {
-            const rank = rankOf(block.name, wanted)
+            const ranks = [block.name].concat(block.also ?? []).map(name => rankOf(name, wanted))
+                                      .filter(rank => rank >= 0)
+            const rank = ranks.length > 0 ? Math.min(...ranks) : -1
             if (rank >= 0)
                 all.push({ kind: "setting", rank: rank, order: 1, topic: block.topic,
                            block: block.name, name: block.name, detail: "Settings, " + block.topic,

@@ -1,0 +1,8 @@
+# A game controller that Linux reads with an unusual layout, such as an Xbox
+# controller over Bluetooth, is given the usual one (shell/system/pad.c). Hidden
+# from programs: they get the controller albatross-pad makes in its place. Before
+# 70-uaccess.rules, which lets the person at the computer use joysticks.
+ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_JOYSTICK}=="1", \
+    IMPORT{program}="/usr/libexec/albatross/albatross-pad check $devnode"
+ACTION!="remove", ENV{ALBATROSS_PAD}=="1", ENV{ID_INPUT_JOYSTICK}="", \
+    TAG+="systemd", ENV{SYSTEMD_WANTS}+="albatross-pad@%k.service"

@@ -16,7 +16,7 @@ No system has been built yet, so the list shows what is expected.
 | Search suggestions from DuckDuckGo (`duckduckgo.com/ac/`), or from Google (`suggestqueries.google.com`) if that is chosen | Searches on the internet to choose from in the search box on the home screen. What is typed there is sent, also if it is the name of one's own file, when two letters or more are typed and one pauses. No cookies are sent or kept, and the program names itself only "Albatross". DuckDuckGo, or Google, sees the network address | Yes: **Settings, Search**. On from the start, with DuckDuckGo |
 | Debian's time servers (`0.debian.pool.ntp.org` to `3.debian.pool.ntp.org`), through `systemd-timesyncd` | The right time on the clock | Yes: **Settings, Time and Date**, "Set the time by itself". On from the start |
 | Firefox background connections | Among other things protection from harmful sites and certificate checks | not investigated |
-| Mozilla's update service and Cisco (`ciscobinary.openh264.org`), from Firefox | Fetches the OpenH264 video codec, which live video in web pages needs, among them Xbox Cloud Gaming. Fetched once per profile and then looked for now and then | Yes: in Firefox, `about:addons`, Plugins, OpenH264. On from the start |
+| Mozilla's update service and Cisco (`ciscobinary.openh264.org`), from Firefox | Fetches the OpenH264 video codec, which live video in web pages needs, among them Xbox games over the internet. Fetched once per profile, a minute or two after Firefox first starts, and then looked for now and then | Yes: in Firefox, `about:addons`, Plugins, OpenH264. On from the start |
 
 Firefox's start page is DuckDuckGo, so the browser connects there when opened.
 
@@ -34,7 +34,7 @@ The network is handled by Debian's NetworkManager. It asks the network it joins 
 
 ### Bluetooth
 
-Bluetooth (Debian's BlueZ) connects to nothing on the internet. The radio looks for devices nearby only while Search is open under Settings, Bluetooth, for at most half a minute; what is found is shown and kept on the computer. Paired devices may connect by themselves when they are turned on. Bluetooth can be turned off there. Not measured.
+Bluetooth (Debian's BlueZ) connects to nothing on the internet. The radio looks for devices nearby only while Search is open under Settings, Bluetooth, for at most half a minute, and while a device chosen there is being paired; what is found is shown and kept on the computer. Paired devices may connect by themselves when they are turned on. Bluetooth can be turned off there. Not measured.
 
 ### Updates of Albatross, Debian and Firefox
 
@@ -175,6 +175,8 @@ The rest of this is about the prototype, where a profile's password keeps others
 | `~/.config/albatross/settings.ini` | Among the settings, the signature for mail |
 
 The keys typed are not kept or sent. To let Esc held close another program, a small helper (`albatross-keys`) reads the keyboards, as the window manager does, and tells Albatross only when Esc is pressed and let go. Every other key is thrown away at once. It runs as a user of its own, without network and without anything it may write to.
+
+An Xbox controller over Bluetooth is passed through a small helper (`albatross-pad`) that gives it the usual layout of a controller. It reads only that controller, keeps nothing and has no network.
 
 The passwords of wireless networks are kept by NetworkManager in `/etc/NetworkManager/system-connections`, which only root can read. A network saved by one profile is there for all of them.
 
