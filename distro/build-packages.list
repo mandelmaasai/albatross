@@ -6,6 +6,8 @@ g++
 make
 zlib1g-dev
 libvterm-dev
+# Game controllers.
+libsdl3-dev
 # For the strip over other programs' windows.
 liblayershellqtinterface-dev
 libwayland-dev

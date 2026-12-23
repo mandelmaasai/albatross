@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QRegularExpression>
 #include <QStorageInfo>
 #include <QSysInfo>
@@ -77,6 +78,28 @@ QString Machine::tidy(QString processor)
     return processor.simplified();
 }
 
+qint64 Machine::ownDisk(const QString &blocks, const QString &stick)
+{
+    static const QRegularExpression notDisks(QStringLiteral("^(loop|ram|zram|sr|dm-|md)"));
+    qint64 largest = 0;
+    const QStringList names = QDir(blocks).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &name : names) {
+        const QString folder = blocks + u'/' + name;
+        if (notDisks.match(name).hasMatch() || name == stick
+            || (!stick.isEmpty() && QFileInfo::exists(folder + u'/' + stick)))
+            continue;
+        QFile removable(folder + QStringLiteral("/removable"));
+        if (removable.open(QIODevice::ReadOnly) && removable.readAll().trimmed() == "1")
+            continue;
+        QFile size(folder + QStringLiteral("/size"));
+        if (!size.open(QIODevice::ReadOnly))
+            continue;
+        // In parts of 512 bytes, whatever the disk's own.
+        largest = qMax(largest, size.readAll().trimmed().toLongLong() * 512);
+    }
+    return largest;
+}
+
 Machine::Machine(QObject *parent)
     : QObject(parent)
     , m_name(QSysInfo::machineHostName())
@@ -95,6 +118,17 @@ Machine::Machine(QObject *parent)
     const QString serial = firstLine(QStringLiteral("/sys/class/dmi/id/product_serial"));
     m_serial = placeholder(serial) ? QString() : serial;
 #endif
+    // live-boot puts the stick there. ALBATROSS_FROM_STICK is for the tests.
+    const QString medium = QStringLiteral("/run/live/medium");
+    m_fromStick = qEnvironmentVariableIsSet("ALBATROSS_FROM_STICK")
+                      ? qEnvironmentVariableIntValue("ALBATROSS_FROM_STICK") != 0
+                      : QFileInfo::exists(medium);
+    if (m_fromStick) {
+        // The home folder is then in memory, so its size says nothing of the disk.
+        const QString stick = QString::fromUtf8(QStorageInfo(medium).device()).section(u'/', -1);
+        m_disk = ownDisk(QStringLiteral("/sys/block"), stick);
+        return;
+    }
     const QStorageInfo disk(QDir::homePath());
     m_disk = disk.isValid() ? disk.bytesTotal() : 0;
 }

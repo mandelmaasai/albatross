@@ -14,6 +14,7 @@ const list = [
       fileIcon: "documents.svg", newLabel: "New document" },
     { name: "Cells", icon: "cells.svg", view: "cells", recent: true, endings: [".xlsx", ".csv"],
       fileIcon: "cells.svg", newLabel: "New spreadsheet" },
-    // Only there when one of "needs" is turned on in Settings.
-    { name: "Apps", icon: "software.svg", view: "apps", needs: ["flathub", "debian"] }
+    // The stores, Steam and Xbox Cloud Gaming in small icons around it, and only
+    // there when one of them is (Main.qml, storesOn).
+    { name: "Apps", icon: "software.svg", view: "apps" }
 ]

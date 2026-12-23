@@ -60,6 +60,10 @@
       "toolkit.legacyUserProfileCustomizations.stylesheets": {
         "Value": true,
         "Status": "locked"
+      },
+      "media.gmp-gmpopenh264.enabled": {
+        "Value": true,
+        "Status": "default"
       }
     }
   }

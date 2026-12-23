@@ -53,6 +53,8 @@ Settings {
     property bool flathub: false
     // Apps from Debian's own archive, also off until the user turns it on.
     property bool debian: false
+    // Xbox Cloud Gaming under Apps on the home screen. It does nothing yet.
+    property bool xcloud: false
     // Groups of apps on the home screen, as [{name, glyph, tint, members: [names]}].
     property string groups: "[]"
     // The packages whose apps have been put in a group, as {package: [names]}.

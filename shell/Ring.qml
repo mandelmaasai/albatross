@@ -239,6 +239,14 @@ Item {
         fanOpen = true
     }
 
+    // Apps: the stores that are on, Steam and Xbox Cloud Gaming, in small icons.
+    function openStores(index) {
+        fanItems = apps[index].stores.map(memberEntry)
+        fanIndex = index
+        fanCurrent = 0
+        fanOpen = true
+    }
+
     // The first small icon is for a new document.
     function openFan(index, entries) {
         fanItems = [{ name: "New", path: "" }].concat(entries)
@@ -411,7 +419,9 @@ Item {
         closeFan()
         if (wasHub)
             return
-        if (apps[currentIndex].members)
+        if (apps[currentIndex].stores)
+            openStores(currentIndex)
+        else if (apps[currentIndex].members)
             openGroup(currentIndex)
         else if (apps[currentIndex].recent)
             recentRequested(currentIndex)

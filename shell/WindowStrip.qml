@@ -12,6 +12,8 @@ Window {
     property bool placed: false
     // The program in front is playing sound.
     property bool playing: false
+    // How far the middle button of a game controller has been held, 0 to 1.
+    property real homeProgress: 0
 
     // The button beside the albatross was pressed.
     signal switchAsked()
@@ -69,6 +71,40 @@ Window {
             }
         }
 
+        // The middle button of a game controller held while the other program, such
+        // as a game, is in front: Albatross's list of open apps, after the same 0.8
+        // seconds as Esc, shown along the strip. A short press is left to the game,
+        // which gets it as well.
+        Connections {
+            target: Gamepad
+
+            function onHomePressed() {
+                if (OtherWindows.inFront && !OtherWindows.locked)
+                    homeHold.restart()
+            }
+
+            function onHomeReleased() {
+                homeHold.stop()
+                strip.homeProgress = 0
+            }
+        }
+
+        NumberAnimation {
+            id: homeHold
+
+            target: strip
+            property: "homeProgress"
+            from: 0
+            to: 1
+            duration: 800
+            onFinished: {
+                if (strip.homeProgress < 1)
+                    return
+                strip.homeProgress = 0
+                strip.switchAsked()
+            }
+        }
+
         SwitchButton {
             id: switcher
 
@@ -95,7 +131,8 @@ Window {
             anchors.right: parent.right
             anchors.margins: 16
             anchors.verticalCenter: parent.verticalCenter
-            text: button.closing ? "Keep holding to close" : OtherWindows.title
+            text: button.closing ? "Keep holding to close"
+                  : strip.homeProgress > 0 ? "Keep holding for Albatross" : OtherWindows.title
             // A web page chooses its title, which must not be read as anything else.
             textFormat: Text.PlainText
             elide: Text.ElideRight
@@ -116,7 +153,7 @@ Window {
         Rectangle {
             anchors.left: parent.left
             anchors.bottom: parent.bottom
-            width: parent.width * button.progress
+            width: parent.width * Math.max(button.progress, strip.homeProgress)
             height: 5
             color: Theme.aurora
         }

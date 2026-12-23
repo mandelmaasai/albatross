@@ -24,6 +24,10 @@ FocusScope {
             Storage.refresh()
         else if (topic === "Time and Date")
             TimeZones.refresh()
+        else if (topic === "Apps") {
+            Flathub.refresh()
+            Packages.refresh()
+        }
     }
 
     // The clocks of Albatross follow a new time zone at once.
@@ -99,6 +103,14 @@ FocusScope {
             page.contentY = Math.max(0, Math.min(top, page.contentHeight - page.height))
             blockShown = true
         })
+    }
+
+    // After a window about Bluetooth: Search, or the switch when Bluetooth is off.
+    function bluetoothFocus() {
+        if (bluetoothSearch.enabled)
+            bluetoothSearch.forceActiveFocus()
+        else
+            bluetoothToggle.forceActiveFocus()
     }
 
     // Moves the keyboard to the first choice on the page, if there is one.
@@ -649,6 +661,222 @@ FocusScope {
                         font.pixelSize: 15
                     }
                 }
+                // What the buttons of a game controller do, with the letters of the one
+                // connected. Nothing to set up: SDL knows the buttons.
+                SettingsBlock {
+                    objectName: "gamepadBlock"
+                    width: parent.width
+                    title: "Game controller"
+                    icon: "images/settings/controls.svg"
+
+                    Text {
+                        objectName: "gamepadConnected"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        text: Gamepad.connected.length === 0 ? "No game controller is connected."
+                              : Gamepad.connected.map(pad => pad.name).join(" and ")
+                                + (Gamepad.connected.length === 1 ? " is connected." : " are connected.")
+                        color: Theme.text
+                        font.pixelSize: 16
+                    }
+                    LinkButton {
+                        objectName: "gamepadPair"
+                        visible: Gamepad.connected.length === 0
+                        text: "Pair one under Bluetooth"
+                        // On Bluetooth in the list, from where Right goes into it.
+                        onClicked: {
+                            settings.topic = "Bluetooth"
+                            topicList.forceActiveFocus()
+                        }
+                    }
+                    GamepadPicture {
+                        objectName: "gamepadPicture"
+                        width: parent.width
+                        kind: Gamepad.connected.length > 0 ? Gamepad.connected[0].kind : "other"
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "In a game or another program the buttons are its own, except the "
+                              + "middle button held."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+            }
+
+            // Bluetooth, the same for every profile: on or off, Search, and the
+            // devices paired with the computer, the connected first.
+            Column {
+                id: bluetoothPage
+
+                width: parent.width
+                spacing: 16
+                visible: settings.topic === "Bluetooth"
+
+                // Looked at every few seconds while shown, so that a device that is
+                // turned on shows as connected.
+                Binding {
+                    target: Bluetooth
+                    property: "watching"
+                    value: bluetoothPage.visible && settings.visible
+                }
+                // A Binding is not undone when Settings is closed and made away with.
+                Component.onDestruction: Bluetooth.watching = false
+
+                SettingsBlock {
+                    objectName: "bluetoothBlock"
+                    width: parent.width
+                    title: "Bluetooth"
+                    icon: "images/settings/bluetooth.svg"
+
+                    Text {
+                        objectName: "bluetoothMissing"
+                        visible: !Bluetooth.present
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "This computer has no Bluetooth, or it could not be reached."
+                        color: Theme.muted
+                        font.pixelSize: 16
+                    }
+                    Toggle {
+                        id: bluetoothToggle
+
+                        objectName: "toggle-bluetooth"
+                        visible: Bluetooth.present
+                        width: parent.width
+                        text: "Bluetooth"
+                        checked: Bluetooth.powered
+                        onToggled: Bluetooth.setPowered(!Bluetooth.powered)
+                    }
+                    BarButton {
+                        id: bluetoothSearch
+
+                        objectName: "bluetoothSearch"
+                        visible: Bluetooth.present
+                        enabled: Bluetooth.powered
+                        text: "Search"
+                        onClicked: bluetoothSheet.open()
+                    }
+                    Text {
+                        objectName: "bluetoothTrouble"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        visible: text !== "" && !bluetoothSheet.visible
+                        textFormat: Text.PlainText
+                        text: Bluetooth.problem
+                        color: Theme.danger
+                        font.pixelSize: 16
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        visible: Bluetooth.present
+                        text: Bluetooth.powered
+                              ? "Search finds devices nearby, such as a game controller, headphones or a "
+                                + "keyboard, to pair with this computer."
+                              : "Bluetooth is off. Turn it on to search for devices and to use those paired."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+                SettingsBlock {
+                    objectName: "pairedBlock"
+                    visible: Bluetooth.present
+                    width: parent.width
+                    title: "Paired devices"
+                    icon: "images/settings/bluetooth.svg"
+
+                    Text {
+                        objectName: "pairedNone"
+                        visible: Bluetooth.paired.length === 0
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "No devices yet. Press Search to find one nearby."
+                        color: Theme.muted
+                        font.pixelSize: 16
+                    }
+                    Repeater {
+                        model: Bluetooth.paired
+
+                        delegate: Rectangle {
+                            id: pairedRow
+
+                            required property var modelData
+                            readonly property bool busy: Bluetooth.working === modelData.address
+
+                            objectName: "paired-" + modelData.address
+                            width: parent.width
+                            height: 68
+                            radius: 12
+                            color: Theme.panel
+                            border.color: Theme.line
+                            border.width: 2
+
+                            Image {
+                                id: pairedPicture
+
+                                x: 12
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 40
+                                height: 40
+                                source: bluetoothSheet.picture(pairedRow.modelData.kind)
+                                sourceSize: Qt.size(40 * Pixels.stage, 40 * Pixels.stage)
+                            }
+                            Column {
+                                anchors.left: pairedPicture.right
+                                anchors.leftMargin: 14
+                                anchors.right: pairedLinks.left
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
+
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    textFormat: Text.PlainText
+                                    text: pairedRow.modelData.name
+                                    color: Theme.text
+                                    font.pixelSize: 17
+                                }
+                                Text {
+                                    objectName: "pairedState-" + pairedRow.modelData.address
+                                    text: pairedRow.busy ? "Wait…"
+                                          : pairedRow.modelData.connected ? "Connected" : "Not connected"
+                                    color: pairedRow.modelData.connected && !pairedRow.busy ? Theme.ok : Theme.muted
+                                    font.pixelSize: 15
+                                    font.bold: pairedRow.modelData.connected
+                                }
+                            }
+                            Row {
+                                id: pairedLinks
+
+                                anchors.right: parent.right
+                                anchors.rightMargin: 8
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                LinkButton {
+                                    objectName: "connect-" + pairedRow.modelData.address
+                                    visible: Bluetooth.powered
+                                    text: pairedRow.modelData.connected ? "Disconnect" : "Connect"
+                                    onClicked: {
+                                        if (pairedRow.modelData.connected)
+                                            Bluetooth.disconnectFrom(pairedRow.modelData.address)
+                                        else
+                                            Bluetooth.connectTo(pairedRow.modelData.address)
+                                    }
+                                }
+                                LinkButton {
+                                    objectName: "remove-" + pairedRow.modelData.address
+                                    danger: true
+                                    text: "Remove"
+                                    onClicked: forgetSheet.ask(pairedRow.modelData)
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // The same for every profile on the computer.
@@ -808,10 +1036,24 @@ FocusScope {
                     title: "Storage"
                     icon: "images/services/harddrive.svg"
 
+                    // From the USB stick the home folder is in memory: there is no disk to
+                    // share out, only room until the computer turns off.
+                    Text {
+                        objectName: "storageFromStick"
+                        visible: Machine.fromStick
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Albatross runs from the USB stick. What you do here is kept only until the "
+                              + "computer turns off." + (Storage.total > 0
+                              ? " Room left until then: " + storage.human(Storage.free) + "." : "")
+                        color: Theme.text
+                        font.pixelSize: 16
+                    }
                     Row {
                         id: storage
 
                         objectName: "storage"
+                        visible: !Machine.fromStick
                         spacing: 28
 
                         readonly property var parts: [
@@ -920,6 +1162,7 @@ FocusScope {
                         }
                     }
                     Text {
+                        visible: !Machine.fromStick
                         width: parent.width
                         wrapMode: Text.Wrap
                         text: "Albatross is the system and its settings. Files and folders is your documents and "
@@ -929,10 +1172,10 @@ FocusScope {
                         font.pixelSize: 15
                     }
 
-                    // The whole disk, for an owner. Each profile is encrypted on its
-                    // own under Profile.
+                    // The whole disk, for an owner, not on the USB stick where nothing is kept.
+                    // Each profile is encrypted on its own under Profile.
                     Rectangle {
-                        visible: account.owner
+                        visible: account.owner && !Machine.fromStick
                         width: parent.width
                         height: 1
                         color: Theme.line
@@ -941,14 +1184,14 @@ FocusScope {
                         id: diskToggle
 
                         objectName: "toggle-encryptStorage"
-                        visible: account.owner
+                        visible: account.owner && !Machine.fromStick
                         width: parent.width
                         text: "Encrypt storage"
                         checked: false
                         onToggled: diskSheet.begin()
                     }
                     Text {
-                        visible: account.owner
+                        visible: account.owner && !Machine.fromStick
                         width: parent.width
                         wrapMode: Text.Wrap
                         text: "Not encrypted. Turn this on to encrypt everything on the computer, so "
@@ -1796,7 +2039,7 @@ FocusScope {
             Column {
                 width: parent.width
                 spacing: 16
-                visible: settings.topic === "App stores"
+                visible: settings.topic === "Apps"
 
                 SettingsBlock {
                     width: parent.width
@@ -1813,7 +2056,7 @@ FocusScope {
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "Turning on Flathub adds Apps to the home screen. The apps there are made "
+                        text: "Turning on Flathub adds it under Apps on the home screen. The apps there are made "
                               + "by others, and only reach your files in Files and folders. Flathub sees your network "
                               + "address and what you fetch. Nothing is contacted until you search or "
                               + "install. Apps you have installed stay when it is turned off."
@@ -1877,7 +2120,7 @@ FocusScope {
                               : steamBlock.asked && Flathub.problem !== ""
                                 ? "That did not work. Check that you are online and that there is "
                                   + "room on the computer."
-                              : steamBlock.installed ? "Steam is on the home screen."
+                              : steamBlock.installed ? "Steam is under Apps on the home screen."
                               : "A shop for games. Nothing is downloaded until you say OK."
                         color: Theme.muted
                         font.pixelSize: 15
@@ -1894,6 +2137,43 @@ FocusScope {
                             if (Flathub.working === "")
                                 steamSheet.begin(steamBlock.installed)
                         }
+                    }
+                }
+                // Not built yet: on, it is under Apps on the home screen and only says so.
+                SettingsBlock {
+                    width: parent.width
+                    title: "Xbox Cloud Gaming"
+                    icon: "images/apps/cloud-gaming.svg"
+
+                    Toggle {
+                        objectName: "toggle-xcloud"
+                        width: parent.width
+                        text: "Play Xbox games over the internet"
+                        checked: Prefs.xcloud
+                        onToggled: Prefs.xcloud = !Prefs.xcloud
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Not ready yet. Turned on, it is shown under Apps on the home screen, "
+                              + "but does nothing."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+                // What is installed, from both stores: removed from here.
+                SettingsBlock {
+                    objectName: "installedBlock"
+                    width: parent.width
+                    title: "Installed apps"
+                    icon: "images/apps/software.svg"
+
+                    InstalledApps {
+                        objectName: "installedApps"
+                        width: parent.width
+                        cover: settings
+                        fallback: topicList
+                        allowed: account.role !== "restricted"
                     }
                 }
             }
@@ -2052,6 +2332,70 @@ FocusScope {
         }
     }
 
+    BluetoothSheet {
+        id: bluetoothSheet
+
+        onClosed: settings.bluetoothFocus()
+    }
+    // Removing a paired device: it can be paired again, but has to be made ready.
+    Sheet {
+        id: forgetSheet
+
+        property var device: ({})
+
+        objectName: "forgetSheet"
+
+        function ask(device) {
+            forgetSheet.device = device
+            visible = true
+            keepDevice.forceActiveFocus()
+        }
+
+        function close() {
+            visible = false
+            settings.bluetoothFocus()
+        }
+
+        title: "Remove " + (device.name ?? "") + "?"
+        panelHeight: 200
+        onDismissed: close()
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "To use it again, search for it and pair it again."
+            color: Theme.text
+            font.pixelSize: 16
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                id: keepDevice
+
+                objectName: "keepDevice"
+                text: "Cancel"
+                KeyNavigation.tab: confirmForget
+                Keys.onRightPressed: confirmForget.forceActiveFocus()
+                onClicked: forgetSheet.close()
+            }
+            BarButton {
+                id: confirmForget
+
+                objectName: "confirmForget"
+                danger: true
+                text: "Remove"
+                KeyNavigation.tab: keepDevice
+                Keys.onLeftPressed: keepDevice.forceActiveFocus()
+                onClicked: {
+                    Bluetooth.remove(forgetSheet.device.address)
+                    forgetSheet.close()
+                }
+            }
+        }
+    }
     // Unlinking WhatsApp removes what is kept of it on this computer.
     Sheet {
         id: unlinkSheet

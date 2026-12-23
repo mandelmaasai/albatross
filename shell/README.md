@@ -85,6 +85,8 @@ There is no gamepad support yet, and touch is untried.
 - `LockScreen.qml` the locked screen. Installed on Linux it is in `LockWindow.qml`, a window over every other on each screen that takes all keys (`OtherWindows::placeCover`); on the Mac it covers Albatross's own window. The password is checked by `profiles unlock` (`system/profiles.cpp`). `src/power.cpp` has the computer wait until the screen is locked before it sleeps
 - `src/status.cpp` whether there is a network and how the computer is powered
 - `WifiView.qml` and `src/wifi.cpp` wireless networks, through NetworkManager's `nmcli`
+- `src/gamepad.cpp` game controllers through SDL: the keyboard of Albatross while it is in front, and the middle button held over other programs (`WindowStrip.qml`); `GamepadPicture.qml` what the buttons do, under Settings, Controls
+- `src/bluetooth.cpp` Bluetooth under Settings, through BlueZ's `bluetoothctl`; `BluetoothSheet.qml` the search, where a device is paired
 - `src/sound.cpp` the volume, changed by `distro/package/volume`, which both the window manager and Albatross run. `VolumeBar.qml` shows it for a moment when the keys are used, `VolumeTrack.qml` is the line with the circle, and `VolumeControl.qml` that line with minus and plus in the strip over a program that plays sound. On the Mac `run.sh` uses `distro/volume-mac.sh` instead, which changes the volume of the Mac
 - `RecentDocuments.qml` asks for those documents
 - `Cells.qml` and `src/spreadsheet.cpp` the spreadsheet
@@ -120,7 +122,7 @@ There is no gamepad support yet, and touch is untried.
 - `BarButton.qml` button for bars and dialogs
 - `images/services/flathub.svg` the Flathub logo, unchanged, from Flathub's website repository (github.com/flathub-infra/website), licence CC BY-SA 4.0
 - `Jobs.qml` what is being added, removed, updated or started, shown by the ring (`ProgressCircle.qml`), a notice and before shutting down (`BusySheet.qml`, `FailedSheet.qml`). How far it has come is read from apt (`src/progress.h`) and, for Flathub, from `system/flatpak-install.c`
-- `Software.qml` Apps, with `src/flathub.cpp`, which runs `flatpak` and limits what the apps reach, and `src/packages.cpp`, which asks `distro/package/packages` for Debian's own apps and for those installed by hand (installing and removing need the profile's password)
+- `Software.qml` a store under Apps (Flathub or Debian packages), `InstalledApps.qml` what is installed, under Settings, Apps, and `DebianSheet.qml` the password for Debian's packages; with `src/flathub.cpp`, which runs `flatpak` and limits what the apps reach, and `src/packages.cpp`, which asks `distro/package/packages` for Debian's own apps and for those installed by hand (installing and removing need the profile's password)
 - `IconChooser.qml`, `GroupSheet.qml` and `images/glyphs/` the colour and symbol for a group or an app without an icon
 - `RenameSheet.qml` the window of the pencil in Inks and Cells: name, kind of file and what a change would lose
 - `PortalDialog.qml` and `src/filechooser.*` Open and Save for programs from Flathub, as the portal's FileChooser (see decisions.md, 2026-12-18)

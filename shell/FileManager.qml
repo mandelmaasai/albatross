@@ -2085,7 +2085,7 @@ FocusScope {
             textFormat: Text.PlainText
             text: files.openers.length === 0
                   ? "There is no app to open it with yet. You can get more in Apps, "
-                    + "which is turned on in Settings, App stores."
+                    + "which is turned on in Settings, Apps."
                   : files.ending(openSheet.path) !== ""
                     ? "Albatross will remember the app for all files that end in "
                       + files.ending(openSheet.path) + "."

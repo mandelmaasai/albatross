@@ -447,7 +447,7 @@ Not tried on Linux: `activate` and `close` of other windows through labwc (only 
 | Icons that are moved are kept clear of the box | An icon under it could not be reached |
 | A file, or **New**, chosen while another document is open in Inks or Cells takes its place; the open one is written first. Only choosing the app goes back to the open one | Before, the old document stayed on the screen |
 
-**Not done:** typing needs a keyboard. With only touch or a gamepad the box can be opened, but nothing can be written until there is an on-screen keyboard. The gamepad is not yet connected at all.
+**Not done:** typing needs a keyboard. With only touch or a gamepad the box can be opened, but nothing can be written until there is an on-screen keyboard. The gamepad is not yet connected at all (it is since 2026-12-23: see "Game controllers").
 
 ## 2026-12-18: What a profile may do
 
@@ -830,7 +830,7 @@ Not tried with the real Steam, which needs an x86 computer. To try there: that i
 | Encryption is not chosen during the installation, but afterwards in Settings | The developer's choice (2026-12-22). See below |
 | The ISO is built in the Debian virtual machine on the Mac (`distro/iso/build.sh`), not in GitHub Actions. The x86 ISO is made there through emulation (qemu), with the latest released Albatross for x86, checked against its signature as an update is. An arm64 ISO, with Albatross from the code at hand, is for trying it in UTM | The developer's choice (2026-12-22): to try again and again without waiting for GitHub. Albatross itself cannot be built for x86 on ARM in reasonable time, but it is built on GitHub for every version already |
 | Started from the stick, the profile **Guest** (password `live`, made by live-config) is logged in at once, by greetd, and is the owner | There is nobody to ask for a name before the installation, and the sign-in screen should not stand in the way of trying it |
-| The ISO has firmware for Wi-Fi (Intel, Realtek, Atheros, Broadcom) and AMD graphics, and the processors' microcode, from Debian's `non-free-firmware`, on x86 only. Not all of Debian's firmware | Old laptops often need it for Wi-Fi, and Debian's own images have it. All of it would be many hundred MB. What it costs on the disk is to be measured |
+| The ISO has firmware for Wi-Fi (Intel, Realtek, Atheros, Broadcom), Intel's sound (`firmware-sof-signed`, added 2026-12-23 after a laptop from about 2018 had no sound) and AMD graphics, and the processors' microcode, from Debian's `non-free-firmware`, on x86 only. Not all of Debian's firmware | Old laptops often need it for Wi-Fi, and Debian's own images have it. All of it would be many hundred MB. What it costs on the disk is to be measured |
 | The ISO is packed with zstd, not xz | Faster to make and to start; somewhat larger. To be measured |
 | Without a graphics card is decided as the stick starts, not when the ISO is made | The package decides it when it is installed, and in the ISO that would be the machine that built it |
 
@@ -930,4 +930,51 @@ The developer's wish: **both** the whole disk and each profile, turned on afterw
 | The password is checked by `profiles unlock`, through sudo, as the other questions to the system are: only one's own, also for a restricted profile, and with the same wait after a wrong one. Not the code from the phone | No new part. The code is asked at sign-in, which is the door; unlocking is opening one's own screen again |
 | Before the computer sleeps, as when the lid is closed, the screen is locked: Albatross asks systemd (logind) to wait, at most a few seconds, until the lock is drawn | Otherwise whoever opens the lid finds the profile open. Not tried on the test computer yet |
 | Without a profile, as on the Mac with none made, Lock is greyed out | There is no password to ask for |
+
+
+## 2026-12-23: Tried on an x86 laptop from the USB stick
+
+| Decision | Reason |
+|---|---|
+| The ISO has `firmware-sof-signed`, Intel's sound firmware, on x86 | On the test laptop (Intel Cannon Lake, about 2018) there was no sound card at all without it: PipeWire played to a "Dummy Output" and nothing was heard. Installed by hand on the stick, the sound worked |
+| From the USB stick, Storage under Settings, Files and folders says "Albatross runs from the USB stick. What you do here is kept only until the computer turns off", with the room left until then, instead of the pie. Encrypt storage is not shown there. This computer gives the size of the computer's own disk (the largest in `/sys/block` that is neither the stick, nor removable, nor made in memory) | From the stick the home folder is in memory: the pie showed "Disk: 4 GB" (half the memory), which is neither the stick nor the computer's disk. Live-boot is known by `/run/live/medium` |
+
+## 2026-12-23: The OpenH264 codec in Firefox
+
+| Decision | Reason |
+|---|---|
+| `policies.json` turns on `media.gmp-gmpopenh264.enabled` (as a default, so it can be turned off in Firefox) | Debian turns it off in its own Firefox, as Firefox then fetches Cisco's binary. Without it, Xbox Cloud Gaming loaded, showed its logo and then failed with "could not start your session": the stream is live video (WebRTC) in H.264, which Firefox on Linux decodes with OpenH264. Tried from the USB stick: turned on by hand, the game started |
+| FFmpeg (`libavcodec61`) was already on the system | Not the cause; it decodes ordinary video, not the live stream |
+
+The codec is fetched by Firefox from Mozilla's update service and Cisco, listed in `privacy.md`. Not tried: whether a new profile fetches it by itself, without "Check for Updates" in `about:addons`. On the USB stick the profile is new at each start, so it is fetched again each time.
+
+## 2026-12-23: Bluetooth
+
+| Decision | Reason |
+|---|---|
+| **Bluetooth** is a topic in Settings, after Controls: a switch that turns it on and off, **Search**, and **Paired devices**, the connected first with a green "Connected", the others "Not connected" in grey. Each has Connect or Disconnect, and a reddish Remove that asks first | The developer's wish, first for the Xbox controller, which the test laptop could not use. Paired devices are the same for every profile, as Wi-Fi networks are |
+| Search opens a window that looks for half a minute and lists what is found and tells its name, with how to make an Xbox controller ready. Pressing one pairs, trusts and connects it; the window then closes and a notice says so | A step window, as elsewhere (one thing to do in it). Trusted, a controller connects by itself when it is turned on. Devices without a name cannot be told apart, so they are left out |
+| Through BlueZ's own program `bluetoothctl`, as Wi-Fi goes through `nmcli`; no Qt Bluetooth, no new library. While the page is shown it is looked at every 4 seconds, and not otherwise | Nothing new to carry beyond `bluez` (`bluetoothd` takes a few MB; not measured). The tests use a `bluetoothctl` of their own |
+| Pairing has no agent of its own: devices that pair without a code (game controllers, most headphones and mice) work; a keyboard or phone that shows a code may not | What was asked for first. A code to confirm or type in is a later step |
+| The profiles of Albatross (group `albatross`) may use BlueZ (`/usr/share/dbus-1/system.d/albatross-bluetooth.conf`) | Debian lets the group `bluetooth` in, which profiles are not in |
+
+## 2026-12-23: Game controllers
+
+| Decision | Reason |
+|---|---|
+| Game controllers are read with **SDL 3** (`libsdl3-0`, 3.2 in Debian 13), only its part for controllers, without video. It is asked 60 times a second while a controller is connected and once a second otherwise, for one that comes | SDL knows the buttons of most controllers (Xbox, PlayStation, Switch and many more), so nothing has to be set up: the developer chose not to map buttons by hand. A controller SDL does not know does nothing in Albatross for now |
+| While a window of Albatross is in front, a controller is its **keyboard**: the arrow pad and the left stick are the arrows (repeating when held), the lower button (A, cross ✕) is Enter, the right one (B, circle ○) is Esc, also held, and the middle button (Xbox, PS) opens the list of open apps, and closes it again | Everything that works with the keyboard then works with a controller, with one highlight, without a second way through every page. By where the buttons lie, not by their letters |
+| While another program is in front, such as a game, Albatross does nothing with a controller, except the **middle button held for 0.8 seconds**, shown along the strip ("Keep holding for Albatross"), which brings the list of open apps. Albatross never takes a controller from a program; a short press goes to the game alone | The developer's wish: a game must not be steered by Albatross at the same time. The middle button is the console's own way out, and few games use it. Steam uses it too, for its own overlay; not tried |
+| Settings, Controls, **Game controller**: which is connected, and a picture of a controller with lines from the buttons that matter to what they do, with the letters of the kind connected (Xbox, PlayStation, Nintendo). The picture is drawn for Albatross, not taken from a maker | The developer's sketch. A picture says it faster than a list |
+| Not measured: memory and processor time of SDL; whether the middle button of an Xbox controller reaches SDL over Bluetooth | To be tried on the test laptop |
+
+## 2026-12-23: Apps is the stores, and what is installed is under Settings, Apps
+
+| Decision | Reason |
+|---|---|
+| **Apps** on the home screen opens small icons around itself, as Inks shows its documents: **Flathub** and **Debian packages** if they are turned on, **Steam** if it is installed, and **Xbox Cloud Gaming** if it is turned on. Apps is there when one of them is. Steam no longer has an icon of its own in the ring | The developer's wish: the stores in one place, and a calmer ring. Replaces the decisions of 2026-12-15 and 2026-12-16 that Apps has an Installed tab and that Steam has its own icon |
+| Flathub and Debian packages each open a store of its own: a search, and Install. What is installed already says **Installed**, and pressed, goes to Settings, Apps. A **gear** in the top right corner goes there too | One thing to do in a store. Removing, and the icons of apps without one, are looked after in one place, as accounts are for the other apps |
+| **Settings, App stores** is now **Settings, Apps**: the stores as before (Flathub, Debian packages, Steam), **Xbox Cloud Gaming**, and **Installed apps**, from both stores and also those installed by hand, each with **Remove** (reddish, asked first; Debian's asks for the password) and, without a picture of its own, **Change icon** | The developer's wish. A restricted profile still has no Apps topic |
+| The notice "X is ready." leads to Settings, Apps, where the app is listed. A package of Debian's that could not be added leads to the Debian store, where the password is given | The Installed tab it led to is gone |
+| **Xbox Cloud Gaming** is a switch that is off at first. On, it is under Apps with an icon of its own (a cloud with a controller, not Microsoft's mark), and pressed it only says that it is not ready yet. It connects to nothing | The developer's wish, for later: Firefox can already play it since OpenH264 is turned on |
 

@@ -6,12 +6,15 @@
 user-setup
 # English with UTF-8, as in a Debian installation.
 locales
-# Wi-Fi and graphics on old x86 computers, which need firmware from their makers.
+# Wi-Fi, sound and graphics on old x86 computers, which need firmware from their
+# makers. Intel's sound from about 2017 (Sound Open Firmware) has no sound at all
+# without firmware-sof-signed: the system then plays to a "Dummy Output".
 #if ARCHITECTURES amd64
 firmware-iwlwifi
 firmware-realtek
 firmware-atheros
 firmware-brcm80211
+firmware-sof-signed
 firmware-amd-graphics
 intel-microcode
 amd64-microcode

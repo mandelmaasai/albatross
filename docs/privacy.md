@@ -16,6 +16,7 @@ No system has been built yet, so the list shows what is expected.
 | Search suggestions from DuckDuckGo (`duckduckgo.com/ac/`), or from Google (`suggestqueries.google.com`) if that is chosen | Searches on the internet to choose from in the search box on the home screen. What is typed there is sent, also if it is the name of one's own file, when two letters or more are typed and one pauses. No cookies are sent or kept, and the program names itself only "Albatross". DuckDuckGo, or Google, sees the network address | Yes: **Settings, Search**. On from the start, with DuckDuckGo |
 | Debian's time servers (`0.debian.pool.ntp.org` to `3.debian.pool.ntp.org`), through `systemd-timesyncd` | The right time on the clock | Yes: **Settings, Time and Date**, "Set the time by itself". On from the start |
 | Firefox background connections | Among other things protection from harmful sites and certificate checks | not investigated |
+| Mozilla's update service and Cisco (`ciscobinary.openh264.org`), from Firefox | Fetches the OpenH264 video codec, which live video in web pages needs, among them Xbox Cloud Gaming. Fetched once per profile and then looked for now and then | Yes: in Firefox, `about:addons`, Plugins, OpenH264. On from the start |
 
 Firefox's start page is DuckDuckGo, so the browser connects there when opened.
 
@@ -30,6 +31,10 @@ Chats, mail and cloud drives are all off until added. A service that is used con
 ### Networks
 
 The network is handled by Debian's NetworkManager. It asks the network it joins for an address, as every computer does, and looking for wireless networks happens by radio, without connecting anywhere. It does not call out to see whether the internet can be reached: the Debian package that turns that on, `network-manager-config-connectivity-debian`, is not installed. This has not been measured.
+
+### Bluetooth
+
+Bluetooth (Debian's BlueZ) connects to nothing on the internet. The radio looks for devices nearby only while Search is open under Settings, Bluetooth, for at most half a minute; what is found is shown and kept on the computer. Paired devices may connect by themselves when they are turned on. Bluetooth can be turned off there. Not measured.
 
 ### Updates of Albatross, Debian and Firefox
 

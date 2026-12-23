@@ -159,6 +159,10 @@ qt_add_qml_module(albatross_ui
         RoleChoice.qml
         DiskSheet.qml
         WifiView.qml
+        BluetoothSheet.qml
+        GamepadPicture.qml
+        DebianSheet.qml
+        InstalledApps.qml
         VolumeBar.qml
         VolumeTrack.qml
         VolumeControl.qml
@@ -221,6 +225,10 @@ qt_add_qml_module(albatross_ui
         src/status.cpp
         src/wifi.h
         src/wifi.cpp
+        src/bluetooth.h
+        src/bluetooth.cpp
+        src/gamepad.h
+        src/gamepad.cpp
         src/sound.h
         src/sound.cpp
         src/otherwindows.h
@@ -270,6 +278,21 @@ if(VTERM_INCLUDE AND VTERM_LIBRARY)
     endif()
 else()
     message(STATUS "libvterm not found: building without the terminal")
+endif()
+
+# Game controllers (src/gamepad.cpp), through SDL, which knows their buttons. Needed
+# on Linux; elsewhere, as on the Mac, used if it is there, and the tests press
+# the buttons themselves.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(SDL3 REQUIRED CONFIG)
+else()
+    find_package(SDL3 QUIET CONFIG)
+endif()
+if(SDL3_FOUND)
+    target_link_libraries(albatross_ui PRIVATE SDL3::SDL3)
+    target_compile_definitions(albatross_ui PRIVATE ALBATROSS_SDL)
+else()
+    message(STATUS "SDL3 not found: building without game controllers")
 endif()
 
 # The strip over other programs' windows, on Linux: the layer shell puts it

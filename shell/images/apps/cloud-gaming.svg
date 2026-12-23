@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<!-- A cloud with a game controller in it. Forest green. -->
+<circle cx="32" cy="32" r="32" fill="#3d7a3a"/>
+<g transform="translate(3.2 3.2) scale(0.9)">
+<path d="M18 46C11 46 7 41 7 35.500C7 30 11.500 26 17 26.500C18.500 18.500 25 13 33 13C41.500 13 48 19 49 27C54.500 27.500 58 32 58 37C58 42 54 46 48.500 46Z" fill="#fff"/>
+<path d="M24 29H40C44 29 46 33 46 37C46 41 43 42 41 39L39.500 37.500H24.500L23 39C21 42 18 41 18 37C18 33 20 29 24 29Z" fill="#3d7a3a"/>
+<path d="M25 32V37M22.500 34.500H27.500" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+<circle cx="38" cy="33" r="1.600" fill="#fff"/><circle cx="41" cy="36" r="1.600" fill="#fff"/>
+</g>
+</svg>

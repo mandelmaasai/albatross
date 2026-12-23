@@ -30,6 +30,8 @@ install(FILES ${files}/journal.conf DESTINATION lib/systemd/journald.conf.d RENA
 # The serial number under About in Settings, which else only root can read.
 install(FILES ${files}/serial.conf DESTINATION lib/tmpfiles.d RENAME albatross.conf)
 install(FILES ${files}/network.rules DESTINATION share/polkit-1/rules.d RENAME 50-albatross.rules)
+# Bluetooth under Settings for every profile, through bluetoothctl.
+install(FILES ${files}/bluetooth.conf DESTINATION share/dbus-1/system.d RENAME albatross-bluetooth.conf)
 # Open and Save for programs from Flathub is answered by Albatross, not by GTK.
 install(FILES ${files}/portal/albatross.portal DESTINATION share/xdg-desktop-portal/portals)
 install(FILES ${files}/portal/albatross-portals.conf DESTINATION share/xdg-desktop-portal)
@@ -69,8 +71,9 @@ set(needs
     passwd adduser perl sudo polkitd systemd dbus-user-session libpam-systemd
     # The code from the phone at sign-in.
     libpam-google-authenticator
-    # The wireless networks, and sound.
+    # The wireless networks, sound and Bluetooth.
     network-manager wpasupplicant pipewire pipewire-pulse pipewire-alsa wireplumber
+    bluez
     # Apps from Flathub, and pictures for the apps from Debian (apt then fetches
     # AppStream's data with its lists).
     flatpak appstream xdg-desktop-portal xdg-desktop-portal-gtk

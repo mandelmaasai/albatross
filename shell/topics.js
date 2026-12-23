@@ -2,17 +2,17 @@
 
 // The topics of Settings, which the search on the home screen also looks in.
 // About comes first, and Settings opens on it. "Profile" is there when somebody
-// has logged in, and "App stores" and "Time and Date" not for a restricted profile.
+// has logged in, and "Apps" and "Time and Date" not for a restricted profile.
 function list(loggedIn, role) {
     return ["About"].concat(loggedIn ? ["Profile"] : [])
-            .concat(["Appearance", "Controls", "Time and Date", "Files and folders", "Emails", "Squid", "App stores",
+            .concat(["Appearance", "Controls", "Bluetooth", "Time and Date", "Files and folders", "Emails", "Squid", "Apps",
                      "Notices", "Search"])
-            .filter(topic => !["App stores", "Time and Date"].includes(topic) || role !== "restricted")
+            .filter(topic => !["Apps", "Time and Date"].includes(topic) || role !== "restricted")
 }
 
 // Some topics have the picture of an app.
 const apps = { "Files and folders": "folders.png", "Emails": "email.svg", "Squid": "squid.png",
-               "App stores": "software.svg" }
+               "Apps": "software.svg" }
 
 function icon(topic) {
     return apps[topic] ? "images/apps/" + apps[topic]
@@ -29,6 +29,8 @@ const inside = [
     { name: "Mouse", topic: "Controls" },
     { name: "Keyboards", topic: "Controls" },
     { name: "Language of the keyboard", topic: "Controls" },
+    { name: "Game controller", topic: "Controls" },
+    { name: "Paired devices", topic: "Bluetooth" },
     { name: "Time zone", topic: "Time and Date" },
     { name: "Clock", topic: "Time and Date" },
     { name: "Cloud drives", topic: "Files and folders" },
@@ -36,8 +38,10 @@ const inside = [
     { name: "Email accounts", topic: "Emails" },
     { name: "Signature", topic: "Emails" },
     { name: "Chats", topic: "Squid" },
-    { name: "Flathub", topic: "App stores" },
-    { name: "Debian packages", topic: "App stores" },
+    { name: "Flathub", topic: "Apps" },
+    { name: "Debian packages", topic: "Apps" },
+    { name: "Xbox Cloud Gaming", topic: "Apps" },
+    { name: "Installed apps", topic: "Apps" },
     { name: "This computer", topic: "About" },
     { name: "Updates", topic: "About" },
     { name: "Privacy", topic: "About" }

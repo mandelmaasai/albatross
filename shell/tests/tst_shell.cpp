@@ -156,6 +156,34 @@ private slots:
         QCOMPARE(Machine::tidy(""), "");
     }
 
+    // From the USB stick, This computer tells the size of the computer's own disk:
+    // not the stick, not what is removable, not disks made in memory.
+    void theOwnDiskIsFoundBesideTheStick()
+    {
+        QTemporaryDir blocks;
+        const auto disk = [&](const QString &name, qint64 sectors, bool removable = false) {
+            QDir(blocks.path()).mkpath(name);
+            QFile size(blocks.path() + "/" + name + "/size");
+            QVERIFY(size.open(QIODevice::WriteOnly));
+            size.write(QByteArray::number(sectors));
+            QFile gone(blocks.path() + "/" + name + "/removable");
+            QVERIFY(gone.open(QIODevice::WriteOnly));
+            gone.write(removable ? "1\n" : "0\n");
+        };
+        QCOMPARE(Machine::ownDisk(blocks.path(), "sdb1"), 0);
+        disk("loop0", 4000000000);
+        disk("zram0", 4000000000);
+        disk("sdb", 3000000000);
+        QDir(blocks.path()).mkpath("sdb/sdb1");
+        disk("sdc", 2000000000, true);
+        disk("nvme0n1", 500118192);
+        QCOMPARE(Machine::ownDisk(blocks.path(), "sdb1"), 500118192LL * 512);
+        // A stick written whole, with no parts.
+        QCOMPARE(Machine::ownDisk(blocks.path(), "sdb"), 500118192LL * 512);
+        disk("sda", 1000215216);
+        QCOMPARE(Machine::ownDisk(blocks.path(), "sdb1"), 1000215216LL * 512);
+    }
+
     void theMarkIsInAWinterNightHalfCircle()
     {
         QVERIFY(find("logo")->property("source").toUrl().toString().endsWith("bird.svg"));
@@ -1478,7 +1506,7 @@ private slots:
         QTest::qWait(300);
         QVERIFY(!find("app-Apps"));
         clickApp("app-Settings");
-        clickItem("topic-App stores");
+        clickItem("topic-Apps");
         screenshot("settings-app-stores");
         clickItem("toggle-flathub");
         QVERIFY(settingsContain("flathub=true"));
@@ -1487,23 +1515,29 @@ private slots:
         QTest::qWait(300);
         screenshot("home-with-apps");
 
+        // Apps opens the stores that are on, in small icons around it.
         clickApp("app-Apps");
-        QTRY_COMPARE(focused(), "tab-installed");
+        QTRY_VERIFY(visible("member-Flathub"));
+        QVERIFY(!find("member-Debian packages"));
+        QTest::qWait(300);
+        screenshot("home-apps-stores");
+        clickApp("member-Flathub");
+        QCOMPARE(opened(), "Flathub");
+        QTRY_COMPARE(focused(), "storeSearch");
         // Nothing is contacted by looking.
         QTRY_VERIFY(asked().contains("list --user"));
         QVERIFY(!asked().contains("remote-add"));
 
-        clickItem("tab-flathub");
-        QTRY_COMPARE(focused(), "storeSearch");
         type("paint");
         press(Qt::Key_Return);
         QTRY_VERIFY(find("act-org.example.Paint"));
+        QCOMPARE(text("act-org.example.Paint"), "Install");
         QTest::qWait(200);
         screenshot("apps-search");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "act-org.example.Paint");
         press(Qt::Key_Return);
-        QTRY_COMPARE(text("act-org.example.Paint"), "Remove");
+        QTRY_COMPARE(text("act-org.example.Paint"), "Installed");
         QCOMPARE(focused(), "act-org.example.Paint");
 
         // Shut in first, then installed.
@@ -1529,34 +1563,74 @@ private slots:
         clickApp("app-Paint");
         QCOMPARE(asked().count("run --user org.example.Paint"), 1);
 
-        // Removing is done in the Apps view, and asks first.
+        // Removing is done under Settings, Apps, where the gear of a store goes,
+        // and asks first.
         clickApp("app-Apps");
-        QTRY_COMPARE(focused(), "tab-installed");
-        QTRY_VERIFY(find("act-org.example.Paint"));
-        QTest::qWait(200);
-        press(Qt::Key_Down);
-        QCOMPARE(focused(), "act-org.example.Paint");
-        QCOMPARE(text("act-org.example.Paint"), "Remove");
-        screenshot("apps-installed");
+        QTRY_VERIFY(visible("member-Flathub"));
+        clickApp("member-Flathub");
+        QTRY_COMPARE(focused(), "storeSearch");
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "cornerSettings");
         press(Qt::Key_Return);
+        QTRY_COMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "Apps");
+        QTRY_VERIFY(find("act-org.example.Paint"));
+        QCOMPARE(text("act-org.example.Paint"), "Remove");
+        QVERIFY(QMetaObject::invokeMethod(find("act-org.example.Paint"), "forceActiveFocus"));
+        QTest::qWait(300);
+        screenshot("settings-installed-apps");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("removeAppSheet"));
         QCOMPARE(focused(), "keepApp");
         press(Qt::Key_Right);
         press(Qt::Key_Return);
         QTRY_VERIFY(asked().contains("uninstall --user --noninteractive --unused"));
         QTRY_VERIFY(!find("act-org.example.Paint"));
-        QTRY_COMPARE(focused(), "tab-installed");
+        QTRY_VERIFY(visible("installedNone"));
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "topicList");
         closeWithEscape();
         QCOMPARE(opened(), "");
         QTRY_VERIFY(!find("app-Paint"));
 
         // Turned off, the icon is gone.
         clickApp("app-Settings");
-        clickItem("topic-App stores");
+        clickItem("topic-Apps");
         clickItem("toggle-flathub");
         closeWithEscape();
         QTRY_VERIFY(!find("app-Apps"));
         QVERIFY(settingsContain("flathub=false"));
         qunsetenv("ALBATROSS_FLATPAK");
+    }
+
+    // Xbox Cloud Gaming is a switch under Settings, Apps. On, it is under Apps on
+    // the home screen, and only says that it is not ready yet.
+    void xboxCloudGamingIsUnderAppsButNotReady()
+    {
+        QObject *prefs = singleton("Prefs");
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        dismissNotices();
+        QVERIFY(!find("app-Apps"));
+        clickApp("app-Settings");
+        clickItem("topic-Apps");
+        QVERIFY(QMetaObject::invokeMethod(find("toggle-xcloud"), "forceActiveFocus"));
+        press(Qt::Key_Return);
+        QVERIFY(prefs->property("xcloud").toBool());
+        press(Qt::Key_Left);
+        closeWithEscape();
+        QTRY_VERIFY(find("app-Apps"));
+        clickApp("app-Apps");
+        QTRY_VERIFY(visible("member-Xbox Cloud Gaming"));
+        QTest::qWait(300);
+        screenshot("home-apps-xcloud");
+        clickApp("member-Xbox Cloud Gaming");
+        QTRY_COMPARE(singleton("Notices")->property("shown").toMap().value("text").toString(),
+                     "This is not ready yet. It comes in a later version.");
+        QCOMPARE(opened(), "");
+        dismissNotices();
+        prefs->setProperty("xcloud", false);
+        QTRY_VERIFY(!find("app-Apps"));
     }
 
     void steamIsAddedFromSettings()
@@ -1587,7 +1661,7 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
             QTest::qWait(300);
             clickApp("app-Settings");
-            clickItem("topic-App stores");
+            clickItem("topic-Apps");
         };
 
         // Steam is only made for x86, and is not offered on another processor.
@@ -1620,15 +1694,21 @@ private slots:
         QCOMPARE(focused(), "confirmSteam");
         press(Qt::Key_Return);
         QCOMPARE(focused(), "toggle-steam");
-        QTRY_COMPARE(text("steamNote"), "Steam is on the home screen.");
+        QTRY_COMPARE(text("steamNote"), "Steam is under Apps on the home screen.");
         QVERIFY(steam->property("checked").toBool());
         QVERIFY(asked().contains("install --user --noninteractive flathub com.valvesoftware.Steam"));
         screenshot("steam-added");
 
-        // It has its own icon, also with Flathub's store turned off.
+        // It is under Apps, also with Flathub's store turned off, and not in the
+        // ring by itself.
         closeWithEscape();
-        QTRY_VERIFY(find("app-Steam"));
-        QVERIFY(!find("app-Apps"));
+        QTRY_VERIFY(find("app-Apps"));
+        QVERIFY(!find("app-Steam"));
+        clickApp("app-Apps");
+        QTRY_VERIFY(visible("member-Steam"));
+        QVERIFY(!find("member-Flathub"));
+        QTest::qWait(300);
+        screenshot("home-apps-steam");
 
         toSteam();
         steam = qobject_cast<QQuickItem *>(find("toggle-steam"));
@@ -1645,7 +1725,8 @@ private slots:
         // The games are left where they are.
         QVERIFY(!asked().contains("--delete-data"));
         closeWithEscape();
-        QTRY_VERIFY(!find("app-Steam"));
+        QTRY_VERIFY(!find("app-Apps"));
+        QVERIFY(!find("app-Steam"));
         qunsetenv("ALBATROSS_ARCH");
         qunsetenv("ALBATROSS_FLATPAK");
     }
@@ -2501,11 +2582,11 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
         QVERIFY(QMetaObject::invokeMethod(singleton("Packages"), "refresh"));
 
-        // The collection is a group, and the other one is by itself. Apps is
-        // there to remove them in, though no store is turned on.
+        // The collection is a group, and the other one is by itself. With no
+        // store turned on there is no Apps: they are removed under Settings, Apps.
         QTRY_VERIFY(find("app-Office"));
         QTRY_VERIFY(find("app-Spotify"));
-        QVERIFY(find("app-Apps"));
+        QVERIFY(!find("app-Apps"));
         QVERIFY(!find("app-Office Writer"));
         const auto saved = [prefs] { return prefs->property("groups").toString(); };
         QVERIFY(saved().contains("\"members\":[\"Office Calc\",\"Office Writer\"]"));
@@ -2519,7 +2600,9 @@ private slots:
         QTRY_VERIFY(QFile::exists(here + "/ran-office-calc"));
         QVERIFY(!QFile::exists(here + "/ran-office-writer"));
 
-        clickApp("app-Apps");
+        clickApp("app-Settings");
+        clickItem("topic-Apps");
+        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Installed apps")));
         QTRY_VERIFY(find("act-office"));
         QVERIFY(find("act-spotify-client"));
         // What is written in a row, under the name.
@@ -2535,8 +2618,8 @@ private slots:
             }
             return false;
         };
-        QVERIFY(says("store-office", "25.2.3 · 1.5 GB · Debian"));
-        QVERIFY(says("store-spotify-client", "1.3.4 · 336 MB · Spotify LTD"));
+        QVERIFY(says("installed-office", "25.2.3 · 1.5 GB · Debian"));
+        QVERIFY(says("installed-spotify-client", "1.3.4 · 336 MB · Spotify LTD"));
         QVERIFY(!visible("icon-office"));
         QTest::qWait(200);
         screenshot("installed-by-hand");
@@ -2621,7 +2704,7 @@ private slots:
         QTest::qWait(300);
         QVERIFY(!find("app-Apps"));
         clickApp("app-Settings");
-        clickItem("topic-App stores");
+        clickItem("topic-Apps");
         clickItem("toggle-debian");
         QVERIFY(settingsContain("debian=true"));
         screenshot("settings-debian");
@@ -2629,13 +2712,13 @@ private slots:
         QTRY_VERIFY(find("app-Apps"));
 
         clickApp("app-Apps");
-        QTRY_COMPARE(focused(), "tab-installed");
+        QTRY_VERIFY(visible("member-Debian packages"));
+        QVERIFY(!find("member-Flathub"));
+        clickApp("member-Debian packages");
+        QCOMPARE(opened(), "Debian packages");
+        QTRY_COMPARE(focused(), "storeSearch");
         // Looking at what is installed asks for no password.
         QTRY_VERIFY(asked().contains("list"));
-        QVERIFY(visible("tab-debian"));
-        QVERIFY(!visible("tab-flathub"));
-        clickItem("tab-debian");
-        QTRY_COMPARE(focused(), "storeSearch");
         type("paint");
         press(Qt::Key_Return);
         QTRY_VERIFY(find("act-paint"));
@@ -2663,7 +2746,7 @@ private slots:
         QTRY_COMPARE(focused(), "debianPassword");
         type("secret");
         press(Qt::Key_Return);
-        QTRY_COMPARE(text("act-paint"), "Remove");
+        QTRY_COMPARE(text("act-paint"), "Installed");
         QVERIFY(asked().contains("install paint"));
         QCOMPARE(text("storeProblem"), "");
 
@@ -2675,18 +2758,16 @@ private slots:
         QTRY_VERIFY(QFile::exists(here + "/ran"));
         QCOMPARE(opened(), "");
 
-        // Removing asks for the password as well.
-        clickApp("app-Apps");
-        QTRY_COMPARE(focused(), "tab-installed");
+        // Removing, under Settings, Apps, asks for the password as well.
+        clickApp("app-Settings");
+        clickItem("topic-Apps");
+        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Installed apps")));
         QTRY_VERIFY(find("act-paint"));
         QTest::qWait(200);
-        press(Qt::Key_Down);
-        QCOMPARE(focused(), "act-paint");
         // An app with no picture of its own can be given a colour and a symbol.
         QVERIFY(visible("icon-paint"));
         QVERIFY(!find("app-Pixel Paint")->property("tinted").toBool());
-        press(Qt::Key_Left);
-        QCOMPARE(focused(), "icon-paint");
+        QVERIFY(QMetaObject::invokeMethod(find("icon-paint"), "forceActiveFocus"));
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "appIconChooser");
         press(Qt::Key_Right);
@@ -2709,13 +2790,15 @@ private slots:
         press(Qt::Key_Return);
         QTRY_VERIFY(asked().contains("remove paint"));
         QTRY_VERIFY(!find("act-paint"));
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "topicList");
         closeWithEscape();
         QCOMPARE(opened(), "");
         QTRY_VERIFY(!find("app-Pixel Paint"));
 
         // Turned off, the icon of the store is gone.
         clickApp("app-Settings");
-        clickItem("topic-App stores");
+        clickItem("topic-Apps");
         clickItem("toggle-debian");
         closeWithEscape();
         QTRY_VERIFY(!find("app-Apps"));
@@ -3759,7 +3842,9 @@ private slots:
         // What the computer is, read from the computer itself.
         QVERIFY(!text("computerName").isEmpty());
         QVERIFY(text("computerMemory").endsWith(" GB"));
-        QVERIFY(text("computerStorage").endsWith(" GB"));
+        // From the USB stick it is the computer's own disk, which a Mac has not in /sys.
+        if (!qEnvironmentVariableIsSet("ALBATROSS_FROM_STICK"))
+            QVERIFY(text("computerStorage").endsWith(" GB"));
         screenshot("settings-about");
         clickItem("topic-Files and folders");
         QObject *storage = singleton("Storage");
@@ -3782,6 +3867,8 @@ private slots:
         QVERIFY(text("storageTotal").startsWith("Disk: "));
         QTest::qWait(300);
         screenshot("settings-storage");
+        // Only from the USB stick does it say that nothing is kept instead.
+        QVERIFY(visible("storage") && !visible("storageFromStick"));
 
         // Encrypting the whole disk: what it means, then its password. Not built
         // yet, so the last button cannot be pressed, and nothing is changed.
@@ -5581,8 +5668,8 @@ private slots:
         MailBox::setTestServer(0, 0);
         watch->setProperty("first", 1000000000);
 
-        // An app that is ready leads to Apps. Only what went wrong cannot be
-        // turned off.
+        // An app that is ready leads to Settings, Apps, where it is listed. Only
+        // what went wrong cannot be turned off.
         QObject *jobs = singleton("Jobs");
         const auto ended = [jobs](bool ok) {
             QVERIFY(QMetaObject::invokeMethod(jobs, "ended", Q_ARG(QVariant, "flatpak:org.example.Game"),
@@ -5592,8 +5679,11 @@ private slots:
         ended(true);
         QTRY_COMPARE(text("noticeCardText"), "Game is ready.");
         clickItem("noticeCard");
-        QTRY_COMPARE(opened(), "Apps");
+        QTRY_COMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "Apps");
+        press(Qt::Key_Left);
         closeWithEscape();
+        QCOMPARE(opened(), "");
         QVERIFY(QMetaObject::invokeMethod(notices, "allow", Q_ARG(QVariant, "flathub"),
                                           Q_ARG(QVariant, false)));
         ended(true);
@@ -6587,6 +6677,122 @@ private slots:
         others->remove(1);
         m_window->requestActivate();
         QVERIFY(QTest::qWaitForWindowActive(m_window));
+    }
+
+    // A game controller is the keyboard of Albatross: the arrows, Enter and Esc,
+    // held as Esc is held. Its middle button is the button beside the albatross,
+    // and over another program, held, the way back. SDL is not on the Mac, so the
+    // buttons are pressed here as SDL would press them.
+    void aGameControllerSteersAlbatross()
+    {
+        QObject *pad = singleton("Gamepad");
+        QVERIFY(pad);
+        const auto button = [pad](const char *name, bool down) {
+            QVERIFY(QMetaObject::invokeMethod(pad, "press", Q_ARG(QString, name), Q_ARG(bool, down)));
+        };
+        const auto tap = [&](const char *name) {
+            button(name, true);
+            QTest::qWait(60);
+            button(name, false);
+            QTest::qWait(60);
+        };
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        dismissNotices();
+
+        // The arrows move the highlight on the home screen, and the stick does too.
+        goTo("app-Web");
+        tap("right");
+        QVERIFY(!find("app-Web")->property("selected").toBool());
+        tap("left");
+        QVERIFY(find("app-Web")->property("selected").toBool());
+        QVERIFY(QMetaObject::invokeMethod(pad, "stick", Q_ARG(qreal, 0.9), Q_ARG(qreal, 0.1)));
+        QVERIFY(!find("app-Web")->property("selected").toBool());
+        // A little back towards the middle is not a let-go and a new press.
+        QVERIFY(QMetaObject::invokeMethod(pad, "stick", Q_ARG(qreal, 0.5), Q_ARG(qreal, 0.0)));
+        QVERIFY(QMetaObject::invokeMethod(pad, "stick", Q_ARG(qreal, 0.9), Q_ARG(qreal, 0.0)));
+        QVERIFY(QMetaObject::invokeMethod(pad, "stick", Q_ARG(qreal, 0.0), Q_ARG(qreal, 0.0)));
+        QVERIFY(QMetaObject::invokeMethod(pad, "stick", Q_ARG(qreal, -0.9), Q_ARG(qreal, 0.0)));
+        QVERIFY(QMetaObject::invokeMethod(pad, "stick", Q_ARG(qreal, 0.0), Q_ARG(qreal, 0.0)));
+        QVERIFY(find("app-Web")->property("selected").toBool());
+
+        // The lower button opens, the right one held closes.
+        goTo("app-Files and folders");
+        tap("choose");
+        QTRY_COMPARE(opened(), "Files and folders");
+        button("back", true);
+        QTest::qWait(1200);
+        button("back", false);
+        QTRY_COMPARE(opened(), "");
+
+        // The middle button: the list of open apps, and again, back.
+        tap("home");
+        QTRY_VERIFY(visible("switcher"));
+        tap("home");
+        QTRY_VERIFY(!visible("switcher"));
+
+        // Over another program only the middle button counts, and only held.
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        auto *strip = m_window->findChild<QQuickWindow *>("strip");
+        QVERIFY(others && strip);
+        clickApp("app-Web");
+        others->update(1, "albatross", "Albatross", false);
+        others->update(2, "game", "A game", true);
+        QTRY_VERIFY(strip->isVisible());
+        tap("home");
+        QTest::qWait(1000);
+        QVERIFY(!visible("switcher"));
+        tap("choose");
+        QCOMPARE(opened(), "Web");
+        button("home", true);
+        QTest::qWait(400);
+        QCOMPARE(strip->findChild<QObject *>("stripTitle")->property("text").toString(),
+                 "Keep holding for Albatross");
+        QTRY_VERIFY_WITH_TIMEOUT(visible("switcher"), 2000);
+        button("home", false);
+        QCOMPARE(strip->findChild<QObject *>("stripTitle")->property("text").toString(), "A game");
+        QVERIFY(QMetaObject::invokeMethod(m_window, "closeSwitcher"));
+        QTRY_VERIFY(!visible("switcher"));
+
+        others->remove(2);
+        others->update(1, "albatross", "Albatross", true);
+        QTRY_VERIFY(!strip->isVisible());
+        others->remove(1);
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+
+        // Under Settings, Controls: which is connected, and what its buttons do.
+        const QVariantList xbox{QVariantMap{{"name", "Xbox Wireless Controller"}, {"kind", "xbox"}}};
+        QVERIFY(QMetaObject::invokeMethod(pad, "pretend", Q_ARG(QVariantList, xbox)));
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Controls");
+        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Game controller")));
+        QCOMPARE(text("gamepadConnected"), "Xbox Wireless Controller is connected.");
+        QVERIFY(!visible("gamepadPair"));
+        QCOMPARE(find("gamepadBack")->property("detail").toString(), "B button. Hold it to close.");
+        QVERIFY(find("gamepadHome")->property("detail").toString().startsWith("Xbox button."));
+        QTest::qWait(400);
+        screenshot("settings-gamepad");
+        const QVariantList dualSense{QVariantMap{{"name", "DualSense Wireless Controller"},
+                                                 {"kind", "playstation"}}};
+        QVERIFY(QMetaObject::invokeMethod(pad, "pretend", Q_ARG(QVariantList, dualSense)));
+        QCOMPARE(find("gamepadChoose")->property("detail").toString(), QString::fromUtf8("Cross ✕"));
+        QTest::qWait(200);
+        screenshot("settings-gamepad-playstation");
+        // None: a way to pair one.
+        QVERIFY(QMetaObject::invokeMethod(pad, "pretend", Q_ARG(QVariantList, QVariantList())));
+        QCOMPARE(text("gamepadConnected"), "No game controller is connected.");
+        QVERIFY(visible("gamepadPair"));
+        QVERIFY(QMetaObject::invokeMethod(find("gamepadPair"), "forceActiveFocus"));
+        press(Qt::Key_Return);
+        QCOMPARE(find("settings")->property("topic").toString(), "Bluetooth");
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "topicList");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
     }
 
     // Larger buttons in Firefox: the style goes into each Firefox profile, and
@@ -8672,6 +8878,164 @@ private slots:
         goTo("app-Web");
     }
 
+    // Settings, Bluetooth: on and off, Search, pairing, and the paired devices with
+    // the connected first. Here with a bluetoothctl of the tests' own.
+    void bluetoothDevicesArePairedAndConnected()
+    {
+        const QString base = m_home.path() + "/bluetooth";
+        QVERIFY(QDir().mkpath(base));
+        const auto put = [&base](const char *name, const QByteArray &text) {
+            QFile file(base + "/" + name);
+            return file.open(QIODevice::WriteOnly) && file.write(text) >= 0;
+        };
+        QVERIFY(put("power", "yes\n"));
+        QVERIFY(put("paired", "Device 11:22:33:44:55:66 Kitchen Speaker\n"));
+        QVERIFY(put("connected", ""));
+        QVERIFY(put("all", "Device 11:22:33:44:55:66 Kitchen Speaker\n"
+                           "Device AA:BB:CC:DD:EE:FF Xbox Wireless Controller\n"
+                           "Device 77:88:99:AA:BB:CC 77-88-99-AA-BB-CC\n"));
+        QVERIFY(put("bluetoothctl",
+                    "#!/bin/sh\n"
+                    "cd '" + base.toUtf8() + "'\n"
+                    "echo \"$*\" >> log\n"
+                    "for word; do last=$word; done\n"
+                    "case \"$*\" in\n"
+                    "show) printf 'Controller 00:11:22:33:44:55 (public)\\n\\tPowered: %s\\n' \"$(cat power)\" ;;\n"
+                    "'power on') echo yes > power; echo 'Changing power on succeeded' ;;\n"
+                    "'power off') echo no > power; echo 'Changing power off succeeded' ;;\n"
+                    "'devices Paired') cat paired ;;\n"
+                    "'devices Connected') cat connected ;;\n"
+                    "devices) cat all ;;\n"
+                    "'info AA:'*) printf '\\033[0;94mDevice AA:BB:CC:DD:EE:FF (public)\\033[0m\\n\\tIcon: input-gaming\\n' ;;\n"
+                    "'info 11:'*) printf '\\tIcon: audio-card\\n' ;;\n"
+                    "*'scan on') exec sleep 30 ;;\n"
+                    "*'pair '*) grep \"$last\" all >> paired; echo 'Pairing successful' ;;\n"
+                    "'trust '*) echo 'Changing trust succeeded' ;;\n"
+                    "'disconnect '*) grep -v \"$last\" connected > c; mv c connected; echo 'Successful disconnected' ;;\n"
+                    "*'connect '*) grep \"$last\" paired >> connected; echo 'Connection successful' ;;\n"
+                    "'remove '*) grep -v \"$last\" paired > p; mv p paired; echo 'Device has been removed' ;;\n"
+                    "esac\n"));
+        QVERIFY(QFile::setPermissions(base + "/bluetoothctl", QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_BLUETOOTHCTL", (base + "/bluetoothctl").toLocal8Bit());
+        const auto log = [&base] {
+            QFile file(base + "/log");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        const auto paired = [this] {
+            return singleton("Bluetooth")->property("paired").toList();
+        };
+        const auto choose = [this](const QString &name) {
+            QVERIFY(QMetaObject::invokeMethod(find(qPrintable(name)), "forceActiveFocus"));
+            press(Qt::Key_Return);
+        };
+        QObject *bluetooth = singleton("Bluetooth");
+        QObject *notices = singleton("Notices");
+        dismissNotices();
+
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        // After Controls.
+        const QStringList topics = find("settings")->property("topics").toStringList();
+        QCOMPARE(topics.indexOf("Bluetooth"), topics.indexOf("Controls") + 1);
+        clickItem("topic-Bluetooth");
+        QTRY_VERIFY(bluetooth->property("watching").toBool());
+        QTRY_VERIFY(visible("toggle-bluetooth"));
+        QVERIFY(!visible("bluetoothMissing"));
+        QVERIFY(find("toggle-bluetooth")->property("checked").toBool());
+        QTRY_COMPARE(paired().size(), 1);
+        QCOMPARE(paired().first().toMap().value("kind").toString(), "headphones");
+        QCOMPARE(text("pairedState-11:22:33:44:55:66"), "Not connected");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "toggle-bluetooth");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "bluetoothSearch");
+        QTest::qWait(300);
+        screenshot("settings-bluetooth");
+
+        // Search lists those nearby that tell their name and are not paired.
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("bluetoothSheet"));
+        QCOMPARE(focused(), "bluetoothAgain");
+        QVERIFY(bluetooth->property("searching").toBool());
+        QCOMPARE(text("bluetoothAgain"), "Stop");
+        QTRY_COMPARE(bluetooth->property("found").toList().size(), 1);
+        const QVariantMap xbox = bluetooth->property("found").toList().first().toMap();
+        QCOMPARE(xbox.value("name").toString(), "Xbox Wireless Controller");
+        QCOMPARE(xbox.value("kind").toString(), "gamepad");
+        QVERIFY(log().contains("--timeout 30 scan on"));
+        QTest::qWait(300);
+        screenshot("bluetooth-search");
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "found-AA:BB:CC:DD:EE:FF");
+        press(Qt::Key_Return);
+        // Paired, trusted so that it comes back by itself, and connected.
+        QTRY_VERIFY(!visible("bluetoothSheet"));
+        QCOMPARE(focused(), "bluetoothSearch");
+        QVERIFY(!bluetooth->property("searching").toBool() || QTest::qWaitFor([&] {
+            return !bluetooth->property("searching").toBool(); }));
+        const QString done = log();
+        const qsizetype pairing = done.indexOf("--timeout 40 pair AA:BB:CC:DD:EE:FF\n");
+        const qsizetype trusting = done.indexOf("trust AA:BB:CC:DD:EE:FF\n");
+        QVERIFY(pairing >= 0);
+        QVERIFY(trusting > pairing);
+        QVERIFY(done.indexOf("--timeout 20 connect AA:BB:CC:DD:EE:FF\n") > trusting);
+        QTRY_COMPARE(notices->property("shown").toMap().value("text").toString(),
+                     "Xbox Wireless Controller is paired and can be used.");
+        dismissNotices();
+        // The connected first, in green.
+        QTRY_COMPARE(paired().size(), 2);
+        QCOMPARE(paired().first().toMap().value("name").toString(), "Xbox Wireless Controller");
+        QTRY_COMPARE(text("pairedState-AA:BB:CC:DD:EE:FF"), "Connected");
+        QCOMPARE(find("pairedState-AA:BB:CC:DD:EE:FF")->property("color").value<QColor>(),
+                 singleton("Theme")->property("ok").value<QColor>());
+        QCOMPARE(find("pairedState-11:22:33:44:55:66")->property("color").value<QColor>(),
+                 singleton("Theme")->property("muted").value<QColor>());
+        QCOMPARE(text("connect-AA:BB:CC:DD:EE:FF"), "Disconnect");
+        QCOMPARE(text("connect-11:22:33:44:55:66"), "Connect");
+        QTest::qWait(300);
+        screenshot("settings-bluetooth-paired");
+
+        // Disconnected, and connected again.
+        choose("connect-AA:BB:CC:DD:EE:FF");
+        QTRY_COMPARE(text("pairedState-AA:BB:CC:DD:EE:FF"), "Not connected");
+        choose("connect-AA:BB:CC:DD:EE:FF");
+        QTRY_COMPARE(text("pairedState-AA:BB:CC:DD:EE:FF"), "Connected");
+
+        // Removing asks first, with Cancel highlighted.
+        choose("remove-11:22:33:44:55:66");
+        QTRY_VERIFY(visible("forgetSheet"));
+        QCOMPARE(focused(), "keepDevice");
+        QCOMPARE(find("forgetSheet")->property("title").toString(), "Remove Kitchen Speaker?");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("forgetSheet"));
+        QCOMPARE(paired().size(), 2);
+        choose("remove-11:22:33:44:55:66");
+        QTRY_VERIFY(visible("forgetSheet"));
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "confirmForget");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(paired().size(), 1);
+        QVERIFY(log().contains("remove 11:22:33:44:55:66"));
+        QCOMPARE(focused(), "bluetoothSearch");
+
+        // Off: nothing to search with, and the keyboard is on the switch.
+        choose("toggle-bluetooth");
+        QTRY_VERIFY(!bluetooth->property("powered").toBool());
+        QVERIFY(!find("bluetoothSearch")->property("enabled").toBool());
+        QVERIFY(!visible("connect-AA:BB:CC:DD:EE:FF"));
+        choose("toggle-bluetooth");
+        QTRY_VERIFY(bluetooth->property("powered").toBool());
+        QVERIFY(find("bluetoothSearch")->property("enabled").toBool());
+
+        // Not looked at once the page is left.
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "topicList");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QTRY_VERIFY(!bluetooth->property("watching").toBool());
+        qunsetenv("ALBATROSS_BLUETOOTHCTL");
+    }
+
     // Under Controls the wheel can be turned round. It is written into the
     // window manager's settings, here a copy of those that are installed.
     void settingsTurnTheScrollingRound()
@@ -8708,7 +9072,7 @@ private slots:
         // Privacy is under About.
         QVERIFY(!find("topic-Privacy"));
         for (const char *topic : {"About", "Appearance", "Files and folders", "Emails", "Squid",
-                                  "App stores", "Notices", "Search"}) {
+                                  "Apps", "Notices", "Search"}) {
             clickItem(qPrintable(QStringLiteral("topic-%1").arg(topic)));
             QTest::qWait(300);
             screenshot(qPrintable(QString("settings-%1").arg(topic).toLower().replace(' ', '-')));

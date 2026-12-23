@@ -30,9 +30,9 @@ Window {
     readonly property var allApps: {
         const role = account.role
         const restricted = role === "restricted"
-        // Apps is there also without a store when something can be removed in it.
-        const own = Apps.list.filter(app => !app.needs || [].concat(app.needs).some(key => Prefs[key])
-                                            || (app.view === "apps" && Packages.installed.length > 0))
+        // Apps is there when it has something to show: a store that is turned on,
+        // Steam, or Xbox Cloud Gaming.
+        const own = Apps.list.filter(app => app.view !== "apps" || window.storesOn)
                              .filter(app => app.view !== "terminal" || role === "owner")
                              .filter(app => app.view !== "apps" || !restricted)
         const taken = own.map(app => app.name)
@@ -90,6 +90,28 @@ Window {
                 : installed
     }
 
+    // Steam is under Apps, not in the ring by itself.
+    readonly property string steamId: "com.valvesoftware.Steam"
+    readonly property bool storesOn: Prefs.flathub || Prefs.debian || Prefs.xcloud
+                                     || Flathub.installed.some(app => app.id === steamId)
+
+    // The small icons around Apps: the stores that are on, Steam if it is there,
+    // and Xbox Cloud Gaming.
+    readonly property var stores: {
+        const list = []
+        if (Prefs.flathub)
+            list.push({ name: "Flathub", view: "apps", store: "flathub", picture: "images/services/flathub.svg" })
+        if (Prefs.debian)
+            list.push({ name: "Debian packages", view: "apps", store: "debian",
+                        picture: "images/services/debian.svg" })
+        const steam = allApps.find(app => app.flatpak === steamId)
+        if (steam)
+            list.push(steam)
+        if (Prefs.xcloud)
+            list.push({ name: "Xbox Cloud Gaming", soon: true, picture: "images/apps/cloud-gaming.svg" })
+        return list
+    }
+
     // The groups that are shown. One that has lost apps and has fewer than two
     // left is gone, and what is left of it is by itself.
     readonly property var groups: readJson(Prefs.groups, [])
@@ -103,8 +125,12 @@ Window {
         const done = []
         const result = []
         for (const app of allApps) {
+            if (app.flatpak === steamId)
+                continue
             const group = inGroup(app.name)
-            if (!group) {
+            if (app.view === "apps") {
+                result.push(Object.assign({}, app, { stores: stores }))
+            } else if (!group) {
                 result.push(app)
             } else if (!done.includes(group.name)) {
                 done.push(group.name)
@@ -167,6 +193,8 @@ Window {
     property string openedView: ""
     property string openedUrl: ""
     property string openedTopic: ""
+    // The store opened from the small icons around Apps: flathub or debian.
+    property string openedStore: ""
     // The block of the topic to show, when it was searched for by its title.
     property string openedBlock: ""
     // What the terminal runs instead of a shell, when something was opened in it.
@@ -245,6 +273,22 @@ Window {
                 failedSheet.begin(failed)
             return
         }
+        // Not there yet: it only says so.
+        if (app.soon) {
+            Notices.post({ source: "", picture: app.picture, title: app.name,
+                           text: "This is not ready yet. It comes in a later version." })
+            return
+        }
+        // Apps from the search, not from its small icons: the first store, or
+        // where the stores are turned on.
+        if (app.view === "apps" && !app.store) {
+            const first = stores.find(entry => entry.store)
+            if (first)
+                open(first)
+            else
+                open({ name: "Settings", view: "settings", topic: "Apps" })
+            return
+        }
         // Another program's window, which has the strip above it.
         if (app.flatpak) {
             Flathub.open(app.flatpak)
@@ -260,6 +304,7 @@ Window {
         openedApp = app.name
         openedUrl = app.url ?? ""
         openedTopic = app.topic ?? ""
+        openedStore = app.store ?? ""
         openedBlock = app.block ?? ""
         openedCommand = app.command ?? ""
         openedDocument = app.document ?? ""
@@ -369,6 +414,8 @@ Window {
             settingsLoader.item.topic = openedTopic
             settingsLoader.item.showBlock(openedBlock)
             openedBlock = ""
+        } else if (group === "apps" && appsLoader.item && openedStore !== "") {
+            appsLoader.item.tab = openedStore
         } else if (group === "web" && browserLoader.item) {
             browserLoader.item.url = openedUrl
         }
@@ -654,6 +701,22 @@ Window {
         }
     }
 
+    // The middle button of a game controller (Xbox, PS) is the button beside the
+    // albatross: the list of open apps, and pressed again, back. While another
+    // program is in front the strip over it takes it, held (WindowStrip.qml).
+    Connections {
+        target: Gamepad
+
+        function onHomePressed() {
+            if (OtherWindows.locked || OtherWindows.inFront || powerMenu.visible || !window.active)
+                return
+            if (switcher.visible)
+                window.closeSwitcher()
+            else
+                window.showSwitcher()
+        }
+    }
+
     Timer {
         id: browserTimer
 
@@ -755,11 +818,11 @@ Window {
     readonly property int mostInAGroup: 7
 
     // Tries once more to add an app. One of Debian's needs the password, which
-    // is given in Apps.
+    // is given in its store.
     function addAgain(job) {
         if (job.source === "debian") {
             Jobs.forget(job.key)
-            open(Apps.list.find(app => app.view === "apps"))
+            open({ name: "Debian packages", view: "apps", store: "debian" })
         } else if (Flathub.working !== "") {
             say("Wait until the other app is ready.")
         } else {
@@ -864,7 +927,8 @@ Window {
         if (target.kind === "firefox") {
             firefoxSheet.begin()
         } else if (target.kind === "apps") {
-            open(Apps.list.find(app => app.view === "apps"))
+            // An app that is ready: where what is installed is listed.
+            open({ name: "Settings", view: "settings", topic: "Apps", block: "Installed apps" })
         } else if (target.kind === "deck") {
             open(Apps.list.find(app => app.view === "ondeck"))
         } else if (target.kind === "settings") {
@@ -1586,13 +1650,23 @@ Window {
     }
 
     Loader {
+        id: appsLoader
+
         anchors.fill: parent
         active: window.hasView("apps")
         visible: window.shownKey === "apps"
         Appearing {}
         source: "Software.qml"
         // qmllint disable missing-property
-        onLoaded: item.homeClicked.connect(() => window.leave("apps"))
+        onLoaded: {
+            if (window.openedStore !== "")
+                item.tab = window.openedStore
+            item.homeClicked.connect(() => window.leave("apps"))
+            item.settingsClicked.connect(() => {
+                window.goHome()
+                window.open({ name: "Settings", view: "settings", topic: "Apps", block: "Installed apps" })
+            })
+        }
         onVisibleChanged: {
             if (visible && item)
                 item.forceActiveFocus()

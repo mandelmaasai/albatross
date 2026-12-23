@@ -3,56 +3,35 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 
-// Apps from Flathub and from Debian's own archive: the installed ones, also those
-// that were installed by hand, and a search for more in each. One button at a time is highlighted; the arrows move
-// between rows and the buttons in them.
+// One store, opened from the small icons around Apps on the home screen: Flathub
+// or Debian's own archive. A search, and what it finds, to install. What is
+// installed is looked after under Settings, Apps, which the gear in the corner
+// goes to. One button at a time is highlighted; the arrows move between rows.
 FocusScope {
     id: view
 
     objectName: "software"
 
-    // "installed", "flathub" or "debian".
-    property string tab: "installed"
-    // Those of Flathub have no "source", which they are taken to come from.
-    readonly property var installedRows: Flathub.installed
-            .map(app => Object.assign({ source: "flathub" }, app)).concat(Packages.installed)
-    readonly property var rows: tab === "installed" ? installedRows
-                                : tab === "flathub" ? Flathub.results : Packages.results
+    // "flathub" or "debian".
+    property string tab: "flathub"
+    readonly property var rows: tab === "debian" ? Packages.results : Flathub.results
     readonly property bool busy: Flathub.working !== "" || Packages.working !== ""
     // A restricted profile does not get here, but must not install if it did.
     readonly property bool allowed: account.role !== "restricted"
     // The row the keyboard was last on. -1: not in the list.
     property int row: -1
-    // What is about to be removed, as {id, name}.
-    property var removing: null
-    // The colour and symbol chosen for apps that have no picture of their own,
-    // by "flatpak:id" or "debian:id".
-    readonly property var chosenIcons: {
-        try {
-            return JSON.parse(Prefs.appIcons) ?? {}
-        } catch (error) {
-            return {}
-        }
-    }
-    // The app whose picture is about to be chosen, as {key, name}.
-    property var iconFor: null
-
-    // What is about to be done with a package of Debian's: "install", "remove" or
-    // "lists", and for which, as {id, name}.
-    property string debianAction: ""
-    property var debianApp: null
 
     signal homeClicked()
+    // The gear: Settings, Apps.
+    signal settingsClicked()
 
     Profiles {
         id: account
     }
 
-    function showTab(name) {
-        tab = name
+    onTabChanged: {
         row = -1
-        if (name !== "installed")
-            search.forceActiveFocus()
+        search.text = ""
     }
 
     function runSearch(text) {
@@ -75,133 +54,38 @@ FocusScope {
         return item !== null
     }
 
+    // Up from the search: the gear.
     function toTabs() {
         row = -1
-        if (tab === "installed")
-            installedTab.forceActiveFocus()
-        else if (tab === "flathub")
-            flathubTab.forceActiveFocus()
-        else
-            debianTab.forceActiveFocus()
+        storeSettings.forceActiveFocus()
     }
 
-    // Up from a row, or from the first one to what is above the list.
+    // Up from a row, or from the first one to the search.
     function up(index) {
         if (index > 0) {
             focusRow(index - 1)
-        } else if (tab !== "installed") {
+        } else {
             row = -1
             search.forceActiveFocus()
-        } else {
-            toTabs()
         }
     }
 
-    // Installing is one thing, and removing another. Opening an app is done from
-    // the home screen, where it has an icon of its own.
+    // Installing is done here. What is installed already is removed under
+    // Settings, Apps; opening an app is done from the home screen.
     function act(app) {
         if (busy)
             return
-        const debian = app.source === "debian" || (app.source === undefined && tab === "debian")
-        if (tab === "installed" || app.installed) {
-            if (debian)
-                askDebian("remove", app)
-            else
-                askToRemove(app)
-        } else if (debian) {
-            askDebian("install", app)
-        } else {
+        if (app.installed)
+            settingsClicked()
+        else if (tab === "debian")
+            debianSheet.ask("install", app)
+        else
             Flathub.install(app.id)
-        }
     }
 
-    function askToRemove(app) {
-        removing = { id: app.id, name: app.name }
-        sheet.visible = true
-        keep.forceActiveFocus()
-    }
-
-    function iconKey(app) {
-        return (app.source === "debian" ? "debian:" : "flatpak:") + app.id
-    }
-
-    // Only an app with no picture of its own can be given one, and one for the
-    // command line has no window to show it in.
-    function canChangeIcon(app) {
-        return tab === "installed" && !app.icon && (app.source !== "debian" || !!app.desktop)
-    }
-
-    function hasWindow(app) {
-        return app.source !== "debian" || !!app.desktop || (app.parts?.length ?? 0) > 1
-    }
-
-    function askIcon(app) {
-        const key = iconKey(app)
-        const now = chosenIcons[key]
-        iconFor = { key: key, name: app.name }
-        const chooser = iconChooser
-        chooser.glyph = now ? now.glyph : chooser.pictures[0]
-        chooser.tint = now ? now.tint : chooser.colours[0]
-        chooser.row = 0
-        chooser.column = Math.max(0, chooser.colours.indexOf(chooser.tint))
-        iconSheet.visible = true
-        chooser.forceActiveFocus()
-    }
-
-    // Writes the choice, or with "undefined" takes it away.
-    function setIcon(choice) {
-        const next = Object.assign({}, chosenIcons)
-        if (choice)
-            next[iconFor.key] = choice
-        else
-            delete next[iconFor.key]
-        Prefs.appIcons = JSON.stringify(next)
-        closeIconSheet()
-    }
-
-    function closeIconSheet() {
-        iconSheet.visible = false
+    function afterSheet() {
         if (!focusRow(row))
-            toTabs()
-    }
-
-    function closeSheet() {
-        sheet.visible = false
-        if (!focusRow(row))
-            toTabs()
-    }
-
-    // Something of Debian's is done as administrator, so the profile's password
-    // is asked for.
-    function askDebian(action, app) {
-        debianAction = action
-        debianApp = app ? { id: app.id, name: app.name } : null
-        ownerPassword.text = ""
-        debianSheet.visible = true
-        if (view.allowed)
-            ownerPassword.forceActiveFocus()
-        else
-            cancelDebian.forceActiveFocus()
-    }
-
-    function closeDebianSheet() {
-        debianSheet.visible = false
-        ownerPassword.text = ""
-        if (debianAction === "lists" || !focusRow(row))
-            toTabs()
-    }
-
-    function doDebian() {
-        if (!view.allowed || ownerPassword.text === "")
-            return
-        const password = ownerPassword.text
-        if (debianAction === "install")
-            Packages.install(debianApp.id, password)
-        else if (debianAction === "remove")
-            Packages.remove(debianApp.id, password)
-        else
-            Packages.updateLists(password)
-        closeDebianSheet()
+            search.forceActiveFocus()
     }
 
     // A row that goes away takes the keyboard with it.
@@ -210,16 +94,16 @@ FocusScope {
             Qt.callLater(() => {
                 // Not from the albatross: a list that is read anew while Esc is
                 // held must not stop the app from closing.
-                if (view.row >= 0 && !sheet.visible && !topBar.homeButton.activeFocus
+                if (view.row >= 0 && !debianSheet.visible && !topBar.homeButton.activeFocus
                         && !view.focusRow(view.row))
-                    view.toTabs()
+                    search.forceActiveFocus()
             })
     }
 
     Component.onCompleted: {
         Flathub.refresh()
         Packages.refresh()
-        installedTab.forceActiveFocus()
+        search.forceActiveFocus()
     }
 
     Keys.onEscapePressed: event => {
@@ -241,59 +125,29 @@ FocusScope {
         id: topBar
 
         width: parent.width
-        title: "Apps"
-        icon: "images/apps/software.svg"
+        title: view.tab === "debian" ? "Debian packages" : "Flathub"
+        icon: view.tab === "debian" ? "images/services/debian.svg" : "images/services/flathub.svg"
         homeObjectName: "homeButton"
-        following: installedTab
-        previous: Prefs.debian ? debianTab : Prefs.flathub ? flathubTab : installedTab
+        following: storeSettings
+        previous: storeSettings
         onHomeClicked: view.homeClicked()
 
-        Row {
+        // A gear, as in the other apps: what is installed, and the stores, are
+        // under Settings, Apps.
+        ToolButton {
+            id: storeSettings
+
+            objectName: "cornerSettings"
+            anchors.right: parent.right
+            anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
-
-            BarButton {
-                id: installedTab
-
-                objectName: "tab-installed"
-                text: "Installed"
-                checked: view.tab === "installed"
-                onClicked: {
-                    forceActiveFocus()
-                    view.showTab("installed")
-                }
-                KeyNavigation.right: flathubTab
-                KeyNavigation.left: topBar.homeButton
-                Keys.onDownPressed: {
-                    view.tab = "installed"
-                    view.focusRow(0)
-                }
-            }
-            BarButton {
-                id: flathubTab
-
-                objectName: "tab-flathub"
-                visible: Prefs.flathub
-                text: "Flathub"
-                icon: "flathub.svg"
-                checked: view.tab === "flathub"
-                onClicked: view.showTab("flathub")
-                KeyNavigation.left: installedTab
-                KeyNavigation.right: debianTab
-                Keys.onDownPressed: view.showTab("flathub")
-            }
-            BarButton {
-                id: debianTab
-
-                objectName: "tab-debian"
-                visible: Prefs.debian
-                text: "Debian"
-                icon: "debian.svg"
-                checked: view.tab === "debian"
-                onClicked: view.showTab("debian")
-                KeyNavigation.left: flathubTab
-                Keys.onDownPressed: view.showTab("debian")
-            }
+            implicitWidth: 52
+            implicitHeight: 52
+            icon: "images/gear.svg"
+            KeyNavigation.tab: topBar.homeButton
+            KeyNavigation.backtab: topBar.switchButton
+            Keys.onDownPressed: search.forceActiveFocus()
+            onClicked: view.settingsClicked()
         }
     }
 
@@ -307,7 +161,6 @@ FocusScope {
         spacing: 8
 
         Row {
-            visible: view.tab !== "installed"
             spacing: 8
 
             Field {
@@ -340,7 +193,7 @@ FocusScope {
                 objectName: "debianLists"
                 visible: view.tab === "debian"
                 text: Packages.working === "lists" ? "Updating…" : "Update lists"
-                onClicked: if (!view.busy) view.askDebian("lists", null)
+                onClicked: if (!view.busy) debianSheet.ask("lists", null)
                 Keys.onUpPressed: view.toTabs()
                 Keys.onLeftPressed: go.forceActiveFocus()
                 Keys.onDownPressed: view.focusRow(0)
@@ -362,11 +215,7 @@ FocusScope {
             wrapMode: Text.Wrap
             visible: text !== ""
             textFormat: Text.PlainText
-            text: view.tab === "installed"
-                    ? (view.installedRows.length === 0
-                       ? "No apps installed yet. Find some in the stores you have turned on."
-                       : "Open an app from the home screen.")
-                  : view.tab === "debian"
+            text: view.tab === "debian"
                     ? (!Packages.available ? "Debian's apps are for the installed Albatross."
                        : Packages.searching ? "Searching…"
                        : Packages.searched === ""
@@ -403,7 +252,7 @@ FocusScope {
 
             required property int index
             readonly property var app: view.rows[index] ?? ({})
-            readonly property bool installed: view.tab === "installed" || app.installed === true
+            readonly property bool installed: app.installed === true
             readonly property bool busy: app.id !== undefined
                                          && (Flathub.working === app.id || Packages.working === app.id)
             readonly property int percent: Flathub.working === app.id ? Flathub.percent
@@ -421,29 +270,9 @@ FocusScope {
             border.color: Theme.line
             border.width: 2
 
-            // The colour and symbol that were chosen for an app without a picture.
-            readonly property var chosen: view.tab === "installed" && !entry.app.icon
-                                          ? view.chosenIcons[view.iconKey(entry.app)] : undefined
-
-            Rectangle {
-                x: 12
-                anchors.verticalCenter: parent.verticalCenter
-                width: 44
-                height: 44
-                radius: 22
-                visible: entry.chosen !== undefined
-                color: entry.chosen ? entry.chosen.tint : "transparent"
-
-                Image {
-                    anchors.centerIn: parent
-                    source: entry.chosen ? "images/glyphs/" + entry.chosen.glyph + ".svg" : ""
-                    sourceSize: Qt.size(30, 30)
-                }
-            }
             Image {
                 x: 12
                 anchors.verticalCenter: parent.verticalCenter
-                visible: entry.chosen === undefined
                 source: entry.app.icon ? RoundIcons.of(entry.app.icon) : "images/apps/software.svg"
                 sourceSize: Qt.size(44, 44)
                 width: 44
@@ -469,12 +298,7 @@ FocusScope {
                     width: parent.width
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
-                    text: view.tab === "installed"
-                          ? [entry.app.version, entry.app.size,
-                             entry.app.source === "debian" ? entry.app.origin : "Flathub",
-                             view.hasWindow(entry.app) ? "" : "no window to open"]
-                                .filter(part => part).join(" · ")
-                          : entry.app.summary ?? ""
+                    text: entry.app.summary ?? ""
                     color: Theme.muted
                     font.pixelSize: 15
                 }
@@ -488,28 +312,15 @@ FocusScope {
                 spacing: 8
 
                 BarButton {
-                    id: changeIcon
-
-                    objectName: "icon-" + entry.app.id
-                    visible: view.canChangeIcon(entry.app)
-                    text: "Change icon"
-                    onActiveFocusChanged: {
-                        if (activeFocus)
-                            view.row = entry.index
-                    }
-                    onClicked: view.askIcon(entry.app)
-                    Keys.onUpPressed: view.up(entry.index)
-                    Keys.onDownPressed: view.focusRow(entry.index + 1)
-                    Keys.onRightPressed: mainButton.forceActiveFocus()
-                }
-                BarButton {
                     id: mainButton
 
                     objectName: "act-" + entry.app.id
+                    // Installed: pressed, it goes to Settings, Apps, where it is removed.
                     text: entry.busy ? (entry.installed ? "Removing…"
                                         : entry.percent >= 0 ? "Installing… " + entry.percent + "%"
                                                              : "Installing…")
-                          : entry.installed ? "Remove" : "Install"
+                          : entry.installed ? "Installed" : "Install"
+                    checked: entry.installed && !entry.busy
                     onActiveFocusChanged: {
                         if (activeFocus)
                             view.row = entry.index
@@ -517,198 +328,20 @@ FocusScope {
                     onClicked: view.act(entry.app)
                     Keys.onUpPressed: view.up(entry.index)
                     Keys.onDownPressed: view.focusRow(entry.index + 1)
-                    Keys.onLeftPressed: if (changeIcon.visible) changeIcon.forceActiveFocus()
                 }
             }
         }
     }
 
-    Sheet {
-        id: sheet
-
-        title: "Remove?"
-        panelHeight: 210
-        onDismissed: view.closeSheet()
-
-        Text {
-            width: parent.width
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            text: "“" + (view.removing?.name ?? "") + "” is removed from this computer. "
-                  + "Your files stay."
-            color: Theme.label
-            font.pixelSize: 16
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            spacing: 8
-
-            BarButton {
-                id: keep
-
-                objectName: "keepApp"
-                text: "Cancel"
-                KeyNavigation.tab: confirm
-                KeyNavigation.backtab: confirm
-                KeyNavigation.right: confirm
-                onClicked: view.closeSheet()
-            }
-            BarButton {
-                id: confirm
-
-                objectName: "confirmRemove"
-                text: "Remove"
-                KeyNavigation.tab: keep
-                KeyNavigation.backtab: keep
-                KeyNavigation.left: keep
-                onClicked: {
-                    Flathub.remove(view.removing.id)
-                    view.closeSheet()
-                }
-            }
-        }
-    }
-
-    Sheet {
+    DebianSheet {
         id: debianSheet
 
-        objectName: "debianSheet"
-        title: view.debianAction === "install" ? "Install?"
-               : view.debianAction === "remove" ? "Remove?" : "Update the lists?"
-        panelHeight: 360
-        onDismissed: view.closeDebianSheet()
-
-        Text {
-            id: explanation
-
-            width: parent.width
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            text: view.debianAction === "install"
-                  ? "“" + (view.debianApp?.name ?? "") + "” comes from Debian's own archive and is "
-                    + "installed for everybody on this computer. It is not shut in: it can reach every "
-                    + "file of the profile that runs it. Anyone but a restricted profile can install "
-                    + "or remove it."
-                  : view.debianAction === "remove"
-                    ? "“" + (view.debianApp?.name ?? "") + "” is removed for everybody who uses this "
-                      + "computer, and what came with it if nothing else uses it. Your files stay."
-                    : "Debian's lists of apps are fetched from Debian's package servers, which see "
-                      + "your network address."
-            color: Theme.label
-            font.pixelSize: 16
-        }
-        Field {
-            id: ownerPassword
-
-            inputName: "debianPassword"
-            anchors.top: explanation.bottom
-            anchors.topMargin: 14
-            width: parent.width
-            visible: view.allowed
-            secret: true
-            placeholder: "Your password"
-            onAccepted: view.doDebian()
-            KeyNavigation.down: confirmDebian
-        }
-        Text {
-            anchors.top: explanation.bottom
-            anchors.topMargin: 14
-            width: parent.width
-            wrapMode: Text.Wrap
-            visible: !view.allowed
-            text: "This profile is not allowed to do that."
-            color: Theme.danger
-            font.pixelSize: 16
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            spacing: 8
-
-            BarButton {
-                id: cancelDebian
-
-                objectName: "cancelDebian"
-                text: "Cancel"
-                KeyNavigation.right: confirmDebian
-                KeyNavigation.up: ownerPassword
-                onClicked: view.closeDebianSheet()
-            }
-            BarButton {
-                id: confirmDebian
-
-                objectName: "confirmDebian"
-                visible: view.allowed
-                text: view.debianAction === "install" ? "Install"
-                      : view.debianAction === "remove" ? "Remove" : "Update"
-                KeyNavigation.left: cancelDebian
-                KeyNavigation.up: ownerPassword
-                onClicked: view.doDebian()
-            }
-        }
-    }
-
-    Sheet {
-        id: iconSheet
-
-        objectName: "iconSheet"
-        title: "Icon for " + (view.iconFor?.name ?? "")
-        panelHeight: 410
-        onDismissed: view.closeIconSheet()
-
-        Text {
-            id: iconNote
-
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: "This app has no picture of its own. Choose a colour and a symbol for it on the home screen."
-            color: Theme.label
-            font.pixelSize: 15
-        }
-        IconChooser {
-            id: iconChooser
-
-            objectName: "appIconChooser"
-            anchors.top: iconNote.bottom
-            anchors.topMargin: 14
-            width: parent.width
-            onLeftBelow: saveIcon.forceActiveFocus()
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            spacing: 8
-
-            BarButton {
-                id: defaultIcon
-
-                objectName: "defaultIcon"
-                text: "Default"
-                KeyNavigation.right: cancelIcon
-                Keys.onUpPressed: iconChooser.forceActiveFocus()
-                onClicked: view.setIcon(undefined)
-            }
-            BarButton {
-                id: cancelIcon
-
-                objectName: "cancelIcon"
-                text: "Cancel"
-                KeyNavigation.left: defaultIcon
-                KeyNavigation.right: saveIcon
-                Keys.onUpPressed: iconChooser.forceActiveFocus()
-                onClicked: view.closeIconSheet()
-            }
-            BarButton {
-                id: saveIcon
-
-                objectName: "saveIcon"
-                checked: true
-                text: "Save"
-                KeyNavigation.left: cancelIcon
-                Keys.onUpPressed: iconChooser.forceActiveFocus()
-                onClicked: view.setIcon({ glyph: iconChooser.glyph, tint: iconChooser.tint })
-            }
+        allowed: view.allowed
+        onClosed: {
+            if (action === "lists")
+                search.forceActiveFocus()
+            else
+                view.afterSheet()
         }
     }
 }
