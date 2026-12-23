@@ -1,0 +1,18 @@
+# Only in the system on the USB stick, beside Albatross's package
+# (config/packages.chroot, put there by distro/iso/build.sh) and what it needs.
+# Not named live.list.chroot: live-build writes that one itself, with live-boot
+# and live-config, without which the ISO cannot start.
+# Makes the profile Guest as the system starts. live-config only recommends it.
+user-setup
+# English with UTF-8, as in a Debian installation.
+locales
+# Wi-Fi and graphics on old x86 computers, which need firmware from their makers.
+#if ARCHITECTURES amd64
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-amd-graphics
+intel-microcode
+amd64-microcode
+#endif

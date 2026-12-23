@@ -28,6 +28,12 @@ class OtherWindows : public QObject
     // milliseconds) and whether it is the one in front. Dialogs that belong to
     // another window are not in it.
     Q_PROPERTY(QVariantList list READ list NOTIFY listChanged)
+    // The screen is locked: nothing of the other programs, nor any notice or
+    // keyboard over them, is to be seen or reached until the password is given.
+    Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY lockedChanged)
+    // Whether a window can be put over every other window with placeCover(), as
+    // installed on Linux. Elsewhere the lock is drawn in Albatross's own window.
+    Q_PROPERTY(bool canCover READ canCover CONSTANT)
 
 public:
     // The name Albatross's own window goes by, which main() gives it.
@@ -38,6 +44,9 @@ public:
     bool inFront() const { return m_inFront; }
     QString title() const { return m_title; }
     QVariantList list() const;
+    bool locked() const { return m_locked; }
+    void setLocked(bool locked);
+    static bool canCover();
 
     // Closes the window in front, if it is another program's.
     Q_INVOKABLE void close();
@@ -61,6 +70,10 @@ public:
     // For the keyboard on the screen (KeyboardWindow.qml). Again if its height
     // changes.
     Q_INVOKABLE void placeKeyboard(QQuickWindow *keyboard);
+    // Puts a window over the whole screen, above every other window and panel,
+    // for the lock (LockWindow.qml). With takesKeys, every key goes to it and to
+    // nothing else while it is there. To be called before it is first shown.
+    Q_INVOKABLE void placeCover(QQuickWindow *cover, bool takesKeys);
 
     // A window has appeared or changed. "activated": it is the one typed in.
     // "child": a dialog that belongs to another window.
@@ -72,6 +85,7 @@ signals:
     void inFrontChanged();
     void titleChanged();
     void listChanged();
+    void lockedChanged();
     void closeAsked(quint64 id);
     void activateAsked(quint64 id);
     void albatrossAsked();
@@ -93,6 +107,7 @@ private:
     QMap<quint64, Entry> m_windows;
     quint64 m_front = 0;
     bool m_inFront = false;
+    bool m_locked = false;
     QString m_title;
     // When a window closes, the next one is in front a moment later. Waiting for
     // that keeps the strip from blinking.

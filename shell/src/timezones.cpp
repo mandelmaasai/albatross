@@ -41,7 +41,23 @@ struct Place
     QString city;
     QString country;
     QString region;
+    QString flag;
 };
+
+// The flag of a country, written as two letters of its code that a colour emoji
+// font draws as the flag. Empty for a code that is not two letters.
+QString flagOf(QLocale::Territory territory)
+{
+    const QString code = QLocale::territoryToCode(territory);
+    if (code.size() != 2)
+        return {};
+    QString flag;
+    for (const QChar letter : code) {
+        const char32_t symbol = 0x1F1E6 + (letter.toUpper().unicode() - u'A');
+        flag += QString::fromUcs4(&symbol, 1);
+    }
+    return flag;
+}
 
 // Every zone that has a place, read once.
 const QList<Place> &allPlaces()
@@ -63,6 +79,7 @@ const QList<Place> &allPlaces()
             place.city = zone.section(u'/', -1).replace(u'_', u' ');
             place.country = QLocale::territoryToString(territory);
             place.region = region;
+            place.flag = flagOf(territory);
             // Some systems also list an older name for the same place.
             const QString key = place.country + u'/' + place.city;
             if (seen.contains(key))
@@ -152,7 +169,8 @@ QVariantList TimeZones::places(const QString &region)
             continue;
         list.append(QVariantMap{{QStringLiteral("zone"), place.zone},
                                 {QStringLiteral("city"), place.city},
-                                {QStringLiteral("country"), place.country}});
+                                {QStringLiteral("country"), place.country},
+                                {QStringLiteral("flag"), place.flag}});
     }
     return list;
 }

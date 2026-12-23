@@ -19,6 +19,8 @@ _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles code-start
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles code-on
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles code-off
+# Opening the locked screen: whether one's own password is right, nothing more.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles unlock
 # Installing an update. The program itself asks for the profile's password,
 # turns away restricted profiles, and installs only what is signed.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update install

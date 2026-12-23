@@ -32,6 +32,9 @@ QtObject {
     // A starred or flagged mail was taken off, or ticked off, here: the mark is to be taken
     // away at the service too.
     signal letGo(string account, string ref)
+    // Something new is on deck, "count" things of which "item" is the first: put
+    // there by hand, or a mail that was starred or flagged. A notice tells of it.
+    signal added(var item, int count)
 
     // How many are left to do.
     readonly property int count: items.filter(item => !item.done).length
@@ -47,23 +50,6 @@ QtObject {
 
     function write(list) {
         file.items = JSON.stringify(list)
-    }
-
-    // The newest that are left to do, for the small icons on the home screen.
-    function latest(many) {
-        return items.filter(item => !item.done).slice(0, many).map(item => {
-            const entry = { name: titleOf(item), icon: iconOf(item), item: item }
-            // A picture shows itself, so that pictures can be told apart.
-            if (isPicture(item))
-                entry.thumbnail = true
-            // A note has a colour and a symbol of its own, not the icon of On Deck, which
-            // is that of the button for all of it.
-            if (item.kind === "note") {
-                entry.glyph = "book"
-                entry.tint = "#b8692a"
-            }
-            return entry
-        })
     }
 
     function isPicture(item) {
@@ -97,7 +83,7 @@ QtObject {
             if (service)
                 return "images/services/" + service.icon
             return item.kind === "mail" ? "images/apps/email.svg"
-                   : item.kind === "chat" ? "images/apps/squid.svg" : "images/apps/diggy.svg"
+                   : item.kind === "chat" ? "images/apps/squid.png" : "images/apps/folders.png"
         }
         if (item.kind === "note")
             return "images/apps/ondeck.svg"
@@ -113,7 +99,9 @@ QtObject {
 
     function add(item) {
         const id = Date.now() + "-" + Math.floor(Math.random() * 1000000)
-        write([Object.assign({ id: id, done: false, progress: 0 }, item)].concat(items))
+        const made = Object.assign({ id: id, done: false, progress: 0 }, item)
+        write([made].concat(items))
+        added(made, 1)
     }
 
     // Whether a file or folder is on deck and not yet done.
@@ -194,6 +182,8 @@ QtObject {
         let list = items.filter(item => !(item.kind === "mail" && item.service === account
                                           && item.marked && !refs.includes(item.ref)))
         let changed = list.length !== items.length
+        // What is new on deck, newest first.
+        let fresh = []
         for (const mail of marked.slice().reverse()) {
             const at = list.findIndex(item => item.kind === "mail" && item.service === account
                                              && item.ref === mail.ref)
@@ -202,6 +192,7 @@ QtObject {
                           done: false, progress: 0, kind: "mail", service: account,
                           ref: mail.ref, title: mail.subject || "(no subject)",
                           marked: true }].concat(list)
+                fresh = [list[0]].concat(fresh)
                 changed = true
             } else if (!list[at].marked) {
                 // Put on deck before it was marked.
@@ -211,6 +202,8 @@ QtObject {
         }
         if (changed)
             write(list)
+        if (fresh.length > 0)
+            added(fresh[0], fresh.length)
     }
 
     function clearDone() {

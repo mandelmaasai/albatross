@@ -57,8 +57,9 @@ Window {
         Connections {
             target: EscapeKey
 
+            // Not behind the lock, where the program in front is not to be touched.
             function onPressed() {
-                if (OtherWindows.inFront && !button.closing)
+                if (OtherWindows.inFront && !OtherWindows.locked && !button.closing)
                     button.start()
             }
 

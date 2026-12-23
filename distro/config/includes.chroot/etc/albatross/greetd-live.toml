@@ -1,0 +1,12 @@
+# Only on the USB stick: as greetd.toml, and Guest is logged in at start. After
+# logging out, the login screen asks as usual (the password is "live").
+[terminal]
+vt = 7
+
+[default_session]
+command = "/usr/libexec/albatross/greeter"
+user = "_greetd"
+
+[initial_session]
+command = "/usr/libexec/albatross/session"
+user = "guest"

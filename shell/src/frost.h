@@ -21,6 +21,11 @@ class Frost : public QQuickPaintedItem
     // A picture whose solid parts are windows: through them the background is
     // seen as it is, sharp, and nothing else is drawn.
     Q_PROPERTY(QUrl mask READ mask WRITE setMask NOTIFY maskChanged)
+    // A picture given as it is, such as a small one of the screen, in place of
+    // the one at source.
+    Q_PROPERTY(QImage image READ image WRITE setImage NOTIFY imageChanged)
+    // Round, as by the half circle, or filling the whole item.
+    Q_PROPERTY(bool round READ round WRITE setRound NOTIFY roundChanged)
 
 public:
     explicit Frost(QQuickItem *parent = nullptr);
@@ -31,6 +36,10 @@ public:
     void setBackdrop(QQuickItem *backdrop);
     QUrl mask() const { return m_mask; }
     void setMask(const QUrl &mask);
+    QImage image() const { return m_image; }
+    void setImage(const QImage &image);
+    bool round() const { return m_round; }
+    void setRound(bool round);
 
     void paint(QPainter *painter) override;
 
@@ -38,6 +47,8 @@ signals:
     void sourceChanged();
     void backdropChanged();
     void maskChanged();
+    void imageChanged();
+    void roundChanged();
 
 protected:
     void updatePolish() override;
@@ -56,4 +67,6 @@ private:
     QUrl m_mask;
     QPointer<QQuickItem> m_backdrop;
     QImage m_blurred;
+    QImage m_image;
+    bool m_round = true;
 };

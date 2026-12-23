@@ -66,6 +66,11 @@ FocusScope {
     property bool embedded: false
     // The cloud drives that are added, and the one shown. Empty: the hard drive.
     readonly property var cloud: Drives.list.filter(drive => Prefs[drive.key])
+    // A drive turned off in Settings is no longer shown.
+    onCloudChanged: {
+        if (drive !== "" && !Prefs[drive])
+            drive = ""
+    }
     property string drive: ""
     readonly property var shownDrive: Drives.list.find(entry => entry.key === drive)
     // Shown as its web page: there is no view of our own, or that one was asked for.
@@ -75,6 +80,8 @@ FocusScope {
     property var borrowed: null
 
     signal homeClicked()
+    // The gear in the corner: to Settings, where the cloud drives are added and removed.
+    signal settingsClicked()
 
     onCurrentPathChanged: clearSelection()
 
@@ -450,23 +457,6 @@ FocusScope {
         message = ""
     }
 
-    function openDriveList() {
-        driveAdder.visible = true
-        driveChoices.itemAt(0).forceActiveFocus()
-    }
-
-    function closeDriveList() {
-        driveAdder.visible = false
-        addDrive.forceActiveFocus()
-    }
-
-    // Adds or removes a cloud drive. One that is removed is no longer shown.
-    function toggleDrive(key) {
-        Prefs[key] = !Prefs[key]
-        if (!Prefs[key] && drive === key)
-            drive = ""
-    }
-
     // The menu of a folder, next to the given item.
     function openRowMenu(path, item, fromTree) {
         rowMenu.path = path
@@ -632,19 +622,21 @@ FocusScope {
         // A tap on a document open on top must not reach what is under it.
         enabled: !files.editing
         width: parent.width
-        title: "Diggy"
-        icon: "images/apps/diggy.svg"
+        title: "Files and folders"
+        icon: "images/apps/folders.png"
         homeObjectName: "homeButton"
         following: hardDriveTab
         previous: preview.removeButton
         onHomeClicked: files.homeClicked()
 
-        // A tab for each drive, and "+". They scroll sideways when the window is
-        // too narrow.
+        // A tab for each drive. They scroll sideways when the window is too narrow.
         Flickable {
             id: driveTabs
 
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: driveSettings.left
+            anchors.rightMargin: 8
+            height: parent.height
             clip: true
             contentWidth: tabRow.width + 8
             boundsBehavior: Flickable.StopAtBounds
@@ -697,18 +689,6 @@ FocusScope {
                     }
                 }
                 BarButton {
-                    id: addDrive
-
-                    objectName: "addDrive"
-                    y: 8
-                    implicitWidth: 48
-                    text: "+"
-                    KeyNavigation.tab: files.drive === "" || files.webDrive ? createButton : cloudView
-                    onActiveFocusChanged: if (activeFocus) driveTabs.reveal(this)
-                    onClicked: files.openDriveList()
-                    Keys.onDownPressed: if (cloudView.visible) cloudView.enter()
-                }
-                BarButton {
                     objectName: "ownView"
                     y: 8
                     visible: files.webDrive && Cloud.drive(files.drive) !== null
@@ -717,6 +697,20 @@ FocusScope {
                     onClicked: Prefs[files.drive + "Web"] = false
                 }
             }
+        }
+        // A gear, as Settings has on the home screen.
+        ToolButton {
+            id: driveSettings
+
+            objectName: "cornerSettings"
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            implicitWidth: 52
+            implicitHeight: 52
+            icon: "images/gear.svg"
+            KeyNavigation.tab: files.drive === "" || files.webDrive ? createButton : cloudView
+            Keys.onDownPressed: if (cloudView.visible) cloudView.enter()
+            onClicked: files.settingsClicked()
         }
     }
 
@@ -746,7 +740,7 @@ FocusScope {
             enabled: !files.inTrash
             text: "Create"
             KeyNavigation.tab: tree
-            KeyNavigation.backtab: addDrive
+            KeyNavigation.backtab: driveSettings
             Keys.onDownPressed: tree.forceActiveFocus()
             Keys.onRightPressed: list.forceActiveFocus()
             onClicked: menu.visible ? files.closeMenu() : files.openMenu(createButton)
@@ -1722,14 +1716,13 @@ FocusScope {
         onWebChosen: Prefs[files.drive + "Web"] = true
     }
 
-    // A cloud drive shown as its own web page. It steps aside for the list of
-    // drives, as a web page is drawn on top of everything.
+    // A cloud drive shown as its own web page.
     Item {
         anchors.top: topBar.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        visible: files.webDrive && !driveAdder.visible
+        visible: files.webDrive
 
         Loader {
             id: drivePage
@@ -2051,43 +2044,6 @@ FocusScope {
                         rowMenu.close()
                     }
                 }
-            }
-        }
-    }
-
-    Sheet {
-        id: driveAdder
-
-        objectName: "driveAdder"
-        title: "Add or remove drives"
-        panelHeight: 420
-        onDismissed: files.closeDriveList()
-
-        Column {
-            width: parent.width
-            spacing: 10
-
-            Repeater {
-                id: driveChoices
-
-                model: Drives.list
-
-                delegate: Toggle {
-                    required property var modelData
-
-                    objectName: "drive-" + modelData.key
-                    icon: modelData.icon
-                    width: parent.width
-                    text: modelData.name
-                    checked: Prefs[modelData.key]
-                    onToggled: files.toggleDrive(modelData.key)
-                }
-            }
-            BarButton {
-                objectName: "driveDone"
-                anchors.right: parent.right
-                text: "Done"
-                onClicked: files.closeDriveList()
             }
         }
     }

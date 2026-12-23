@@ -14,7 +14,9 @@ Window {
     // Measured as the home screen is, which is 720 high, but never smaller.
     readonly property real unit: Math.max(1, Math.min(Screen.width / 1280, Screen.height / 720))
     property bool placed: false
+    // Never over the lock, which has a keyboard of its own.
     readonly property bool wanted: Typing.outsideKind !== "" && OtherWindows.inFront
+                                   && !OtherWindows.locked
 
     objectName: "keyboardWindow"
     title: "Albatross"

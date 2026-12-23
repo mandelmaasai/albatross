@@ -859,7 +859,7 @@ FocusScope {
         wrapMode: Text.Wrap
         visible: list.count === 0
         text: onDeck.tab === "complete" ? "Nothing is complete yet."
-              : "Nothing on deck.\nAdd files from Diggy, messages with + On Deck, or star or flag a mail."
+              : "Nothing on deck.\nAdd files from Files and folders, messages with + On Deck, or star or flag a mail."
         color: Theme.muted
         font.pixelSize: 18
     }

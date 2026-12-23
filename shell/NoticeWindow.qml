@@ -25,7 +25,8 @@ Window {
     Component.onCompleted: {
         OtherWindows.placeNotice(shelf, margin)
         placed = true
-        visible = Qt.binding(() => OtherWindows.inFront && card.visible)
+        // Never over the lock: a notice may tell what a message says.
+        visible = Qt.binding(() => OtherWindows.inFront && card.visible && !OtherWindows.locked)
     }
 
     NoticeCard {

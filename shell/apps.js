@@ -5,10 +5,10 @@
 const list = [
     { name: "Web", icon: "firefox.png", view: "web", url: "https://duckduckgo.com/" },
     { name: "Emails", icon: "email.svg", view: "mail" },
-    { name: "Squid", icon: "squid.svg", view: "chat" },
+    { name: "Squid", icon: "squid.png", view: "chat" },
     { name: "On Deck", icon: "ondeck.svg", view: "ondeck" },
     { name: "Tick Tock", icon: "clock" },
-    { name: "Diggy", icon: "diggy.svg", view: "files" },
+    { name: "Files and folders", icon: "folders.png", view: "files" },
     { name: "Terminal", icon: "terminal.svg", view: "terminal" },
     { name: "Inks", icon: "inks.svg", view: "inks", recent: true, endings: [".docx", ".html", ".txt"],
       fileIcon: "documents.svg", newLabel: "New document" },

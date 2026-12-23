@@ -20,7 +20,7 @@ FocusScope {
     // The disk is measured when Diggy is shown.
     onTopicChanged: {
         page.contentY = 0
-        if (topic === "Diggy")
+        if (topic === "Files and folders")
             Storage.refresh()
         else if (topic === "Time and Date")
             TimeZones.refresh()
@@ -360,6 +360,7 @@ FocusScope {
                 onCodeRequested: codeSheet.begin()
                 onAddRequested: addProfileSheet.begin()
                 onProfileRequested: profile => profileSheet.begin(profile)
+                onEncryptRequested: profileSheet.begin(profilePage.own)
             }
 
             Column {
@@ -372,23 +373,67 @@ FocusScope {
                     title: "Background"
                     icon: "images/settings/appearance.svg"
 
-                    Options {
+                    // The four that come with Albatross, and one of the user's own.
+                    Flow {
                         width: parent.width
-                        value: Prefs.wallpaper
-                        // "My picture" is there once one has been chosen.
-                        choices: [
-                            { label: "Aurora", value: "aurora" },
-                            { label: "Dawn", value: "dawn" },
-                            { label: "Night", value: "night" },
-                            { label: "Forest", value: "forest" }
-                        ].concat(Prefs.wallpaperFile !== "" ? [{ label: "My picture", value: "custom" }] : [])
-                        onChosen: value => Prefs.wallpaper = value
-                    }
-                    BarButton {
-                        id: chooseWallpaper
+                        spacing: 12
 
+                        Repeater {
+                            model: [
+                                { label: "Aurora", value: "aurora", file: "background-aurora.jpg" },
+                                { label: "Dawn", value: "dawn", file: "background-dawn.svg" },
+                                { label: "Night", value: "night", file: "background-night.svg" },
+                                { label: "Forest", value: "forest", file: "background-forest.svg" }
+                            ]
+
+                            delegate: PictureChoice {
+                                required property var modelData
+
+                                objectName: "choice-" + modelData.value
+                                text: modelData.label
+                                source: "images/" + modelData.file
+                                checked: Prefs.wallpaper === modelData.value
+                                onClicked: Prefs.wallpaper = modelData.value
+                            }
+                        }
+                        // Empty until a picture has been chosen: pressing it then looks
+                        // for one in the files.
+                        PictureChoice {
+                            id: customWallpaper
+
+                            objectName: "choice-custom"
+                            text: Prefs.wallpaperFile !== "" ? "Your picture" : "Choose a picture"
+                            source: Prefs.wallpaperFile
+                            checked: Prefs.wallpaper === "custom"
+                            onClicked: {
+                                if (Prefs.wallpaperFile !== "")
+                                    Prefs.wallpaper = "custom"
+                                else
+                                    wallpaperPicker.openAt(wallpaperFolder.documentsPath)
+                            }
+
+                            Rectangle {
+                                anchors.centerIn: parent
+                                visible: Prefs.wallpaperFile === ""
+                                width: 52
+                                height: 52
+                                radius: 26
+                                color: Theme.accent
+
+                                Image {
+                                    anchors.centerIn: parent
+                                    source: "images/glyphs/camera.svg"
+                                    sourceSize: Qt.size(26 * Pixels.stage, 26 * Pixels.stage)
+                                    width: 26
+                                    height: 26
+                                }
+                            }
+                        }
+                    }
+                    LinkButton {
                         objectName: "chooseWallpaper"
-                        text: "Choose a picture from Diggy…"
+                        visible: Prefs.wallpaperFile !== ""
+                        text: "Choose another picture…"
                         onClicked: wallpaperPicker.openAt(wallpaperFolder.documentsPath)
                     }
                     Text {
@@ -402,15 +447,134 @@ FocusScope {
                     }
                 }
                 SettingsBlock {
-                    width: parent.width
-                    title: "Home screen"
-                    icon: "images/settings/home.svg"
-                    visible: Prefs.iconPlaces !== "{}"
+                    id: arrangeBlock
 
+                    width: parent.width
+                    title: "Arrange icons"
+                    icon: "images/settings/home.svg"
+
+                    // What is chosen here, which Save puts on the home screen. Icons that
+                    // have been moved by hand go back in their places too.
+                    property string layout: Prefs.iconLayout
+                    readonly property bool changed: layout !== Prefs.iconLayout || Prefs.iconPlaces !== "{}"
+                    readonly property var icons: window.apps ?? []
+
+                    Row {
+                        spacing: 24
+
+                        // The home screen in small, as it will look.
+                        Rectangle {
+                            id: preview
+
+                            objectName: "layoutPreview"
+                            width: 280
+                            height: 160
+                            radius: 8
+                            clip: true
+                            color: Theme.aurora
+
+                            readonly property real middleX: width / 2
+                            readonly property real middleY: 64
+
+                            function spot(i) {
+                                const count = arrangeBlock.icons.length
+                                if (arrangeBlock.layout === "rows") {
+                                    const first = Math.ceil(count / 2)
+                                    const second = i >= first
+                                    const inRow = second ? count - first : first
+                                    const column = second ? i - first : i
+                                    const gap = Math.min(30, 240 / Math.max(1, first))
+                                    return Qt.point(middleX + (column - (inRow - 1) / 2) * gap,
+                                                    middleY + (second ? 17 : -17))
+                                }
+                                const angle = Math.PI / count + 2 * Math.PI * i / count
+                                return Qt.point(middleX + 100 * Math.sin(angle),
+                                                middleY - 50 * Math.cos(angle))
+                            }
+
+                            Image {
+                                anchors.fill: parent
+                                source: "images/background-aurora.jpg"
+                                sourceSize: Qt.size(width * Pixels.stage, height * Pixels.stage)
+                                fillMode: Image.PreserveAspectCrop
+                                opacity: 0.8
+                            }
+                            // The half circle at the foot, with the bird.
+                            Rectangle {
+                                x: preview.middleX - 28
+                                y: preview.height - 28
+                                width: 56
+                                height: 56
+                                radius: 28
+                                color: Theme.night
+                            }
+                            Repeater {
+                                model: arrangeBlock.icons
+
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    required property int index
+
+                                    readonly property point at: preview.spot(index)
+
+                                    x: at.x - width / 2
+                                    y: at.y - height / 2
+                                    width: 22
+                                    height: 22
+                                    radius: 11
+                                    color: modelData.tint ?? Theme.panel
+
+                                    Behavior on x { NumberAnimation { duration: 300; easing.type: Easing.InOutQuad } }
+                                    Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.InOutQuad } }
+
+                                    Image {
+                                        anchors.centerIn: parent
+                                        visible: source !== ""
+                                        source: modelData.picture ? modelData.picture
+                                                : modelData.icon && modelData.icon !== "clock"
+                                                ? "images/apps/" + modelData.icon : ""
+                                        width: 18
+                                        height: 18
+                                        sourceSize: Qt.size(18 * Pixels.stage, 18 * Pixels.stage)
+                                        fillMode: Image.PreserveAspectFit
+                                    }
+                                }
+                            }
+                        }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 12
+
+                            BarButton {
+                                objectName: "layout-circle"
+                                width: 170
+                                text: "Circle"
+                                checked: arrangeBlock.layout === "circle"
+                                onClicked: arrangeBlock.layout = "circle"
+                            }
+                            BarButton {
+                                objectName: "layout-rows"
+                                width: 170
+                                text: "Two rows"
+                                checked: arrangeBlock.layout === "rows"
+                                onClicked: arrangeBlock.layout = "rows"
+                            }
+                        }
+                    }
                     BarButton {
-                        objectName: "resetIcons"
-                        text: "Put the icons back in the ring"
-                        onClicked: Prefs.iconPlaces = "{}"
+                        objectName: "saveLayout"
+                        text: "Save"
+                        primary: enabled
+                        enabled: arrangeBlock.changed
+                        onClicked: {
+                            Prefs.iconLayout = arrangeBlock.layout
+                            Prefs.iconPlaces = "{}"
+                            Notices.post({ source: "", picture: "images/settings/home.svg",
+                                           title: "Home screen",
+                                           text: arrangeBlock.layout === "rows"
+                                                 ? "The icons are now in two rows."
+                                                 : "The icons are now in a circle." })
+                        }
                     }
                 }
             }
@@ -609,12 +773,12 @@ FocusScope {
             Column {
                 width: parent.width
                 spacing: 16
-                visible: settings.topic === "Diggy"
+                visible: settings.topic === "Files and folders"
 
                 SettingsBlock {
                     width: parent.width
                     title: "Cloud drives"
-                    icon: "images/apps/diggy.svg"
+                    icon: "images/apps/folders.png"
 
                     Repeater {
                         model: Drives.list
@@ -633,7 +797,7 @@ FocusScope {
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "A drive that is on appears in Diggy, where it shows the service's own web "
+                        text: "A drive that is on appears in Files and folders, where it shows the service's own web "
                               + "page. Nothing is contacted until you open it there."
                         color: Theme.muted
                         font.pixelSize: 15
@@ -653,7 +817,7 @@ FocusScope {
                         readonly property var parts: [
                             { name: "Free", key: "free", color: "#d4d4d6" },
                             { name: "Albatross", key: "albatross", color: Theme.night },
-                            { name: "Diggy", key: "diggy", color: Theme.aurora },
+                            { name: "Files and folders", key: "diggy", color: Theme.aurora },
                             { name: "Apps", key: "apps", color: "#b8692a" }
                         ]
 
@@ -758,7 +922,7 @@ FocusScope {
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "Albatross is the system and its settings. Diggy is your documents and "
+                        text: "Albatross is the system and its settings. Files and folders is your documents and "
                               + "the other files in the Albatross folder. Apps are those installed from "
                               + "Flathub, with what they need."
                         color: Theme.muted
@@ -911,8 +1075,8 @@ FocusScope {
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "What you end your mail with. Press Signature when you write a mail, and "
-                              + "it is put there. It is the same for all your accounts."
+                        text: "What you end your email with. Press Signature when you write an "
+                              + "email, and it is put there."
                         color: Theme.label
                         font.pixelSize: 17
                     }
@@ -979,10 +1143,52 @@ FocusScope {
                 spacing: 16
                 visible: settings.topic === "Squid"
 
+                // What Squid is: its picture over the aurora, and one line.
+                SettingsBlock {
+                    objectName: "squidBlock"
+                    width: parent.width
+                    title: "Albatross Squid"
+                    icon: "images/apps/squid.png"
+
+                    Item {
+                        width: parent.width
+                        height: Math.round(width * 0.32)
+                        clip: true
+
+                        Image {
+                            anchors.fill: parent
+                            source: "images/background-aurora.jpg"
+                            sourceSize.width: 900
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            color: "#4d000000"
+                        }
+                        Image {
+                            objectName: "squidPicture"
+                            anchors.centerIn: parent
+                            width: Math.round(parent.height * 0.78)
+                            height: width
+                            source: "images/apps/squid.png"
+                            sourceSize: Qt.size(256, 256)
+                            smooth: true
+                        }
+                    }
+                    Text {
+                        objectName: "squidAbout"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "The squid keeps all your conversations in one place."
+                        color: Theme.text
+                        font.pixelSize: 17
+                    }
+                }
                 SettingsBlock {
                     width: parent.width
                     title: "Chats"
-                    icon: "images/apps/squid.svg"
+                    icon: "images/settings/chats.svg"
 
                     Repeater {
                         model: Chats.list
@@ -1016,6 +1222,29 @@ FocusScope {
                                  : "A chat is not contacted until Squid is opened.")
                         color: Theme.muted
                         font.pixelSize: 15
+                    }
+                    // WhatsApp linked in Albatross's own view is unlinked here.
+                    Row {
+                        objectName: "whatsappLinked"
+                        // Known only while it runs, which it does once Squid has been opened.
+                        visible: WhatsApp.available
+                                 && ["connecting", "connected", "offline"].includes(WhatsApp.state)
+                        spacing: 12
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "WhatsApp is linked to this computer."
+                            color: Theme.text
+                            font.pixelSize: 16
+                        }
+                        LinkButton {
+                            id: unlinkWhatsApp
+
+                            objectName: "unlinkChat"
+                            danger: true
+                            text: "Unlink"
+                            onClicked: unlinkSheet.ask()
+                        }
                     }
                 }
             }
@@ -1294,14 +1523,245 @@ FocusScope {
                 visible: settings.topic === "Search"
 
                 SettingsBlock {
+                    objectName: "searchBlock"
                     width: parent.width
                     title: "Search"
                     icon: "images/settings/search.svg"
 
+                    // A word is typed in the search box on the home screen, and what
+                    // is found comes under it: on this computer, and on the internet.
+                    // Only while the page is shown: a few letters and one list moving,
+                    // every seven seconds.
+                    Item {
+                        id: searchExample
+
+                        objectName: "searchExample"
+                        readonly property real scale: width / 900
+                        readonly property string word: "search"
+                        property int typed: 0
+                        readonly property var suggestions: ["search", "search console",
+                                                            "search culture", "search form"]
+
+                        width: parent.width
+                        height: Math.round(width * 330 / 900)
+                        clip: true
+
+                        Image {
+                            anchors.fill: parent
+                            source: "images/background-aurora.jpg"
+                            sourceSize.width: 900
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                        }
+                        // The search box, as on the home screen.
+                        Rectangle {
+                            id: exampleBox
+
+                            readonly property real scale: searchExample.scale
+
+                            x: Math.round((parent.width - width) / 2)
+                            y: 18 * scale
+                            width: 520 * scale
+                            height: 52 * scale
+                            radius: height / 2
+                            color: Theme.panel
+                            border.color: Theme.edge
+                            border.width: 1
+
+                            Image {
+                                id: boxGlass
+
+                                x: 20 * exampleBox.scale
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 22 * exampleBox.scale
+                                height: width
+                                source: "images/search.svg"
+                                sourceSize: Qt.size(44, 44)
+                            }
+                            Text {
+                                objectName: "searchExampleWord"
+                                x: boxGlass.x + boxGlass.width + 14 * exampleBox.scale
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: searchExample.typed > 0
+                                      ? searchExample.word.substring(0, searchExample.typed)
+                                      : "Search"
+                                color: searchExample.typed > 0 ? Theme.text : Theme.muted
+                                font.pixelSize: Math.max(11, 22 * exampleBox.scale)
+                            }
+                        }
+                        // What is found, under it.
+                        Rectangle {
+                            id: exampleList
+
+                            objectName: "searchExampleList"
+                            readonly property real scale: searchExample.scale
+
+                            x: exampleBox.x
+                            y: exampleBox.y + exampleBox.height + 10 * scale
+                            width: exampleBox.width
+                            height: exampleRows.height + 20 * scale
+                            radius: 16 * scale
+                            color: Theme.panel
+                            border.color: Theme.edge
+                            border.width: 1
+                            opacity: 0
+
+                            transform: Translate {
+                                id: exampleDrop
+                            }
+
+                            Column {
+                                id: exampleRows
+
+                                x: 18 * exampleList.scale
+                                y: 10 * exampleList.scale
+                                width: parent.width - 2 * x
+
+                                // On this computer: the page of Settings.
+                                Row {
+                                    height: 52 * exampleList.scale
+                                    spacing: 14 * exampleList.scale
+
+                                    Image {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 36 * exampleList.scale
+                                        height: width
+                                        source: "images/settings/search.svg"
+                                        sourceSize: Qt.size(72, 72)
+                                    }
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+
+                                        Text {
+                                            text: "Search"
+                                            color: Theme.text
+                                            font.pixelSize: Math.max(10, 18 * exampleList.scale)
+                                        }
+                                        Text {
+                                            text: "Settings"
+                                            color: Theme.muted
+                                            font.pixelSize: Math.max(9, 13 * exampleList.scale)
+                                        }
+                                    }
+                                }
+                                Text {
+                                    height: 26 * exampleList.scale
+                                    verticalAlignment: Text.AlignBottom
+                                    text: "On the internet"
+                                    color: Theme.muted
+                                    font.pixelSize: Math.max(9, 13 * exampleList.scale)
+                                }
+                                Repeater {
+                                    model: searchExample.suggestions
+
+                                    delegate: Rectangle {
+                                        id: suggestion
+
+                                        required property string modelData
+                                        required property int index
+
+                                        width: exampleRows.width
+                                        height: 36 * exampleList.scale
+                                        radius: 8 * exampleList.scale
+                                        // The last is the one chosen, as with the arrows.
+                                        color: index === searchExample.suggestions.length - 1
+                                               ? Theme.accentSoft : "transparent"
+
+                                        Image {
+                                            x: 8 * exampleList.scale
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            width: 18 * exampleList.scale
+                                            height: width
+                                            source: "images/search.svg"
+                                            sourceSize: Qt.size(36, 36)
+                                        }
+                                        Text {
+                                            x: 40 * exampleList.scale
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: suggestion.modelData
+                                            color: Theme.text
+                                            font.pixelSize: Math.max(10, 17 * exampleList.scale)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        SequentialAnimation {
+                            running: searchPage.visible && Qt.application.state === Qt.ApplicationActive
+                            loops: Animation.Infinite
+                            onRunningChanged: {
+                                // Still, it shows the whole of it.
+                                if (!running) {
+                                    searchExample.typed = searchExample.word.length
+                                    exampleList.opacity = 1
+                                    exampleDrop.y = 0
+                                }
+                            }
+
+                            PropertyAction {
+                                target: searchExample
+                                property: "typed"
+                                value: 0
+                            }
+                            PropertyAction {
+                                target: exampleList
+                                property: "opacity"
+                                value: 0
+                            }
+                            PauseAnimation {
+                                duration: 700
+                            }
+                            NumberAnimation {
+                                target: searchExample
+                                property: "typed"
+                                from: 0
+                                to: searchExample.word.length
+                                duration: 900
+                            }
+                            PauseAnimation {
+                                duration: 250
+                            }
+                            ParallelAnimation {
+                                NumberAnimation {
+                                    target: exampleList
+                                    property: "opacity"
+                                    to: 1
+                                    duration: 240
+                                    easing.type: Easing.OutQuad
+                                }
+                                NumberAnimation {
+                                    target: exampleDrop
+                                    property: "y"
+                                    from: -12
+                                    to: 0
+                                    duration: 360
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+                            PauseAnimation {
+                                duration: 3800
+                            }
+                            NumberAnimation {
+                                target: exampleList
+                                property: "opacity"
+                                to: 0
+                                duration: 300
+                            }
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "When you search on the home screen, you can also get searches from the "
+                              + "internet to choose from."
+                        color: Theme.label
+                        font.pixelSize: 17
+                    }
+
                     Toggle {
                         objectName: "toggle-webSearch"
                         width: parent.width
-                        text: "Search the internet too"
+                        text: "Add internet search to desktop search"
                         checked: Prefs.webSearch
                         onToggled: Prefs.webSearch = !Prefs.webSearch
                     }
@@ -1354,7 +1814,7 @@ FocusScope {
                         width: parent.width
                         wrapMode: Text.Wrap
                         text: "Turning on Flathub adds Apps to the home screen. The apps there are made "
-                              + "by others, and only reach the files in Diggy. Flathub sees your network "
+                              + "by others, and only reach your files in Files and folders. Flathub sees your network "
                               + "address and what you fetch. Nothing is contacted until you search or "
                               + "install. Apps you have installed stay when it is turned off."
                         color: Theme.muted
@@ -1434,50 +1894,6 @@ FocusScope {
                             if (Flathub.working === "")
                                 steamSheet.begin(steamBlock.installed)
                         }
-                    }
-                }
-            }
-
-            Column {
-                width: parent.width
-                spacing: 16
-                visible: settings.topic === "Privacy"
-
-                SettingsBlock {
-                    width: parent.width
-                    title: "Privacy"
-                    icon: "images/settings/privacy.svg"
-
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Albatross sends no telemetry and no usage statistics."
-                        color: Theme.text
-                        font.pixelSize: 17
-                    }
-                }
-                SettingsBlock {
-                    width: parent.width
-                    title: "What connects to the internet"
-                    icon: "images/settings/internet.svg"
-
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "The search box sends what you type to "
-                              + (Prefs.searchEngine === "google" ? "Google" : "DuckDuckGo")
-                              + ", unless that is turned off under Search.\n\n"
-                              + "Web pages, mail, chats and apps that you open connect to the companies behind them.\n\n"
-                              + "Flathub, if turned on, is contacted when you search or install.\n\n"
-                              + "Debian's package servers, if Debian packages are turned on, are contacted "
-                              + "when you install, remove or update the lists.\n\n"
-                              + "Under About, Check for updates connects to GitHub and Debian. So does "
-                              + "starting Firefox, at most once an hour, to look for a new Firefox, "
-                              + "unless that is turned off there.\n\n"
-                              + "A clock of Debian's on the internet is asked for the time now and then, "
-                              + "unless that is turned off under Time and Date."
-                        color: Theme.text
-                        font.pixelSize: 17
                     }
                 }
             }
@@ -1590,6 +2006,107 @@ FocusScope {
                         }
                     }
                 }
+
+                // What Albatross sends, and what connects to the internet.
+                SettingsBlock {
+                    objectName: "privacyBlock"
+                    width: parent.width
+                    title: "Privacy"
+                    icon: "images/settings/privacy.svg"
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Albatross sends no telemetry and no usage statistics."
+                        color: Theme.text
+                        font.pixelSize: 17
+                    }
+                    Text {
+                        topPadding: 4
+                        text: "What connects to the internet"
+                        color: Theme.text
+                        font.pixelSize: 15
+                        font.bold: true
+                    }
+                    Text {
+                        objectName: "privacyConnections"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "The search box sends what you type to "
+                              + (Prefs.searchEngine === "google" ? "Google" : "DuckDuckGo")
+                              + ", unless that is turned off under Search.\n\n"
+                              + "Web pages, email, chats and apps that you open connect to the companies behind them.\n\n"
+                              + "Flathub, if turned on, is contacted when you search or install.\n\n"
+                              + "Debian's package servers, if Debian packages are turned on, are contacted "
+                              + "when you install, remove or update the lists.\n\n"
+                              + "Check for updates, above, connects to GitHub and Debian. So does "
+                              + "starting Firefox, at most once an hour, to look for a new Firefox, "
+                              + "unless that is turned off there.\n\n"
+                              + "A clock of Debian's on the internet is asked for the time now and then, "
+                              + "unless that is turned off under Time and Date."
+                        color: Theme.label
+                        font.pixelSize: 16
+                    }
+                }
+            }
+        }
+    }
+
+    // Unlinking WhatsApp removes what is kept of it on this computer.
+    Sheet {
+        id: unlinkSheet
+
+        objectName: "unlinkSheet"
+
+        function ask() {
+            visible = true
+            keepChat.forceActiveFocus()
+        }
+
+        function close() {
+            visible = false
+            unlinkWhatsApp.forceActiveFocus()
+        }
+
+        title: "Unlink WhatsApp?"
+        panelHeight: 200
+        onDismissed: close()
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "The messages kept on this computer are removed. They stay on your phone."
+            color: Theme.text
+            font.pixelSize: 16
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                id: keepChat
+
+                objectName: "keepChat"
+                text: "Cancel"
+                KeyNavigation.tab: confirmUnlink
+                Keys.onRightPressed: confirmUnlink.forceActiveFocus()
+                onClicked: unlinkSheet.close()
+            }
+            BarButton {
+                id: confirmUnlink
+
+                objectName: "confirmUnlink"
+                danger: true
+                text: "Unlink"
+                KeyNavigation.tab: keepChat
+                Keys.onLeftPressed: keepChat.forceActiveFocus()
+                onClicked: {
+                    WhatsApp.unlink()
+                    unlinkSheet.visible = false
+                    // The link goes away with what it unlinked.
+                    topicList.forceActiveFocus()
+                }
             }
         }
     }
@@ -1697,11 +2214,11 @@ FocusScope {
                 Prefs.wallpaper = "custom"
             }
             wallpaperPicker.visible = false
-            chooseWallpaper.forceActiveFocus()
+            customWallpaper.forceActiveFocus()
         }
         onDismissed: {
             visible = false
-            chooseWallpaper.forceActiveFocus()
+            customWallpaper.forceActiveFocus()
         }
     }
 }

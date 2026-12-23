@@ -22,7 +22,7 @@ In this order: the developer, then family, then the public if it turns out well.
 - WhatsApp: a helper program in Go (`shell/courier/`), because the library only exists there
 - Gamepad: SDL
 - Browser: Firefox ESR with DuckDuckGo, configured in `distro/`
-- ISO build: live-build in GitHub Actions
+- ISO build: live-build, run in the Debian virtual machine (`distro/iso/build.sh`)
 
 The reasons are in `docs/decisions.md`. Record new and changed decisions there.
 
@@ -32,7 +32,7 @@ The reasons are in `docs/decisions.md`. Record new and changed decisions there.
 - MacBook with M1 Pro (ARM). The target is x86, so nothing built on the Mac runs on the test computer.
 - The Mac also has an old Intel Homebrew in `/usr/local`. Qt is in `/opt/homebrew`.
 - Linux is tested in a virtual machine (UTM) with ARM Debian.
-- The ISO is built for x86 in GitHub Actions and tried from USB on an old computer.
+- The ISO is built in the virtual machine (x86 through emulation) and tried from USB on an old computer.
 
 ## Folders
 

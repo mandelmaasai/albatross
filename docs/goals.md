@@ -18,8 +18,8 @@
 |---|---|---|
 | Age of supported computers | about 10 years | not tried |
 | Minimum RAM | 2 GB | not tried |
-| RAM use when idle | under 500 MB | not measured |
-| Room on the disk, without the user's own files and apps | 2 GB | **1395 MB** (2026-12-22) for a clean Debian 13 with Albatross installed without the recommended packages, measured by the build on GitHub (job `size`). That is without the kernel and the drivers for the computer's hardware, which the container cannot hold, so the real number on a computer is higher: **not yet measured on a finished system**. Earlier: a virtual machine where Albatross was built from the code showed 6.5 GB (2026-12-19), build tools included |
+| RAM use when idle | under 500 MB | **408 MB** (2026-12-22), a first reading: the arm64 ISO in UTM with 2048 MB, Guest logged in, the terminal open to measure, drawn without a graphics card. **Not yet measured on the test computer**, which is what counts |
+| Room on the disk, without the user's own files and apps | 2 GB | **1395 MB** (2026-12-22) for a clean Debian 13 with Albatross installed without the recommended packages, measured by the build on GitHub (job `size`). That is without the kernel and the drivers for the computer's hardware, which the container cannot hold, so the real number on a computer is higher. **1.6 GB** (2026-12-22), a first reading of a whole system with the kernel: the arm64 ISO in UTM, unpacked (`du -sh -x /run/live/rootfs/filesystem.squashfs`; 598 MB packed on the ISO). The x86 ISO has firmware besides: **not yet measured on the test computer**. Earlier: a virtual machine where Albatross was built from the code showed 6.5 GB (2026-12-19), build tools included |
 | RAM use with three typical apps open (the browser, the terminal and Diggy) | to be decided | not measured |
 
 Proposed method: the `used` column of `free -m`, one minute after startup with no programs open. With three apps open, the same, one minute after the last was opened and left alone; and the memory of each process (`smem`, the PSS column).

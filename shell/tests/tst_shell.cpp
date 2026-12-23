@@ -204,6 +204,14 @@ private slots:
         QVERIFY(!prefs->property("groups").toString().contains("Robin"));
         QVERIFY(prefs->property("groups").toString().contains("\"Emails\""));
         QVERIFY(prefs->property("iconPlaces").toString().contains("\"Emails\""));
+        // So does what was saved while Files and folders was called Diggy, but not a
+        // group whose own name only begins so.
+        prefs->setProperty("groups", R"([{"name":"Diggy things","members":["Diggy","Squid"]}])");
+        prefs->setProperty("iconPlaces", R"({"Diggy":[10,20]})");
+        QVERIFY(QMetaObject::invokeMethod(m_window, "moveSavedNames"));
+        QCOMPARE(prefs->property("groups").toString(),
+                 QString(R"([{"name":"Diggy things","members":["Files and folders","Squid"]}])"));
+        QCOMPARE(prefs->property("iconPlaces").toString(), QString(R"({"Files and folders":[10,20]})"));
         prefs->setProperty("groups", groups);
         prefs->setProperty("iconPlaces", "{}");
     }
@@ -283,9 +291,9 @@ private slots:
 
     void clickingDiggyOpensTheFiles()
     {
-        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, centreOf("app-Diggy"));
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, centreOf("app-Files and folders"));
         QTRY_COMPARE(focused(), "folderTree");
-        QCOMPARE(opened(), "Diggy");
+        QCOMPARE(opened(), "Files and folders");
         closeWithEscape();
         QCOMPARE(opened(), "");
         // Back to Web, where the next test counts from.
@@ -297,9 +305,9 @@ private slots:
 
     void diggyOpensWithTheTreeFocused()
     {
-        goTo("app-Diggy");
+        goTo("app-Files and folders");
         press(Qt::Key_Return);
-        QCOMPARE(opened(), "Diggy");
+        QCOMPARE(opened(), "Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
     }
 
@@ -333,7 +341,7 @@ private slots:
             QCOMPARE(focused(), "nameInput");
             QVERIFY2(!text("errorText").isEmpty(), name);
             press(Qt::Key_Escape);
-            QCOMPARE(opened(), "Diggy");
+            QCOMPARE(opened(), "Files and folders");
         }
         QVERIFY(!QDir(m_root + "/a").exists());
         QVERIFY(!QDir(m_root + "/.hidden").exists());
@@ -539,7 +547,7 @@ private slots:
 
     void nothingIsFetchedFromTheNetwork()
     {
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         writeFile("web.html", "<html><head><title>x</title></head><body>page</body></html>");
         bool mine = true;
@@ -680,7 +688,7 @@ private slots:
         QVERIFY(visible("openButton"));
         press(Qt::Key_Escape);
         QVERIFY(!visible("openButton"));
-        QCOMPARE(opened(), "Diggy");
+        QCOMPARE(opened(), "Files and folders");
 
         // Open opens it.
         clickItem("row-Keys.html");
@@ -753,20 +761,26 @@ private slots:
 
     void cloudDrivesAreAddedAndShown()
     {
-        QObject *view = find("files");
         QVERIFY(!find("tab-onedrive"));
-        clickItem("addDrive");
-        QTRY_COMPARE(focused(), "drive-onedrive");
-        press(Qt::Key_Return);
+        QVERIFY(!find("addDrive"));
+        // The gear in the corner goes to the drives in Settings.
+        clickVisible("cornerSettings");
+        QTRY_COMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "Files and folders");
+        clickItem("toggle-onedrive");
         QVERIFY(settingsContain("onedrive=true"));
         screenshot("add-drive");
-        press(Qt::Key_Escape); // Closes the list, not Diggy.
-        QCOMPARE(opened(), "Diggy");
+        closeWithEscape();
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(opened(), "Files and folders");
+        QObject *view = find("files");
 
         QTRY_VERIFY(find("tab-onedrive"));
         QTest::qWait(200);
-        // The tabs with the keyboard: from "+" back to the albatross, and forward again.
-        QCOMPARE(focused(), "addDrive");
+        // The tabs with the keyboard: from the gear back to the albatross, and forward again.
+        QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "cornerSettings"),
+                                          "forceActiveFocus"));
+        QCOMPARE(focused(), "cornerSettings");
         press(Qt::Key_Backtab);
         QCOMPARE(focused(), "tab-onedrive");
         press(Qt::Key_Backtab);
@@ -805,14 +819,14 @@ private slots:
         // The same drives are handled in Settings.
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Diggy");
+        clickItem("topic-Files and folders");
         QVERIFY(find("toggle-onedrive")->property("checked").toBool());
         screenshot("settings-drives");
         clickItem("toggle-onedrive");
         QVERIFY(settingsContain("onedrive=false"));
         press(Qt::Key_Left);
         closeWithEscape();
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         QVERIFY(!find("tab-onedrive"));
         closeWithEscape();
@@ -1295,7 +1309,7 @@ private slots:
         writeFile("From Word.docx", original);
         writeFile("broken.docx", "PK\x03\x04 not really");
 
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
                                           Q_ARG(QVariant, m_root + "/From Word.docx"),
@@ -1422,7 +1436,7 @@ private slots:
 
         // Diggy shows it in a column of its own.
         QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root)));
         QTRY_VERIFY(find("created-Dated.docx"));
@@ -1689,7 +1703,8 @@ private slots:
         screenshot("installing");
 
         // Shutting down asks first.
-        QVERIFY(QMetaObject::invokeMethod(find("hold-shutdown"), "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "powerChosen",
+                                          Q_ARG(QVariant, QVariant(QStringLiteral("shutdown")))));
         QTRY_COMPARE(focused(), "waitForJob");
         QVERIFY(text("busyExplanation").startsWith("Adding Game is not finished."));
         screenshot("shutdown-while-installing");
@@ -1890,7 +1905,7 @@ private slots:
 
         QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
         QTest::qWait(300);
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QObject *view = find("files");
         QVERIFY(view);
         QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, look)));
@@ -1932,7 +1947,7 @@ private slots:
         QTest::qWait(300);
         screenshot("open-with");
         press(Qt::Key_Escape); // Closes the list, not Diggy.
-        QCOMPARE(opened(), "Diggy");
+        QCOMPARE(opened(), "Files and folders");
         QVERIFY(!visible("openList"));
         clickItem("openWithButton");
         QTRY_COMPARE(focused(), "openWith-Web");
@@ -2163,7 +2178,7 @@ private slots:
                 Q_ARG(QStringList, QStringList({"https://example.com/a.exe", gone, found}))));
         QCOMPARE(asked.count(), 1);
         QCOMPARE(asked.last().at(0).toString(), path);
-        QTRY_COMPARE(opened(), "Diggy");
+        QTRY_COMPARE(opened(), "Files and folders");
         QTRY_COMPARE(find("files")->property("currentPath").toString(), here);
         QCOMPARE(find("files")->property("selected").toString(), path);
 
@@ -2773,7 +2788,8 @@ private slots:
         clickItem("taskSave");
         QTRY_VERIFY(visible("taskProblem"));
         clearText("taskDue");
-        type("2026-12-24");
+        // Far ahead, so that it is never today or tomorrow, which are said in words.
+        type("2030-12-24");
         clickItem("taskStatus");
         QCOMPARE(focused(), "taskStatus");
         const int clicked = find("taskStatus")->property("value").toInt();
@@ -2794,7 +2810,7 @@ private slots:
         clickItem("taskSave");
         QTRY_VERIFY(!visible("taskSheet"));
         QCOMPARE(text("progress-Alpha"), "30%");
-        QCOMPARE(text("due-Alpha"), "24 Dec");
+        QCOMPARE(text("due-Alpha"), "24 Dec 2030");
         QCOMPARE(find("deckList")->property("activeFocus").toBool(), true);
         QString comments;
         for (const QVariant &item : deck->property("items").toList()) {
@@ -3011,7 +3027,7 @@ private slots:
         // Opened again, the titles are still numbered. Taking the tick away takes the numbers away.
         closeWithEscape();
         QCOMPARE(opened(), "");
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument", Q_ARG(QVariant, path),
                                           Q_ARG(QVariant, false)));
@@ -3027,7 +3043,7 @@ private slots:
         QTRY_VERIFY(!visible("headingNumber-1.1"));
         QVERIFY(QFile::remove(path));
         closeWithEscape();
-        QCOMPARE(opened(), "Diggy");
+        QCOMPARE(opened(), "Files and folders");
         closeWithEscape();
         QCOMPARE(opened(), "");
     }
@@ -3112,7 +3128,7 @@ private slots:
         // Opened again, the headings are still headings and still look like them.
         closeWithEscape();
         QCOMPARE(opened(), "");
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument", Q_ARG(QVariant, path),
                                           Q_ARG(QVariant, false)));
@@ -3131,7 +3147,7 @@ private slots:
         QCOMPARE(formatOf("Chapter one").fontPointSize(), 14.0);
 
         closeWithEscape();
-        QCOMPARE(opened(), "Diggy");
+        QCOMPARE(opened(), "Files and folders");
         closeWithEscape();
         QCOMPARE(opened(), "");
         QVERIFY(QFile::remove(path));
@@ -3335,7 +3351,7 @@ private slots:
         // Opened again, the table is back where it was, with its functions.
         closeWithEscape();
         QCOMPARE(opened(), "");
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument", Q_ARG(QVariant, path),
                                           Q_ARG(QVariant, false)));
@@ -3366,7 +3382,7 @@ private slots:
         }()).isEmpty());
 
         closeWithEscape();
-        QCOMPARE(opened(), "Diggy");
+        QCOMPARE(opened(), "Files and folders");
         closeWithEscape();
         QCOMPARE(opened(), "");
         QVERIFY(QFile::remove(path));
@@ -3543,7 +3559,7 @@ private slots:
 
         closeWithEscape();
         QCOMPARE(opened(), "");
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument", Q_ARG(QVariant, path),
                                           Q_ARG(QVariant, false)));
@@ -3555,7 +3571,7 @@ private slots:
         QVERIFY(!doc()->property("modified").toBool());
 
         closeWithEscape();
-        QCOMPARE(opened(), "Diggy");
+        QCOMPARE(opened(), "Files and folders");
         closeWithEscape();
         QCOMPARE(opened(), "");
         QVERIFY(QFile::remove(path));
@@ -3687,7 +3703,7 @@ private slots:
 
         closeWithEscape();
         QCOMPARE(opened(), "");
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument", Q_ARG(QVariant, path),
                                           Q_ARG(QVariant, false)));
@@ -3714,7 +3730,7 @@ private slots:
         QVERIFY(Docx::images(again.readAll()).isEmpty());
 
         closeWithEscape();
-        QCOMPARE(opened(), "Diggy");
+        QCOMPARE(opened(), "Files and folders");
         closeWithEscape();
         QCOMPARE(opened(), "");
         QVERIFY(QFile::remove(path));
@@ -3745,7 +3761,7 @@ private slots:
         QVERIFY(text("computerMemory").endsWith(" GB"));
         QVERIFY(text("computerStorage").endsWith(" GB"));
         screenshot("settings-about");
-        clickItem("topic-Diggy");
+        clickItem("topic-Files and folders");
         QObject *storage = singleton("Storage");
         QVERIFY(storage);
         QTRY_VERIFY_WITH_TIMEOUT(!storage->property("measuring").toBool(), 20000);
@@ -3795,7 +3811,7 @@ private slots:
     void aFolderIsDeletedFromTheTree()
     {
         QVERIFY(QDir(m_root).mkpath("Old stuff/Deeper"));
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         QTRY_VERIFY(find("row-Old stuff"));
         QTest::qWait(300);
@@ -3837,13 +3853,15 @@ private slots:
         press(Qt::Key_Escape);
         QTest::qWait(400);
 
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         QObject *view = find("files");
         QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, m_root + "/Bin test")));
         QTRY_VERIFY(find("row-Gone.docx"));
         QTest::qWait(300);
         clickItem("row-Gone.docx");
+        // The notice that something came on deck lies over the corner for a while.
+        dismissNotices();
         clickItem("deleteButton");
         press(Qt::Key_Tab);
         press(Qt::Key_Return);
@@ -3860,7 +3878,7 @@ private slots:
 
         // Put back where it was, also when the folder is gone.
         QVERIFY(QDir(m_root + "/Bin test").removeRecursively());
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
         view = find("files"); // Diggy was opened anew.
         clickItem("trash");
@@ -4008,30 +4026,27 @@ private slots:
         QCOMPARE(opened(), "");
     }
 
-    void plusAddsAndRemovesChats()
+    // Chats are added and removed in Settings, which the gear in the corner opens.
+    void theGearOpensTheChatsInSettings()
     {
         clickApp("app-Squid");
-        // Squid runs on unseen, so it is where one left it.
-        QTRY_COMPARE(focused(), "tab-messenger");
-        clickItem("addChat");
-        QTRY_COMPARE(focused(), "add-whatsapp");
-        press(Qt::Key_Down);
-        QCOMPARE(focused(), "add-telegram");
-        press(Qt::Key_Return);
+        QTRY_COMPARE(opened(), "Squid");
+        QVERIFY(!find("addChat"));
+        clickVisible("cornerSettings");
+        QTRY_COMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "Squid");
+        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Chats")));
+        clickItem("toggle-telegram");
         QVERIFY(settingsContain("telegram=true"));
-        screenshot("add-chat");
-        press(Qt::Key_Escape); // A short press closes the list, not Squid.
-        QTRY_COMPARE(focused(), "tab-telegram");
-        QCOMPARE(opened(), "Squid");
-        QCOMPARE(find("squid")->property("current").toString(), "telegram");
-
-        clickItem("addChat");
-        clickItem("add-telegram");
-        clickItem("addDone");
-        QVERIFY(!find("tab-telegram"));
-        QTRY_COMPARE(focused(), "tab-whatsapp");
+        // Unlinking WhatsApp is here too, once it is linked in Albatross's own view.
+        QVERIFY(!visible("whatsappLinked"));
+        clickItem("toggle-telegram");
+        QVERIFY(settingsContain("telegram=false"));
+        press(Qt::Key_Left);
         closeWithEscape();
         QCOMPARE(opened(), "");
+        // As the tests after it expect Squid: on the first chat.
+        QVERIFY(QMetaObject::invokeMethod(find("squid"), "select", Q_ARG(QVariant, "whatsapp")));
     }
 
     // The chat pages themselves are not loaded here, so their counts are given.
@@ -4220,7 +4235,7 @@ private slots:
         QVERIFY(!visible("deckBadge"));
 
         // A folder, from the menu of the three dots in the tree.
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTest::qWait(300);
         QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root)));
         QTRY_VERIFY(find("row-Later"));
@@ -4275,7 +4290,7 @@ private slots:
 
         QTest::qWait(300);
         openSource("deck-Later");
-        QTRY_COMPARE(opened(), "Diggy");
+        QTRY_COMPARE(opened(), "Files and folders");
         QCOMPARE(find("files")->property("currentPath").toString(), m_root + "/Later");
         // A new name is followed.
         QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root)));
@@ -4436,6 +4451,9 @@ private slots:
         QVERIFY(starred(12));
         QVERIFY(visible("marked-Lunch on Friday"));
         QTRY_VERIFY(deckHas("Lunch on Friday"));
+        // Which is told in a notice, over the corner where Send is.
+        QTRY_COMPARE(singleton("Notices")->property("shown").toMap().value("title").toString(), "On Deck");
+        dismissNotices();
         press(Qt::Key_Left);
 
         // Reply.
@@ -4971,11 +4989,11 @@ private slots:
         };
         Net::setTestServer(cloud.url());
 
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
-        clickItem("addDrive");
-        clickItem("drive-onedrive");
-        clickItem("driveDone");
+        // Turned on in Settings, which the gear in the corner opens.
+        singleton("Prefs")->setProperty("onedrive", true);
+        QTest::qWait(100);
         QTRY_VERIFY(find("tab-onedrive"));
         QTest::qWait(200);
         clickItem("tab-onedrive");
@@ -4987,7 +5005,7 @@ private slots:
         QTRY_COMPARE(m_urls.size(), 1);
         QVERIFY(m_urls.first().contains("prompt=select_account"));
         const QByteArray after = browserComesBack("good");
-        QVERIFY(after.contains(">Go back to Albatross Diggy</a>"));
+        QVERIFY(after.contains(">Go back to Albatross Files and folders</a>"));
         QTRY_VERIFY(find("cloud-Report.docx"));
         browse(buttonOn(after));
         QTRY_COMPARE(find("files")->property("drive").toString(), "onedrive");
@@ -5105,15 +5123,15 @@ private slots:
         QTest::qWait(300);
         screenshot("on-deck-cloud");
         openSource("deck-Report.docx");
-        QTRY_COMPARE(opened(), "Diggy");
+        QTRY_COMPARE(opened(), "Files and folders");
         QCOMPARE(find("files")->property("drive").toString(), "onedrive");
         QTRY_VERIFY(visible("cloudOpen"));
         clickItem("cloudSignOut");
         QVERIFY(visible("field-client"));
         clickItem("tab-harddrive");
-        clickItem("addDrive");
-        clickItem("drive-onedrive");
-        clickItem("driveDone");
+        // Turned on in Settings, which the gear in the corner opens.
+        singleton("Prefs")->setProperty("onedrive", true);
+        QTest::qWait(100);
         closeWithEscape();
         QTRY_COMPARE(opened(), "On Deck");
         QTest::qWait(300);
@@ -5138,12 +5156,12 @@ private slots:
         };
         Net::setTestServer(cloud.url());
 
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
-        clickItem("addDrive");
-        clickItem("drive-dropbox");
-        clickItem("drive-googledrive");
-        clickItem("driveDone");
+        // Turned on in Settings, which the gear in the corner opens.
+        singleton("Prefs")->setProperty("dropbox", true);
+        singleton("Prefs")->setProperty("googledrive", true);
+        QTest::qWait(100);
         QTRY_VERIFY(find("tab-dropbox"));
         QTest::qWait(200);
         clickItem("tab-dropbox");
@@ -5190,10 +5208,10 @@ private slots:
         clickItem("tab-dropbox");
         clickItem("cloudSignOut");
         clickItem("tab-harddrive");
-        clickItem("addDrive");
-        clickItem("drive-dropbox");
-        clickItem("drive-googledrive");
-        clickItem("driveDone");
+        // Turned on in Settings, which the gear in the corner opens.
+        singleton("Prefs")->setProperty("dropbox", true);
+        singleton("Prefs")->setProperty("googledrive", true);
+        QTest::qWait(100);
         closeWithEscape();
         QCOMPARE(opened(), "");
         Net::setTestServer({});
@@ -5226,12 +5244,12 @@ private slots:
         QCOMPARE(Accounts::ownClientId("onedrive"), "mine");
         Accounts::remove("onedrive");
 
-        clickApp("app-Diggy");
+        clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
-        clickItem("addDrive");
-        clickItem("drive-dropbox");
-        clickItem("drive-googledrive");
-        clickItem("driveDone");
+        // Turned on in Settings, which the gear in the corner opens.
+        singleton("Prefs")->setProperty("dropbox", true);
+        singleton("Prefs")->setProperty("googledrive", true);
+        QTest::qWait(100);
         QTRY_VERIFY(find("tab-dropbox"));
         QTest::qWait(200);
 
@@ -5287,10 +5305,10 @@ private slots:
         Accounts::remove("googledrive");
         Accounts::setRegisteredForTest({});
         clickItem("tab-harddrive");
-        clickItem("addDrive");
-        clickItem("drive-dropbox");
-        clickItem("drive-googledrive");
-        clickItem("driveDone");
+        // Turned on in Settings, which the gear in the corner opens.
+        singleton("Prefs")->setProperty("dropbox", true);
+        singleton("Prefs")->setProperty("googledrive", true);
+        QTest::qWait(100);
         closeWithEscape();
         QCOMPARE(opened(), "");
         Net::setTestServer({});
@@ -5701,14 +5719,14 @@ private slots:
 
         // A click opens it: the apps in it are small, and the others move aside.
         QMap<QString, QPoint> before;
-        for (const char *name : {"app-Web", "app-Diggy", "app-On Deck", "app-Inks"})
+        for (const char *name : {"app-Web", "app-Files and folders", "app-On Deck", "app-Inks"})
             before[name] = centreOf(name);
         clickApp("app-Chat");
         QTRY_VERIFY(visible("member-Squid") && visible("member-Emails") && visible("fan-edit"));
         QTest::qWait(500);
         screenshot("group-open");
         for (const char *small : {"member-Squid", "member-Emails", "fan-edit"}) {
-            for (const char *name : {"app-Web", "app-Diggy", "app-On Deck", "app-Inks", "app-Terminal"}) {
+            for (const char *name : {"app-Web", "app-Files and folders", "app-On Deck", "app-Inks", "app-Terminal"}) {
                 if (find(name)->property("visible").toBool())
                     QVERIFY2((centreOf(name) - centreOf(small)).manhattanLength() >= 100,
                              qPrintable(QString("%1 lies on %2").arg(name, small)));
@@ -5745,7 +5763,7 @@ private slots:
         // At most seven in one.
         prefs->setProperty("groups", "[{\"name\":\"Big\",\"glyph\":\"star\",\"tint\":\"#3a78d8\","
                                      "\"members\":[\"Emails\",\"Squid\",\"On Deck\",\"Tick Tock\","
-                                     "\"Diggy\",\"Terminal\",\"Inks\"]}]");
+                                     "\"Files and folders\",\"Terminal\",\"Inks\"]}]");
         QTRY_VERIFY(find("app-Big"));
         QTest::qWait(300);
         QCOMPARE(find("groupCount")->property("visible").toBool(), true);
@@ -5758,7 +5776,10 @@ private slots:
         QTest::qWait(300);
     }
 
-    void thePowerButtonUnfoldsItsChoicesWhichAreHeld()
+    // Esc held on the home screen, or the power button, brings Lock, Sign out,
+    // Restart and Shut down on a band over the blurred home screen. A press is
+    // enough for each; it took holding to get there.
+    void escHeldBringsLockSignOutRestartAndShutDown()
     {
         QObject *machine = m_window->findChild<QObject *>("power");
         QVERIFY(machine);
@@ -5766,110 +5787,163 @@ private slots:
         // Asking to be started again would end the tests.
         QObject::disconnect(&m_engine, &QQmlEngine::exit, QCoreApplication::instance(), nullptr);
         QSignalSpy restarts(&m_engine, &QQmlEngine::exit);
-        const auto out = [this](const char *choice) {
-            return find(choice)->property("enabled").toBool();
-        };
 
-        // The choices wait behind the button, a rim of each sticking out, without
-        // its symbol.
-        screenshot("power-waiting");
-        QVERIFY(!out("power-shutdown"));
-        for (const char *choice : {"power-logout", "power-restart", "power-shutdown"}) {
-            auto *glass = qobject_cast<QQuickItem *>(find(choice));
-            QVERIFY(glass && glass->isVisible());
-            const QPointF at = glass->mapToScene(QPointF(glass->width() / 2, glass->height() / 2));
-            const QPointF from = at - QPointF(centreOf("powerButton"));
-            const double far = std::hypot(from.x(), from.y());
-            const double sticksOut = far + glass->width() * glass->scale() / 2 - 29;
-            QVERIFY2(sticksOut > 10 && sticksOut < 18, qPrintable(QString::number(sticksOut)));
-        }
-        for (const char *symbol : {"hold-logout", "hold-restart", "hold-shutdown"})
-            QCOMPARE(find(symbol)->property("opacity").toDouble(), 0.0);
+        // Nothing waits behind the power button any more.
+        QVERIFY(!find("hold-shutdown"));
+        QVERIFY(!visible("powerMenu"));
 
-        // Holding the button does nothing but what a press does.
-        const QPoint button = centreOf("powerButton");
-        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, button);
-        QTest::qWait(1500);
-        QVERIFY(restarts.isEmpty() && asked.isEmpty());
-        QVERIFY(!out("power-logout"));
-        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, button);
-        QTRY_VERIFY(out("power-shutdown") && out("power-restart") && out("power-logout"));
-        QTest::qWait(300); // They come out from behind the button.
-        QVERIFY(!find("app-Web")->property("selected").toBool()); // One highlight.
-        QCOMPARE(focused(), "powerButton"); // The pointer rests on it.
-        QVERIFY(!find("power-logout")->property("selected").toBool());
-        screenshot("power-menu");
-        // Out, they are as far from the button and from each other.
-        const auto middle = [this](const char *name) {
-            auto *item = qobject_cast<QQuickItem *>(find(name));
-            return item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
-        };
-        const QPointF power = middle("powerButton");
-        for (const char *choice : {"power-logout", "power-restart", "power-shutdown"}) {
-            const QPointF from = middle(choice) - power;
-            QVERIFY(qAbs(std::hypot(from.x(), from.y()) - 65) < 1.5);
-        }
-        const QPointF above = middle("power-logout") - middle("power-restart");
-        const QPointF below = middle("power-shutdown") - middle("power-restart");
-        QVERIFY(qAbs(std::hypot(above.x(), above.y()) - std::hypot(below.x(), below.y())) < 1.5);
-        QCOMPARE(find("hold-shutdown")->property("opacity").toDouble(), 1.0);
-        // A short press is not enough for any of them.
-        for (const char *choice : {"power-logout", "power-restart", "power-shutdown"}) {
-            clickItem(choice);
-            QTest::qWait(1500);
-            QVERIFY(asked.isEmpty() && restarts.isEmpty());
-            QVERIFY(out(choice));
-        }
-        const QPoint off = centreOf("power-shutdown");
-        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, off);
-        QTest::qWait(600);
-        screenshot("power-holding-choice");
-        QVERIFY(asked.isEmpty());
-        QTRY_COMPARE_WITH_TIMEOUT(asked.size(), 1, 2500);
-        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, off);
-        QCOMPARE(asked.last().first().toString(), "poweroff");
-        QTRY_VERIFY(!out("power-shutdown"));
-
-        // A press on what sticks out brings them out too.
-        press(Qt::Key_Escape);
-        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
-                          centreOf("powerButton") + QPoint(0, -38));
-        QTRY_VERIFY(out("power-logout"));
-        clickItem("powerButton");
-        QTRY_VERIFY(!out("power-logout"));
-
-        // With the keyboard: past the last icon and Settings, Enter, and right.
-        // Out of the pointer's way, or the highlight stays under it.
+        // A short Esc does nothing. Out of the pointer's way, or the highlight
+        // stays under it.
         QTest::mouseMove(m_window, QPoint(m_window->width() - 5, 5));
         press(Qt::Key_Escape);
-        for (int i = 0; i < 20 && focused() != "powerButton"; ++i)
-            press(Qt::Key_Tab);
-        QCOMPARE(focused(), "powerButton");
-        press(Qt::Key_Return);
-        QTRY_VERIFY(out("power-restart"));
-        press(Qt::Key_Down); // From Log out, at the top, to Restart.
-        // Only the circle by the bird says what it is.
-        QCOMPARE(find("appName")->property("text").toString(), "Restart");
-        press(Qt::Key_Return); // Too short.
-        QTest::qWait(1500);
-        QCOMPARE(asked.size(), 1);
-        QTest::keyPress(m_window, Qt::Key_Return);
-        QTRY_COMPARE_WITH_TIMEOUT(asked.size(), 2, 2500);
-        QTest::keyRelease(m_window, Qt::Key_Return);
-        QCOMPARE(asked.last().first().toString(), "reboot");
-        QVERIFY(restarts.isEmpty());
+        QTest::qWait(1200);
+        QVERIFY(!visible("powerMenu"));
 
-        // Log out is one of them, held like the others.
-        QTRY_VERIFY(!out("power-logout"));
+        // Held, a circle closes around the bird, and then the band comes.
+        QTest::keyPress(m_window, Qt::Key_Escape);
+        QTest::qWait(400);
+        QVERIFY(find("menuHold")->property("closing").toBool());
+        QCOMPARE(text("appName"), "Keep holding");
+        QVERIFY(!visible("powerMenu"));
+        QTRY_VERIFY_WITH_TIMEOUT(visible("powerMenu"), 2000);
+        // Letting go does not close it.
+        QTest::keyRelease(m_window, Qt::Key_Escape);
+        QTest::qWait(200);
+        QVERIFY(visible("powerMenu"));
+        // Nobody is logged in here, so there is nothing to lock.
+        QVERIFY(!find("power-lock")->property("enabled").toBool());
+        QCOMPARE(focused(), "power-logout");
+        screenshot("power-menu");
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("powerMenu"));
+
+        // The power button brings it too, and the arrows go between the four.
         clickItem("powerButton");
-        QTRY_VERIFY(out("power-logout"));
-        QTest::qWait(300);
-        const QPoint logOut = centreOf("power-logout");
-        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, logOut);
-        QTRY_COMPARE_WITH_TIMEOUT(restarts.size(), 1, 2500);
-        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, logOut);
-        QCOMPARE(restarts.first().first().toInt(), Profiles::restart);
+        QTRY_VERIFY(visible("powerMenu"));
+        QCOMPARE(focused(), "power-logout");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "power-shutdown");
         press(Qt::Key_Left);
+        QCOMPARE(focused(), "power-restart");
+        press(Qt::Key_Up); // Lock, which cannot be chosen now.
+        QCOMPARE(focused(), "power-restart");
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "power-shutdown");
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "power-logout");
+        press(Qt::Key_Backtab);
+        QCOMPARE(focused(), "power-shutdown");
+        press(Qt::Key_Left);
+        QVERIFY(asked.isEmpty() && restarts.isEmpty());
+        press(Qt::Key_Return);
+        QTRY_COMPARE(asked.size(), 1);
+        QCOMPARE(asked.last().first().toString(), "reboot");
+        QVERIFY(!visible("powerMenu"));
+
+        clickItem("powerButton");
+        QTRY_VERIFY(visible("powerMenu"));
+        clickItem("power-shutdown");
+        QTRY_COMPARE(asked.size(), 2);
+        QCOMPARE(asked.last().first().toString(), "poweroff");
+
+        // A press beside the band closes it.
+        clickItem("powerButton");
+        QTRY_VERIFY(visible("powerMenu"));
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+        QTRY_VERIFY(!visible("powerMenu"));
+        QCOMPARE(focused(), "powerButton");
+
+        clickItem("powerButton");
+        QTRY_VERIFY(visible("powerMenu"));
+        clickItem("power-logout");
+        QTRY_COMPARE(restarts.size(), 1);
+        QCOMPARE(restarts.first().first().toInt(), Profiles::restart);
+        QCOMPARE(asked.size(), 2);
+        goTo("app-Web");
+    }
+
+    // Lock asks for the password of the one logged in before anything is seen
+    // or reached again.
+    void lockAsksForThePasswordBeforeAnythingIsSeen()
+    {
+        const QString base = m_outside + "/lock-test";
+        QVERIFY(QDir().mkpath(base));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        Profiles profiles;
+        QCOMPARE(profiles.create("Ada", "secret"), QString());
+        const QString ada = idOf(profiles, "Ada");
+        QObject *account = find("account");
+        QVERIFY(account);
+        // Albatross starts again when somebody logs in; here it is only told.
+        qputenv("ALBATROSS_PROFILE", ada.toLatin1());
+        QVERIFY(QMetaObject::invokeMethod(account, "changed"));
+        m_window->setProperty("embeddedBrowser", false);
+        QTest::qWait(200);
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        QVERIFY(others && !others->locked());
+        QCOMPARE(profiles.unlock("wrong"), "Wrong password.");
+        QCOMPARE(profiles.unlock(""), "Wrong password.");
+        QCOMPARE(profiles.unlock("secret"), QString());
+
+        // Esc held, and then Enter.
+        QTest::mouseMove(m_window, QPoint(m_window->width() - 5, 5));
+        QTest::keyPress(m_window, Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(visible("powerMenu"), 2000);
+        QTest::keyRelease(m_window, Qt::Key_Escape);
+        QCOMPARE(focused(), "power-lock");
+        QCOMPARE(text("powerMenuName"), "Ada");
+        QTest::qWait(300); // It comes softly.
+        screenshot("power-menu-profile");
+        press(Qt::Key_Return);
+        QVERIFY(others->locked());
+        QVERIFY(!visible("powerMenu"));
+        QTRY_COMPARE(focused(), "lockPassword");
+        QCOMPARE(text("lockName"), "Ada");
+        screenshot("locked");
+
+        // Nothing behind it can be reached: Esc held brings nothing.
+        QTest::keyPress(m_window, Qt::Key_Escape);
+        QTest::qWait(1200);
+        QTest::keyRelease(m_window, Qt::Key_Escape);
+        QVERIFY(!visible("powerMenu"));
+        QCOMPARE(focused(), "lockPassword");
+
+        // A wrong password is told, and the screen stays locked.
+        type("wrong");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("lockProblem"), "Wrong password.");
+        QVERIFY(others->locked());
+        QCOMPARE(text("lockPassword"), QString());
+        // Enter with nothing written does nothing.
+        press(Qt::Key_Return);
+        QVERIFY(others->locked());
+
+        // With a finger: the keyboard on the screen writes in the field.
+        clickItem("lockKeyboardButton");
+        QTRY_VERIFY(visible("lockKeyboard"));
+        clickItem("lockKeyboardButton");
+        QTRY_VERIFY(!visible("lockKeyboard"));
+
+        // The right one opens it again, where one was.
+        clickItem("lockPassword");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!others->locked());
+        QTRY_VERIFY(!find("lockScreen"));
+        // The home screen has the keys again.
+        QTest::keyPress(m_window, Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(visible("powerMenu"), 2000);
+        QTest::keyRelease(m_window, Qt::Key_Escape);
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("powerMenu"));
+
+        qunsetenv("ALBATROSS_PROFILE");
+        QVERIFY(QMetaObject::invokeMethod(account, "changed"));
+        m_window->setProperty("embeddedBrowser", false);
+        qunsetenv("ALBATROSS_BASE_HOME");
+        qputenv("HOME", home);
+        QTest::qWait(200);
         goTo("app-Web");
     }
 
@@ -6062,15 +6136,15 @@ private slots:
             QCOMPARE(text("searchInput"), "");
             press(Qt::Key_Escape);
         }
-        // Also with the choices around the power button unfolded.
+        // The power button brings the band; Esc takes one back to it.
         goTo("app-Tick Tock");
         press(Qt::Key_Down);
         press(Qt::Key_Return);
-        QTRY_VERIFY(find("power-logout")->property("enabled").toBool());
-        press(Qt::Key_Space);
-        QCOMPARE(focused(), "searchInput");
-        QTRY_VERIFY(!find("power-logout")->property("enabled").toBool());
+        QTRY_VERIFY(find("powerMenu")->property("visible").toBool());
         press(Qt::Key_Escape);
+        QTRY_VERIFY(!find("powerMenu")->property("visible").toBool());
+        QCOMPARE(focused(), "powerButton");
+        press(Qt::Key_Right);
 
         // Holding them moves nothing.
         const QPoint place = centreOf("app-Settings");
@@ -6688,8 +6762,8 @@ private slots:
         // Settings is open behind the home screen.
         QCOMPARE(groups(), QStringList{"settings"});
 
-        clickApp("app-Diggy");
-        QCOMPARE(opened(), "Diggy");
+        clickApp("app-Files and folders");
+        QCOMPARE(opened(), "Files and folders");
         open("Wi-Fi", "wifi");
         QTRY_COMPARE(opened(), "Wi-Fi");
         open("On Deck", "ondeck");
@@ -6701,13 +6775,13 @@ private slots:
         QTRY_VERIFY(visible("switcher"));
         screenshot("switcher");
         QVERIFY(find("switch-Home") && find("switch-On Deck") && find("switch-Wi-Fi")
-                && find("switch-Diggy"));
+                && find("switch-Files and folders"));
         // The one used before this one has the keyboard.
         QTRY_COMPARE(focused(), "switch-Wi-Fi");
         press(Qt::Key_Right);
-        QCOMPARE(focused(), "switch-Diggy");
+        QCOMPARE(focused(), "switch-Files and folders");
         press(Qt::Key_Return);
-        QTRY_COMPARE(opened(), "Diggy");
+        QTRY_COMPARE(opened(), "Files and folders");
         QVERIFY(!visible("switcher"));
         QVERIFY(visible("folderTree"));
         QTRY_VERIFY(focused() != "" && focused() != "switchButton");
@@ -6766,46 +6840,53 @@ private slots:
         QTest::qWait(300);
     }
 
-    void onDeckShowsTheLatestFirst()
+    // What is put on deck is told in a notice, which cannot be turned off; pressing
+    // it opens On Deck, which also opens at once when it is pressed itself.
+    void onDeckOpensAtOnce()
     {
         QObject *deck = singleton("Deck");
+        QObject *notices = singleton("Notices");
         const QVariant kept = deck->property("items");
-        const auto put = [deck](const QVariantList &items) {
-            QVERIFY(QMetaObject::invokeMethod(deck, "write", Q_ARG(QVariant, QVariant(items))));
-        };
-        writeFile("latest.txt", "x");
-        QVariantList items;
-        items << QVariantMap{{"id", "f"}, {"done", false}, {"kind", "file"},
-                             {"path", m_root + "/latest.txt"}};
-        items << QVariantMap{{"id", "d"}, {"done", true}, {"kind", "note"}, {"title", "Done already"}};
-        for (int i = 0; i < 7; ++i) {
-            items << QVariantMap{{"id", QString::number(i)}, {"done", false}, {"kind", "note"},
-                                 {"title", QString("A rather long note about many things, %1").arg(i)}};
-        }
-        put(items);
+        dismissNotices();
+        QVERIFY(QMetaObject::invokeMethod(deck, "write", Q_ARG(QVariant, QVariant(QVariantList{}))));
+        QVERIFY(QMetaObject::invokeMethod(deck, "add", Q_ARG(QVariant, QVariant(QVariantMap{
+            {"kind", "note"}, {"title", "Ask about the key"}}))));
+        QTRY_VERIFY(!notices->property("shown").isNull());
+        const QVariantMap shown = notices->property("shown").toMap();
+        QCOMPARE(shown.value("title").toString(), "On Deck");
+        QCOMPARE(shown.value("text").toString(), "Ask about the key is on deck.");
+        QCOMPARE(shown.value("source").toString(), QString());
+        QTest::qWait(600); // It fades in.
+        screenshot("deck-notice");
+        QVERIFY(QMetaObject::invokeMethod(notices, "open"));
+        QTRY_COMPARE(opened(), "On Deck");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        // A mail starred or flagged is told too, and several at once as a number.
+        QVERIFY(QMetaObject::invokeMethod(deck, "syncMail", Q_ARG(QVariant, QString("mail1")),
+            Q_ARG(QVariant, QVariant(QVariantList{
+                QVariantMap{{"ref", "1"}, {"subject", "Rent"}},
+                QVariantMap{{"ref", "2"}, {"subject", "Keys"}}}))));
+        QTRY_COMPARE(notices->property("shown").toMap().value("text").toString(),
+                     "2 emails are on deck.");
+        dismissNotices();
+        // Already there, it is not told again.
+        QVERIFY(QMetaObject::invokeMethod(deck, "syncMail", Q_ARG(QVariant, QString("mail1")),
+            Q_ARG(QVariant, QVariant(QVariantList{QVariantMap{{"ref", "1"}, {"subject", "Rent"}}}))));
         QTest::qWait(100);
+        QVERIFY(notices->property("shown").isNull());
 
+        // Also with something on it, no small icons come first.
         clickApp("app-On Deck");
-        QTRY_VERIFY(visible("fan-all"));
-        QTest::qWait(300);
-        const auto name = [this](const char *item) {
-            return find(item)->property("modelData").toMap().value("name").toString();
-        };
-        QCOMPARE(name("fan-0"), "latest.txt");
-        QCOMPARE(name("fan-1"), "A rather long note about many things, 0");
-        QVERIFY(find("fan-5") && !find("fan-6")); // Six, and none that is done.
-        // A long name rolls past by the bird.
-        press(Qt::Key_Tab);
-        press(Qt::Key_Tab);
-        QTRY_COMPARE(find("appName")->property("text").toString(),
-                     "A rather long note about many things, 0");
-        QVERIFY(find("appName")->property("rolls").toBool());
-        screenshot("deck-fan");
-        QTRY_VERIFY_WITH_TIMEOUT(find("appName")->property("rolled").toReal() > 5, 4000);
-
-        // Straight to the file, and going back leads home.
-        clickItem("fan-0");
-        QTRY_COMPARE(opened(), "Diggy");
+        QTRY_COMPARE(opened(), "On Deck");
+        QVERIFY(!find("fan-new"));
+        QTRY_VERIFY(find("deck-Ask about the key"));
+        // Nothing is told to one who is looking at On Deck.
+        QVERIFY(QMetaObject::invokeMethod(deck, "add", Q_ARG(QVariant, QVariant(QVariantMap{
+            {"kind", "note"}, {"title", "Call the bank"}}))));
+        QTest::qWait(100);
+        QVERIFY(notices->property("shown").isNull());
         closeWithEscape();
         QCOMPARE(opened(), "");
 
@@ -7868,8 +7949,11 @@ private slots:
         QTRY_VERIFY(visible("changePicture"));
         QTRY_VERIFY(visible("profileBlock"));
         QCOMPARE(text("profileCount"), "1 of 5 profiles.");
-        QVERIFY(!visible("ownerOnly"));
-        QVERIFY(find("profileEntry-Ada"));
+        // One's own profile is in the block above, not among the others.
+        QVERIFY(!find("profileEntry-Ada"));
+        QCOMPARE(find("ownBlock")->property("title").toString(), "Signed in as Ada");
+        QCOMPARE(text("fact-name"), "Ada");
+        QCOMPARE(text("fact-role"), "Owner");
 
         const auto encryptionOf = [&profiles](const QString &name) {
             const QVariantList all = profiles.list();
@@ -7880,15 +7964,20 @@ private slots:
             return QString();
         };
 
-        // From the password button down to the button, past one's own row, which
-        // can be pressed to encrypt it. The fields are in a window that it opens.
+        // From the picture down past the password, the code from the phone and
+        // encrypting, which are under Security improvements while they are off, to
+        // the button. The fields are in a window that it opens.
         QVERIFY(!visible("newName"));
-        QCOMPARE(text("encryption-Ada"), "Not encrypted");
+        QVERIFY(visible("securityHeading"));
+        QCOMPARE(text("fact-encryption"), "Off");
         press(Qt::Key_Right);
+        QCOMPARE(focused(), "changePicture");
         press(Qt::Key_Down);
+        QCOMPARE(focused(), "changePassword");
         press(Qt::Key_Down);
+        QCOMPARE(focused(), "phoneCode");
         press(Qt::Key_Down);
-        QCOMPARE(focused(), "profileEntry-Ada");
+        QCOMPARE(focused(), "encryptOwn");
         press(Qt::Key_Down);
         QTRY_COMPARE(focused(), "addProfile");
         press(Qt::Key_Return);
@@ -8032,13 +8121,22 @@ private slots:
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("profileSheet"));
 
-        // One's own profile: only encrypting, with one's own password. It is done
-        // at the next sign-in, and then cannot be undone.
-        clickItem("profileEntry-Ada");
+        // One's own profile: Set up opens a window where the box is ticked by
+        // choice, and only then Turn on can be pressed, which asks for one's own
+        // password. It is done at the next sign-in, and then cannot be undone.
+        QCOMPARE(find("phoneCode")->property("text").toString(), "Set up");
+        clickItem("encryptOwn");
         QTRY_COMPARE(focused(), "encryptProfile");
+        QVERIFY(!find("encryptProfile")->property("checked").toBool());
+        QCOMPARE(find("saveRole")->property("text").toString(), "Turn on");
+        QVERIFY(!find("saveRole")->property("enabled").toBool());
         QVERIFY(!visible("role-owner") && !visible("removeProfile"));
         press(Qt::Key_Return);
+        QVERIFY(find("encryptProfile")->property("checked").toBool());
+        QVERIFY(find("saveRole")->property("enabled").toBool());
         press(Qt::Key_Down);
+        QCOMPARE(focused(), "saveRole");
+        screenshot("profile-encrypt-own");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "approvePassword");
         QCOMPARE(text("profileSummary"), "Your profile is encrypted the next time you sign in.");
@@ -8046,6 +8144,13 @@ private slots:
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("profileSheet"));
         QCOMPARE(encryptionOf("Ada"), "pending");
+        // It moves up among the rest, without a button, and the keyboard goes to
+        // the password.
+        QTRY_COMPARE(text("fact-encryption"), "On at the next sign-in");
+        QVERIFY(!visible("encryptOwn"));
+        QTRY_COMPARE(focused(), "changePassword");
+        QVERIFY(find("factRow-encryption")->property("y").toReal()
+                < find("securityHeading")->property("y").toReal());
         const QString ada = idOf(profiles, "Ada");
         profiles.logOut();
         QVERIFY(profiles.logIn(ada, "secret"));
@@ -8346,6 +8451,52 @@ private slots:
         QVERIFY(ready.textKeys().isEmpty());
         QCOMPARE(ready.pixelColor(10, 10), QColor(Qt::white));
         QCOMPARE(text("chatInput"), "");
+        QVERIFY(!find("unlinkChat") || !visible("unlinkChat")); // In Settings now.
+
+        // With the keyboard on the screen, Squid is pressed together above it, so that
+        // what is written is seen, and the keyboard stays at the foot.
+        for (const char *name : {"screenKeyboard", "autoKeyboard"}) {
+            chosen.insert(name, prefs->property(name));
+            prefs->setProperty(name, true);
+        }
+        QVERIFY(QMetaObject::invokeMethod(find("chatInput"), "forceActiveFocus"));
+        QTRY_VERIFY(find("autoKeyboard"));
+        QTest::qWait(300);
+        QVERIFY(centreOf("autoKeyboard").y() > m_window->height() / 2);
+        QQuickItem *board = qobject_cast<QQuickItem *>(find("autoKeyboard"));
+        QQuickItem *send = visibleItem(m_window->contentItem(), "sendChat");
+        QVERIFY(send->mapToScene(QPointF(0, send->height())).y()
+                <= board->mapToScene(QPointF(0, 0)).y());
+        screenshot("chat-keyboard");
+        prefs->setProperty("autoKeyboard", false);
+        prefs->setProperty("screenKeyboard", false);
+        QTRY_VERIFY(!find("autoKeyboard"));
+        QTest::qWait(200);
+        QVERIFY(send->mapToScene(QPointF(0, send->height())).y() > m_window->height() - 40);
+
+        // Unlinking is in Settings, Squid, where it is asked about first.
+        clickVisible("cornerSettings");
+        QTRY_COMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "Squid");
+        QTRY_VERIFY(visible("whatsappLinked"));
+        // With the keyboard, as the link may be below the edge of the page.
+        QVERIFY(QMetaObject::invokeMethod(find("unlinkChat"), "forceActiveFocus"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("unlinkSheet"));
+        QCOMPARE(focused(), "keepChat");
+        screenshot("settings-unlink-whatsapp");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("unlinkSheet"));
+        QCOMPARE(focused(), "unlinkChat");
+        const int sent = commands.size();
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("unlinkSheet"));
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "confirmUnlink");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(commands.size() > sent);
+        QCOMPARE(last().value("cmd").toString(), "unlink");
+        QCOMPARE(focused(), "topicList");
 
         closeWithEscape();
         courier->pretend(false);
@@ -8383,17 +8534,22 @@ private slots:
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         clickItem("topic-Appearance");
-        QVERIFY(!visible("choice-custom")); // Nothing of one's own yet.
-        clickItem("chooseWallpaper");
+        // Nothing of one's own yet: the fifth box is empty, and looks for a picture.
+        QCOMPARE(find("choice-custom")->property("text").toString(), "Choose a picture");
+        QVERIFY(!visible("chooseWallpaper"));
+        screenshot("settings-backgrounds");
+        clickItem("choice-custom");
         QTRY_VERIFY(visible("wallpaperPicker"));
         screenshot("settings-wallpaper-picker");
         // Chosen in the list, which is what Enter or a click does.
         QVERIFY(QMetaObject::invokeMethod(find("wallpaperPicker"), "picked",
                                           Q_ARG(QString, m_root + "/Photo.png")));
         QTRY_VERIFY(!visible("wallpaperPicker"));
-        QTRY_COMPARE(focused(), "chooseWallpaper");
+        QTRY_COMPARE(focused(), "choice-custom");
         QTRY_VERIFY(settingsContain("wallpaper=custom"));
-        QVERIFY(visible("choice-custom"));
+        QCOMPARE(find("choice-custom")->property("text").toString(), "Your picture");
+        QVERIFY(find("choice-custom")->property("checked").toBool());
+        QVERIFY(visible("chooseWallpaper"));
         QVERIFY(find("wallpaper")->property("source").toString().startsWith("file://"));
         const QImage kept(QDir::homePath() + "/.config/albatross/wallpaper.jpg");
         QVERIFY(!kept.isNull());
@@ -8405,8 +8561,12 @@ private slots:
         // Back and forth between the own and the others.
         clickItem("choice-night");
         QTRY_VERIFY(settingsContain("wallpaper=night"));
-        clickItem("choice-custom");
+        clickItem("choice-custom"); // Now chosen at once, not looked for again.
         QTRY_VERIFY(settingsContain("wallpaper=custom"));
+        QVERIFY(!visible("wallpaperPicker"));
+        screenshot("settings-backgrounds-own");
+        clickItem("chooseWallpaper");
+        QTRY_VERIFY(visible("wallpaperPicker"));
         // Something that is no picture is not used, and the screen is not left empty.
         QVERIFY(QFile::remove(m_root + "/Photo.png"));
         QVERIFY(QFile(m_root + "/Not.png").open(QIODevice::WriteOnly));
@@ -8438,6 +8598,78 @@ private slots:
         QCOMPARE(opened(), "");
         goTo("app-Tick Tock");
         screenshot("night");
+    }
+
+    // Under Appearance the icons are put in two rows instead of the circle, and back.
+    // Nothing changes until Save, which says so in a notice.
+    void theIconsCanBeInTwoRows()
+    {
+        // Pressed with the keyboard, as the block may be below the edge of the page.
+        const auto choose = [this](const char *name) {
+            QVERIFY(QMetaObject::invokeMethod(find(name), "forceActiveFocus"));
+            press(Qt::Key_Return);
+        };
+        QObject *prefs = singleton("Prefs");
+        QObject *notices = singleton("Notices");
+        dismissNotices();
+        prefs->setProperty("iconPlaces", "{}");
+        const QPoint squid = centreOf("app-Squid");
+        const QPoint emails = centreOf("app-Emails");
+
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Appearance");
+        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Arrange icons")));
+        QVERIFY(find("layout-circle")->property("checked").toBool());
+        QVERIFY(!find("saveLayout")->property("enabled").toBool());
+        choose("layout-rows");
+        QVERIFY(find("layout-rows")->property("checked").toBool());
+        QVERIFY(find("saveLayout")->property("enabled").toBool());
+        QCOMPARE(prefs->property("iconLayout").toString(), "circle"); // Not yet.
+        QTest::qWait(400);
+        screenshot("settings-arrange-icons");
+        // Back to the circle, there is nothing to save.
+        choose("layout-circle");
+        QVERIFY(!find("saveLayout")->property("enabled").toBool());
+        choose("layout-rows");
+        choose("saveLayout");
+        QCOMPARE(prefs->property("iconLayout").toString(), "rows");
+        QVERIFY(!find("saveLayout")->property("enabled").toBool());
+        QTRY_COMPARE(notices->property("shown").toMap().value("text").toString(),
+                     "The icons are now in two rows.");
+        dismissNotices();
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+
+        // Two rows across the middle; the arrows go to the icon beside.
+        QTest::qWait(500);
+        QSet<int> heights;
+        for (const char *name : {"app-Web", "app-Squid", "app-Emails",
+                                 "app-Files and folders", "app-On Deck", "app-Tick Tock"})
+            heights.insert(centreOf(name).y());
+        QCOMPARE(heights.size(), 2);
+        goTo("app-Web");
+        press(Qt::Key_Right);
+        QVERIFY(!find("app-Web")->property("selected").toBool());
+        screenshot("home-rows");
+
+        // Back to the circle.
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-Appearance");
+        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Arrange icons")));
+        QVERIFY(find("layout-rows")->property("checked").toBool());
+        choose("layout-circle");
+        choose("saveLayout");
+        QCOMPARE(prefs->property("iconLayout").toString(), "circle");
+        QTRY_COMPARE(notices->property("shown").toMap().value("text").toString(),
+                     "The icons are now in a circle.");
+        dismissNotices();
+        closeWithEscape();
+        QTest::qWait(500);
+        QCOMPARE(centreOf("app-Squid"), squid);
+        QCOMPARE(centreOf("app-Emails"), emails);
+        goTo("app-Web");
     }
 
     // Under Controls the wheel can be turned round. It is written into the
@@ -8473,12 +8705,21 @@ private slots:
         press(Qt::Key_Down);
         QCOMPARE(focused(), "toggle-screenKeyboard");
 
-        for (const char *topic : {"About", "Appearance", "Diggy", "Emails", "Squid",
-                                  "App stores", "Notices", "Search", "Privacy"}) {
+        // Privacy is under About.
+        QVERIFY(!find("topic-Privacy"));
+        for (const char *topic : {"About", "Appearance", "Files and folders", "Emails", "Squid",
+                                  "App stores", "Notices", "Search"}) {
             clickItem(qPrintable(QStringLiteral("topic-%1").arg(topic)));
             QTest::qWait(300);
             screenshot(qPrintable(QString("settings-%1").arg(topic).toLower().replace(' ', '-')));
         }
+        // Privacy is the last block of About.
+        clickItem("topic-About");
+        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Privacy")));
+        QTRY_VERIFY(find("settings")->property("blockShown").toBool());
+        QVERIFY(visible("privacyBlock"));
+        QVERIFY(text("privacyConnections").contains("Check for updates, above"));
+        screenshot("settings-privacy");
         closeWithEscape();
         qunsetenv("ALBATROSS_LABWC");
     }
@@ -8537,6 +8778,10 @@ private slots:
         };
         QCOMPARE(current(), "Europe/Stockholm");
         QVERIFY(find("region-Europe")->property("checked").toBool());
+        // A map for each part of the world, and a flag before each country.
+        QCOMPARE(find("region-Pacific")->property("source").toUrl().fileName(), "pacific.svg");
+        QCOMPARE(list->property("currentItem").value<QObject *>()->property("modelData").toMap()
+                         .value("flag").toString(), QString::fromUtf8("\U0001F1F8\U0001F1EA"));
         screenshot("time-zone-sheet");
         press(Qt::Key_Down);
         const QString next = current();
@@ -8683,8 +8928,8 @@ private slots:
 
         // An app whose name starts so comes before anything else.
         press(Qt::Key_Space);
-        type("dig");
-        QCOMPARE(find("result-0")->property("title").toString(), "Diggy");
+        type("files and");
+        QCOMPARE(find("result-0")->property("title").toString(), "Files and folders");
         QCOMPARE(find("result-0")->property("detail").toString(), "App");
         press(Qt::Key_Escape);
         press(Qt::Key_Space);
@@ -8774,8 +9019,8 @@ private slots:
         // A real keyboard still writes.
         press(Qt::Key_Backspace);
         press(Qt::Key_Backspace);
-        type("dig");
-        QCOMPARE(text("searchInput"), "dig");
+        type("fil");
+        QCOMPARE(text("searchInput"), "fil");
         // Only one thing is highlighted.
         QVERIFY(find("result-0"));
         QVERIFY(!find("result-0")->property("selected").toBool());
@@ -9068,7 +9313,7 @@ private slots:
         press(Qt::Key_Space);
         type("walrus.t");
         press(Qt::Key_Return);
-        QTRY_COMPARE(opened(), "Diggy");
+        QTRY_COMPARE(opened(), "Files and folders");
         QTRY_VERIFY(find("document"));
         QTRY_COMPARE(textDocument()->toPlainText(), "the walrus");
 
@@ -9166,7 +9411,7 @@ private slots:
         loggedIn(ben);
         QTRY_VERIFY(!find("app-Apps"));
         QVERIFY(!find("app-Terminal"));
-        QVERIFY(find("app-Diggy"));
+        QVERIFY(find("app-Files and folders"));
 
         // An owner who is not the first has the same rights, but the first one's
         // folder is never removed.
@@ -9241,7 +9486,10 @@ private slots:
         press(Qt::Key_Return);
         QCOMPARE(prefs->property("searchEngine").toString(), "google");
         QVERIFY(text("searchExplanation").contains("sent to Google"));
-        screenshot("settings-search");
+        // Above, a word is typed in a search box, and what is found comes under it.
+        QTRY_VERIFY_WITH_TIMEOUT(find("searchExampleList")->property("opacity").toReal() == 1, 8000);
+        QCOMPARE(text("searchExampleWord"), "search");
+        screenshot("search-example");
         press(Qt::Key_Up);
         press(Qt::Key_Up);
         QCOMPARE(focused(), "toggle-webSearch");
@@ -9305,7 +9553,7 @@ private slots:
 
         // A click beside it closes it, and opens nothing.
         clickApp("searchBox");
-        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, centreOf("app-Diggy"));
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, centreOf("app-Files and folders"));
         QTest::qWait(200);
         QCOMPARE(opened(), "");
         QVERIFY(focused() != "searchInput");
@@ -9389,7 +9637,9 @@ private:
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         clickItem("topic-Squid");
-        clickItem("toggle-notices");
+        // Below the edge of the page, under the picture of the squid: with the keyboard.
+        QVERIFY(QMetaObject::invokeMethod(find("toggle-notices"), "forceActiveFocus"));
+        press(Qt::Key_Return);
         press(Qt::Key_Left);
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -9411,14 +9661,9 @@ private:
         clickItem(QString(row).replace("deck-", "source-").toLatin1().constData());
     }
 
-    // All of On Deck, past the small icons if there is anything on it.
     void openDeck()
     {
         clickApp("app-On Deck");
-        if (find("fan-all") && visible("fan-all")) {
-            QTest::qWait(300);
-            clickItem("fan-all");
-        }
     }
 
     QObject *singleton(const char *name) { return m_engine.singletonInstance<QObject *>("Albatross", name); }
@@ -9489,7 +9734,14 @@ private:
 
     void clickApp(const char *objectName)
     {
-        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, centreOf(objectName));
+        // A notice lies over the corner for a few seconds, as it would for a person, who
+        // would wait or put it away. Clicking what is under it puts it away first.
+        const QPoint at = centreOf(objectName);
+        auto *card = qobject_cast<QQuickItem *>(find("noticeCard"));
+        if (card && card->isVisible() && card->opacity() > 0 && !QByteArray(objectName).startsWith("noticeCard")
+                && QRectF(card->mapToScene(QPointF(0, 0)), card->size()).contains(at))
+            dismissNotices();
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, at);
         QTest::qWait(200);
     }
 

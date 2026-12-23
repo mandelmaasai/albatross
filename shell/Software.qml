@@ -535,7 +535,7 @@ FocusScope {
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
             text: "“" + (view.removing?.name ?? "") + "” is removed from this computer. "
-                  + "Your files in Diggy stay."
+                  + "Your files stay."
             color: Theme.label
             font.pixelSize: 16
         }

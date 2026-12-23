@@ -226,7 +226,7 @@ FocusScope {
             anchors.top: parent.top
             anchors.topMargin: 6
             width: Math.min(340, parent.width * 0.36)
-            anchors.bottom: unlinkButton.top
+            anchors.bottom: status.visible ? status.top : parent.bottom
             anchors.bottomMargin: 8
             clip: true
             spacing: 4
@@ -332,21 +332,16 @@ FocusScope {
                 }
             }
         }
-        BarButton {
-            id: unlinkButton
-
-            objectName: "unlinkChat"
-            x: 8
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 8
-            text: "Unlink"
-            onClicked: unlinkSheet.ask()
-        }
+        // Whether it is connected. Unlinking is in Settings, Squid.
         Text {
-            anchors.left: unlinkButton.right
-            anchors.leftMargin: 10
-            anchors.right: chats.right
-            anchors.verticalCenter: unlinkButton.verticalCenter
+            id: status
+
+            objectName: "chatStatus"
+            x: 14
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 10
+            width: chats.width - 12
+            visible: text !== ""
             elide: Text.ElideRight
             text: WhatsApp.error !== "" ? WhatsApp.error
                   : WhatsApp.state === "connected" ? "" : "Connecting..."
@@ -812,59 +807,6 @@ FocusScope {
                 Keys.onLeftPressed: cancelPicture.forceActiveFocus()
                 Keys.onUpPressed: caption.forceActiveFocus()
                 onClicked: client.sendPicture()
-            }
-        }
-    }
-
-    Sheet {
-        id: unlinkSheet
-
-        function ask() {
-            visible = true
-            keep.forceActiveFocus()
-        }
-
-        function close() {
-            visible = false
-            chats.forceActiveFocus()
-        }
-
-        title: "Unlink WhatsApp?"
-        panelHeight: 200
-        onDismissed: close()
-
-        Text {
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: "The messages kept on this computer are removed. They stay on your phone."
-            color: Theme.text
-            font.pixelSize: 16
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            spacing: 8
-
-            BarButton {
-                id: keep
-
-                objectName: "keepChat"
-                text: "Cancel"
-                KeyNavigation.tab: confirm
-                Keys.onRightPressed: confirm.forceActiveFocus()
-                onClicked: unlinkSheet.close()
-            }
-            BarButton {
-                id: confirm
-
-                objectName: "confirmUnlink"
-                text: "Unlink"
-                KeyNavigation.tab: keep
-                Keys.onLeftPressed: keep.forceActiveFocus()
-                onClicked: {
-                    unlinkSheet.visible = false
-                    WhatsApp.unlink()
-                }
             }
         }
     }

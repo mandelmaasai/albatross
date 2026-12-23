@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick.Shapes
 
 // The albatross in the corner of every app. Hold it down, or hold Esc, until the
-// circle around it is closed. Letting go earlier keeps the app open. Log out,
-// Restart and Shut down on the home screen are held the same way, each with its
-// own picture.
+// circle around it is closed. Letting go earlier keeps the app open. On the home
+// screen Esc is held the same way, with the circle around the bird, to bring up
+// Lock, Sign out, Restart and Shut down.
 Item {
     id: button
 
@@ -18,6 +18,8 @@ Item {
     property bool escapeHolds: true
     // Not on the home screen, where Space opens the search.
     property bool spaceHolds: true
+    // Only a circle for a key held elsewhere: a press goes through to what is under it.
+    property bool takesPointer: true
     readonly property alias pointedAt: area.containsMouse
 
     property real progress: 0
@@ -161,6 +163,7 @@ Item {
         id: area
 
         anchors.fill: parent
+        enabled: button.takesPointer
         hoverEnabled: true
         onPressed: button.start()
         onReleased: button.stop()

@@ -3,8 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "chats.js" as Chats
 
-// Services on the web that are turned on, one tab each, and "+" which adds more:
-// the chats of Squid and the mail of Emails.
+// Services on the web that are turned on, one tab each, and a gear in the corner
+// that goes to Settings, where they are added and removed: the chats of Squid and
+// the mail of Emails.
 FocusScope {
     id: tabbed
 
@@ -15,11 +16,6 @@ FocusScope {
     property var services: []
     // Whether one of them is turned on.
     property var isOn: key => Prefs[key] === true
-    // A button for Settings in the top right corner, where the services are chosen
-    // instead of with "+". Then there is no addName.
-    property bool cornerSettings: false
-    property string addName
-    property string adderTitle
     property string emptyText
     // What On Deck calls something from here: "chat" or "mail".
     property string deckKind
@@ -63,7 +59,6 @@ FocusScope {
 
     // Called when the app comes into view. It may have been running unseen.
     function open() {
-        adder.visible = false
         focusCurrent()
     }
 
@@ -156,23 +151,6 @@ FocusScope {
             grew(services.find(entry => entry.key === key), count)
     }
 
-    function openAdder() {
-        adder.visible = true
-        choices.itemAt(0).forceActiveFocus()
-    }
-
-    function closeAdder() {
-        adder.visible = false
-        focusCurrent()
-    }
-
-    // Turns a service on or off. A new one is shown once the list is closed.
-    function toggle(key) {
-        Prefs[key] = !Prefs[key]
-        if (Prefs[key])
-            current = key
-    }
-
     Keys.onEscapePressed: event => {
         if (!event.isAutoRepeat)
             homeButton.startClosing()
@@ -234,16 +212,14 @@ FocusScope {
         }
     }
 
-    // The tabs and "+". They scroll sideways when the window is too narrow.
+    // The tabs. They scroll sideways when the window is too narrow.
     Flickable {
         id: bar
 
         anchors.left: heading.right
-        anchors.right: tabbed.cornerSettings ? cornerButton.left
-                       : !deckButton.visible ? parent.right
-                       : tabbed.hasClient(tabbed.current) ? parent.right : deckButton.left
-        anchors.rightMargin: tabbed.cornerSettings || !deckButton.visible
-                             || !tabbed.hasClient(tabbed.current) ? 8 : 360
+        anchors.right: deckButton.visible ? (ownViewButton.visible ? ownViewButton.left : deckButton.left)
+                       : cornerButton.left
+        anchors.rightMargin: 8
         y: 4
         height: 56
         clip: true
@@ -285,14 +261,6 @@ FocusScope {
                     }
                 }
             }
-            BarButton {
-                objectName: tabbed.addName
-                visible: tabbed.addName !== ""
-                y: 4
-                text: "+"
-                onActiveFocusChanged: if (activeFocus) bar.reveal(this)
-                onClicked: tabbed.openAdder()
-            }
         }
     }
 
@@ -306,7 +274,6 @@ FocusScope {
         anchors.verticalCenter: heading.verticalCenter
         implicitWidth: 52
         implicitHeight: 52
-        visible: tabbed.cornerSettings
         icon: "images/gear.svg"
         onClicked: tabbed.settingsClicked("")
     }
@@ -319,7 +286,7 @@ FocusScope {
 
         objectName: "addToDeck"
         picture: "images/apps/ondeck.svg"
-        anchors.right: parent.right
+        anchors.right: cornerButton.left
         anchors.rightMargin: 8
         y: 8
         // A view of our own puts single messages on deck itself.
@@ -337,6 +304,8 @@ FocusScope {
     }
 
     BarButton {
+        id: ownViewButton
+
         objectName: "ownView"
         anchors.right: deckButton.left
         anchors.rightMargin: 8
@@ -352,7 +321,7 @@ FocusScope {
         anchors.fill: parent
         anchors.topMargin: Theme.barHeight
         // A web page is drawn on top of everything, so it steps aside for the list.
-        visible: !adder.visible && !deckSheet.visible
+        visible: !deckSheet.visible
 
         // All services, so that turning one on does not reload the others.
         Repeater {
@@ -471,74 +440,5 @@ FocusScope {
             tabbed.focusCurrent()
         }
         onCancelled: tabbed.focusCurrent()
-    }
-
-    Sheet {
-        id: adder
-
-        objectName: "adder"
-        title: tabbed.adderTitle
-        panelWidth: 600
-        panelHeight: 420
-        onDismissed: tabbed.closeAdder()
-
-        Column {
-            anchors.fill: parent
-            spacing: 16
-
-            Grid {
-                id: grid
-
-                width: parent.width
-                columns: 2
-                spacing: 10
-
-                Repeater {
-                    id: choices
-
-                    model: tabbed.services
-
-                    delegate: Toggle {
-                        required property int index
-                        required property var modelData
-
-                        objectName: "add-" + modelData.key
-                        icon: modelData.icon
-                        width: (grid.width - grid.spacing) / 2
-                        text: modelData.name
-                        checked: tabbed.isOn(modelData.key)
-                        onToggled: tabbed.toggle(modelData.key)
-
-                        // Arrows as in the grid, Tab through everything.
-                        Keys.onLeftPressed: adder.focusChoice(index - 1)
-                        Keys.onRightPressed: adder.focusChoice(index + 1)
-                        Keys.onUpPressed: adder.focusChoice(index - grid.columns)
-                        Keys.onDownPressed: adder.focusChoice(index + grid.columns)
-                        Keys.onTabPressed: adder.focusChoice(index + 1)
-                        Keys.onBacktabPressed: adder.focusChoice(index - 1)
-                    }
-                }
-            }
-            BarButton {
-                id: done
-
-                objectName: "addDone"
-                anchors.right: parent.right
-                text: "Done"
-                onClicked: tabbed.closeAdder()
-                Keys.onUpPressed: adder.focusChoice(choices.count - 1)
-                Keys.onLeftPressed: adder.focusChoice(choices.count - 1)
-                Keys.onTabPressed: adder.focusChoice(0)
-                Keys.onBacktabPressed: adder.focusChoice(choices.count - 1)
-            }
-        }
-
-        // Past either end of the list is the Done button.
-        function focusChoice(i) {
-            if (i < 0 || i >= choices.count)
-                done.forceActiveFocus()
-            else
-                choices.itemAt(i).forceActiveFocus()
-        }
     }
 }

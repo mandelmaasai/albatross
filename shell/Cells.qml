@@ -1158,7 +1158,7 @@ FocusScope {
         noun: "spreadsheet"
         kinds: ["XLSX", "CSV"]
         losses: ({CSV: sheet.formatted
-                  ? "CSV keeps no formatting. Fonts, bold, italic, underline and alignment are removed, and the XLSX file is moved to Diggy's trash."
+                  ? "CSV keeps no formatting. Fonts, bold, italic, underline and alignment are removed, and the XLSX file is moved to the trash."
                   : ""})
         onChosen: (name, kind) => {
             const error = cells.renameTo(name, kind)

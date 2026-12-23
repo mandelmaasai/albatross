@@ -80,7 +80,7 @@ Sheet {
            : step === "reserve" ? "Write these down"
            : step === "off" ? "Remove the phone code" : "Phone code"
     panelWidth: step === "scan" ? 680 : 520
-    panelHeight: step === "scan" ? 480 : step === "reserve" ? 470 : step === "off" ? 380 : 400
+    panelHeight: step === "scan" ? 480 : step === "reserve" ? 470 : step === "off" ? 380 : 450
     // Esc does not take away the codes before they are written down.
     onDismissed: {
         if (step !== "reserve")
@@ -95,9 +95,11 @@ Sheet {
         Text {
             width: parent.width
             wrapMode: Text.Wrap
-            text: "When you sign in, you will also type a code from your phone. It keeps others out "
-                  + "even if they know your password.\n\nYou need an authenticator app on your phone, "
-                  + "such as Google Authenticator or Microsoft Authenticator."
+            text: "Setting up multi-factor authentication (MFA) adds a critical second layer of "
+                  + "security to your profile, preventing hackers from breaking in even if they "
+                  + "steal your password.\n\nWhen you sign in, you will also type a code from your "
+                  + "phone. You need an authenticator app on it, such as Google Authenticator or "
+                  + "Microsoft Authenticator."
             color: Theme.text
             font.pixelSize: 16
         }

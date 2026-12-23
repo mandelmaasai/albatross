@@ -5,11 +5,10 @@ import QtQuick.Window
 
 // The buttons that belong to the black half circle at the bottom of the home
 // screen, in an arc over it: from left to right the volume, Settings, the
-// network, the battery and power. They cannot be moved. What can be done with
-// power peeks out from behind its button; a press on it brings them out. Each of
-// those has to be held, as the albatross is to close an app. A press on the volume
-// brings out a button that turns the sound off, and beside it plus and minus with
-// a line between them.
+// network, the battery and power. They cannot be moved. A press on power brings
+// Lock, Sign out, Restart and Shut down (PowerMenu), as Esc held does. A press on
+// the volume brings out a button that turns the sound off, and beside it plus and
+// minus with a line between them.
 FocusScope {
     id: corner
 
@@ -17,12 +16,6 @@ FocusScope {
     property point hub
     // The picture behind the home screen, seen blurred around the two buttons.
     property Image backdrop: null
-    property bool open: false
-    property int current: 0
-    // From 0, folded, to 1, open: the same movement as the small icons around
-    // an app in the ring.
-    property real spread: open ? 1 : 0
-    Behavior on spread { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
     // What is highlighted, for the name by the bird.
     readonly property string label: volume.activeFocus ? volumeLabel
             : volumeList.activeFocus
@@ -35,7 +28,7 @@ FocusScope {
             : battery.activeFocus ? (!Status.pluggedIn ? "Battery " + Status.charge + "%"
                                      : Status.battery ? "Plugged in " + Status.charge + "%"
                                                       : "Plugged in")
-            : list.activeFocus ? choices[current].name : "Power"
+            : "Power"
 
     // With the button for the keyboard on the screen among them (SearchBox), just
     // right of straight above the half circle, the others move aside for it.
@@ -55,28 +48,6 @@ FocusScope {
     readonly property point batteryAt: between(76, -132, 96, -125)
     readonly property point powerAt: between(132, -76, 140, -73)
     readonly property real ringRadius: 29
-    // While they wait behind the power button the choices are smaller, without
-    // their symbols, and this far from its middle, so that only a rim of each
-    // sticks out: enough to see that there is something behind.
-    readonly property real peek: 25
-    readonly property real waitingScale: 0.7
-    // Brought out, they are on a circle around the power button, this far out.
-    readonly property real orbit: 65
-
-    // From the top down. "turn" is where on that circle, in degrees from
-    // straight out from the half circle: a little further down than even to both
-    // sides, so that the first keeps clear of the battery.
-    readonly property var choices: [
-        { key: "logout", name: "Log out", icon: "images/power/logout.svg", turn: -56 },
-        { key: "restart", name: "Restart", icon: "images/power/restart.svg", turn: 8 },
-        { key: "shutdown", name: "Shut down", icon: "images/power/shutdown.svg", turn: 72 }
-    ]
-
-    // The place this far from the power button, in the direction of a choice.
-    function fromPower(far, turn) {
-        const angle = Math.atan2(powerAt.x - hub.x, hub.y - powerAt.y) + turn * Math.PI / 180
-        return Qt.point(powerAt.x + far * Math.sin(angle), powerAt.y - far * Math.cos(angle))
-    }
 
     // What the volume button brings out, and where, from the middle of it. Plus
     // and minus stand on the line, one at each end.
@@ -92,7 +63,7 @@ FocusScope {
     readonly property string volumeLabel: Sound.level < 0 ? "No sound"
             : Sound.silent ? "Sound is off" : "Volume " + Sound.level + "%"
 
-    signal chosen(string key)
+    signal powerWanted()
     signal settingsWanted()
     signal networkWanted()
     // The keyboard is to go back to the icons.
@@ -107,7 +78,6 @@ FocusScope {
     }
 
     function toggleVolume() {
-        open = false
         volumeOpen = !volumeOpen
         if (volumeOpen)
             Sound.look()
@@ -172,32 +142,18 @@ FocusScope {
         return false
     }
 
-    function toggle() {
+    function openPower() {
         volumeOpen = false
-        open = !open
-        current = 0
-        // Under a resting pointer the button keeps its highlight, so that only
-        // one thing has one.
-        if (open && !button.pointedAt)
-            pick(0)
-        else
-            button.forceActiveFocus()
-    }
-
-    function choose(key) {
-        // The choice is about to go away, and must not take the keyboard with it.
-        button.forceActiveFocus()
-        open = false
-        chosen(key)
+        powerWanted()
     }
 
     function openSettings() {
-        open = false
+        volumeOpen = false
         settingsWanted()
     }
 
     function openNetwork() {
-        open = false
+        volumeOpen = false
         networkWanted()
     }
 
@@ -206,7 +162,6 @@ FocusScope {
     function walk(direction) {
         const arc = [volume, settings, network, battery, button]
         const next = arc[arc.findIndex(item => item.activeFocus) + direction]
-        open = false
         volumeOpen = false
         if (next)
             next.forceActiveFocus()
@@ -214,67 +169,30 @@ FocusScope {
             handedBack()
     }
 
-    // Goes to one of the choices.
-    function pick(index) {
-        current = index
-        // qmllint disable missing-property
-        choiceItems.itemAt(index).take()
-        // qmllint enable missing-property
-    }
-
     onActiveFocusChanged: {
-        if (!activeFocus) {
-            open = false
+        if (!activeFocus)
             volumeOpen = false
-        }
     }
 
     // Nothing here lets a key through to the icons behind.
     Keys.onPressed: event => {
-        const last = corner.choices.length - 1
-        const onList = list.activeFocus
         if (volumeOpen && (volume.activeFocus || volumeList.activeFocus) && volumeKey(event.key)) {
             event.accepted = true
             return
         }
         switch (event.key) {
         case Qt.Key_Escape:
-            if (open)
-                toggle()
-            else
-                handedBack()
+            handedBack()
             break
         // The arc runs from the volume over to the right to power, and the ring
         // lies beyond both its ends.
         case Qt.Key_Up:
-            if (onList)
-                pick(Math.max(0, current - 1))
-            else if (open)
-                pick(0)
-            else
-                walk(-1)
+        case Qt.Key_Left:
+            walk(-1)
             break
         case Qt.Key_Down:
-            if (onList)
-                pick(Math.min(last, current + 1))
-            else if (open)
-                pick(last)
-            else
-                walk(1)
-            break
-        case Qt.Key_Left:
-            if (onList)
-                button.forceActiveFocus()
-            else if (open)
-                toggle()
-            else
-                walk(-1)
-            break
         case Qt.Key_Right:
-            if (open && !onList)
-                pick(1)
-            else if (!open)
-                walk(1)
+            walk(1)
             break
         case Qt.Key_Tab:
             walk(1)
@@ -287,83 +205,13 @@ FocusScope {
         event.accepted = true
     }
 
-    // A click beside the choices folds them.
+    // A click beside what the volume button brought out folds it.
     MouseArea {
         anchors.fill: parent
-        enabled: corner.open || corner.volumeOpen
+        enabled: corner.volumeOpen
         onClicked: {
-            corner.open = false
             corner.volumeOpen = false
             corner.handedBack()
-        }
-    }
-
-    FocusScope {
-        id: list
-
-        Repeater {
-            id: choiceItems
-
-            model: corner.choices
-
-            delegate: Glass {
-                id: choice
-
-                required property var modelData
-                required property int index
-                readonly property bool selected: holder.activeFocus
-                objectName: "power-" + modelData.key
-                enabled: corner.open
-                scale: selected ? 1.18 : corner.waitingScale + (1 - corner.waitingScale) * corner.spread
-                picture: corner.backdrop
-                center: corner.fromPower(corner.orbit, modelData.turn)
-                radius: 23
-                highlighted: selected && !holder.closing
-
-                function take() {
-                    holder.forceActiveFocus()
-                }
-
-                readonly property point waiting: corner.fromPower(corner.peek, modelData.turn)
-
-                // It comes out from behind the power button. Moved this way, the
-                // glass is not worked out anew for every frame.
-                transform: Translate {
-                    x: (1 - corner.spread) * (choice.waiting.x - choice.center.x)
-                    y: (1 - corner.spread) * (choice.waiting.y - choice.center.y)
-                }
-
-                Behavior on scale { NumberAnimation { duration: 90 } }
-
-                HomeButton {
-                    id: holder
-
-                    objectName: "hold-" + choice.modelData.key
-                    // The symbol comes as the choice comes out.
-                    opacity: corner.spread
-                    anchors.centerIn: parent
-                    // Its circle then closes along the rim of the glass.
-                    width: 2 * choice.radius + 8
-                    height: width
-                    activeFocusOnTab: false
-                    bare: true
-                    escapeHolds: false
-                    spaceHolds: false
-                    picture: choice.modelData.icon
-                    pictureSize: Qt.size(23, 23)
-                    // Not while they move: that is not the pointer moving.
-                    onPointedAtChanged: {
-                        if (pointedAt && corner.spread === 1)
-                            corner.pick(choice.index)
-                    }
-                    // Also a finger, and a pointer that was already there.
-                    onClosingChanged: {
-                        if (closing)
-                            corner.pick(choice.index)
-                    }
-                    onClicked: corner.choose(choice.modelData.key)
-                }
-            }
         }
     }
 
@@ -411,8 +259,7 @@ FocusScope {
                     volumeRound.forceActiveFocus()
                 }
 
-                // They come out from behind the button, as those of the power
-                // button do.
+                // They come out from behind the button.
                 transform: Translate {
                     x: (corner.volumeSpread - 1) * volumeChoice.modelData.at.x
                     y: (corner.volumeSpread - 1) * volumeChoice.modelData.at.y
@@ -612,9 +459,7 @@ FocusScope {
 
         objectName: "powerButton"
         center: corner.powerAt
-        // What sticks out from behind it belongs to it.
-        reach: corner.open ? 0 : corner.peek - 14
-        onUsed: corner.toggle()
+        onUsed: corner.openPower()
 
         Image {
             anchors.centerIn: parent

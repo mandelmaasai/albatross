@@ -60,7 +60,7 @@ Sheet {
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(sheet.panelWidth, sheet.width - 32) - 2 * 24 - 88 - 16
             wrapMode: Text.Wrap
-            text: "Choose a colour and a picture, or use a picture of your own from Diggy. "
+            text: "Choose a colour and a picture, or use a picture of your own from your files. "
                   + "It is shown when you log in."
             color: Theme.muted
             font.pixelSize: 15

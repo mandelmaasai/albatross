@@ -85,7 +85,7 @@ When a program from Flathub asks to open or save a file, Albatross shows its own
 
 ### Show in folder
 
-When another program, such as Firefox, asks to show a file in its folder, Albatross opens Diggy there. The program asks on the computer's own message bus (as `org.freedesktop.FileManager1`); nothing is connected to.
+When another program, such as Firefox, asks to show a file in its folder, Albatross opens Files and folders there. The program asks on the computer's own message bus (as `org.freedesktop.FileManager1`); nothing is connected to.
 
 ### Albatross's own views
 
@@ -97,7 +97,7 @@ These speak directly with the company's servers, always encrypted, and fetch no 
 | iCloud Mail | imap.mail.me.com, smtp.mail.me.com (Apple) | The same (imap.mail.me.com for new mail) |
 | Yahoo Mail | imap.mail.yahoo.com, smtp.mail.yahoo.com | The same (imap.mail.yahoo.com for new mail) |
 | Outlook | graph.microsoft.com, login.microsoftonline.com, and outlook.office.com for a file of 3 MB or more that is sent with a mail (to the address Microsoft gives for it) | The same (graph.microsoft.com for new mail) |
-| OneDrive | graph.microsoft.com, login.microsoftonline.com, and the download address Microsoft gives for a file | While Diggy shows it, and until a changed file has been sent |
+| OneDrive | graph.microsoft.com, login.microsoftonline.com, and the download address Microsoft gives for a file | While Files and folders shows it, and until a changed file has been sent |
 | Google Drive | www.googleapis.com, oauth2.googleapis.com | The same |
 | Dropbox | api.dropboxapi.com, content.dropboxapi.com | The same |
 
@@ -109,7 +109,7 @@ Looking for new mail only lists the newest mail in the inbox and the starred or 
 
 Mail is shown as text only. Pictures and other things that a mail points to are never fetched.
 
-A file from a cloud drive that is attached to a mail is fetched from the drive when it is chosen, as when it is opened in Diggy.
+A file from a cloud drive that is attached to a mail is fetched from the drive when it is chosen, as when it is opened in Files and folders.
 
 ### WhatsApp's view of its own
 

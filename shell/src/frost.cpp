@@ -60,6 +60,22 @@ void Frost::setMask(const QUrl &mask)
     polish();
 }
 
+void Frost::setImage(const QImage &image)
+{
+    m_image = image;
+    emit imageChanged();
+    polish();
+}
+
+void Frost::setRound(bool round)
+{
+    if (m_round == round)
+        return;
+    m_round = round;
+    emit roundChanged();
+    update();
+}
+
 void Frost::setBackdrop(QQuickItem *backdrop)
 {
     if (m_backdrop == backdrop)
@@ -124,14 +140,14 @@ void Frost::updatePolish()
     if (textureSize() != texture)
         setTextureSize(texture);
     update();
-    if (m_source.isEmpty() || !m_backdrop || width() < 1 || height() < 1
+    if ((m_source.isEmpty() && m_image.isNull()) || !m_backdrop || width() < 1 || height() < 1
             || m_backdrop->width() < 1 || m_backdrop->height() < 1)
         return;
 
-    QImageReader reader(QQmlFile::urlToLocalFileOrQrc(m_source));
+    QImageReader reader(m_image.isNull() ? QQmlFile::urlToLocalFileOrQrc(m_source) : QString());
     // The drawn backgrounds are made at the size of the home screen, and for a
     // window to see through, as fine as the screen.
-    if (reader.format() == "svg") {
+    if (m_image.isNull() && reader.format() == "svg") {
         qreal wanted = 1;
         if (!m_mask.isEmpty() && m_backdrop && window()) {
             wanted = qMax(1.0, qMax(m_backdrop->width() / 1280, m_backdrop->height() / 720)
@@ -139,7 +155,8 @@ void Frost::updatePolish()
         }
         reader.setScaledSize(QSize(qCeil(1280 * wanted), qCeil(720 * wanted)));
     }
-    const QImage picture = reader.read().convertToFormat(QImage::Format_RGB32);
+    const QImage picture = (m_image.isNull() ? reader.read() : m_image)
+                                   .convertToFormat(QImage::Format_RGB32);
     if (picture.isNull())
         return;
 
@@ -202,8 +219,12 @@ void Frost::paint(QPainter *painter)
         painter->drawImage(QRectF(0, 0, width(), height()), m_blurred);
         return;
     }
-    painter->setRenderHint(QPainter::Antialiasing);
     painter->setRenderHint(QPainter::SmoothPixmapTransform);
+    if (!m_round) {
+        painter->drawImage(QRectF(0, 0, width(), height()), m_blurred);
+        return;
+    }
+    painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
     painter->setBrush(QBrush(m_blurred));
     painter->drawEllipse(QRectF(0, 0, width(), height()));

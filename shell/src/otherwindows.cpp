@@ -78,6 +78,50 @@ QVariantList OtherWindows::list() const
     return result;
 }
 
+void OtherWindows::setLocked(bool locked)
+{
+    if (m_locked == locked)
+        return;
+    m_locked = locked;
+    emit lockedChanged();
+}
+
+bool OtherWindows::canCover()
+{
+#ifdef ALBATROSS_WAYLAND
+    return QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
+#else
+    return false;
+#endif
+}
+
+void OtherWindows::placeCover(QQuickWindow *cover, bool takesKeys)
+{
+#ifdef ALBATROSS_WAYLAND
+    if (!cover || !canCover())
+        return;
+    LayerShellQt::Window *layer = LayerShellQt::Window::get(cover);
+    LayerShellQt::Window::Anchors edges{LayerShellQt::Window::AnchorTop};
+    edges.setFlag(LayerShellQt::Window::AnchorBottom);
+    edges.setFlag(LayerShellQt::Window::AnchorLeft);
+    edges.setFlag(LayerShellQt::Window::AnchorRight);
+    layer->setScope(QStringLiteral("albatross-lock"));
+    // Above everything, also the strip, the notices and programs that fill the screen.
+    layer->setLayer(LayerShellQt::Window::LayerOverlay);
+    layer->setAnchors(edges);
+    // The whole screen, not only what the strip leaves.
+    layer->setExclusiveZone(-1);
+    // The window manager then gives the keys to no other window, also not one
+    // that opens or is brought forward while the screen is locked.
+    layer->setKeyboardInteractivity(takesKeys
+                                            ? LayerShellQt::Window::KeyboardInteractivityExclusive
+                                            : LayerShellQt::Window::KeyboardInteractivityNone);
+#else
+    Q_UNUSED(cover)
+    Q_UNUSED(takesKeys)
+#endif
+}
+
 void OtherWindows::placeStrip(QQuickWindow *strip)
 {
 #ifdef ALBATROSS_WAYLAND

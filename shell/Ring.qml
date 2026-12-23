@@ -43,7 +43,10 @@ Item {
 
     // Where icons have been moved to, by name.
     readonly property var places: read(Prefs.iconPlaces)
-    readonly property bool arranged: apps.some(app => places[app.name] !== undefined)
+    // In two rows instead of the circle (Settings, Appearance). The arrows then go
+    // to the nearest icon, as when icons have been moved.
+    readonly property bool rows: Prefs.iconLayout === "rows"
+    readonly property bool arranged: rows || apps.some(app => places[app.name] !== undefined)
     // The icon that is being moved, or -1, and where it is now.
     property int moved: -1
     property point movedTo
@@ -64,8 +67,7 @@ Item {
         }
     }
 
-    // An app with recent documents, and On Deck, first show them in small icons
-    // around itself. The other apps move aside along the ring to make room.
+    // An app with recent documents first shows them in small icons around itself. The other apps move aside along the ring to make room.
     property bool fanOpen: false
     property int fanIndex: -1
     property var fanItems: []
@@ -117,7 +119,6 @@ Item {
     signal activated(var app)
     signal recentRequested(int index)
     // One of the things on deck was chosen among the small icons.
-    signal deckPicked(var item)
 
     // An icon was put on another. The one put down is not moved.
     signal mergeRequested(var dragged, var target)
@@ -179,6 +180,8 @@ Item {
         // Nor may an icon that was put somewhere else come to lie under them.
         if (own)
             return allowed(Qt.point(own[0], own[1]))
+        if (rows)
+            return rowPosition(i)
         const first = Math.PI / apps.length
         let angle = first + 2 * Math.PI * i / apps.length
         // The others make room along the ring, unless they have been arranged.
@@ -191,6 +194,17 @@ Item {
         }
         return Qt.point(centerX + radiusX * Math.sin(angle),
                         centerY - radiusY * Math.cos(angle))
+    }
+
+    // Two rows across the middle, the first one the longer, each centred.
+    function rowPosition(i) {
+        const first = Math.ceil(apps.length / 2)
+        const second = i >= first
+        const count = second ? apps.length - first : first
+        const column = second ? i - first : i
+        const gap = Math.min(118, (width - 160) / Math.max(1, first))
+        return Qt.point(centerX + (column - (count - 1) / 2) * gap,
+                        centerY + (second ? 64 : -64))
     }
 
     // The position of small icon number i. The first one is up to the right. An
@@ -225,11 +239,9 @@ Item {
         fanOpen = true
     }
 
-    // The first small icon is for a new document, or for all of On Deck.
+    // The first small icon is for a new document.
     function openFan(index, entries) {
-        const first = apps[index].view === "ondeck"
-                ? { name: "All", all: true } : { name: "New", path: "" }
-        fanItems = [first].concat(entries)
+        fanItems = [{ name: "New", path: "" }].concat(entries)
         fanIndex = index
         fanCurrent = 0
         fanOpen = true
@@ -279,13 +291,9 @@ Item {
             activated(entry.app)
             return
         }
-        const app = entry.all ? apps[fanIndex]
-                              : Object.assign({}, apps[fanIndex], { document: entry.path })
+        const app = Object.assign({}, apps[fanIndex], { document: entry.path })
         closeFan()
-        if (entry.item)
-            deckPicked(entry.item)
-        else
-            activated(app)
+        activated(app)
     }
 
     function wrap(i) {
@@ -405,7 +413,7 @@ Item {
             return
         if (apps[currentIndex].members)
             openGroup(currentIndex)
-        else if (apps[currentIndex].recent || (apps[currentIndex].view === "ondeck" && onDeck > 0))
+        else if (apps[currentIndex].recent)
             recentRequested(currentIndex)
         else
             activated(apps[currentIndex])
@@ -464,7 +472,6 @@ Item {
         text: ring.elsewhere !== "" ? ring.elsewhere
               : ring.fanCurrent >= 0
               ? (ring.fanItems[ring.fanCurrent].path === "" ? ring.apps[ring.fanIndex].newLabel
-                 : ring.fanItems[ring.fanCurrent].all ? "All of On Deck"
                  : ring.fanItems[ring.fanCurrent].name)
               : Jobs.label(ring.apps[ring.currentIndex]) || (ring.apps[ring.currentIndex]?.name ?? "")
     }
@@ -741,7 +748,6 @@ Item {
 
             readonly property bool selected: index === ring.fanCurrent
             readonly property bool isNew: modelData.path === ""
-            readonly property bool isAll: modelData.all === true
             readonly property point place: ring.fanIndex >= 0 ? ring.fanPosition(index)
                                                              : Qt.point(0, 0)
 
@@ -749,7 +755,7 @@ Item {
             readonly property bool tinted: modelData.glyph !== undefined
 
             objectName: modelData.app ? "member-" + modelData.name
-                        : isEdit ? "fan-edit" : isNew ? "fan-new" : isAll ? "fan-all"
+                        : isEdit ? "fan-edit" : isNew ? "fan-new"
                         : "fan-" + (index - 1)
             x: place.x - width / 2
             y: place.y - height / 2
@@ -759,9 +765,7 @@ Item {
             visible: ring.spread > 0
             enabled: ring.fanOpen
             opacity: ring.spread
-            // The button for all of On Deck is dark, so that it is not mistaken for one of
-            // the things, which are light.
-            color: tinted ? modelData.tint : isAll ? Theme.button : selected ? Theme.panel : "#e6f5f5f4"
+            color: tinted ? modelData.tint : selected ? Theme.panel : "#e6f5f5f4"
             border.color: selected ? Theme.focus : Theme.edge
             border.width: selected ? 4 : 1
             scale: selected ? 1.18 : 1
@@ -785,14 +789,6 @@ Item {
             }
             Text {
                 anchors.centerIn: parent
-                visible: small.isAll
-                text: "All"
-                color: "white"
-                font.pixelSize: 22
-                font.bold: true
-            }
-            Text {
-                anchors.centerIn: parent
                 visible: small.isEdit
                 text: "✎"
                 color: Theme.label
@@ -808,21 +804,15 @@ Item {
                 fillMode: Image.PreserveAspectFit
             }
             Image {
-                readonly property bool thumbnail: small.modelData.thumbnail === true
-
                 anchors.centerIn: parent
-                visible: !small.isNew && !small.isEdit && !small.isAll && !small.tinted
+                visible: !small.isNew && !small.isEdit && !small.tinted
                 source: small.modelData.icon ? small.modelData.icon
                         : ring.fanIndex >= 0 && ring.apps[ring.fanIndex].fileIcon
                           ? "images/apps/" + ring.apps[ring.fanIndex].fileIcon : ""
-                sourceSize: thumbnail ? Qt.size(96 * Pixels.stage, 96 * Pixels.stage)
-                                      : Qt.size(48 * Pixels.stage, 48 * Pixels.stage)
-                // A picture of one's own fills a square inside the circle; an icon is
-                // shown whole.
-                width: thumbnail ? 40 : 48
+                sourceSize: Qt.size(48 * Pixels.stage, 48 * Pixels.stage)
+                width: 48
                 height: width
-                fillMode: thumbnail ? Image.PreserveAspectCrop : Image.PreserveAspectFit
-                asynchronous: thumbnail
+                fillMode: Image.PreserveAspectFit
             }
             Text {
                 anchors.top: parent.bottom
@@ -830,8 +820,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(implicitWidth, 104)
                 // The end of a file name tells what it is.
-                elide: small.modelData.item && small.modelData.item.kind !== "file"
-                       ? Text.ElideRight : Text.ElideMiddle
+                elide: Text.ElideMiddle
                 text: small.modelData.name
                 textFormat: Text.PlainText
                 color: "white"

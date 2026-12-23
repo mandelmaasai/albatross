@@ -35,6 +35,8 @@
 //   profiles confirm    the password of the one who ran sudo; succeeds unless that
 //                       profile is restricted. Asked before an update (update) and
 //                       before an app from Debian (packages)
+//   profiles unlock     the password of the one who ran sudo; succeeds if it is
+//                       right, also for a restricted profile. Opens the locked screen
 //
 // The code from the phone at sign-in (totp.h), for the one who ran sudo. PAM
 // asks for it (libpam-google-authenticator, see distro/package/postinst) when
@@ -1037,7 +1039,7 @@ int main(int argc, char *argv[])
     }
     if (argc != 2)
         return fail("Use: profiles list, create, role, remove, password, avatar, confirm, "
-                    "encrypt, at-login, lock, reset, code-start, code-on or code-off.");
+                    "unlock, encrypt, at-login, lock, reset, code-start, code-on or code-off.");
     if (command == "list") {
         for (const Profile &profile : profiles())
             std::printf("%s\t%s\t%s\t%s\t%s\t%s\n", profile.user.c_str(), profile.name.c_str(),
@@ -1048,14 +1050,18 @@ int main(int argc, char *argv[])
     if (command != "create" && command != "password" && command != "confirm" && command != "avatar"
         && command != "role" && command != "remove" && command != "code-start"
         && command != "code-on" && command != "code-off" && command != "encrypt"
-        && command != "at-login" && command != "reset") {
+        && command != "at-login" && command != "reset" && command != "unlock") {
         return fail("Use: profiles list, create, role, remove, password, avatar, confirm, "
-                    "encrypt, at-login, lock, reset, code-start, code-on or code-off.");
+                    "unlock, encrypt, at-login, lock, reset, code-start, code-on or code-off.");
     }
     if (geteuid() != 0)
         return fail("This has to be run as administrator.");
     if (command == "confirm")
         return confirm();
+    // Only one's own password, and only whether it is right: ownWithPassword()
+    // waits a moment after a wrong one, which slows down guessing.
+    if (command == "unlock")
+        return ownWithPassword().empty() ? 1 : 0;
     if (command == "avatar")
         return changeAvatar();
     if (command == "role")

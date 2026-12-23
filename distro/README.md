@@ -1,6 +1,6 @@
 # distro
 
-Package lists, defaults and configuration for live-build. No ISO can be built yet.
+Package lists, defaults and configuration for live-build, which makes the ISO: Albatross on a USB stick (see below). It cannot install itself yet.
 
 `package/` holds what makes Debian into Albatross: the login screen at start, no boot menu, and what Albatross may do as administrator. It all goes into one package, `albatross_<version>_<architecture>.deb`, together with the programs.
 
@@ -42,6 +42,42 @@ Without `git`, copy from the Mac instead: `rsync -az --exclude build --exclude .
 - **Only try it, without installing:** `distro/vm/setup.sh`, then `labwc -s "$PWD/build/albatross"`, with `WLR_RENDERER=pixman QT_QUICK_BACKEND=software` in front.
 
 **Tried:** `install.sh` in its first form, and logging in. **Not tried:** the package. Note here what does not work.
+
+## Making an ISO
+
+The ISO is built in the Debian virtual machine above, not on GitHub, with `distro/iso/build.sh`. It starts Albatross from a USB stick, or in a virtual machine, without touching the computer's disk. Nothing there is kept after a restart.
+
+In the virtual machine, after `distro/vm/sync.sh` on the Mac:
+
+```bash
+cd ~/albatross
+distro/iso/build.sh arm64    # for a new virtual machine on the Mac, Albatross from the code here
+distro/iso/build.sh amd64    # for an x86 computer, the latest version under Releases
+```
+
+- It needs about 6 GB free. The ISO ends up in `~/albatross-iso`, with what went wrong in `~/albatross-iso/work-ARCH/build.log`.
+- **arm64** takes about half an hour the first time. **amd64** is made through emulation (qemu), as the virtual machine is ARM, and takes an hour or more. Downloaded packages are kept, so the next time is faster.
+- Albatross for amd64 cannot be built from the code on ARM, so it is the latest version under Releases, checked against the signature as an update is. Another package: `distro/iso/build.sh amd64 FILE.deb`.
+- What goes in: `config/package-lists` (with firmware for Wi-Fi and graphics on x86), `config/includes.chroot`, `config/hooks/live`, and the package of Albatross.
+
+**Started from the ISO**, the profile **Guest** is logged in at once. It is the owner, and its password is `live` (`config/includes.chroot/etc/live/config.conf.d/albatross.conf`). Whether to draw without a graphics card is decided as it starts, as in a virtual machine.
+
+**Fetch it to the Mac:** `scp USER@ADDRESS:albatross-iso/albatross-0.8-amd64.iso ~/Downloads/`
+
+**Try it in UTM:** **Create a New Virtual Machine, Virtualize, Linux**, choose the arm64 ISO under **Boot ISO Image**, give it **2048 MB** of memory, and a small disk, which is not used.
+
+**Put it on a USB stick**, on the Mac. Everything on the stick is lost.
+
+```bash
+diskutil list external          # find the stick: /dev/diskN, and check its size
+diskutil unmountDisk /dev/diskN
+sudo dd if=~/Downloads/albatross-0.8-amd64.iso of=/dev/rdiskN bs=4m status=progress
+diskutil eject /dev/diskN
+```
+
+Then start the computer from the stick: usually a key just after it is turned on (F12, F9, F11 or Esc) brings up a list of what it can start from. If the computer refuses, turn off Secure Boot in its settings.
+
+**Tried** (2026-12-22): the arm64 ISO starts in UTM, after Live system in the boot menu, into Albatross as Guest. **Not tried:** the amd64 ISO, on a USB stick and on a real computer. Note here what does not work.
 
 ## The browser
 

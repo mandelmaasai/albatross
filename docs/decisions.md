@@ -11,7 +11,7 @@ These are the starting point and may be reconsidered if measurements or tests sp
 | labwc (Wayland) for window management | Light and ready-made |
 | Qt 6 / QML for the interface | Good for touch and animation, can be developed on macOS |
 | SDL for gamepads | Qt 6 has no gamepad support of its own |
-| live-build in GitHub Actions | An x86 ISO can be built without owning a Linux computer |
+| live-build, for the ISO | Debian's own way to make a system that starts from a USB stick |
 
 ## 2026-12-12: Browser
 
@@ -479,7 +479,7 @@ What is typed in the box is then sent to DuckDuckGo, also the name of one's own 
 |---|---|
 | Under **Settings, Search** one can choose **DuckDuckGo** or **Google** for the suggestions, and a chosen one opens in the browser with the same. DuckDuckGo from the start. The page says that Google can collect data | The developer's wish. Nothing goes to Google unless it is chosen |
 | The **Log out** button is gone from **Settings, Profile**. One logs out with the power button on the home screen | The developer's choice: one place is enough |
-| The Profile page has two blocks, **Your profile** and **Profiles on this computer**, each on a card with a picture and a heading (`SettingsBlock.qml`) | As the system card in Moleant Discover: what is one's own and what is about everybody is told apart |
+| The Profile page has two blocks, **Your profile** (since 2026-12-22 **Signed in as <name>**, see below) and **Profiles on this computer**, each on a card with a picture and a heading (`SettingsBlock.qml`) | As the system card in Moleant Discover: what is one's own and what is about everybody is told apart |
 | The picture of the one who is logged in stands for **Profile** in the list to the left | One sees at once whose settings these are |
 | Without a graphics card the film at login is not loaded, and the background is there at once. Where it is played, the white behind it comes only with its first picture | Qt's software drawing, used in virtual machines, shows no video: the screen was white for as long as the film lasted |
 
@@ -818,16 +818,23 @@ Not tried with the real Steam, which needs an x86 computer. To try there: that i
 
 **Not tried on Linux:** that the clocks of Albatross (Tick Tock, the date by the bird) follow a new zone without a restart, and the polkit rule. Built and tested on the Mac with a program in place of `timedatectl`.
 
-## 2026-12-22: Installing from a USB stick (not built)
+## 2026-12-22: Installing from a USB stick (the ISO made, the installation not built)
 
 | Decision | Reason |
 |---|---|
-| Albatross will be made into an ISO with live-build in GitHub Actions, from the same package as today. Started from a USB stick, it runs as it is, without touching the computer, and has **Install** | The developer's choice of the three ways looked at (Debian's installer with its answers given in advance, Calamares, or one of Albatross's own) |
+| Albatross will be made into an ISO with live-build, from the same package as today. Started from a USB stick, it runs as it is, without touching the computer, and has **Install** | The developer's choice of the three ways looked at (Debian's installer with its answers given in advance, Calamares, or one of Albatross's own) |
 | The installation is Albatross's own, in QML, with a short script as administrator that does the work: the whole disk is used, and the stick's system is copied to it | The same look and the same ways of steering as the rest. One choice of disk, no partitions to choose and no other system beside it, which is where the other ways are hard |
 | The installation is gone through only by pressing: clear choices and large buttons, so that it works with touch alone. **There is nothing to write until the installation is done**: the name and password of the first profile are given on the sign-in screen afterwards, as today | Somebody with only a touch screen must be able to install. The sign-in screen already makes the first profile, which becomes the owner |
 | Time zone and keyboard are chosen with the same windows as in Settings | They are made for pressing only |
 | Wi-Fi is asked for during the installation, with **Later** beside it. Its password is the one thing that is written before the installation is done, with the keyboard on the screen | The developer's wish. Nothing in the installation needs the internet, so it can always be put off |
 | Encryption is not chosen during the installation, but afterwards in Settings | The developer's choice (2026-12-22). See below |
+| The ISO is built in the Debian virtual machine on the Mac (`distro/iso/build.sh`), not in GitHub Actions. The x86 ISO is made there through emulation (qemu), with the latest released Albatross for x86, checked against its signature as an update is. An arm64 ISO, with Albatross from the code at hand, is for trying it in UTM | The developer's choice (2026-12-22): to try again and again without waiting for GitHub. Albatross itself cannot be built for x86 on ARM in reasonable time, but it is built on GitHub for every version already |
+| Started from the stick, the profile **Guest** (password `live`, made by live-config) is logged in at once, by greetd, and is the owner | There is nobody to ask for a name before the installation, and the sign-in screen should not stand in the way of trying it |
+| The ISO has firmware for Wi-Fi (Intel, Realtek, Atheros, Broadcom) and AMD graphics, and the processors' microcode, from Debian's `non-free-firmware`, on x86 only. Not all of Debian's firmware | Old laptops often need it for Wi-Fi, and Debian's own images have it. All of it would be many hundred MB. What it costs on the disk is to be measured |
+| The ISO is packed with zstd, not xz | Faster to make and to start; somewhat larger. To be measured |
+| Without a graphics card is decided as the stick starts, not when the ISO is made | The package decides it when it is installed, and in the ISO that would be the machine that built it |
+
+**Tried** in UTM (2026-12-22): the arm64 ISO starts into Albatross as Guest. **Not tried:** the amd64 ISO, and a real computer.
 
 ## 2026-12-22: Updates from Debian, and Firefox
 
@@ -875,4 +882,52 @@ The developer's wish: **both** the whole disk and each profile, turned on afterw
 
 **The whole disk** is shown under Diggy, Storage, with what it means and a password for the disk, but the last button cannot be pressed: it needs a /boot of its own, which the coming installer makes.
 
+
+
+## 2026-12-22: Settings, Profile, Search and About made over
+
+| Decision | Reason |
+|---|---|
+| **Privacy** is no longer a topic of its own, but the last block of **About**, under This computer and Updates: that nothing is sent, and what connects to the internet | The developer's wish: one page less, and what the computer is and does is in one place |
+| Profile begins with **Signed in as <name>**: a large picture with a small camera button on it that changes it, and beside it rows of two columns: Name, Role and Password (**Change**). Under **Security improvements** come MFA (**Set up**) and Profile encryption (**Set up**) while they are off. Turned on, each moves up among the rows above; MFA then has **Remove**, and encryption nothing to press, as it cannot be undone. **Off** is red and **On** green, also in the list of the other profiles. What can be pressed there is a link (`LinkButton.qml`), not a button, with a ring for the keyboard and a finger's room around it | The developer's design (2026-12-22, links and colours after trying it): one's own profile in one block, and what would make it safer is plain to see until it is done |
+| The text about what MFA is, is in the window that Set up opens, not on the page | The page stays short; the text is read when it is chosen |
+| Set up for encryption opens the profile's window with the box **not** ticked, and its button reads **Turn on**, which can be pressed only when the box is ticked. Then the password is asked for | The developer's wish after trying it: encrypting is a choice that is made actively, and Save said nothing of what happens |
+| **Profiles on this computer** is only for an owner, and lists the others, not oneself | One's own is in the block above. Only an owner can change the others |
+| Search has a picture like Notices: a word is typed in the search box over the background, and what is found comes under it, on the computer and on the internet. The switch reads **Add internet search to desktop search** | The developer's wish. Drawn in QML, so that it is sharp at any size, and moving only while the page is shown: a few letters and one list every seven seconds |
+
+## 2026-12-23: Files and folders, Squid and On Deck
+
+| Decision | Reason |
+|---|---|
+| **Diggy** is called **Files and folders** everywhere in the interface: on the home screen, in its window, in Settings and in what is written about it. The code and these notes may still say Diggy. What was saved under the old name (groups, a picture, a place on the home screen) moves along at start | The developer's wish: the name says what it is |
+| New pictures for Files and folders (a wooden folder with the bird) and Squid (the squid with a speech bubble), drawn by the developer, as PNG of 256 × 256 pixels, cut round with a clear edge (`images/apps/folders.png`, `images/apps/squid.png`) | About 90 and 60 KB on the disk, and 256 KB each in memory once shown: too little to measure against the goals. Big enough to stay sharp on the home screen also at twice the size |
+| Settings, Squid begins with **Albatross Squid**: its picture over the aurora and "The squid keeps all your conversations in one place." The chats have a block of their own under it | The developer's wish: Squid made fresher, like Notices and Search |
+| What is put on deck is told in a notice ("… is on deck."), also a mail that is starred or flagged, here or elsewhere; several at once as a number. It cannot be turned off, and is not shown to one who is looking at On Deck. Pressing it opens On Deck | The developer's wish: it is good to know, and a mail flagged on the phone otherwise comes on deck unseen |
+| Pressing On Deck on the home screen opens it at once. The small icons with the latest on deck, and **All**, are gone | The developer's wish: one press less |
+
+## 2026-12-23: Appearance, the time zone, and a gear in Squid and Files and folders
+
+| Decision | Reason |
+|---|---|
+| The backgrounds are chosen in **boxes with a picture and a name**: the four that come with Albatross and a fifth for one's own. The fifth is empty with a camera until a picture has been chosen; pressed then, it looks for one in the files. Afterwards it shows the picture, and "Choose another picture…" is under the boxes | The developer's wish: one sees what one chooses. The pictures are drawn at the size of the box, once, so they cost little memory |
+| **Arrange icons** (was Home screen): a small picture of the home screen and two choices, **Circle** and **Two rows**. Nothing changes until **Save**, which can only be pressed when something is different; it puts the icons in the chosen way, also those moved by hand, and says so in a notice | The developer's wish. Saving first lets one look at the small picture before the home screen changes |
+| In two rows the icons lie in two centred rows across the middle of the screen, the upper one the longer. The arrows then go to the nearest icon, as when icons have been moved by hand | Two rows of straight lines are easier to read than a ring for some; the arrows should go where the eye goes |
+| The time zone window shows the parts of the world as **boxes with maps**, three in a row, still with their names (Europe and so on), and a **flag** before each country | The developer's wish. The maps are drawn from Natural Earth (public domain), simple and only the land, 16–36 KB each as SVG. The flags are letters that the colour emoji font, which is installed already, draws: nothing new to carry. The window is a little taller (720 pixels), so that the list still shows several places |
+| In **Squid** and **Files and folders** a gear in the top right corner goes to Settings, where chats and cloud drives are added and removed, as in Emails. The "+" and its list in the apps are gone | The developer's wish: one place for accounts, and the same in every app |
+| **Unlink** for WhatsApp is no longer in Squid but in Settings, Squid, under the chats: "WhatsApp is linked to this computer. Unlink", asked about first. It shows while WhatsApp runs, which it does once Squid has been opened | The developer's wish: Squid is for the chats. It is still reachable, and still asked about, as it removes the messages kept here |
+| When the keyboard on the screen comes up for writing in Squid, Squid is pressed together above it, and the keyboard stays at the foot of the screen. Elsewhere a field low down still sends the keyboard to the top | The writing is at the foot of Squid: with the keyboard at the top the chat itself was hidden |
+
+## 2026-12-23: Lock, and the band with Lock, Sign out, Restart and Shut down
+
+| Decision | Reason |
+|---|---|
+| Esc held on the home screen (0.8 seconds, while a circle closes around the bird) brings a band with **Lock**, **Sign out**, **Restart** and **Shut down**, in two rows, with the picture and name of the one logged in in a large circle to the left. The power button brings the same band. It looks like the list of open apps, over the home screen blurred | The developer's sketch. The same hold as everywhere else, and one place for all four |
+| The small circles behind the power button are gone (replaces the decision of 2026-12-19). In the band a press is enough: holding to get there is what keeps them from being pressed by mistake. **Lock** has the highlight, so Esc held and then Enter locks | The developer's choice |
+| "Sign out", not "Log out", in the band | The developer's sketch |
+| The blur is a picture of the window 320 dots wide, blurred once in `Frost` (made smaller, then averaged), as the glass by the half circle. Not a graphics effect | It costs a moment when the band opens and nothing after, also without a graphics card. Made large without blurring first it showed squares |
+| Installed on Linux, the lock is a window of its own on each screen, over every other window, panel and notice (the layer shell's top layer, "overlay"), that takes every key (exclusive keyboard). labwc then gives the keys to no other window, also not to one that opens or is brought forward meanwhile. Should Albatross stop, the session ends with it (labwc is started with `-S`), so nothing is left open | Bringing Albatross's own window in front could be undone with Alt+Tab or by a program opening a window. `ext-session-lock` would be the protocol made for it, but Qt has no part for it, and this needs nothing new |
+| While locked, no notice and no keyboard on the screen shows over the lock, and Esc held does not close the program behind it | A notice can tell what a message says |
+| The password is checked by `profiles unlock`, through sudo, as the other questions to the system are: only one's own, also for a restricted profile, and with the same wait after a wrong one. Not the code from the phone | No new part. The code is asked at sign-in, which is the door; unlocking is opening one's own screen again |
+| Before the computer sleeps, as when the lid is closed, the screen is locked: Albatross asks systemd (logind) to wait, at most a few seconds, until the lock is drawn | Otherwise whoever opens the lid finds the profile open. Not tried on the test computer yet |
+| Without a profile, as on the Mac with none made, Lock is greyed out | There is no password to ask for |
 

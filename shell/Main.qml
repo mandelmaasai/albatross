@@ -218,6 +218,21 @@ Window {
     Power {
         id: machine
         objectName: "power"
+        // Installed, the screen is locked before the computer goes to sleep, as
+        // when the lid is closed.
+        watchesSleep: account.system && account.currentId !== ""
+        onSleeping: {
+            window.lock()
+            sleepWhenLocked.restart()
+        }
+    }
+
+    // A moment for the lock to be drawn, so that it is what is seen on waking.
+    Timer {
+        id: sleepWhenLocked
+
+        interval: 500
+        onTriggered: machine.readyToSleep()
     }
 
     function open(app) {
@@ -552,10 +567,10 @@ Window {
 
     function openFromDeck(item) {
         if (item.kind === "file") {
-            open({ name: "Diggy", view: "files", path: item.path })
+            open({ name: "Files and folders", view: "files", path: item.path })
         } else if (item.kind === "cloud") {
             Prefs[item.service] = true
-            open({ name: "Diggy", view: "files" })
+            open({ name: "Files and folders", view: "files" })
             // qmllint disable missing-property
             if (filesLoader.item)
                 filesLoader.item.showCloud(item)
@@ -575,10 +590,6 @@ Window {
     }
 
     function showRecent(index) {
-        if (apps[index].view === "ondeck") {
-            ring.openFan(index, Deck.latest(6))
-            return
-        }
         // qmllint disable missing-property
         ring.openFan(index, recentLoader.item
                      ? recentLoader.item.recent(4, apps[index].endings) : [])
@@ -614,7 +625,7 @@ Window {
         } else if (found.kind === "setting")
             open({ name: "Settings", view: "settings", topic: found.topic, block: found.block ?? "" })
         else
-            open({ name: "Diggy", view: "files", path: found.path })
+            open({ name: "Files and folders", view: "files", path: found.path })
     }
 
     // Straight from the home screen to one thing on deck. A note is only there.
@@ -695,12 +706,15 @@ Window {
         // qmllint enable missing-property
     }
 
-    // What was saved while the mail app was called Robin Email: the groups it was
-    // in, the picture chosen for it and where it was moved to.
+    // What was saved while the mail app was called Robin Email, and Files and folders
+    // Diggy: the groups it was in, the picture chosen for it and where it was moved to.
     function moveSavedNames() {
         for (const key of ["groups", "appIcons", "iconPlaces"]) {
             if (Prefs[key].includes("Robin Email"))
                 Prefs[key] = Prefs[key].split("Robin Email").join("Emails")
+            // Diggy is Files and folders since 0.9. Whole names only, in quotes.
+            if (Prefs[key].includes('"Diggy"'))
+                Prefs[key] = Prefs[key].split('"Diggy"').join('"Files and folders"')
         }
     }
 
@@ -753,7 +767,72 @@ Window {
         }
     }
 
-    // Log out, Restart or Shut down.
+    // Lock, Sign out, Restart and Shut down, over the home screen seen blurred, from
+    // a small picture of it. Esc held on the home screen, or the power button,
+    // brings them.
+    property Item powerFrom: null
+
+    function showPowerMenu() {
+        if (powerMenu.visible || OtherWindows.locked)
+            return
+        const from = window.activeFocusItem
+        powerFrom = from === menuHold ? stage : from
+        putSearchAway()
+        ring.closeFan()
+        const across = 320
+        const started = window.contentItem.grabToImage(result => powerMenu.begin(result.image),
+                Qt.size(across, Math.max(1, Math.round(across * window.height / Math.max(1, window.width)))))
+        if (!started)
+            powerMenu.begin(null)
+    }
+
+    function closePowerMenu() {
+        powerMenu.close()
+        if (powerFrom)
+            powerFrom.forceActiveFocus()
+        else
+            stage.forceActiveFocus()
+    }
+
+    function powerChosen(key) {
+        stage.forceActiveFocus()
+        if (key === "lock")
+            lock()
+        else if (Jobs.busy)
+            busySheet.begin(key)
+        else
+            power(key)
+    }
+
+    // Locks the screen: nothing can be seen or reached until the password of the
+    // one logged in is given. Without a profile there is no password to ask for.
+    property Item lockedFrom: null
+
+    function lock() {
+        if (account.currentId === "" || OtherWindows.locked)
+            return
+        lockedFrom = window.activeFocusItem
+        putSearchAway()
+        switcher.visible = false
+        powerMenu.close()
+        OtherWindows.locked = true
+    }
+
+    // Gives what is wrong, or nothing when the screen is open again.
+    function unlock(password) {
+        const problem = account.unlock(password)
+        if (problem !== "")
+            return problem
+        OtherWindows.locked = false
+        if (lockedFrom)
+            lockedFrom.forceActiveFocus()
+        else
+            stage.forceActiveFocus()
+        lockedFrom = null
+        return ""
+    }
+
+    // Sign out, Restart or Shut down.
     function power(key) {
         if (key === "logout") {
             account.logOut()
@@ -786,6 +865,8 @@ Window {
             firefoxSheet.begin()
         } else if (target.kind === "apps") {
             open(Apps.list.find(app => app.view === "apps"))
+        } else if (target.kind === "deck") {
+            open(Apps.list.find(app => app.view === "ondeck"))
         } else if (target.kind === "settings") {
             open({ name: "Settings", view: "settings", topic: target.topic })
         } else {
@@ -823,6 +904,21 @@ Window {
                            text: chat.last || (chat.unread === 1 ? "A new message"
                                                                   : chat.unread + " new messages"),
                            target: { kind: "chat", service: "whatsapp", chat: chat.id } })
+        }
+    }
+
+    // What is put on deck is told, also a mail starred or flagged elsewhere. It is
+    // always told (source ""), but not to one who is looking at On Deck already.
+    Connections {
+        target: Deck
+
+        function onAdded(item, count) {
+            if (window.openedApp === "On Deck" && !OtherWindows.inFront)
+                return
+            Notices.post({ source: "", picture: "images/apps/ondeck.svg", title: "On Deck",
+                           text: count === 1 ? Deck.titleOf(item) + " is on deck."
+                                             : count + " emails are on deck.",
+                           target: { kind: "deck" } })
         }
     }
 
@@ -1186,6 +1282,12 @@ Window {
                 window.visibility = window.visibility === Window.FullScreen
                         ? Window.Windowed : Window.FullScreen
                 break
+            // Held, as the albatross in an app is, it brings Lock, Sign out,
+            // Restart and Shut down.
+            case Qt.Key_Escape:
+                if (!event.isAutoRepeat)
+                    menuHold.startClosing()
+                break
             default: return
             }
             event.accepted = true
@@ -1206,13 +1308,31 @@ Window {
             unread: (squidLoader.item ? squidLoader.item.unread : 0) + WhatsApp.unread
             // qmllint enable missing-property
             elsewhere: search.activeFocus || search.expanded ? "Search"
-                       : buttons.activeFocus ? buttons.label : ""
+                       : buttons.activeFocus ? buttons.label
+                       : menuHold.closing ? "Keep holding" : ""
             onActivated: app => window.open(app)
             onRecentRequested: index => window.showRecent(index)
-            onDeckPicked: item => window.openDeckItem(item)
             onTouched: stage.forceActiveFocus()
             onMergeRequested: (dragged, target) => window.mergeApps(dragged, target)
             onGroupEditRequested: group => window.editGroup(group)
+        }
+
+        // The circle that closes around the bird while Esc is held. Only for the
+        // key: a press on the bird goes to what is under it.
+        HomeButton {
+            id: menuHold
+
+            objectName: "menuHold"
+            x: ring.hubCentre.x - width / 2
+            y: ring.hubCentre.y - 31 - height / 2
+            width: 84
+            height: 84
+            bare: true
+            picture: ""
+            takesPointer: false
+            spaceHolds: false
+            activeFocusOnTab: false
+            onClicked: window.showPowerMenu()
         }
 
         SearchBox {
@@ -1299,12 +1419,7 @@ Window {
             onHandedBack: stage.forceActiveFocus()
             onSettingsWanted: window.open({ name: "Settings", view: "settings" })
             onNetworkWanted: window.open({ name: "Wi-Fi", view: "wifi" })
-            onChosen: key => {
-                if (Jobs.busy)
-                    busySheet.begin(key)
-                else
-                    window.power(key)
-            }
+            onPowerWanted: window.showPowerMenu()
         }
 
         FailedSheet {
@@ -1341,7 +1456,7 @@ Window {
                 id: warning
 
                 anchors.centerIn: parent
-                text: "Diggy and Inks do not work this way. Quit, then start with ./run.sh"
+                text: "Files and folders, and Inks, do not work this way. Quit, then start with ./run.sh"
                 color: "white"
                 font.pixelSize: 18
                 font.bold: true
@@ -1436,6 +1551,11 @@ Window {
             item.embedded = window.embeddedBrowser
             item.openers = Qt.binding(() => window.openers)
             item.homeClicked.connect(() => window.leave("files"))
+            item.settingsClicked.connect(() => {
+                window.goHome()
+                window.open({ name: "Settings", view: "settings", topic: "Files and folders",
+                              block: "Cloud drives" })
+            })
             window.arrive("files")
         }
         onVisibleChanged: {
@@ -1559,6 +1679,7 @@ Window {
                 && Chats.list.some(chat => Prefs[chat.key])
 
         anchors.fill: parent
+        anchors.bottomMargin: autoTyping.room
         active: window.hasView("chat") || listening
         visible: window.shownKey === "chat"
         Appearing {}
@@ -1570,7 +1691,7 @@ Window {
             item.grew.connect(window.noticeChat)
             item.settingsClicked.connect(() => {
                 window.goHome()
-                window.open({ name: "Settings", view: "settings", topic: "Squid" })
+                window.open({ name: "Settings", view: "settings", topic: "Squid", block: "Chats" })
             })
             if (visible)
                 item.open()
@@ -1656,7 +1777,7 @@ Window {
                 window.requestActivate()
             }
             switcher.visible = false
-            window.open({ name: "Diggy", view: "files", path: path })
+            window.open({ name: "Files and folders", view: "files", path: path })
         }
     }
 
@@ -1683,6 +1804,54 @@ Window {
 
         onDismissed: window.closeSwitcher()
         onPicked: entry => window.goTo(entry)
+    }
+
+    PowerMenu {
+        id: powerMenu
+
+        avatar: account.currentAvatar
+        // Empty when nobody is logged in, and then there is no Lock.
+        name: account.currentName
+        background: wallpaper.source
+        onDismissed: window.closePowerMenu()
+        onChosen: key => window.powerChosen(key)
+    }
+
+    // The lock: in a window over all others where that can be done, as installed
+    // on Linux, one for each screen; otherwise over everything in this window.
+    Loader {
+        anchors.fill: parent
+        z: 100
+        active: OtherWindows.locked && !OtherWindows.canCover
+
+        sourceComponent: LockScreen {
+            avatar: account.currentAvatar
+            name: account.currentName
+            background: wallpaper.source
+            check: password => window.unlock(password)
+        }
+        // qmllint disable missing-property
+        onLoaded: item.begin()
+        // qmllint enable missing-property
+    }
+
+    Instantiator {
+        active: OtherWindows.locked && OtherWindows.canCover
+        model: Qt.application.screens
+
+        delegate: LockWindow {
+            required property var modelData
+            required property int index
+
+            screen: modelData
+            main: index === 0
+            width: modelData.width
+            height: modelData.height
+            avatar: account.currentAvatar
+            name: account.currentName
+            background: wallpaper.source
+            check: password => window.unlock(password)
+        }
     }
 
     // With Auto on it, the keyboard on the screen comes by itself when a field
@@ -1714,7 +1883,20 @@ Window {
             const cursor = field.cursorRectangle
             return field.y * 0 + field.mapToItem(null, 0, cursor.y + cursor.height).y
         }
-        readonly property bool high: written > window.height - (autoLoader.height + 16) * stage.scale
+        // Squid writes at its foot, so it is pressed together above the keyboard
+        // instead, which then stays at the foot of the screen.
+        readonly property bool makesRoom: {
+            for (let up = field; up; up = up.parent) {
+                if (up === squidLoader)
+                    return true
+            }
+            return false
+        }
+        // What the keyboard takes of the foot of the 1280×720 surface, with a gap.
+        readonly property real room: makesRoom && autoLoader.item
+                                     ? Math.max(0, autoLoader.height + 16 - stage.edge.height) : 0
+        readonly property bool high: !makesRoom
+                                     && written > window.height - (autoLoader.height + 16) * stage.scale
 
         function look() {
             const item = window.activeFocusItem
@@ -1820,6 +2002,7 @@ Window {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
         context: Qt.ApplicationShortcut
         enabled: Notices.shown !== null && !!Notices.shown.target && window.openedView !== "terminal"
+                 && !OtherWindows.locked
         onActivated: Notices.open()
     }
 
@@ -1850,7 +2033,7 @@ Window {
     Shortcut {
         sequences: [StandardKey.Close]
         // In a terminal, Ctrl+W takes away a word.
-        enabled: window.openedApp !== "" && window.openedView !== "terminal"
+        enabled: window.openedApp !== "" && window.openedView !== "terminal" && !OtherWindows.locked
         onActivated: window.requestHome()
     }
 }

@@ -56,7 +56,8 @@ Sheet {
     objectName: "timeZoneSheet"
     title: "Choose a time zone"
     panelWidth: 680
-    panelHeight: 620
+    // Tall enough for the maps and some places under them, and still on a small screen.
+    panelHeight: 720
     closable: true
     closeName: "closeTimeZone"
     onDismissed: close()
@@ -68,20 +69,27 @@ Sheet {
         onTriggered: sheet.tick++
     }
 
-    Flow {
+    // The parts of the world, each with its map, three in a row.
+    Grid {
         id: regions
 
         width: parent.width
-        spacing: 8
+        columns: 3
+        spacing: 10
 
         Repeater {
             model: TimeZones.regions()
 
-            delegate: BarButton {
+            delegate: PictureChoice {
                 required property var modelData
 
                 objectName: "region-" + modelData.key
+                width: (regions.width - 2 * regions.spacing) / 3
+                height: 96
+                beside: true
+                fill: false
                 text: modelData.name
+                source: "images/regions/" + modelData.key.toLowerCase() + ".svg"
                 checked: sheet.region === modelData.key
                 onClicked: {
                     sheet.choose(modelData.key)
@@ -150,8 +158,19 @@ Sheet {
             border.color: Theme.focus
             border.width: ListView.isCurrentItem && list.activeFocus ? 3 : 0
 
-            Column {
+            // The flag, drawn by the colour emoji font.
+            Text {
+                id: flag
+
                 x: 14
+                anchors.verticalCenter: parent.verticalCenter
+                width: 36
+                text: row.modelData.flag
+                font.pixelSize: 26
+            }
+            Column {
+                anchors.left: flag.right
+                anchors.leftMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 width: time.x - x - 12
 

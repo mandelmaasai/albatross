@@ -82,6 +82,9 @@ qt_add_qml_module(albatross_ui
         Pixels.qml
         Appearing.qml
         Switcher.qml
+        PowerMenu.qml
+        LockScreen.qml
+        LockWindow.qml
         WindowStrip.qml
         Software.qml
         IconChooser.qml
@@ -151,6 +154,8 @@ qt_add_qml_module(albatross_ui
         UpdateSettings.qml
         UpdateSheet.qml
         CheckBox.qml
+        LinkButton.qml
+        PictureChoice.qml
         RoleChoice.qml
         DiskSheet.qml
         WifiView.qml

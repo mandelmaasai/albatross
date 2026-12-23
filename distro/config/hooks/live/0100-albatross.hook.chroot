@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run inside the ISO's system while it is built (distro/iso/build.sh).
+set -e
+
+# The package chose whether to draw without a graphics card by looking at the
+# machine that built the ISO. On the USB stick it is chosen as the computer starts
+# (greetd.service.d/live.conf).
+rm -f /etc/albatross/environment
+
+# English with UTF-8, as a Debian installation has.
+echo 'en_US.UTF-8 UTF-8' > /etc/locale.gen
+locale-gen
+update-locale LANG=en_US.UTF-8

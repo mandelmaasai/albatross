@@ -717,6 +717,24 @@ QString Profiles::changePassword(const QString &password, const QString &newPass
     return write(profiles) ? QString() : QStringLiteral("The password could not be saved.");
 }
 
+QString Profiles::unlock(const QString &password)
+{
+    const QString wrong = QStringLiteral("Wrong password.");
+    if (password.isEmpty())
+        return wrong;
+    if (system()) {
+        const Answer answer = ask(QStringLiteral("unlock"), {password}, true);
+        if (answer.ok)
+            return {};
+        const QString problem = answer.text.trimmed();
+        return problem.isEmpty() ? QStringLiteral("The password could not be checked.") : problem;
+    }
+    QJsonArray profiles;
+    read(&profiles);
+    const int at = indexOf(profiles, currentId());
+    return at >= 0 && matches(profiles[at].toObject(), password) ? QString() : wrong;
+}
+
 QString Profiles::keepAvatar(const QString &kind, const QString &glyph, const QString &tint,
                              const QByteArray &picture)
 {

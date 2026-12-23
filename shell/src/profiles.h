@@ -98,6 +98,9 @@ public:
     Q_INVOKABLE QString setEncryption(const QString &id, bool on, const QString &password);
     // For the one logged in. Gives what is wrong, or nothing.
     Q_INVOKABLE QString changePassword(const QString &password, const QString &newPassword);
+    // Whether the password of the one logged in is right, to open the locked
+    // screen: gives what is wrong, or nothing. Also for a restricted profile.
+    Q_INVOKABLE QString unlock(const QString &password);
     // A picture for the one logged in, shown on the login screen: a picture and a colour
     // from the choice in IconChooser, or a file with a picture, which is made round and
     // small. Each gives what is wrong, or nothing.

@@ -80,4 +80,6 @@ Settings {
     // Where icons on the home screen have been moved to, as {name: [x, y]}. The
     // others have their places in the ring.
     property string iconPlaces: "{}"
+    // How the icons on the home screen lie: "circle", or "rows", two rows.
+    property string iconLayout: "circle"
 }

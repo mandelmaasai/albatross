@@ -194,7 +194,7 @@ Sheet {
                 if (!sheet.own)
                     roles.focusChosen()
             }
-            Keys.onDownPressed: saveRole.forceActiveFocus()
+            Keys.onDownPressed: (saveRole.enabled ? saveRole : cancel).forceActiveFocus()
             onToggled: sheet.encrypt = !sheet.encrypt
         }
     }
@@ -370,7 +370,9 @@ Sheet {
 
             objectName: "saveRole"
             primary: true
-            text: "Save"
+            // One's own profile has only the box, which is ticked by choice first.
+            text: sheet.own ? "Turn on" : "Save"
+            enabled: !sheet.own || sheet.encryptionChanged
             KeyNavigation.left: cancel
             Keys.onUpPressed: encryptBox.forceActiveFocus()
             onClicked: sheet.save()

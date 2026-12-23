@@ -107,7 +107,7 @@ private:
     bool store(const QByteArray &answer);
 
     QString m_account;
-    QString m_home = QStringLiteral("Diggy");
+    QString m_home = QStringLiteral("Files and folders");
     Provider m_provider;
     QNetworkAccessManager *m_network;
 

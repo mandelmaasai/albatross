@@ -6,11 +6,9 @@ ServiceTabs {
     objectName: "squid"
     deckKind: "chat"
     title: "Squid"
-    icon: "images/apps/squid.svg"
+    icon: "images/apps/squid.png"
     services: Chats.list
-    addName: "addChat"
-    adderTitle: "Add or remove chats"
-    emptyText: "No chats yet. Add one with + or in Settings."
+    emptyText: "No chats yet. Add one in Settings."
     keepAll: Prefs.showUnread
     clientFor: key => key === "whatsapp" && WhatsApp.available && !Prefs.whatsappWeb
                       ? "ChatClient.qml" : ""
