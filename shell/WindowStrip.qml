@@ -74,7 +74,8 @@ Window {
         // The middle button of a game controller held while the other program, such
         // as a game, is in front: Albatross's list of open apps, after the same 0.8
         // seconds as Esc, shown along the strip. A short press is left to the game,
-        // which gets it as well.
+        // which gets it as well: Xbox games in the browser open their own menu with
+        // it. In Albatross's own apps a press is enough (Main.qml).
         Connections {
             target: Gamepad
 
@@ -132,7 +133,7 @@ Window {
             anchors.margins: 16
             anchors.verticalCenter: parent.verticalCenter
             text: button.closing ? "Keep holding to close"
-                  : strip.homeProgress > 0 ? "Keep holding for Albatross" : OtherWindows.title
+                  : strip.homeProgress > 0 ? "Keep holding for open apps" : OtherWindows.title
             // A web page chooses its title, which must not be read as anything else.
             textFormat: Text.PlainText
             elide: Text.ElideRight

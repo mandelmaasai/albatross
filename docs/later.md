@@ -80,3 +80,29 @@ An installed Albatross is given a new Linux by Debian's updates, but the old one
 Suggestion: after each update ([update](../distro/package/update)), remove what nothing needs any more, as `apt-get autoremove` does. Debian itself keeps the Linux that runs and the one before it, to fall back on. `distro/vm/space.sh` already shows what it would take.
 
 What is handled already: downloaded packages are not kept (`APT::Keep-Downloaded-Packages "false"`), the journal is at most 50 MB, and a Flathub app that is removed takes what only it used with it (`--unused`).
+
+## 2026-12-24: Copy and paste
+
+Today copy and paste go through Qt and Wayland: Ctrl+C, Ctrl+X and Ctrl+V in fields, Inks (formatted text, `Document::paste`) and Cells (cells as lines with tabs), Ctrl+Shift+C and V in the terminal. They work between Albatross and other programs such as Firefox. Two things are missing.
+
+### Copy and paste with touch and a controller
+
+Albatross's own fields have no way to copy or paste without a keyboard, against principle 2. Firefox has its own menu on a long press.
+
+The developer's design: when something is chosen, a small menu shows **Copy**, **Paste** and **On Deck**. Pressing beside it or typing on makes it go away. It belongs to the **keyboard on the screen**, as it is for those who use touch; with a real keyboard it is Ctrl+C and Ctrl+V as before. No Cut: what is chosen is taken away with the backspace key after Copy.
+
+- **Paste** is also there with nothing chosen, when something has been copied and the cursor is in a field, for example in an empty search box. **Copy** and **On Deck** only when something is chosen. On Deck goes the way of "+ On Deck" in Inks (`DeckSheet.qml`), with the chosen text as the suggestion.
+- Where: either a **row at the top of the keyboard on the screen**, as the row of suggestions on a phone, or a small menu by what is chosen. Suggested: the row. It is reached with a controller by going up from the keys, with one highlight; it never covers the text, and there is no menu that has to go away. A menu by the text is nearer the finger, but harder with a controller. To be decided when it is built.
+- **Choosing text with touch and a controller comes first**, and works badly today: Qt Quick chooses with the mouse, while a finger only moves the cursor. Perhaps a double tap for a word, with handles to drag, and for the controller a key on the keyboard on the screen that makes the arrows choose, as Shift and the arrows do. Try first what Qt gives (`selectByMouse`, touch handles).
+
+### What is copied is lost when its program closes
+
+In Wayland what is copied stays in the program it was copied from. When that program closes, it is gone, and Albatross closes the app left alone the longest when a fourth is opened (decisions.md). Copy a text in Firefox, open three other apps, and it can no longer be pasted.
+
+Suggestion: Albatross takes over what is copied when the program it came from closes, only text and pictures, only in memory, never on the disk, and forgets it at sign-out. No new library: Qt's clipboard can hold it. It must be said in [privacy.md](privacy.md) that Albatross then keeps the last thing copied while it runs.
+
+## 2026-12-24: X and Y in games that use SDL
+
+`albatross-pad` gives an Xbox controller over Bluetooth X as `BTN_WEST` and Y as `BTN_NORTH`, so that they are right in Firefox (decisions.md). SDL, without a line of its own for the controller, reads `BTN_X` as X, so a game on the computer that uses SDL gets them the wrong way round. Albatross itself uses only A, B and the middle button.
+
+Suggestion: give SDL a line for the new controller in the session's environment (`SDL_GAMECONTROLLERCONFIG` in [environment.sh](../distro/package/environment.sh)), which SDL 2 and 3 read in every program started from Albatross, Flathub's too. The new controller is `030000005e040000120b000001000000` (USB, 045e:0b12, version 1); its buttons in SDL's order are A, B, BTN_X (now Y), BTN_Y (now X), LB, RB, View, Menu, Xbox, the sticks and Share, so roughly `a:b0,b:b1,x:b3,y:b2,leftshoulder:b4,rightshoulder:b5,back:b6,start:b7,guide:b8,leftstick:b9,rightstick:b10,misc1:b11,leftx:a0,lefty:a1,lefttrigger:a2,rightx:a3,righty:a4,righttrigger:a5,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8`. **Try it with a real game first**: a wrong line would also make A and B wrong in Albatross, which reads the controller through SDL.

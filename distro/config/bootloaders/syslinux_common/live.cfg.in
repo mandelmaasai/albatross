@@ -1,0 +1,12 @@
+label live-@FLAVOUR@
+	menu label ^Start Albatross
+	menu default
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@
+
+label live-@FLAVOUR@-failsafe
+	menu label Start Albatross in ^safe mode
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE_FAILSAFE@

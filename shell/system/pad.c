@@ -76,6 +76,21 @@ static int unused(unsigned code)
     return code == BTN_C || code == BTN_Z || code == BTN_TL2 || code == BTN_TR2;
 }
 
+// The button marked X is the left one and Y the upper one. Linux's drivers for
+// Xbox controllers give X as BTN_X, which is BTN_NORTH, the upper one, and Y as
+// BTN_Y, which is BTN_WEST. Firefox turns them round for a controller on those
+// drivers, but this one has no driver, so here they are given as Linux says the
+// buttons lie: X as BTN_WEST and Y as BTN_NORTH. Tried from the USB stick
+// (2026-12-24): without this, X and Y were the wrong way in Firefox.
+static unsigned placed(unsigned code)
+{
+    if (code == BTN_X)
+        return BTN_Y;
+    if (code == BTN_Y)
+        return BTN_X;
+    return code;
+}
+
 static volatile sig_atomic_t stopping;
 
 static void stop(int signal)
@@ -118,7 +133,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    // The buttons as they are: they are where programs look for them already.
+    // The buttons as they are, but for X and Y (placed): both are there either way.
     unsigned long keys[WORDS(KEY_MAX)] = {0};
     ioctl(device, EVIOCGBIT(EV_KEY, sizeof keys), keys);
     put(made, UI_SET_EVBIT, EV_SYN);
@@ -184,7 +199,11 @@ int main(int argc, char **argv)
                 }
                 if (!known)
                     continue;
-            } else if (event.type == EV_KEY ? unused(event.code) : event.type != EV_SYN) {
+            } else if (event.type == EV_KEY) {
+                if (unused(event.code))
+                    continue;
+                event.code = (unsigned short)placed(event.code);
+            } else if (event.type != EV_SYN) {
                 continue;
             }
             events[keep++] = event;

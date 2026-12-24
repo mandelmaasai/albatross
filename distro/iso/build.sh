@@ -48,15 +48,10 @@ if [ "$from" = code ] && [ "$architecture" != "$here" ]; then
 fi
 
 mkdir -p "$out"
-# The system being built takes about 2 GB, its packed copy and the ISO under 1 GB
-# each, and the downloaded packages under 1 GB.
-free=$(df -Pk "$out" | awk 'NR == 2 { print int($4 / 1048576) }')
-if [ "$free" -lt 6 ]; then
-    fail "Only $free GB is free on the disk, and this needs about 6 GB. Free some first: df -h /"
-fi
 
-# live-build, and for another architecture what runs its programs.
-tools=live-build
+# live-build, grub-mkfont for the letters of the boot menu, and for another
+# architecture what runs its programs.
+tools="live-build grub-common"
 if [ "$architecture" != "$here" ]; then
     tools="$tools qemu-user-binfmt"
 fi
@@ -73,6 +68,64 @@ if [ "$architecture" != "$here" ]; then
         fail "Programs for $architecture cannot be run here: $rules is missing."
     grep -q '^flags:.*F' "$rules" ||
         fail "The emulator for $architecture is not set up to work inside the ISO's system (no F in $rules)."
+fi
+
+# Room. The system being built takes about 2 GB, its packed copy and the ISO under
+# 1 GB each, and the downloaded packages under 1 GB. If there is not enough, what
+# is not needed is cleared, step by step, the least costly first, until there is.
+needed=6
+case $architecture in
+amd64) other=arm64 ;;
+arm64) other=amd64 ;;
+esac
+free_gb() {
+    df -Pk "$out" | awk 'NR == 2 { print int($4 / 1048576) }'
+}
+enough() {
+    [ "$(free_gb)" -ge "$needed" ]
+}
+# A folder live-build has worked in is cleared with lb clean, which first lets go
+# of what it mounted from this system (/proc, /dev) if a build was stopped. Only
+# then may anything in it be removed, or this system's own files would go too.
+clear_work() {
+    [ -d "$1" ] || return 0
+    (cd "$1" && sudo lb clean > /dev/null 2>&1) || true
+    if findmnt -rno TARGET | grep -q "^$1/"; then
+        fail "Something is still mounted in $1. Restart the machine and run this again."
+    fi
+}
+if ! enough; then
+    echo "Only $(free_gb) GB is free, and this needs about $needed GB. Clearing what is not needed."
+    # Debian's downloaded packages, the log beyond 50 MB, what is left of builds
+    # that were stopped (the downloaded packages are kept), and the ISO of this
+    # kind that the new one replaces.
+    sudo apt-get clean
+    sudo journalctl --vacuum-size=50M > /dev/null 2>&1 || true
+    clear_work "$out/work-$architecture"
+    clear_work "$out/work-$other"
+    rm -rf "$out/package-$other"
+    for iso in "$out"/albatross-*-"$architecture".iso; do
+        [ -e "$iso" ] || continue
+        echo "Removing $(basename "$iso"), which the new one replaces."
+        rm -f "$iso"
+    done
+fi
+if ! enough && [ -d "$out/work-$other" ]; then
+    # The packages downloaded for the other kind: they are fetched again when it
+    # is built next.
+    echo "Removing the packages downloaded for $other."
+    clear_work "$out/work-$other"
+    sudo rm -rf "$out/work-$other"
+fi
+if ! enough && [ "$from" != code ] && [ -d "$root/build" ]; then
+    # Albatross as built from the code here, which this ISO does not use. It is
+    # built again by distro/vm/install.sh or the next arm64 ISO.
+    echo "Removing $root/build, which this ISO does not use."
+    rm -rf "$root/build"
+fi
+if ! enough; then
+    left=$(ls "$out"/*.iso 2> /dev/null | xargs -n 1 basename 2> /dev/null | tr '\n' ' ' | sed 's/ $//')
+    fail "Only $(free_gb) GB is free after clearing, and this needs about $needed GB.${left:+ Fetch these to the Mac and remove them: $left.} Else make the machine's disk larger in UTM. What takes room: sh distro/vm/space.sh"
 fi
 
 # The package of Albatross that goes into the ISO.
@@ -153,6 +206,12 @@ for file in $(cd "$root/distro/config" && find . -type f ! -name .DS_Store); do
 done
 sudo cp -R "$root/distro/config/." config/
 sudo find config -name .DS_Store -delete
+# The boot menu (distro/config/bootloaders) in the letters of Albatross. GRUB
+# only reads its own kind of font file, made here from Poppins.
+for size in 16 20; do
+    sudo grub-mkfont --size=$size --output=config/bootloaders/grub-pc/live-theme/poppins-$size.pf2 \
+        "$root/shell/fonts/Poppins-Regular.ttf"
+done
 sudo mkdir -p config/packages.chroot
 sudo cp "$package" config/packages.chroot/
 

@@ -6792,10 +6792,19 @@ private slots:
         button("home", true);
         QTest::qWait(400);
         QCOMPARE(strip->findChild<QObject *>("stripTitle")->property("text").toString(),
-                 "Keep holding for Albatross");
+                 "Keep holding for open apps");
         QTRY_VERIFY_WITH_TIMEOUT(visible("switcher"), 2000);
         button("home", false);
         QCOMPARE(strip->findChild<QObject *>("stripTitle")->property("text").toString(), "A game");
+        // Albatross comes in front for the list. The browser, opened with Web, is
+        // then only behind it: the list keeps the highlight, which went to the
+        // ring under it, so that both moved (tried from the USB stick).
+        others->update(2, "game", "A game", false);
+        others->update(1, "albatross", "Albatross", true);
+        QTRY_VERIFY(!others->property("inFront").toBool());
+        QTest::qWait(100);
+        QVERIFY(visible("switcher"));
+        QVERIFY(focused().startsWith("switch-"));
         QVERIFY(QMetaObject::invokeMethod(m_window, "closeSwitcher"));
         QTRY_VERIFY(!visible("switcher"));
 
@@ -7086,9 +7095,49 @@ private slots:
         QTRY_COMPARE(closing.count(), 1);
         QCOMPARE(closing.first().first().toULongLong(), 2u);
 
+        // Each app has a reddish Close under it in the list, below its card, so
+        // that another program can be closed with a game controller too. The list
+        // stays, without it, and its own button is Back.
+        QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, middle);
+        QTRY_VERIFY(visible("switcher"));
+        QVERIFY(!find("closeApp-Home") || !visible("closeApp-Home"));
+        QCOMPARE(text("closeSwitcher"), "Back");
+        QVERIFY(find("closeApp-Calculator")->property("danger").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("switch-Calculator"), "forceActiveFocus"));
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "closeApp-Calculator");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(closing.count(), 2);
+        QCOMPARE(closing.last().first().toULongLong(), 4u);
+        QVERIFY(visible("switcher"));
+        QTRY_VERIFY(!find("switch-Calculator"));
+        QVERIFY(focused().startsWith("closeApp-"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("switcher"));
+
         for (quint64 id = 1; id <= 5; ++id)
             others->remove(id);
         QTest::qWait(300);
+
+        // An app of Albatross's own is closed as when a fourth is opened.
+        open("Wi-Fi", "wifi");
+        open("On Deck", "ondeck");
+        QTRY_COMPARE(groups(), (QStringList{"ondeck", "wifi"}));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
+        QTRY_VERIFY(visible("switcher"));
+        clickApp("closeApp-Wi-Fi");
+        QTRY_COMPARE(groups(), QStringList{"ondeck"});
+        QVERIFY(visible("switcher"));
+        QTRY_VERIFY(!find("switch-Wi-Fi"));
+        // Closing the one it was opened from leaves the home screen behind it.
+        clickApp("closeApp-On Deck");
+        QTRY_COMPARE(groups(), QStringList());
+        QCOMPARE(opened(), "");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("switcher"));
+        // The keyboard is on the home screen, whose surface has no name.
+        QTRY_VERIFY(m_window->activeFocusItem());
+        QCOMPARE(focused(), "");
     }
 
     // What is put on deck is told in a notice, which cannot be turned off; pressing

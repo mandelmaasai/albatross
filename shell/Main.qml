@@ -225,7 +225,8 @@ Window {
     // The group of the one on screen. Empty: the home screen, or a window of
     // another program, which is above Albatross.
     property string shownKey: ""
-    // Windows that have been asked to close because too many are open.
+    // Windows that have been asked to close, because too many are open or with
+    // Close in the list of open apps.
     property var asked: []
 
     // Started with Qt's "qml" tool, the C++ part is missing: no Diggy or Inks.
@@ -572,6 +573,29 @@ Window {
         switcherFrom = 0
     }
 
+    // Close under an app in the list of open apps: closed as when a fourth is
+    // opened (trim), and the list stays, without it. Closing the one it was opened
+    // from leaves the home screen to go back to.
+    function closeEntry(entry) {
+        const same = found => found.kind === entry.kind
+                && (entry.kind === "own" ? found.key === entry.key : found.id === entry.id)
+        const index = switcher.entries.findIndex(same)
+        if (entry.kind === "own") {
+            if (shownKey === entry.key)
+                switcherFocus = stage
+            closeApp(entry.key)
+        } else if (entry.kind === "other") {
+            if (switcherFrom === entry.id) {
+                switcherFrom = 0
+                switcherFocus = stage
+            }
+            asked = asked.concat([entry.id])
+            OtherWindows.closeWindow(entry.id)
+        }
+        switcher.update(openEntries().filter(found => found.kind !== "other" || !asked.includes(found.id)),
+                        index)
+    }
+
     // Goes to what was chosen in the list.
     function goTo(entry) {
         const from = switcherFrom
@@ -773,8 +797,13 @@ Window {
     Connections {
         target: OtherWindows
 
+        // Not while the list of open apps is shown over the browser: the browser is
+        // then only behind it, and going home would take the highlight from the list
+        // to the ring under it, so that both moved (tried from the USB stick,
+        // 2026-12-24). What is chosen in the list decides where one goes.
         function onInFrontChanged() {
-            if (!OtherWindows.inFront && window.openedUrl !== "" && !window.embeddedBrowser)
+            if (!OtherWindows.inFront && window.openedUrl !== "" && !window.embeddedBrowser
+                && !switcher.visible && !window.switcherAsked)
                 window.goHome()
         }
 
@@ -1910,6 +1939,7 @@ Window {
 
         onDismissed: window.closeSwitcher()
         onPicked: entry => window.goTo(entry)
+        onCloseAsked: entry => window.closeEntry(entry)
     }
 
     PowerMenu {

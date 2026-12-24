@@ -55,10 +55,11 @@ distro/iso/build.sh arm64    # for a new virtual machine on the Mac, Albatross f
 distro/iso/build.sh amd64    # for an x86 computer, the latest version under Releases
 ```
 
-- It needs about 6 GB free. The ISO ends up in `~/albatross-iso`, with what went wrong in `~/albatross-iso/work-ARCH/build.log`.
+- It needs about 6 GB free. If there is less, it clears what is not needed, step by step, until there is: Debian's downloaded packages, the log beyond 50 MB, what is left of stopped builds, and the earlier ISO of the same kind (amd64 or arm64), which the new one replaces; then the packages downloaded for the other kind; then, for amd64, `~/albatross/build`. ISOs of the other kind are never removed: it says which to fetch and remove. The ISO ends up in `~/albatross-iso`, with what went wrong in `~/albatross-iso/work-ARCH/build.log`.
 - **arm64** takes about half an hour the first time. **amd64** is made through emulation (qemu), as the virtual machine is ARM, and takes an hour or more. Downloaded packages are kept, so the next time is faster.
 - Albatross for amd64 cannot be built from the code on ARM, so it is the latest version under Releases, checked against the signature as an update is. Another package: `distro/iso/build.sh amd64 FILE.deb`.
 - What goes in: `config/package-lists` (with firmware for Wi-Fi and graphics on x86), `config/includes.chroot`, `config/hooks/live`, and the package of Albatross.
+- **The boot menu** is Albatross's own, in `config/bootloaders`: the logo with the Aurora mark on Winter Night (`splash.svg`, which live-build draws as a picture), **Start Albatross** and **Start Albatross in safe mode**, and the first starts by itself after 3 seconds. `grub-pc` is the menu when the computer starts with UEFI (also in UTM), `isolinux` and `syslinux_common` when it starts the old way (BIOS). They replace live-build's own files of the same names (`/usr/share/live/build/bootloaders`); its other files are still used. The letters are Poppins, which `build.sh` makes into GRUB's kind of font.
 
 **Started from the ISO**, the profile **Guest** is logged in at once. It is the owner, and its password is `live` (`config/includes.chroot/etc/live/config.conf.d/albatross.conf`). Whether to draw without a graphics card is decided as it starts, as in a virtual machine.
 
@@ -77,7 +78,7 @@ diskutil eject /dev/diskN
 
 Then start the computer from the stick: usually a key just after it is turned on (F12, F9, F11 or Esc) brings up a list of what it can start from. If the computer refuses, turn off Secure Boot in its settings.
 
-**Tried** (2026-12-22): the arm64 ISO starts in UTM, after Live system in the boot menu, into Albatross as Guest. **Not tried:** the amd64 ISO, on a USB stick and on a real computer. Note here what does not work.
+**Tried** (2026-12-22): the arm64 ISO starts in UTM, after the first choice in the boot menu, into Albatross as Guest. **Not tried:** the amd64 ISO, on a USB stick and on a real computer. Note here what does not work.
 
 ## The browser
 
