@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.2
-note Bluetooth, game controllers, Apps as stores, sound
-file 040178772b9f068e14e3a94b7a9f1076cdac8bbb9f2a5527b40b0d742b51d53a albatross_0.8.2_amd64.deb
-file fccbd19bc8fb72b5908a7f869864b1b4f8044c2f461a871644e6164f8a3fd4f8 albatross_0.8.2_arm64.deb
+version 0.8.2.5
+note Bluetooth pairing with an agent, Xbox controller layout, battery notices
+file d36db6da68e6932340bcd5038cc1d04402982af524e2a162421ee113f7bf1428 albatross_0.8.2.5_amd64.deb
+file f5735209b5fad39314aba1a5a0c80aca6bcddc07d20b22ff9059a59812582b9d albatross_0.8.2.5_arm64.deb
