@@ -35,6 +35,10 @@ class Bluetooth : public QObject
     // removed, or "".
     Q_PROPERTY(QString working READ working NOTIFY changed)
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
+    // Numbers that the person must look at while pairing, as {kind, digits, name}, or
+    // empty. "compare": the device shows the same numbers, and answer() says whether
+    // they are. "type": they are typed on the device (a keyboard), then Enter.
+    Q_PROPERTY(QVariantMap code READ code NOTIFY changed)
     // While the page is shown it is looked at every few seconds, so that a
     // device that is turned on shows as connected.
     Q_PROPERTY(bool watching READ watching WRITE setWatching NOTIFY watchingChanged)
@@ -49,6 +53,7 @@ public:
     QVariantList found() const { return m_found; }
     QString working() const { return m_working; }
     QString problem() const { return m_problem; }
+    QVariantMap code() const { return m_code; }
     bool watching() const { return m_watch.isActive(); }
     void setWatching(bool watching);
 
@@ -62,6 +67,10 @@ public:
     Q_INVOKABLE void pair(const QString &address);
     Q_INVOKABLE void connectTo(const QString &address);
     Q_INVOKABLE void disconnectFrom(const QString &address);
+    // The numbers to compare are the same, or not. Never answered without the person.
+    Q_INVOKABLE void answer(bool same);
+    // Gives up the pairing that is going on.
+    Q_INVOKABLE void cancelPairing();
     // Forgets a paired device: to use it again it is paired again.
     Q_INVOKABLE void remove(const QString &address);
 
@@ -107,6 +116,10 @@ private:
     qsizetype m_pairFrom = 0;
     int m_pairStep = 0;
     int m_pairAnswered = 0;
+    // PIN codes given, and whether the numbers to compare were answered.
+    int m_pinsGiven = 0;
+    bool m_compared = false;
+    QVariantMap m_code;
     QElapsedTimer m_pairSince;
     QTimer m_pairTick;
     QTimer m_watch;

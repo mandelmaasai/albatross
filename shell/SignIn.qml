@@ -122,6 +122,7 @@ FocusScope {
                     inputName: "field-" + modelData.key
                     placeholder: modelData.label
                     secret: modelData.secret === true
+                    showable: modelData.secret === true
                     text: modelData.value ?? ""
                     onAccepted: form.send()
                 }

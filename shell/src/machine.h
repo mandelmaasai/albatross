@@ -36,7 +36,7 @@ public:
     bool fromStick() const { return m_fromStick; }
 
     // Whether the firewall (albatross-firewall.service) runs, asked of systemd when
-    // Security Center is shown: "on", "off", or "" where it cannot be known, as on
+    // Security Control is shown: "on", "off", or "" where it cannot be known, as on
     // the Mac.
     Q_INVOKABLE static QString firewall();
 

@@ -122,8 +122,10 @@ Item {
         forget(key)
         const about = { picture: RoundIcons.of(picture) || "images/apps/software.svg" }
         if (ok && removed) {
+            Prefs.notNew(key)
             say(name + " is removed.", false, Object.assign({ source: source }, about))
         } else if (ok) {
+            Prefs.markNew(key)
             // A click goes to Apps, where it is among those that are installed.
             say(name + " is ready.", false,
                 Object.assign({ source: source, target: { kind: "apps" } }, about))
@@ -137,6 +139,8 @@ Item {
     }
 
     function started(key) {
+        // Opened once, from wherever: no longer new on the home screen.
+        Prefs.notNew(key)
         const app = Flathub.installed.find(found => "flatpak:" + found.id === key)
                     ?? Packages.installed.find(found => "debian:" + found.id === key)
         // One that has a window already is only brought forward. Some, such as
@@ -198,6 +202,15 @@ Item {
         }
     }
 
+    // Names as they are said: "Drawio", "Drawio and GIMP", "Drawio, GIMP and Krita",
+    // or for more "your apps".
+    function namesOf(list) {
+        return list.length === 0 ? ""
+             : list.length === 1 ? list[0]
+             : list.length <= 3 ? list.slice(0, -1).join(", ") + " and " + list[list.length - 1]
+             : "your apps"
+    }
+
     // What is said when the updates are installed.
     function updatedText() {
         const albatross = Updater.installedAlbatross
@@ -207,8 +220,11 @@ Item {
                    + " installed. Restart the computer to use them."
         if (albatross)
             return "Albatross " + Updater.version + " is installed. Log in again to use it."
-        if (!Updater.installedDebian && Updater.installedFlathub)
-            return "Your apps from Flathub are updated."
+        if (!Updater.installedDebian && Updater.installedFlathub) {
+            const named = namesOf(Updater.flathubApps)
+            return named === "" || named === "your apps" ? "Your apps are updated."
+                 : named + (Updater.flathubApps.length === 1 ? " is updated." : " are updated.")
+        }
         return "Debian's updates are installed."
                + (Updater.firefox !== "" ? " Close Firefox and open it again to use the new one." : "")
     }

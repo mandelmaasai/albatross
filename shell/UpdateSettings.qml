@@ -5,7 +5,8 @@ import QtQuick
 // Flathub, and lists what it found in a table of name and description. Install
 // asks for the password in a window of its own, which lists the same; for Flathub
 // alone no password is needed. Nothing is fetched until the button is pressed.
-// Below it, whether to look for a new Firefox each time it starts.
+// Each app from Flathub is a row of its own, by its name: the app is what matters,
+// not where it comes from. What is installed by itself is in AutomaticUpdates.qml.
 Column {
     id: page
 
@@ -38,16 +39,12 @@ Column {
                         description: others === 1
                                      ? "1 other update that fixes and protects the rest of the system."
                                      : others + " other updates that fix and protect the rest of the system." })
-        if (Updater.flathub > 0) {
-            const apps = Updater.flathubApps
-            const named = apps.length === 0 ? ""
-                        : apps.length === 1 ? apps[0]
-                        : apps.length <= 3 ? apps.slice(0, -1).join(", ") + " and " + apps[apps.length - 1]
-                        : apps.length + " of your apps"
-            list.push({ key: "flathub", name: "Apps from Flathub",
-                        description: named !== "" ? "New versions of " + named + "."
-                                                  : "What your apps from Flathub are built on." })
-        }
+        for (const app of Updater.flathubApps)
+            list.push({ key: "app-" + app, name: app, description: "A new version of the app." })
+        // Only what the apps are built on.
+        if (Updater.flathub > 0 && Updater.flathubApps.length === 0)
+            list.push({ key: "flathub", name: "Parts of your apps",
+                        description: "What your apps are built on." })
         return list
     }
 
@@ -61,14 +58,14 @@ Column {
                     : Updater.needsPassword ? "debian" : "flathub"
         return (stage === "fetch" ? "Getting version " + Updater.version
                 : stage === "albatross" ? "Installing version " + Updater.version
-                : stage === "flathub" ? "Updating the apps from Flathub"
+                : stage === "flathub" ? "Updating " + (Jobs.namesOf(Updater.flathubApps) || "your apps")
                 : "Installing the updates from Debian")
                + ". Do not turn off the computer."
     }
 
     function focusInstall() {
         // While it is installed, neither button is there.
-        (installButton.visible ? installButton : check.visible ? check : firefoxToggle).forceActiveFocus()
+        (installButton.visible ? installButton : check).forceActiveFocus()
     }
 
     spacing: 12
@@ -276,31 +273,5 @@ Column {
     }
     Power {
         id: power
-    }
-
-    Rectangle {
-        width: parent.width
-        height: 1
-        color: Theme.line
-    }
-    Toggle {
-        id: firefoxToggle
-
-        objectName: "toggle-firefoxUpdates"
-        width: parent.width
-        // The picture lies among the services', which are a folder further in.
-        icon: "../apps/firefox.png"
-        text: "Update web browser automatically"
-        checked: Prefs.firefoxUpdates
-        onToggled: Prefs.firefoxUpdates = !Prefs.firefoxUpdates
-    }
-    Text {
-        objectName: "firefoxUpdatesHelp"
-        width: parent.width
-        wrapMode: Text.Wrap
-        text: "Firefox often gets holes that others could use to get in. Turn this on to look "
-              + "for an update every time you start the web browser."
-        color: Theme.muted
-        font.pixelSize: 15
     }
 }

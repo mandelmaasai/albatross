@@ -5,7 +5,7 @@ import QtQuick.Window
 // where Albatross cannot draw in its own window. With Auto on, it comes by itself
 // when that program waits for writing (Typing), and the program gets the room
 // above it. It takes no keys, so what is written stays where it is written; it
-// is pressed with a finger or the mouse. A press in the program beside the field
+// is pressed with a finger or the mouse. Above the keys are Copy and Paste. A press in the program beside the field
 // makes the program stop waiting for writing, and the keyboard goes. Only on
 // Linux, where there are such windows.
 Window {
@@ -60,6 +60,14 @@ Window {
             onTyped: text => Typing.typeOutside(text)
             onErased: Typing.eraseOutside()
             onEntered: Typing.enterOutside()
+            // Copy and Paste, as Ctrl+C and Ctrl+V. What is chosen in the program
+            // is not told, so Copy is always there; Paste once something is copied.
+            tools: kind === "letters"
+            canCopy: true
+            canPaste: Typing.copied
+            deckChoice: false
+            onCopyAsked: Typing.copyOutside()
+            onPasteAsked: Typing.pasteOutside()
         }
     }
 }

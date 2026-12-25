@@ -17,12 +17,13 @@ No system has been built yet, so the list shows what is expected.
 | Debian's time servers (`0.debian.pool.ntp.org` to `3.debian.pool.ntp.org`), through `systemd-timesyncd` | The right time on the clock | Yes: **Settings, Time and Date**, "Set the time by itself". On from the start |
 | Firefox background connections | Among other things protection from harmful sites and certificate checks | not investigated |
 | Mozilla's update service and Cisco (`ciscobinary.openh264.org`), from Firefox | Fetches the OpenH264 video codec, which live video in web pages needs, among them Xbox games over the internet. Fetched once per profile, a minute or two after Firefox first starts, and then looked for now and then | Yes: in Firefox, `about:addons`, Plugins, OpenH264. On from the start |
+| uBlock Origin in Firefox (Debian's `webext-ublock-origin-firefox`), from its filter lists' sites: among them `ublockorigin.github.io`, `cdn.jsdelivr.net`, `easylist.to` and `pgl.yoyo.org`; the full list is in its settings, Filter lists | Fetches newer lists of ads, trackers and harmful sites to block, every few days for each list, starting from the lists it comes with. Nothing about what is browsed is sent; the sites see the network address. Not measured | Yes: in Firefox, `about:addons`, uBlock Origin: its updates under its settings, or the whole add-on. On from the start |
 
 Firefox's start page is DuckDuckGo, so the browser connects there when opened.
 
 Turning off telemetry in Firefox does not stop all background connections. Which ones remain must be measured. Mozilla's suggestions in the address bar, its tips and messages, and its AI chat are turned off in `policies.json`.
 
-Connections the other way, from other computers to this one, are refused unless this computer asked first: a firewall of Albatross's own (`albatross-firewall.service`), which Security Center in Settings shows. Albatross itself waits for none; it stops programs added afterwards, such as Spotify, Steam and KDE Connect, from being reached from the network.
+Connections the other way, from other computers to this one, are refused unless this computer asked first: a firewall of Albatross's own (`albatross-firewall.service`), which an owner runs from Security Control in Settings. Albatross itself waits for none; it stops programs added afterwards, such as Spotify, Steam and KDE Connect, from being reached from the network, unless an owner lets their port in there. An owner can also stop a port going out, and turn the firewall off. Under Wi-Fi an owner can **trust** a saved network: while the computer is on it, every device on that network can reach this computer, on any port; the networks trusted are listed in `/etc/albatross/trusted-networks`. NetworkManager tells the firewall which network the computer is on, on the computer itself.
 
 Chats, mail and cloud drives are all off until added. A service that is used connects to the company behind it, which can collect data about its users. Albatross does not control that.
 
@@ -40,13 +41,13 @@ Bluetooth (Debian's BlueZ) connects to nothing on the internet. The radio looks 
 
 ### Updates of Albatross, Debian and Firefox
 
-When **Check for updates** or **Install** is pressed under Settings, About, and, unless that is turned off there ("Update web browser automatically"), when Firefox is started. Nothing else is looked for by itself, and nothing about the computer or the user is sent. GitHub and Debian see the computer's network address and the time, and Debian what is fetched.
+When **Check for updates** or **Install** is pressed under Settings, About; once a day by itself for what is ticked under **Update automatically** there (Albatross and Debian, Firefox; both from the start, chosen by an owner), from `albatross-automatic.timer`, a quarter of an hour after the computer started at the earliest and never from the USB stick; and when Firefox is started, unless Firefox is not ticked. Nothing about the computer or the user is sent. GitHub and Debian see the computer's network address and the time, and Debian what is fetched.
 
 | Connects to | When |
 |---|---|
 | raw.githubusercontent.com | Check for updates, and again before installing: the number of the latest version and its signature |
 | github.com, and the download address it gives (under githubusercontent.com) | Install: the new version |
-| Debian package servers (deb.debian.org and security.debian.org, as the computer's own `apt` is set up) | Check for updates, and again before installing: Debian's lists of packages. Install: what the new version needs, and Debian's updates. When Firefox starts: the lists, if they are more than an hour old. Updating Firefox: the new Firefox |
+| Debian package servers (deb.debian.org and security.debian.org, as the computer's own `apt` is set up) | Check for updates, and again before installing: Debian's lists of packages. Install: what the new version needs, and Debian's updates. When Firefox starts: the lists, if they are more than an hour old. Updating Firefox: the new Firefox. Once a day by itself, if ticked: the same as Install |
 
 Firefox's own updater is not used: Firefox ESR comes from Debian, which sends Mozilla's fixes as its own security updates. How long after Mozilla they come has not been measured.
 
@@ -56,7 +57,7 @@ Off until Flathub is set up under Settings, Apps, App stores. Setting it up cont
 
 | Connects to | When |
 |---|---|
-| dl.flathub.org | The first search or installation: how to reach Flathub and check its signatures. A search, when the catalogue is more than a day old: the catalogue with icons, which is then searched on the computer, so the words are not sent. Install: the app and what it needs. **Check for updates** under Settings, About, only when the profile has apps from Flathub: which of them have new versions; the list of what Flathub has is fetched and compared on the computer. **Install** there: the new versions |
+| dl.flathub.org | The first search or installation: how to reach Flathub and check its signatures. A search, when the catalogue is more than a day old: the catalogue with icons, which is then searched on the computer, so the words are not sent. Install: the app and what it needs. **Check for updates** under Settings, About, only when the profile has apps from Flathub: which of them have new versions; the list of what Flathub has is fetched and compared on the computer. **Install** there: the new versions. Once a day while Albatross runs, if **Apps** is ticked under Update automatically (on from the start, for each profile): which have new versions, and those versions |
 | The maker's own download address | Install, for the few apps that Flathub may not hand out itself |
 
 An installed app is made by someone else and makes its own connections, which Albatross does not control. This list has not been checked against the traffic.
@@ -93,7 +94,7 @@ Off until Debian packages is set up under Settings, Apps, App stores. Setting it
 |---|---|
 | Debian package servers (deb.debian.org and security.debian.org, as the computer's own `apt` is set up) | **Update lists**, and installing, which first updates the lists if they are more than 12 hours old. Install: the app and what it needs |
 
-With the package `appstream` installed, `apt` also fetches AppStream's data when it updates the lists: a list of the apps (`dep11`) and their icons. They come from the same Debian servers as the lists, so there is no new connection. Albatross only reads them, to show a picture with each search result. This has not been measured on a running system, and `appstream` brings no timer of its own that calls out; that is to be checked.
+With the package `appstream` installed, `apt` also fetches AppStream's data when it updates the lists: a list of the apps (`dep11`) and their icons, in one size (64×64, about 7 MB for main; Albatross turns that size on, `/etc/apt/apt.conf.d/91albatross-icons`). They come from the same Debian servers as the lists, so there is no new connection. Albatross only reads them, to show a picture with each search result. This has not been measured on a running system, and `appstream` brings no timer of its own that calls out; that is to be checked.
 
 Debian and those who carry its downloads see the computer's network address and what is fetched. Albatross adds no other source of packages. Somebody who installs by hand may have added one, and some programs add their own when they are installed (Spotify does): **Update lists** and installing then contact that source too, as `apt` does, and it stays when the program is removed with Albatross. Such a source cannot put its own version of one of Debian's packages in its place: Debian's own come first (`/etc/apt/preferences.d/albatross.pref`). An installed Debian app is not shut in and makes its own connections, which Albatross does not control.
 
@@ -167,11 +168,11 @@ The pages themselves load further things from their companies and their supplier
 
 ## Kept on the computer
 
-None of this is encrypted by Albatross, and none of it is sent anywhere else.
+None of this is sent anywhere else.
 
 Each profile has these under its own home folder.
 
-When Albatross is installed on Linux, each profile is a user of the system: the name is in `/etc/passwd`, the hashed password in `/etc/shadow`, and the home folder is closed to the other users. An administrator, or anyone who takes the disk, can still read it. What Albatross and the programs started from it report is written to the system's journal on the computer. The terminal's shell keeps what is typed in `~/.bash_history`.
+When Albatross is installed on Linux, each profile is a user of the system: the name is in `/etc/passwd`, the hashed password in `/etc/shadow`, and the home folder is closed to the other users. A profile can be encrypted under **Settings, Profile** (fscrypt, locked with its password; a new profile is encrypted unless that is unticked). Then its home folder is locked whenever it is not signed in, also for an administrator and for anyone who takes the disk; while it is signed in, an administrator can still reach it. Without it, an administrator, or anyone who takes the disk, can read it. What lies outside the home folders, such as the journal and the list of profiles below, is not encrypted: encrypting the whole disk is not built yet. What Albatross and the programs started from it report is written to the system's journal on the computer. The terminal's shell keeps what is typed in `~/.bash_history`.
 
 The rest of this is about the prototype, where a profile's password keeps others from opening it in Albatross, but not from reading the files on the computer. What one signs in to on web pages inside Albatross is kept by macOS in `~/Library` of the Mac's user, under the name of the program. The first profile runs as `albatross`, and each of the others as `albatross-` and part of its identity, so their logins are kept apart but, like the files, are not protected from one another.
 
@@ -189,7 +190,7 @@ The rest of this is about the prototype, where a profile's password keeps others
 
 The keys typed are not kept or sent. To let Esc held close another program, a small helper (`albatross-keys`) reads the keyboards, as the window manager does, and tells Albatross only when Esc is pressed and let go. Every other key is thrown away at once. It runs as a user of its own, without network and without anything it may write to.
 
-What another program copied, text, formatted text or a picture up to 16 MB, is kept by Albatross in memory while it runs, so that it can still be pasted after that program has closed. It is never written to the disk, is replaced by the next thing copied, and is forgotten at sign-out. What a password manager marks as secret is not kept.
+Albatross sees everything that is copied, in any program, through the window manager. What another program copied, text, formatted text, a picture or files copied, up to 16 MB, is kept by Albatross in memory while it runs, so that it can still be pasted after that program has closed. It is never written to the disk or sent anywhere, is replaced by the next thing copied, and is forgotten at sign-out. What a password manager marks as secret is not kept.
 
 An Xbox controller over Bluetooth is passed through a small helper (`albatross-pad`) that gives it the usual layout of a controller. It reads only that controller, keeps nothing and has no network.
 

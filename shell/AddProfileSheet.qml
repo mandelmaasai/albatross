@@ -92,8 +92,9 @@ Sheet {
     title: step === "who" ? "Add a profile"
            : step === "secret" ? wanted + "'s password"
            : "Your password"
+    paper: step === "owner"
     panelWidth: 640
-    panelHeight: step === "who" ? 590 : step === "secret" ? 624 : 340
+    panelHeight: step === "who" ? 590 : step === "secret" ? 624 : 360
     onDismissed: close()
 
     // The name, and what the profile may do.
@@ -152,6 +153,7 @@ Sheet {
             inputName: "newPassword"
             width: parent.width
             secret: true
+            showable: true
             placeholder: "Password"
             onAccepted: repeated.forceActiveFocus()
             KeyNavigation.down: repeated
@@ -169,6 +171,7 @@ Sheet {
             inputName: "repeatedPassword"
             width: parent.width
             secret: true
+            showable: true
             placeholder: "Password once more"
             onAccepted: sheet.toOwner()
             KeyNavigation.up: newPassword
@@ -204,25 +207,24 @@ Sheet {
     Column {
         visible: sheet.step === "owner"
         width: parent.width
-        spacing: 12
+        spacing: 16
 
-        Text {
-            objectName: "addProfileSummary"
+        PasswordHeading {
             width: parent.width
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
+            title: "Enter your password"
+            textName: "addProfileSummary"
             text: sheet.wanted + " is added as " + sheet.roleName + "."
                   + (sheet.encrypt ? " The profile is encrypted the first time " + sheet.wanted
                                      + " signs in." : " The profile is not encrypted.")
-            color: Theme.text
-            font.pixelSize: 17
         }
         Field {
             id: ownerPassword
 
             inputName: "ownerPassword"
             width: parent.width
+            height: 56
             secret: true
+            showable: true
             placeholder: "Your password, to allow it"
             onAccepted: sheet.save()
             KeyNavigation.down: ok
@@ -297,6 +299,7 @@ Sheet {
             objectName: "saveProfile"
             visible: sheet.step === "owner"
             primary: true
+            strong: Theme.forest
             text: "Add profile"
             KeyNavigation.left: cancel
             Keys.onUpPressed: ownerPassword.forceActiveFocus()

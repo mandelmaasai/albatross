@@ -17,6 +17,9 @@ Rectangle {
     property bool danger: false
     // The keyboard or gamepad is on it, when that is kept by what holds it.
     property bool highlighted: false
+    // The dark colour of its outline, and of its fill when it is primary or under the pointer:
+    // Spruce Forest in the windows that ask for a password.
+    property color strong: Theme.button
 
     signal clicked()
 
@@ -27,10 +30,10 @@ Rectangle {
     // A dark outline says that it can be pressed. It fills under the pointer,
     // turns blue when it is the chosen one, and gets a thick blue ring when
     // the keyboard or gamepad is on it.
-    color: area.containsMouse || primary ? (danger ? Theme.danger : Theme.button)
+    color: area.containsMouse || primary ? (danger ? Theme.danger : button.strong)
            : checked ? Theme.accentSoft : danger ? Theme.dangerSoft : Theme.panel
     border.color: activeFocus || highlighted ? Theme.focus
-                  : checked ? Theme.accent : danger ? Theme.danger : Theme.button
+                  : checked ? Theme.accent : danger ? Theme.danger : button.strong
     border.width: activeFocus || highlighted ? 4 : 2
     opacity: enabled ? 1 : 0.4
     activeFocusOnTab: true
@@ -77,7 +80,7 @@ Rectangle {
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: button.picture !== "" ? 20 : button.icon !== "" ? 17 : 0
         color: area.containsMouse || button.primary ? Theme.onDark
-               : button.checked ? Theme.accent : button.danger ? Theme.danger : Theme.button
+               : button.checked ? Theme.accent : button.danger ? Theme.danger : button.strong
         font.weight: Font.Medium
         font.pixelSize: 18
     }

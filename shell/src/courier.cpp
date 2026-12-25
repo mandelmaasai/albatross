@@ -31,6 +31,13 @@ Courier::Courier(QObject *parent)
 {
     // What it has to complain about is shown with the rest of Albatross's.
     m_process.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+    // It runs all the time while WhatsApp's notices are on, so Go is asked to
+    // collect its garbage before it grows past this. A soft limit: a long
+    // history or a big picture may still take more for a moment.
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    if (!environment.contains(QStringLiteral("GOMEMLIMIT")))
+        environment.insert(QStringLiteral("GOMEMLIMIT"), QStringLiteral("64MiB"));
+    m_process.setProcessEnvironment(environment);
     connect(&m_process, &QProcess::readyReadStandardOutput, this, &Courier::readLines);
     connect(&m_process, &QProcess::finished, this, &Courier::stopped);
 }

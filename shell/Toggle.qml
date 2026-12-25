@@ -44,23 +44,11 @@ Rectangle {
         font.pixelSize: 18
     }
 
-    Rectangle {
+    OnOff {
         anchors.right: parent.right
         anchors.rightMargin: 16
         anchors.verticalCenter: parent.verticalCenter
-        width: 56
-        height: 30
-        radius: 15
-        color: toggle.checked ? Theme.accent : Theme.edge
-
-        Rectangle {
-            x: toggle.checked ? parent.width - width - 3 : 3
-            y: 3
-            width: 24
-            height: 24
-            radius: 12
-            color: Theme.panel
-        }
+        on: toggle.checked
     }
 
     MouseArea {

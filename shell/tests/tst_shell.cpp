@@ -40,6 +40,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QMimeData>
@@ -65,6 +66,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 
 #include <cstring>
+#include <unistd.h>
 
 Q_IMPORT_QML_PLUGIN(AlbatrossPlugin)
 
@@ -118,6 +120,14 @@ private slots:
         QVERIFY(QDir(m_root).mkpath("Documents/Reports"));
         QVERIFY(QDir(m_root).mkpath("Pictures"));
         writeFile("notes.txt", "notes");
+        // Where earlyoom tells what it ended: one from before the start, which is not told.
+        QVERIFY(QDir().mkpath(m_outside + "/ended"));
+        {
+            QFile before(m_outside + "/ended/1-1");
+            QVERIFY(before.open(QIODevice::WriteOnly));
+            before.write(QByteArray::number(::getuid()) + " Web Content\n");
+        }
+        qputenv("ALBATROSS_ENDED", (m_outside + "/ended").toLocal8Bit());
 
         QDesktopServices::setUrlHandler("https", this, "openUrl");
         m_engine.loadFromModule("Albatross", "Main");
@@ -799,6 +809,8 @@ private slots:
         QCOMPARE(find("settings")->property("topic").toString(), "Files and folders");
         clickItem("toggle-onedrive");
         QVERIFY(settingsContain("onedrive=true"));
+        QCOMPARE(text("noticeCardTitle"), "OneDrive");
+        QCOMPARE(text("noticeCardText"), "Added to Files and folders.");
         screenshot("add-drive");
         closeWithEscape();
         clickApp("app-Files and folders");
@@ -854,6 +866,7 @@ private slots:
         screenshot("settings-drives");
         clickItem("toggle-onedrive");
         QVERIFY(settingsContain("onedrive=false"));
+        QCOMPARE(text("noticeCardText"), "Removed from Files and folders.");
         press(Qt::Key_Left);
         closeWithEscape();
         clickApp("app-Files and folders");
@@ -1522,19 +1535,38 @@ private slots:
         QVERIFY(settingsContain("flathub=true"));
         QCOMPARE(text("storeState-flathub"), "On");
         QCOMPARE(focused(), "store-flathub");
+        // Said in the corner.
+        QCOMPARE(text("noticeCardTitle"), "Flathub");
+        QCOMPARE(text("noticeCardText"), "Added to Apps.");
         closeWithEscape();
         QTRY_VERIFY(find("app-Apps"));
-        QTest::qWait(300);
+        // Not opened yet: Apps sends out the word "new", in twenty languages.
+        QTRY_VERIFY(find("new-Apps-0"));
+        QStringList words;
+        for (int i = 0; i < 70 && words.size() < 20; ++i) {
+            for (int k = 0; k < 3; ++k) {
+                const QString word = text(QByteArray("new-Apps-" + QByteArray::number(k)).constData());
+                if (!words.contains(word))
+                    words.append(word);
+            }
+            QTest::qWait(100);
+        }
+        QVERIFY2(words.size() >= 6, qPrintable(words.join(", ")));
+        QVERIFY(words.contains("New"));
         screenshot("home-with-apps");
 
         // Apps opens the stores that are on, in small icons around it.
         clickApp("app-Apps");
         QTRY_VERIFY(visible("member-Flathub"));
         QVERIFY(!find("member-Debian packages"));
+        QTRY_VERIFY(find("new-Flathub-0"));
         QTest::qWait(300);
         screenshot("home-apps-stores");
         clickApp("member-Flathub");
         QCOMPARE(opened(), "Flathub");
+        // Opened once, it is no longer new.
+        QTRY_VERIFY(!find("new-Flathub-0"));
+        QVERIFY(!find("new-Apps-0"));
         QTRY_COMPARE(focused(), "storeSearch");
         // Nothing is contacted by looking.
         QTRY_VERIFY(asked().contains("list --user"));
@@ -1564,11 +1596,14 @@ private slots:
         closeWithEscape();
         QCOMPARE(opened(), "");
         QTRY_VERIFY(find("app-Paint"));
+        QTRY_VERIFY(find("new-Paint-0"));
         QTest::qWait(300);
         screenshot("home-with-installed-app");
         QFile::remove(log);
         clickApp("app-Paint");
         QTRY_VERIFY(asked().contains("run --user org.example.Paint"));
+        QTRY_VERIFY(!find("new-Paint-0"));
+        QCOMPARE(singleton("Prefs")->property("newApps").toString(), "[]");
         QVERIFY(asked().indexOf("override --user") < asked().indexOf("run --user"));
         QCOMPARE(opened(), ""); // No view of Albatross's own.
         // Pressing again at once does not start a second one.
@@ -1613,6 +1648,7 @@ private slots:
         QTest::qWait(250);
         clickItem("storeMain");
         QTRY_VERIFY(!visible("storeSheet"));
+        QCOMPARE(text("noticeCardText"), "Removed from Apps.");
         closeWithEscape();
         QTRY_VERIFY(!find("app-Apps"));
         QVERIFY(settingsContain("flathub=false"));
@@ -1764,7 +1800,7 @@ private slots:
         others->remove(7);
         QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(profile), 6000);
         QVERIFY(!singleton("CloudGames")->property("signedIn").toBool());
-        QCOMPARE(text("storeState-xcloud"), "Set up");
+        QCOMPARE(text("storeState-xcloud"), "Off");
         closeWithEscape();
 
         // Without the codec anywhere, it says to wait the first time.
@@ -1828,7 +1864,7 @@ private slots:
 
         qputenv("ALBATROSS_ARCH", "x86_64");
         toSteam();
-        QTRY_COMPARE(text("storeState-steam"), "Set up");
+        QTRY_COMPARE(text("storeState-steam"), "Not installed");
         // The boxes go two and two with the arrows.
         QVERIFY(QMetaObject::invokeMethod(find("store-flathub"), "forceActiveFocus"));
         press(Qt::Key_Down);
@@ -1924,7 +1960,7 @@ private slots:
         screenshot("steam-remove");
         clickItem("storeMain");
         QTRY_VERIFY(asked().contains("uninstall --user --noninteractive --unused"));
-        QTRY_COMPARE(text("storeState-steam"), "Set up");
+        QTRY_COMPARE(text("storeState-steam"), "Not installed");
         // The games are left where they are.
         QVERIFY(!asked().contains("--delete-data"));
         closeWithEscape();
@@ -2048,12 +2084,22 @@ private slots:
         QTRY_VERIFY(!find("app-Game"));
         QFile::remove(here + "/break");
 
-        // A started app has a circle that goes round until a window shows.
+        // A started app has a circle that goes round until a window shows. It
+        // brings a picture of its own, and is new until it is opened.
+        const QString icons = QDir::homePath() + "/.local/share/flatpak/exports/share/icons/hicolor/scalable/apps";
+        QVERIFY(QDir().mkpath(icons));
+        QFile picture(icons + "/org.example.Game.svg");
+        QVERIFY(picture.open(QIODevice::WriteOnly));
+        picture.write("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'>"
+                      "<rect width='8' height='8' fill='#397b70'/></svg>");
+        picture.close();
         touch("go");
         install();
         QTRY_VERIFY(find("app-Game") && !find("progress-Game"));
+        QTRY_VERIFY(find("new-Game-0"));
         QTest::qWait(300);
         clickApp("app-Game");
+        QTRY_VERIFY(!find("new-Game-0"));
         QTRY_VERIFY(find("progress-Game"));
         QCOMPARE(find("progress-Game")->property("percent").toInt(), -1);
         QCOMPARE(text("appName"), "Starting Game…");
@@ -2061,7 +2107,17 @@ private slots:
         auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
         others->update(901, "game", "Game", true);
         QTRY_VERIFY(!find("progress-Game"));
+        // In the list of open apps it has its own picture, as in the ring.
+        QVariant entries;
+        QVERIFY(QMetaObject::invokeMethod(m_window, "openEntries", Q_RETURN_ARG(QVariant, entries)));
+        QString shown;
+        for (const QVariant &entry : entries.toList()) {
+            if (entry.toMap().value("name") == "Game")
+                shown = entry.toMap().value("picture").toString();
+        }
+        QVERIFY2(shown.startsWith("image://round/"), qPrintable(shown));
         others->remove(901);
+        QFile::remove(picture.fileName());
         QTRY_VERIFY(!others->inFront());
 
         QFile::remove(here + "/has");
@@ -4110,14 +4166,18 @@ private slots:
         // Only from the USB stick does it say that nothing is kept instead.
         QVERIFY(visible("storage") && !visible("storageFromStick"));
 
-        // Encrypting the whole disk: what it means, then its password. Not built
-        // yet, so the last button cannot be pressed, and nothing is changed.
-        QVERIFY(visible("toggle-encryptStorage"));
-        QVERIFY(!find("toggle-encryptStorage")->property("checked").toBool());
-        QVERIFY(QMetaObject::invokeMethod(find("toggle-encryptStorage"), "forceActiveFocus"));
+        // Encrypting the whole disk: red while it is not, with the way to set it up: what it
+        // means, then its password. Not built yet, so the last button cannot be pressed, and
+        // nothing is changed.
+        QCOMPARE(text("storageEncrypted"), "Not encrypted");
+        QCOMPARE(find("storageEncrypted")->property("color").value<QColor>(), QColor("#9e413a"));
+        QVERIFY(!visible("toggle-encryptStorage"));
+        QVERIFY(visible("encryptStorage"));
+        QVERIFY(QMetaObject::invokeMethod(find("encryptStorage"), "forceActiveFocus"));
         press(Qt::Key_Return);
         QTRY_VERIFY(visible("diskSheet"));
         QCOMPARE(focused(), "diskNext");
+        QCOMPARE(text("diskNext"), "Encrypt disk");
         QTest::qWait(300);
         screenshot("disk-encrypt");
         press(Qt::Key_Return);
@@ -4127,7 +4187,9 @@ private slots:
         screenshot("disk-encrypt-password");
         press(Qt::Key_Escape);
         QTRY_VERIFY(!visible("diskSheet"));
-        QCOMPARE(focused(), "toggle-encryptStorage");
+        QCOMPARE(focused(), "encryptStorage");
+        QTest::qWait(300);
+        screenshot("settings-storage-encryption");
 
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -4392,12 +4454,15 @@ private slots:
         clickItem("chatSheetNext");
         QVERIFY(settingsContain("telegram=true"));
         QTRY_COMPARE(text("chatSheetNext"), "OK");
+        QCOMPARE(text("noticeCardTitle"), "Telegram");
+        QCOMPARE(text("noticeCardText"), "Added to Squid.");
         clickItem("chatSheetNext");
         QTRY_VERIFY(!visible("chatSheet"));
         // Off at once, without a window.
         clickItem("toggle-telegram");
         QVERIFY(!visible("chatSheet"));
         QVERIFY(settingsContain("telegram=false"));
+        QCOMPARE(text("noticeCardText"), "Removed from Squid.");
         press(Qt::Key_Left);
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -4475,6 +4540,8 @@ private slots:
         QTRY_COMPARE(focused(), "addMailOk");
         QVERIFY(text("addMailDone").startsWith("Work now has a tab in Emails."));
         QVERIFY(text("addMailDone").contains("me@example.com"));
+        QCOMPARE(text("noticeCardTitle"), "Work");
+        QCOMPARE(text("noticeCardText"), "Added to Emails.");
         // Apple is told only what is before the @.
         QVERIFY(imap.commands.contains("LOGIN \"me\" \"abcdabcdabcdabcd\""));
         QTest::qWait(250);
@@ -4571,6 +4638,8 @@ private slots:
         clickItem("removeMail");
         clickItem("removeMailYes");
         QTRY_VERIFY(!find("account-Job"));
+        QCOMPARE(text("noticeCardTitle"), "Job");
+        QCOMPARE(text("noticeCardText"), "Removed from Emails.");
         QVERIFY(Accounts::load(key).isEmpty());
         QVERIFY(find("addMailAccount")->property("enabled").toBool());
         // Its key is not used again, as On Deck may still have mail from it.
@@ -6456,6 +6525,15 @@ private slots:
         ])";
         QCOMPARE(Sound::playingIn(dump), QStringList({"firefox", "firefox-esr"}));
         QVERIFY(Sound::playingIn("not json").isEmpty());
+        // pw-dump --monitor writes one array after another, as things change; a part that is
+        // not whole yet waits for the rest, and brackets in names do not count.
+        QByteArray written = "[\n  {\"id\": 1, \"info\": {\"name\": \"a ] b\"}}\n]\n[\n  {\"id\": 2, \"info\": null}\n]\n[\n  {\"id";
+        const QList<QByteArray> arrays = Sound::takeArrays(written);
+        QCOMPARE(arrays.size(), 2);
+        QCOMPARE(QJsonDocument::fromJson(arrays.at(0)).array().at(0).toObject().value("info")
+                         .toObject().value("name").toString(), QString("a ] b"));
+        QVERIFY(QJsonDocument::fromJson(arrays.at(1)).array().at(0).toObject().value("info").isNull());
+        QCOMPARE(written, QByteArray("[\n  {\"id"));
 
         // The same, asked for by Albatross itself.
         writeSystemFile("dump.json", dump);
@@ -6726,9 +6804,12 @@ private slots:
                      "echo \"$*\" >> \"$log\"\n"
                      "case \"$*\" in\n"
                      "*TYPE,DEVICE,STATE*) printf 'ethernet:enp0s1:connected\\nwifi:wlan0:disconnected\\n' ;;\n"
-                     "*NAME,TYPE*) printf 'Home:802-11-wireless\\nWired:802-3-ethernet\\n' ;;\n"
-                     "*'wifi list'*) printf '%s\\n' ' :40:WPA2:Home' ' :90:WPA2:Cafe\\:Two' "
-                     "' :55::Open' ' :70:WPA2:Home' ' :80:WPA2:' ;;\n"
+                     "*NAME,UUID,TYPE*) printf 'Home:1b4e28ba-2fa1-11d2-883f-0016d3cca427:802-11-wireless\\n"
+                     "Wired:6a1d9c2e-0b6f-4a55-9d5e-2f0c7b1e8d40:802-3-ethernet\\n' ;;\n"
+                     // Home is in use once the test says so.
+                     "*'wifi list'*) home=' '; [ -f \"$(dirname \"$log\")/active\" ] && home='*'\n"
+                     "    printf '%s\\n' ' :40:WPA2:Home' ' :90:WPA2:Cafe\\:Two' "
+                     "' :55::Open' \"$home:70:WPA2:Home\" ' :80:WPA2:' ;;\n"
                      "'--ask '*) read -r word; echo \"given $word\" >> \"$log\"; test \"$word\" = right ;;\n"
                      "esac\n");
         script.close();
@@ -6800,6 +6881,82 @@ private slots:
         QTRY_COMPARE(log().count("connection up id Home"), 2);
         QTRY_VERIFY(!wifi->property("busy").toBool());
         wifi->setProperty("onlySaved", false);
+
+        // An owner can trust the saved network in use, with the password, and stop
+        // trusting it without. Here with a firewall program of the tests' own.
+        QVERIFY(!visible("trustNetwork"));
+        QFile firewall(base + "/firewall");
+        QVERIFY(firewall.open(QIODevice::WriteOnly));
+        firewall.write("#!/bin/sh\n"
+                       "cd '" + base.toUtf8() + "'\n"
+                       "case $1 in\n"
+                       "state) echo on ;;\n"
+                       "trust) read -r password; read -r network\n"
+                       "    [ \"$password\" = secret ] || { echo 'Wrong password.'; exit 1; }\n"
+                       "    echo \"$network\" >> trusted ;;\n"
+                       "distrust) read -r network; grep -v \"^$network \" trusted > t; mv t trusted ;;\n"
+                       "esac\n");
+        firewall.close();
+        QVERIFY(firewall.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_FIREWALL", firewall.fileName().toLocal8Bit());
+        qputenv("ALBATROSS_FIREWALL_TRUSTED", (base + "/trusted").toLocal8Bit());
+        const auto trusted = [&base] {
+            QFile file(base + "/trusted");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        QFile(base + "/active").open(QIODevice::WriteOnly);
+        find("wifi")->setProperty("owner", true);
+        QVERIFY(QMetaObject::invokeMethod(singleton("Firewall"), "refresh"));
+        QVERIFY(QMetaObject::invokeMethod(wifi, "scan"));
+        QTRY_VERIFY(visible("trustNetwork"));
+        QVERIFY(!find("trustNetwork")->property("checked").toBool());
+        QCOMPARE(text("trustHelp"), "Lets printers, computers and games on Home find and reach this "
+                                    "computer. Only for a network you know, such as your own at home.");
+        // Under the network in use, which is first.
+        QTRY_VERIFY(inList());
+        find("networks")->setProperty("currentIndex", 0);
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "trustNetwork");
+        screenshot("wifi-trust");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("firewallPasswordSheet"));
+        QCOMPARE(text("firewallChange"), "Trust Home: devices on it can reach this computer.");
+        QCOMPARE(focused(), "firewallPassword");
+        type("wrong");
+        // The eye after the password shows it, reached with Right from the end of it. TextInput's
+        // echoMode is 2 for dots and 0 for the letters.
+        QCOMPARE(find("firewallPassword")->property("echoMode").toInt(), 2);
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "firewallPasswordEye");
+        press(Qt::Key_Return);
+        QCOMPARE(find("firewallPassword")->property("echoMode").toInt(), 0);
+        QTest::qWait(300);
+        screenshot("password-window");
+        press(Qt::Key_Return);
+        QCOMPARE(find("firewallPassword")->property("echoMode").toInt(), 2);
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "firewallPassword");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("firewallPasswordProblem"), "Wrong password.");
+        QCOMPARE(trusted(), "");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("firewallPasswordSheet"));
+        QCOMPARE(trusted(), "1b4e28ba-2fa1-11d2-883f-0016d3cca427 Home\n");
+        QTRY_VERIFY(find("trustNetwork")->property("checked").toBool());
+        QCOMPARE(focused(), "trustNetwork");
+        QCOMPARE(text("trustHelp"), "Printers, computers and games on Home can find and reach this computer.");
+        // Not trusting it asks for nothing.
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!find("trustNetwork")->property("checked").toBool());
+        QVERIFY(!visible("firewallPasswordSheet"));
+        QCOMPARE(trusted(), "");
+        press(Qt::Key_Down);
+        QTRY_VERIFY(inList());
+        QFile::remove(base + "/active");
+        qunsetenv("ALBATROSS_FIREWALL");
+        qunsetenv("ALBATROSS_FIREWALL_TRUSTED");
+        QVERIFY(QMetaObject::invokeMethod(singleton("Firewall"), "refresh"));
 
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -7200,13 +7357,16 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
         QTest::qWait(300);
 
-        // Under Settings, Controls: which is connected, and what its buttons do.
+        // Under Settings, Devices: which is connected, on its box, and in its window what
+        // its buttons do.
         const QVariantList xbox{QVariantMap{{"name", "Xbox Wireless Controller"}, {"kind", "xbox"}}};
         QVERIFY(QMetaObject::invokeMethod(pad, "pretend", Q_ARG(QVariantList, xbox)));
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Controls");
-        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Game controller")));
+        clickItem("topic-Devices");
+        QTRY_COMPARE(text("deviceState-gamepad"), "Xbox Wireless Controller");
+        clickItem("device-gamepad");
+        QTRY_VERIFY(visible("deviceSheet"));
         QCOMPARE(text("gamepadConnected"), "Xbox Wireless Controller is connected.");
         QVERIFY(!visible("gamepadPair"));
         QCOMPARE(find("gamepadBack")->property("detail").toString(), "B button. Hold it to close.");
@@ -7219,13 +7379,15 @@ private slots:
         QCOMPARE(find("gamepadChoose")->property("detail").toString(), QString::fromUtf8("Cross ✕"));
         QTest::qWait(200);
         screenshot("settings-gamepad-playstation");
-        // None: a way to pair one.
+        // None: the box is greyed, and the window has a way to pair one.
         QVERIFY(QMetaObject::invokeMethod(pad, "pretend", Q_ARG(QVariantList, QVariantList())));
+        QCOMPARE(text("deviceState-gamepad"), "None connected");
         QCOMPARE(text("gamepadConnected"), "No game controller is connected.");
         QVERIFY(visible("gamepadPair"));
         QVERIFY(QMetaObject::invokeMethod(find("gamepadPair"), "forceActiveFocus"));
         press(Qt::Key_Return);
         QCOMPARE(find("settings")->property("topic").toString(), "Bluetooth");
+        QVERIFY(!visible("deviceSheet"));
         press(Qt::Key_Left);
         QCOMPARE(focused(), "topicList");
         closeWithEscape();
@@ -8140,6 +8302,37 @@ private slots:
         QCOMPARE(firefox("firefox-check"), qMakePair(0, QString()));
         QCOMPARE(firefox("firefox"), qMakePair(1, QString("begun\nFirefox is up to date.\n")));
         QCOMPARE(check(), qMakePair(0, QString("current 0.2\n")));
+
+        // What is installed by itself: only an owner chooses, with words on standard input.
+        const QString automatic = base + "/automatic";
+        qputenv("ALBATROSS_AUTOMATIC", automatic.toLocal8Bit());
+        qputenv("ALBATROSS_AUTOMATIC_DONE", (base + "/automatic-done").toLocal8Bit());
+        const auto choose = [&](const QByteArray &words) {
+            write(base + "/choice", words + "\n");
+            return run("/bin/sh", {ALBATROSS_SOURCE "/distro/package/update", "automatic-set"},
+                       base + "/choice");
+        };
+        qputenv("ALBATROSS_OWNER", "0");
+        QCOMPARE(choose("firefox"),
+                 qMakePair(1, QString("Only an owner of the computer can change that.\n")));
+        QVERIFY(!QFile::exists(automatic));
+        qputenv("ALBATROSS_OWNER", "1");
+        QCOMPARE(choose("system ;rm"), qMakePair(1, QString("Use: system, firefox or nothing.\n")));
+        QCOMPARE(choose("firefox"), qMakePair(0, QString()));
+        QFile chosen(automatic);
+        QVERIFY(chosen.open(QIODevice::ReadOnly));
+        QCOMPARE(chosen.readAll(), QByteArray("firefox\n"));
+        chosen.close();
+        // Once a day: with nothing newer, nothing is installed or written down.
+        QCOMPARE(run("/bin/sh", {ALBATROSS_SOURCE "/distro/package/update", "automatic"}),
+                 qMakePair(0, QString()));
+        QVERIFY(!QFile::exists(base + "/automatic-done"));
+        QCOMPARE(choose(""), qMakePair(0, QString()));
+        QVERIFY(chosen.open(QIODevice::ReadOnly));
+        QCOMPARE(chosen.readAll(), QByteArray("\n"));
+        qunsetenv("ALBATROSS_OWNER");
+        qunsetenv("ALBATROSS_AUTOMATIC");
+        qunsetenv("ALBATROSS_AUTOMATIC_DONE");
         qunsetenv("ALBATROSS_APT_GET");
         qunsetenv("ALBATROSS_LISTS_STAMP");
 
@@ -8293,14 +8486,20 @@ private slots:
         press(Qt::Key_Right);
         QCOMPARE(focused(), "checkUpdates");
         press(Qt::Key_Return);
-        QTRY_COMPARE(text("updateStatus"), "This can be updated:");
+        QTRY_COMPARE(text("updateStatus"), "These can be updated:");
         QVERIFY(asked("flatpak-asked").contains("remote-ls --user --updates --columns=ref,name"));
-        QVERIFY(visible("updateRow-flathub") && !find("updateRow-debian"));
+        // Each app by its name; where it comes from is not what matters.
+        QVERIFY(visible("updateRow-app-VLC") && visible("updateRow-app-Krita"));
+        QVERIFY(!find("updateRow-flathub") && !find("updateRow-debian"));
         QCOMPARE(updater->property("flathub").toInt(), 3);
         QCOMPARE(updater->property("flathubApps").toStringList(), QStringList({"VLC", "Krita"}));
         QVERIFY(!updater->property("needsPassword").toBool());
         QTest::qWait(200);
         screenshot("update-flathub");
+        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Update automatically")));
+        QTest::qWait(300);
+        screenshot("update-automatically");
+        QVERIFY(QMetaObject::invokeMethod(find("installUpdate"), "forceActiveFocus"));
 
         // Install asks for no password: the apps are the profile's own.
         QTRY_COMPARE(focused(), "installUpdate");
@@ -8312,15 +8511,32 @@ private slots:
         QVERIFY(flatpakAsked.contains("update --user --noninteractive"));
         QVERIFY(flatpakAsked.indexOf("uninstall --user --unused --noninteractive")
                 > flatpakAsked.indexOf("update --user"));
-        QTRY_COMPARE(text("noticeCardText"), "Your apps from Flathub are updated.");
+        QTRY_COMPARE(text("noticeCardText"), "VLC and Krita are updated.");
         QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "dismiss"));
-        QCOMPARE(text("updateStatus"), "Your apps from Flathub are updated.");
+        QCOMPARE(text("updateStatus"), "VLC and Krita are updated.");
 
         // Then there is nothing newer.
         QVERIFY(QMetaObject::invokeMethod(updater, "check"));
         QTRY_COMPARE(text("updateStatus"), "You have the latest version.");
         closeWithEscape();
         QCOMPARE(opened(), "");
+
+        // By themselves, quietly: a notice names the apps.
+        QVERIFY(QFile::remove(base + "/updated"));
+        QFile::remove(base + "/flatpak-asked");
+        QSignalSpy updated(updater, SIGNAL(appsUpdated(QStringList)));
+        QVERIFY(QMetaObject::invokeMethod(updater, "updateApps"));
+        QTRY_COMPARE(updated.size(), 1);
+        QCOMPARE(updated.first().first().toStringList(), QStringList({"VLC", "Krita"}));
+        QVERIFY(asked("flatpak-asked").contains("update --user --noninteractive"));
+        QCOMPARE(updater->property("state").toString(), "current");
+        QTRY_COMPARE(text("noticeCardTitle"), "Apps updated");
+        QCOMPARE(text("noticeCardText"), "VLC and Krita.");
+        QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "dismiss"));
+        // Nothing new: nothing is said.
+        QVERIFY(QMetaObject::invokeMethod(updater, "updateApps"));
+        QTRY_COMPARE(updated.size(), 2);
+        QVERIFY(updated.last().first().toStringList().isEmpty());
         QVERIFY(QDir(QDir::homePath() + "/.local/share/flatpak").removeRecursively());
         qunsetenv("ALBATROSS_FLATPAK");
         qunsetenv("ALBATROSS_UPDATER");
@@ -8330,6 +8546,10 @@ private slots:
     // whether to update; then Firefox closes, its icon goes round, and it opens again.
     void aNewFirefoxIsOfferedWhenItStarts()
     {
+        // A minute after Firefox starts, which the tests do not wait for.
+        QCOMPARE(m_window->property("firefoxWait").toInt(), 60000);
+        m_window->setProperty("firefoxWait", 0);
+        const auto waitAgain = qScopeGuard([this] { m_window->setProperty("firefoxWait", 60000); });
         const QString base = m_outside + "/firefox-test";
         QVERIFY(QDir().mkpath(base));
         QFile script(base + "/update");
@@ -8359,7 +8579,7 @@ private slots:
         clickItem("app-Settings");
         QCOMPARE(opened(), "Settings");
         clickItem("topic-About");
-        QVERIFY(find("toggle-firefoxUpdates")->property("checked").toBool());
+        QVERIFY(find("automaticFirefox")->property("checked").toBool());
         // The last test left it installed, which hides the button.
         QVERIFY(QMetaObject::invokeMethod(updater, "check"));
         QTRY_COMPARE(text("updateStatus"), "These can be updated:");
@@ -8423,22 +8643,22 @@ private slots:
         QTRY_COMPARE(updater->property("firefoxState").toString(), "");
         closeWithEscape();
 
-        // Turned off under Settings, About, nothing is asked when it starts.
-        clickItem("app-Settings");
-        QCOMPARE(opened(), "Settings");
-        clickItem("topic-About");
-        // Far down the page: the keys bring it into view.
-        QVERIFY(QMetaObject::invokeMethod(find("toggle-firefoxUpdates"), "forceActiveFocus"));
-        press(Qt::Key_Return);
-        QVERIFY(settingsContain("firefoxUpdates=false"));
-        press(Qt::Key_Left);
-        closeWithEscape();
+        // Not updated by itself (an owner's choice under Settings, About), nothing
+        // is asked when it starts.
+        QFile chosen(base + "/automatic");
+        QVERIFY(chosen.open(QIODevice::WriteOnly));
+        chosen.write("system\n");
+        chosen.close();
+        qputenv("ALBATROSS_AUTOMATIC", chosen.fileName().toLocal8Bit());
+        QVERIFY(QMetaObject::invokeMethod(updater, "readAutomatic"));
+        QVERIFY(!updater->property("automatic").toMap().value("firefox").toBool());
         goTo("app-Web");
         press(Qt::Key_Return);
         QTest::qWait(300);
         QCOMPARE(asked().count("firefox-check"), 2);
         closeWithEscape();
-        singleton("Prefs")->setProperty("firefoxUpdates", true);
+        qunsetenv("ALBATROSS_AUTOMATIC");
+        QVERIFY(QMetaObject::invokeMethod(updater, "readAutomatic"));
         // Nothing is left to install, as for the tests after this.
         QVERIFY(QMetaObject::invokeMethod(updater, "check"));
         QTRY_COMPARE(updater->property("state").toString(), "current");
@@ -9369,9 +9589,9 @@ private slots:
         qputenv("HOME", home);
     }
 
-    // Security Center, last in Settings and only for an owner, shows how safe the profiles and
-    // the computer are, and leads to what can be made safer.
-    void theSecurityCenterIsForOwners()
+    // Security Control, last in Settings and only for an owner, shows how safe the profiles and
+    // the computer are, and leads to what can be made safer. The firewall is run from there.
+    void theSecurityControlIsForOwners()
     {
         const QString base = m_outside + "/security-center-test";
         QVERIFY(QDir().mkpath(base));
@@ -9391,34 +9611,344 @@ private slots:
         QVERIFY(profiles.logIn(list.first().toMap().value("id").toString(), "a long river"));
 
         clickApp("app-Settings");
-        QTRY_VERIFY(find("topic-Security Center"));
-        clickItem("topic-Security Center");
+        QTRY_VERIFY(find("topic-Security Control"));
+        clickItem("topic-Security Control");
         QTRY_VERIFY(visible("securitySummary"));
-        QCOMPARE(text("securityPassword-Ada"), "Strong");
-        QCOMPARE(text("securityPassword-Ben"), "Fair");
-        QCOMPARE(text("securityEncryption-Ada"), "Off");
-        QCOMPARE(text("securityEncryption-Ben"), "At next sign-in");
-        QCOMPARE(text("securityCode-Ada"), "Off");
-        // Ada's encryption and code, and Ben's password, encryption and code. Updates are
-        // only for the installed Albatross, and do not count here.
-        QCOMPARE(text("securitySummary"), "5 things could be safer.");
-        QCOMPARE(text("securityUpdatesState"), "Only for the installed Albatross");
-        // The firewall too: systemd is asked, which the Mac does not have.
-        QCOMPARE(text("securityFirewall"), "Only for the installed Albatross");
+        // A list of what to do: Ada's and Ben's encryption, Ben's password and both codes.
+        // The firewall and updates are only for the installed Albatross, and do not count, nor
+        // the encryption of the whole disk, which cannot be done yet.
+        QCOMPARE(text("actionState-encryption"), "No profile is encrypted, more at the next sign-in");
+        QCOMPARE(text("actionState-passwords"), "1 of 2 passwords is strong");
+        QCOMPARE(text("actionState-code"), "No profile is protected by one");
+        QCOMPARE(text("actionState-firewall"), "Only for the installed Albatross");
+        QCOMPARE(text("actionState-updates"), "Only for the installed Albatross");
+        QCOMPARE(text("actionState-screen"), "Only for the installed Albatross");
+        QCOMPARE(text("securitySummary"), "3 things could be safer.");
+        QCOMPARE(text("firewallArrow-in"), "Not known");
+        QVERIFY(visible("securityBanner"));
+        QCOMPARE(text("securityTitle"), "Security Control");
         screenshot("security-center");
 
-        // With the keyboard, a profile opens its window.
+        // The privacy summary gathers what is turned on, in the words of where it was set up.
+        // What earlier tests turned on is put aside first, and back afterwards.
+        auto *prefs = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
+        QVariantMap before;
+        for (const char *key : {"whatsapp", "messenger", "telegram", "discord", "slack", "googlemessages",
+                                "element", "onedrive", "googledrive", "dropbox", "protondrive", "flathub",
+                                "debian", "xcloud", "webSearch"}) {
+            before.insert(key, prefs->property(key));
+            prefs->setProperty(key, false);
+        }
+        before.insert("mailAccounts", prefs->property("mailAccounts"));
+        prefs->setProperty("mailAccounts", "[]");
+        QTRY_COMPARE(text("privacySummary"), "Albatross collects nothing about you, and nothing you "
+                                             "have turned on sends anything about you to a company.");
+        QVERIFY(!find("privacyEntry-search"));
+        prefs->setProperty("webSearch", true);
+        prefs->setProperty("xcloud", true);
+        prefs->setProperty("dropbox", true);
+        QTRY_COMPARE(text("privacyWho-xcloud"), "Microsoft collects the following:");
+        QCOMPARE(text("privacyWho-dropbox"), "Dropbox collects the following:");
+        QCOMPARE(text("privacyWho-search"), "DuckDuckGo collects the following:");
+        // Down to it, to see it.
+        for (QQuickItem *up = qobject_cast<QQuickItem *>(find("privacySummary")); up; up = up->parentItem()) {
+            if (up->inherits("QQuickFlickable")) {
+                up->setProperty("contentY", up->property("contentHeight").toReal() - up->height());
+                break;
+            }
+        }
+        QTest::qWait(300);
+        screenshot("security-control-privacy");
+        prefs->setProperty("xcloud", false);
+        QTRY_VERIFY(!find("privacyEntry-xcloud"));
+        for (auto entry = before.cbegin(); entry != before.cend(); ++entry)
+            prefs->setProperty(entry.key().toUtf8(), entry.value());
+
+        // With the keyboard, the first row leads to the profiles.
         press(Qt::Key_Right);
-        QCOMPARE(focused(), "securityProfile-Ada");
+        QCOMPARE(focused(), "action-encryption");
         press(Qt::Key_Down);
-        QCOMPARE(focused(), "securityProfile-Ben");
+        QCOMPARE(focused(), "action-passwords");
         press(Qt::Key_Return);
-        QTRY_VERIFY(visible("profileSheet"));
+        QTRY_VERIFY(find("topic-Profile")->property("current").toBool());
+        clickItem("topic-Security Control");
+
+        // The firewall, with its program from the source and stand-ins for nft and systemd.
+        const QString wall = base + "/firewall";
+        QVERIFY(QDir().mkpath(wall));
+        QFile systemctl(wall + "/systemctl");
+        QVERIFY(systemctl.open(QIODevice::WriteOnly));
+        systemctl.write("#!/bin/sh\nhere=$(dirname \"$0\")\necho \"$*\" >> \"$here/calls\"\n"
+                        "case $1 in\nis-active) [ -e \"$here/active\" ] ;;\n"
+                        "enable) : > \"$here/active\" ;;\ndisable) rm -f \"$here/active\" ;;\nesac\n");
+        systemctl.close();
+        QFile nft(wall + "/nft");
+        QVERIFY(nft.open(QIODevice::WriteOnly));
+        nft.write("#!/bin/sh\ncat > \"$(dirname \"$0\")/applied\"\n");
+        nft.close();
+        // The password is checked by profiles confirm.
+        QFile confirm(wall + "/profiles");
+        QVERIFY(confirm.open(QIODevice::WriteOnly));
+        confirm.write("#!/bin/sh\nread -r password\n"
+                      "[ \"$password\" = \"a long river\" ] || { echo 'Wrong password.'; exit 1; }\n");
+        confirm.close();
+        for (QFile *program : {&systemctl, &nft, &confirm})
+            QVERIFY(program->setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QFile(wall + "/active").open(QIODevice::WriteOnly);
+        qputenv("ALBATROSS_PROFILES", confirm.fileName().toLocal8Bit());
+        qputenv("ALBATROSS_FIREWALL", ALBATROSS_SOURCE "/distro/package/firewall");
+        qputenv("ALBATROSS_FIREWALL_RULES", (wall + "/rules").toLocal8Bit());
+        qputenv("ALBATROSS_FIREWALL_BASE", ALBATROSS_SOURCE "/distro/package/firewall.nft");
+        qputenv("ALBATROSS_FIREWALL_OFF", (wall + "/off").toLocal8Bit());
+        qputenv("ALBATROSS_NFT", nft.fileName().toLocal8Bit());
+        qputenv("ALBATROSS_SYSTEMCTL", systemctl.fileName().toLocal8Bit());
+        qputenv("ALBATROSS_OWNER", "1");
+        const auto rules = [&wall] {
+            QFile file(wall + "/rules");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        // What is far down the page is reached with the keyboard, which scrolls to it.
+        const auto choose = [this](const char *name) {
+            QVERIFY2(find(name), name);
+            QMetaObject::invokeMethod(find(name), "forceActiveFocus");
+            QTest::qWait(100);
+            press(Qt::Key_Return);
+        };
+        // Each change but turning it on ends with the password, in a window of its own.
+        const auto withPassword = [this](const char *password) {
+            QTRY_VERIFY(visible("firewallPasswordSheet"));
+            QCOMPARE(focused(), "firewallPassword");
+            type(password);
+            press(Qt::Key_Return);
+        };
+        clickItem("topic-About");
+        clickItem("topic-Security Control");
+        QTRY_COMPARE(text("firewallArrow-in"), "All stopped");
+        QCOMPARE(text("firewallArrow-out"), "All let out");
+        QCOMPARE(find("firewallToggle")->property("checked").toBool(), true);
+        QVERIFY(visible("firewallNoRules"));
+
+        // Incoming lets a port in. A known port gets its name and protocol.
+        choose("firewallIncoming");
+        QTRY_VERIFY(visible("firewallSheet"));
+        QCOMPARE(focused(), "firewallPort");
+        type("22");
+        QCOMPARE(text("firewallName"), "SSH");
+        press(Qt::Key_Return);
+        QCOMPARE(focused(), "firewallName");
+        screenshot("security-control-firewall-add");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("firewallSheet"));
+        QCOMPARE(text("firewallChange"), "Incoming: let in SSH, TCP 22, from the home network");
+        // A wrong password is told, and nothing is changed.
+        withPassword("a short brook");
+        QTRY_COMPARE(text("firewallPasswordProblem"), "Wrong password.");
+        QVERIFY(visible("firewallPasswordSheet"));
+        QCOMPARE(rules(), "");
+        screenshot("security-control-firewall-password");
+        withPassword("a long river");
+        QTRY_VERIFY(!visible("firewallPasswordSheet"));
+        QTRY_COMPARE(text("firewallRule-0"), "SSH");
+        QCOMPARE(text("firewallRule-way-0"), "Incoming");
+        QCOMPARE(text("firewallRule-protocol-0"), "TCP");
+        QCOMPARE(text("firewallRule-port-0"), "22");
+        QCOMPARE(text("firewallRule-from-0"), "Home network");
+        QCOMPARE(rules(), "in tcp 22 local SSH\n");
+        QCOMPARE(text("firewallArrow-in"), "Stopped, except 1");
+        QCOMPARE(focused(), "firewallIncoming");
+        // It is used at once: nft got the rule.
+        QFile applied(wall + "/applied");
+        QVERIFY(applied.open(QIODevice::ReadOnly));
+        QVERIFY(applied.readAll().contains("tcp dport 22 accept"));
+        applied.close();
+
+        // Outgoing, under Incoming, stops a port, from anywhere; the name can be changed.
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "firewallOutgoing");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("firewallSheet"));
+        QVERIFY(!visible("firewallFrom"));
+        type("25");
+        QCOMPARE(text("firewallName"), "Email out (SMTP)");
+        clickItem("firewallAdd");
+        QTRY_VERIFY(visible("firewallPasswordSheet"));
+        QCOMPARE(text("firewallChange"), "Outgoing: stop Email out (SMTP), TCP 25");
+        withPassword("a long river");
+        QTRY_COMPARE(text("firewallRule-1"), "Email out (SMTP)");
+        QCOMPARE(text("firewallRule-way-1"), "Outgoing");
+        QCOMPARE(text("firewallRule-from-1"), "–");
+        QCOMPARE(text("firewallArrow-out"), "Let out, except 1");
+        QCOMPARE(focused(), "firewallOutgoing");
+
+        // A port that cannot be is said at once, and nothing is added.
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("firewallSheet"));
+        type("70000");
+        QCOMPARE(text("firewallName"), "");
+        clickItem("firewallAdd");
+        QVERIFY(visible("firewallSheet"));
+        QVERIFY(visible("firewallSheetProblem"));
         press(Qt::Key_Escape);
-        QTRY_VERIFY(!visible("profileSheet"));
-        // Updates leads to About.
-        clickItem("securityUpdates");
+        QTRY_VERIFY(!visible("firewallSheet"));
+        QCOMPARE(rules(), "in tcp 22 local SSH\nout tcp 25 any Email out (SMTP)\n");
+        screenshot("security-control-firewall");
+
+        // The table sorts by a column: up, down, then as added.
+        const auto order = [this] {
+            QStringList names;
+            for (QQuickItem *row : findAll("firewallRow-")) {
+                if (row->isVisible())
+                    names << QString::number(qRound(row->mapToScene({0, 0}).y())) + ":"
+                                     + row->objectName().section('-', 1);
+            }
+            std::sort(names.begin(), names.end(), [](const QString &a, const QString &b) {
+                return a.section(':', 0, 0).toInt() < b.section(':', 0, 0).toInt();
+            });
+            for (QString &name : names)
+                name = name.section(':', 1);
+            return names.join(' ');
+        };
+        QTRY_COMPARE(order(), "0 1");
+        choose("firewallSort-port");
+        QTRY_COMPARE(order(), "0 1");
+        QVERIFY(text("firewallSort-port").endsWith("▲"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(order(), "1 0");
+        QVERIFY(text("firewallSort-port").endsWith("▼"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(order(), "0 1");
+        choose("firewallSort-way");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(order(), "1 0");
+        choose("firewallSort-way");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(order(), "0 1");
+
+        // A chosen row sets its arrow going: through the wall in, against it out.
+        QVERIFY(findAll("firewallRunning-").isEmpty());
+        QMetaObject::invokeMethod(find("firewallRow-0"), "forceActiveFocus");
+        QTRY_COMPARE(findAll("firewallRunning-in").size(), 3);
+        QVERIFY(findAll("firewallRunning-out").isEmpty());
+        QVERIFY(!visible("firewallStopped"));
+        QVERIFY(!find("firewallGlobe")->property("turning").toBool());
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "firewallRow-1");
+        QTRY_COMPARE(findAll("firewallRunning-out").size(), 3);
+        QVERIFY(findAll("firewallRunning-in").isEmpty());
+        QVERIFY(visible("firewallStopped"));
+        // The globe turns slowly while a rule going out is chosen.
+        QVERIFY(find("firewallGlobe")->property("turning").toBool());
+        const qreal turned = find("firewallGlobe")->property("turn").toReal();
+        QTRY_VERIFY(find("firewallGlobe")->property("turn").toReal() != turned);
+        screenshot("security-control-firewall-chosen");
+
+        // Change opens the rule in its window, to change it with the password.
+        press(Qt::Key_Up);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("firewallSheet"));
+        QCOMPARE(find("firewallSheet")->property("title").toString(), "Change SSH");
+        QCOMPARE(text("firewallPort"), "22");
+        QCOMPARE(text("firewallName"), "SSH");
+        QVERIFY(visible("firewallDirection"));
+        QVERIFY(visible("firewallRemove"));
+        QCOMPARE(text("firewallAdd"), "Save");
+        QTest::qWait(300);
+        screenshot("security-control-firewall-change");
+        QMetaObject::invokeMethod(find("firewallSheet"), "close");
+        QTRY_VERIFY(!visible("firewallSheet"));
+        QTRY_COMPARE(focused(), "firewallRow-0");
+        clickItem("firewallRuleChange-0");
+        QTRY_VERIFY(visible("firewallSheet"));
+        QMetaObject::invokeMethod(find("firewallPort"), "forceActiveFocus");
+        press(Qt::Key_Backspace);
+        press(Qt::Key_Backspace);
+        type("2222");
+        QCOMPARE(text("firewallName"), "SSH");
+        clickItem("firewallAdd");
+        QCOMPARE(text("firewallChange"), "Incoming: let in SSH, TCP 2222, from the home network (was TCP 22)");
+        withPassword("a long river");
+        QTRY_COMPARE(text("firewallRule-port-0"), "2222");
+        QCOMPARE(rules(), "in tcp 2222 local SSH\nout tcp 25 any Email out (SMTP)\n");
+        QTRY_COMPARE(focused(), "firewallRow-0");
+
+        // Only an owner: the program says no, and that is shown.
+        qputenv("ALBATROSS_OWNER", "0");
+        choose("firewallRow-0");
+        QTRY_VERIFY(visible("firewallSheet"));
+        clickItem("firewallRemove");
+        QTRY_VERIFY(visible("firewallPasswordSheet"));
+        QCOMPARE(text("firewallChange"), "Remove SSH, TCP 2222");
+        withPassword("a long river");
+        QTRY_COMPARE(text("firewallPasswordProblem"), "Only an owner of the computer can change that.");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("firewallPasswordSheet"));
+        QCOMPARE(text("firewallRule-0"), "SSH");
+        qputenv("ALBATROSS_OWNER", "1");
+        choose("firewallRow-0");
+        QTRY_VERIFY(visible("firewallSheet"));
+        clickItem("firewallRemove");
+        withPassword("a long river");
+        QTRY_COMPARE(text("firewallRule-0"), "Email out (SMTP)");
+        QVERIFY(!visible("firewallProblem"));
+        QCOMPARE(text("firewallArrow-in"), "All stopped");
+
+        // Turning it off asks first, and Cancel keeps it.
+        choose("firewallToggle");
+        QTRY_VERIFY(visible("firewallOffSheet"));
+        QCOMPARE(focused(), "keepFirewall");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("firewallOffSheet"));
+        QCOMPARE(focused(), "firewallToggle");
+        QVERIFY(QFile::exists(wall + "/active"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("firewallOffSheet"));
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "confirmFirewallOff");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("firewallOffSheet"));
+        QCOMPARE(text("firewallChange"), "Turn off the firewall");
+        withPassword("a long river");
+        QTRY_COMPARE(text("firewallArrow-in"), "All let in");
+        QTRY_COMPARE(focused(), "firewallToggle");
+        QVERIFY(!QFile::exists(wall + "/active"));
+        QVERIFY(QFile::exists(wall + "/off"));
+        QCOMPARE(find("firewallToggle")->property("checked").toBool(), false);
+        screenshot("security-control-firewall-off");
+        // On again, without asking or a password.
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("firewallArrow-in"), "All stopped");
+        QVERIFY(!visible("firewallPasswordSheet"));
+        QVERIFY(!QFile::exists(wall + "/off"));
+        for (const char *name : {"ALBATROSS_FIREWALL", "ALBATROSS_FIREWALL_RULES", "ALBATROSS_FIREWALL_BASE",
+                                 "ALBATROSS_FIREWALL_OFF", "ALBATROSS_NFT", "ALBATROSS_SYSTEMCTL",
+                                 "ALBATROSS_OWNER", "ALBATROSS_PROFILES"})
+            qunsetenv(name);
+
+        // Updates leads to About, to update automatically.
+        choose("action-updates");
         QTRY_VERIFY(visible("computerBlock"));
+
+        // The screen lock, where the screen can turn off: good after a few minutes, to look at
+        // at Never; it leads to the screen's window in Devices.
+        auto *prefsForScreen = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
+        const QVariant sleepBefore = prefsForScreen->property("screenSleep");
+        qputenv("ALBATROSS_SWAYIDLE", "/usr/bin/true");
+        qputenv("ALBATROSS_WLOPM", "/usr/bin/true");
+        prefsForScreen->setProperty("screenSleep", 5);
+        clickItem("topic-Security Control");
+        QTRY_COMPARE(text("actionState-screen"), "Locks when not used for 5 minutes");
+        prefsForScreen->setProperty("screenSleep", 0);
+        QTRY_COMPARE(text("actionState-screen"), "Never locks by itself");
+        QTRY_COMPARE(text("securitySummary"), "4 things could be safer.");
+        choose("action-screen");
+        QTRY_VERIFY(visible("deviceSheet"));
+        QVERIFY(visible("screenSleepHelp"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("deviceSheet"));
+        QCOMPARE(focused(), "device-screen");
+        prefsForScreen->setProperty("screenSleep", sleepBefore);
+        qunsetenv("ALBATROSS_SWAYIDLE");
+        qunsetenv("ALBATROSS_WLOPM");
         closeWithEscape();
         profiles.logOut();
 
@@ -9426,12 +9956,119 @@ private slots:
         QVERIFY(profiles.logIn(list.last().toMap().value("id").toString(), "hidden"));
         clickApp("app-Settings");
         QTRY_VERIFY(find("topic-Profile"));
-        QVERIFY(!find("topic-Security Center"));
+        QVERIFY(!find("topic-Security Control"));
         closeWithEscape();
         profiles.logOut();
         qunsetenv("ALBATROSS_PWSCORE");
         qunsetenv("ALBATROSS_BASE_HOME");
         qputenv("HOME", home);
+    }
+
+    // The firewall's program takes only rules that are right, and only from an owner; and a
+    // rule in its file that is not right is left out, so that the rest is always loaded.
+    void theFirewallTakesOnlyRightRules()
+    {
+        const QString wall = m_outside + "/firewall-test";
+        QVERIFY(QDir().mkpath(wall));
+        QFile nft(wall + "/nft");
+        QVERIFY(nft.open(QIODevice::WriteOnly));
+        nft.write("#!/bin/sh\ncat > \"$(dirname \"$0\")/applied\"\n");
+        nft.close();
+        QVERIFY(nft.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QFile confirm(wall + "/profiles");
+        QVERIFY(confirm.open(QIODevice::WriteOnly));
+        confirm.write("#!/bin/sh\nread -r password\n"
+                      "[ \"$password\" = secret ] || { echo 'Wrong password.'; exit 1; }\n");
+        confirm.close();
+        QVERIFY(confirm.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_PROFILES", confirm.fileName().toLocal8Bit());
+        qputenv("ALBATROSS_FIREWALL_RULES", (wall + "/rules").toLocal8Bit());
+        qputenv("ALBATROSS_FIREWALL_BASE", ALBATROSS_SOURCE "/distro/package/firewall.nft");
+        qputenv("ALBATROSS_NFT", nft.fileName().toLocal8Bit());
+        // Not running, so nothing is applied when the rules are set.
+        qputenv("ALBATROSS_SYSTEMCTL", "false");
+        // The password first, then the rules.
+        const auto set = [&wall](const QByteArray &rules, const QByteArray &password = "secret") {
+            QFile input(wall + "/input");
+            input.open(QIODevice::WriteOnly);
+            input.write(password + "\n" + rules);
+            input.close();
+            QProcess process;
+            process.setStandardInputFile(input.fileName());
+            process.start("/bin/sh", {ALBATROSS_SOURCE "/distro/package/firewall", "set"});
+            process.waitForFinished(10000);
+            return qMakePair(process.exitCode(), QString::fromUtf8(process.readAllStandardOutput()));
+        };
+        qputenv("ALBATROSS_OWNER", "0");
+        QCOMPARE(set("in tcp 22 local SSH\n"),
+                 qMakePair(1, QString("Only an owner of the computer can change that.\n")));
+        QVERIFY(!QFile::exists(wall + "/rules"));
+        qputenv("ALBATROSS_OWNER", "1");
+        QCOMPARE(set("in tcp 22 local SSH\n", "guess"), qMakePair(1, QString("Wrong password.\n")));
+        QVERIFY(!QFile::exists(wall + "/rules"));
+        for (const QByteArray &bad : {QByteArray("in tcp 0 local Zero\n"), QByteArray("in tcp 65536 any Big\n"),
+                                      QByteArray("in tcp 022 any Nought\n"), QByteArray("in tcp 30-20 any Back\n"),
+                                      QByteArray("in tcp 22;reboot any Semi\n"), QByteArray("in sctp 22 any Odd\n"),
+                                      QByteArray("out tcp 25 local Mail\n")})
+            QCOMPARE(set(bad), qMakePair(1, QString("That rule cannot be used.\n")));
+        QCOMPARE(set("in tcp 22 local\n").first, 1);
+        QVERIFY(!QFile::exists(wall + "/rules"));
+        QCOMPARE(set("in tcp 22 local SSH\n\nin both 1714-1764 any Phone  link\nout udp 53 any DNS\n"),
+                 qMakePair(0, QString()));
+        QFile file(wall + "/rules");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("in tcp 22 local SSH\nin both 1714-1764 any Phone link\n"
+                                            "out udp 53 any DNS\n"));
+        file.close();
+
+        // Loaded with the rest, in one go; what is not right in the file is left out.
+        QVERIFY(file.open(QIODevice::Append));
+        file.write("in tcp 99999 any Broken\nnothing\n");
+        file.close();
+        QProcess apply;
+        apply.start("/bin/sh", {ALBATROSS_SOURCE "/distro/package/firewall", "apply"});
+        QVERIFY(apply.waitForFinished(10000));
+        QCOMPARE(apply.exitCode(), 0);
+        QFile applied(wall + "/applied");
+        QVERIFY(applied.open(QIODevice::ReadOnly));
+        const QString given = QString::fromUtf8(applied.readAll());
+        QVERIFY(given.contains("policy drop;"));
+        QVERIFY(given.contains("add rule inet albatross input ip saddr { 10.0.0.0/8, 172.16.0.0/12, "
+                               "192.168.0.0/16, 169.254.0.0/16 } tcp dport 22 accept"));
+        QVERIFY(given.contains("add rule inet albatross input ip6 saddr { fe80::/10, fc00::/7 } tcp dport 22 accept"));
+        QVERIFY(given.contains("add rule inet albatross input meta l4proto { tcp, udp } th dport 1714-1764 accept"));
+        QVERIFY(given.contains("add chain inet albatross output"));
+        QVERIFY(given.contains("add rule inet albatross output udp dport 53 reject"));
+        QVERIFY(!given.contains("99999"));
+        QCOMPARE(given.count("add rule"), 4);
+        // Names never go to nft.
+        QVERIFY(!given.contains("Phone"));
+        for (const char *name : {"ALBATROSS_FIREWALL_RULES", "ALBATROSS_FIREWALL_BASE", "ALBATROSS_NFT",
+                                 "ALBATROSS_SYSTEMCTL", "ALBATROSS_OWNER", "ALBATROSS_PROFILES"})
+            qunsetenv(name);
+    }
+
+    // When earlyoom ends one of this user's programs to free memory, a notice says so;
+    // another user's is not told, nor what was ended before Albatross started.
+    void aProgramEndedForMemoryIsTold()
+    {
+        dismissNotices();
+        const QString folder = m_outside + "/ended";
+        const auto end = [&folder](const QString &file, const QByteArray &line) {
+            QFile written(folder + "/" + file);
+            QVERIFY(written.open(QIODevice::WriteOnly));
+            written.write(line);
+        };
+        end("2-2", "0 Web Content\n");
+        QTest::qWait(500);
+        QVERIFY(!visible("noticeCard") || text("noticeCardText") != "A tab was closed to free memory. Reload it to get it back.");
+        end("3-3", QByteArray::number(::getuid()) + " Web Content\n");
+        QTRY_COMPARE(text("noticeCardText"), "A tab was closed to free memory. Reload it to get it back.");
+        dismissNotices();
+        end("4-4", QByteArray::number(::getuid()) + " gimp\n");
+        QTRY_COMPARE(text("noticeCardTitle"), "gimp");
+        QCOMPARE(text("noticeCardText"), "Closed to free memory, which was nearly full.");
+        dismissNotices();
     }
 
     void picturesAndEmojisInChats()
@@ -9858,14 +10495,19 @@ private slots:
                     "echo \"$*\" >> log\n"
                     "for word; do last=$word; done\n"
                     "case \"$*\" in\n"
-                    // Spoken to on its input, as Albatross pairs: it asks to
-                    // accept, as the Xbox controller makes BlueZ do.
-                    "'') echo 'Agent registered'\n"
+                    // Spoken to on its input, as Albatross pairs, with an agent that
+                    // shows numbers and takes yes or no. The Xbox controller asks to
+                    // accept, a phone shows numbers to compare, and a keyboard
+                    // numbers to type on it.
+                    "'--agent DisplayYesNo') echo 'Agent registered'\n"
                     "    while read -r line; do echo \"$line\" >> log; set -- $line\n"
                     "        case \"$line\" in\n"
-                    "        'scan on') echo 'Discovery started'; echo \"[NEW] Device $(grep Xbox all)\" ;;\n"
+                    "        'scan on') echo 'Discovery started'; sed 's/^/[NEW] /' all ;;\n"
+                    "        'pair 22:'*) device=$2; echo 'Request confirmation'; printf '[agent] Confirm passkey 123456 (yes/no): ' ;;\n"
+                    "        'pair 33:'*) device=$2; echo '[agent] Passkey: 654321'; echo '[agent] Passkey: 654321' ;;\n"
                     "        'pair '*) device=$2; echo \"Attempting to pair with $2\"; printf '[agent] Accept pairing (yes/no): ' ;;\n"
                     "        yes) grep \"$device\" all >> paired; echo 'Pairing successful' ;;\n"
+                    "        no) echo 'Failed to pair: org.bluez.Error.AuthenticationRejected' ;;\n"
                     "        'trust '*) echo \"Changing $2 trust succeeded\" ;;\n"
                     "        'connect '*) grep \"$2\" paired >> connected; echo 'Connection successful' ;;\n"
                     "        quit) exit 0 ;;\n"
@@ -9903,9 +10545,9 @@ private slots:
 
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        // After Controls.
+        // After Devices.
         const QStringList topics = find("settings")->property("topics").toStringList();
-        QCOMPARE(topics.indexOf("Bluetooth"), topics.indexOf("Controls") + 1);
+        QCOMPARE(topics.indexOf("Bluetooth"), topics.indexOf("Devices") + 1);
         clickItem("topic-Bluetooth");
         QTRY_VERIFY(bluetooth->property("watching").toBool());
         QTRY_VERIFY(visible("toggle-bluetooth"));
@@ -9996,6 +10638,66 @@ private slots:
         QVERIFY(log().contains("remove 11:22:33:44:55:66"));
         QCOMPARE(focused(), "bluetoothSearch");
 
+        // A phone shows numbers to compare. They are shown large, and only the person
+        // answers: No gives up the pairing, Yes pairs.
+        QVERIFY(put("all", "Device AA:BB:CC:DD:EE:FF Xbox Wireless Controller\n"
+                           "Device 22:22:22:22:22:22 Pixel\n"
+                           "Device 33:33:33:33:33:33 Desk Keyboard\n"));
+        const auto sincePairing = [&log](const char *address) {
+            const QString done = log();
+            const qsizetype at = done.lastIndexOf(QLatin1String("\npair ") + QLatin1String(address));
+            return at < 0 ? QString() : done.mid(at);
+        };
+        choose("bluetoothSearch");
+        QTRY_VERIFY(visible("bluetoothSheet"));
+        QTRY_VERIFY(find("found-22:22:22:22:22:22"));
+        QTRY_VERIFY(find("found-33:33:33:33:33:33"));
+        choose("found-22:22:22:22:22:22");
+        QTRY_VERIFY_WITH_TIMEOUT(visible("bluetoothCode"), 10000);
+        QCOMPARE(text("bluetoothDigits"), "123 456");
+        QCOMPARE(text("bluetoothCodeAsk"), "Does Pixel show the same numbers?");
+        QCOMPARE(focused(), "bluetoothSame");
+        QVERIFY(!visible("bluetoothAgain"));
+        QTest::qWait(500);
+        QVERIFY(!sincePairing("22:22:22:22:22:22").contains("\nyes\n"));
+        screenshot("bluetooth-compare");
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "bluetoothNotSame");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("bluetoothProblem"), "Not paired with Pixel: the numbers were not the same.");
+        QVERIFY(!visible("bluetoothCode"));
+        QCOMPARE(focused(), "bluetoothAgain");
+        QTRY_VERIFY(sincePairing("22:22:22:22:22:22").contains("\nno\n"));
+        QCOMPARE(paired().size(), 1);
+        choose("found-22:22:22:22:22:22");
+        QTRY_VERIFY_WITH_TIMEOUT(visible("bluetoothCode"), 10000);
+        QCOMPARE(text("bluetoothProblem"), "");
+        press(Qt::Key_Return);
+        QTRY_VERIFY_WITH_TIMEOUT(!visible("bluetoothSheet"), 10000);
+        QTRY_COMPARE(notices->property("shown").toMap().value("text").toString(),
+                     "Pixel is paired and can be used.");
+        dismissNotices();
+        QTRY_COMPARE(paired().size(), 2);
+
+        // A keyboard is given numbers to type on it; Cancel gives it up.
+        choose("bluetoothSearch");
+        QTRY_VERIFY(visible("bluetoothSheet"));
+        QTRY_VERIFY(find("found-33:33:33:33:33:33"));
+        choose("found-33:33:33:33:33:33");
+        QTRY_VERIFY_WITH_TIMEOUT(visible("bluetoothCode"), 10000);
+        QCOMPARE(text("bluetoothDigits"), "654 321");
+        QCOMPARE(text("bluetoothCodeAsk"), "Type these numbers on Desk Keyboard, then press Enter on it.");
+        QCOMPARE(focused(), "bluetoothStopPairing");
+        screenshot("bluetooth-type");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("bluetoothCode"));
+        QCOMPARE(text("bluetoothProblem"), "");
+        QCOMPARE(focused(), "bluetoothAgain");
+        QTRY_VERIFY(sincePairing("33:33:33:33:33:33").contains("\nquit\n"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("bluetoothSheet"));
+        QCOMPARE(focused(), "bluetoothSearch");
+
         // Off: nothing to search with, and the keyboard is on the switch.
         choose("toggle-bluetooth");
         QTRY_VERIFY(!bluetooth->property("powered").toBool());
@@ -10014,7 +10716,7 @@ private slots:
         qunsetenv("ALBATROSS_BLUETOOTHCTL");
     }
 
-    // Under Controls the wheel can be turned round. It is written into the
+    // Under Devices, Mouse, the wheel can be turned round. It is written into the
     // window manager's settings, here a copy of those that are installed.
     void settingsTurnTheScrollingRound()
     {
@@ -10031,10 +10733,13 @@ private slots:
 
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Controls");
-        // The switch for the mouse comes first on the page.
+        clickItem("topic-Devices");
+        // The mouse is the first box, and its window has the switch first.
         press(Qt::Key_Right);
-        QCOMPARE(focused(), "toggle-reverseScroll");
+        QCOMPARE(focused(), "device-mouse");
+        QCOMPARE(text("deviceState-mouse"), "Scrolls the usual way");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "toggle-reverseScroll");
         QCOMPARE(written(), before);
         // At first the page follows the fingers, as on a phone: what Albatross
         // writes when it starts.
@@ -10051,7 +10756,28 @@ private slots:
         QVERIFY(written().contains("<naturalScroll>yes</naturalScroll>"));
         QCOMPARE(written().count("<libinput>"), 1);
         press(Qt::Key_Down);
-        QCOMPARE(focused(), "toggle-screenKeyboard");
+        QCOMPARE(focused(), "deviceDone");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "toggle-reverseScroll");
+        // Esc closes it, and the keys are back on its box.
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("deviceSheet"));
+        QCOMPARE(focused(), "device-mouse");
+        // The others show how they are set too.
+        QVERIFY(text("deviceState-keyboard").endsWith("English") || text("deviceState-keyboard").endsWith("Swedish"));
+        QCOMPARE(text("deviceState-screen"), "Turns off after 2 minutes");
+        screenshot("settings-devices");
+        clickItem("device-screen");
+        QTRY_VERIFY(visible("screenSleepHelp"));
+        clickItem("choice-5");
+        QCOMPARE(singleton("Prefs")->property("screenSleep").toInt(), 5);
+        QCOMPARE(text("deviceState-screen"), "Turns off after 5 minutes");
+        clickItem("choice-0");
+        QCOMPARE(text("deviceState-screen"), "Never turns off");
+        clickItem("choice-2");
+        screenshot("settings-devices-screen");
+        clickItem("deviceDone");
+        QTRY_VERIFY(!visible("deviceSheet"));
 
         // Privacy is under About.
         QVERIFY(!find("topic-Privacy"));
@@ -10287,7 +11013,7 @@ private slots:
         press(Qt::Key_Escape);
     }
 
-    // Turned on under Settings, Controls, a keyboard can be shown on the screen
+    // Turned on under Settings, Devices, a keyboard can be shown on the screen
     // while searching.
     void theKeyboardOnTheScreenWritesInTheSearch()
     {
@@ -10309,12 +11035,13 @@ private slots:
 
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Controls");
+        openDevice("keyboard");
         clickItem("toggle-screenKeyboard");
         QCOMPARE(environment(), QByteArray()); // No keyboard has been chosen.
         clickItem("choice-se");
         QCOMPARE(environment(), QByteArray("XKB_DEFAULT_LAYOUT=se\nXKB_DEFAULT_VARIANT=\n"));
         screenshot("keyboard-settings");
+        closeDevice();
         closeWithEscape();
         backHome();
 
@@ -10410,10 +11137,11 @@ private slots:
         QCOMPARE(find("settings")->property("topic").toString(), "Appearance");
 
         // Off again, and the buttons are back where they were.
-        clickItem("topic-Controls");
+        openDevice("keyboard");
         clickItem("toggle-screenKeyboard");
         clickItem("choice-us");
         QVERIFY(environment().contains("XKB_DEFAULT_LAYOUT=us\n"));
+        closeDevice();
         closeWithEscape();
         backHome();
         QTest::qWait(300);
@@ -10434,8 +11162,9 @@ private slots:
         backHome();
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Controls");
+        openDevice("keyboard");
         clickItem("toggle-screenKeyboard");
+        closeDevice();
         closeWithEscape();
         backHome();
         dismissNotices();
@@ -10578,6 +11307,8 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(signature, "forceActiveFocus"));
             QVERIFY(QMetaObject::invokeMethod(signature, "selectAll"));
             QTRY_VERIFY(visibleItem(m_window->contentItem(), "keyboardTool-deck"));
+            // Once the row is laid out again.
+            QTRY_VERIFY(visibleItem(m_window->contentItem(), "keyboardTool-deck")->x() > 0);
             clickVisible("keyboardTool-deck");
             QTRY_VERIFY(visible("keyboardDeckSheet"));
             QCOMPARE(find("keyboardDeckInput")->property("text").toString(), "Lunch at noon");
@@ -10643,6 +11374,24 @@ private slots:
         QCOMPARE(typed.first().first().toString(), "a");
         QCOMPARE(erased.size(), 1);
         QCOMPARE(entered.size(), 1);
+        // Copy above its keys, and Paste once something is copied: Ctrl+C and Ctrl+V
+        // in the program. No On Deck, as what is chosen there is not told.
+        auto *shelfWindow = qobject_cast<QQuickWindow *>(shelf);
+        QVERIFY(visibleItem(shelfWindow->contentItem(), "keyboardTool-copy"));
+        QVERIFY(!visibleItem(shelfWindow->contentItem(), "keyboardTool-deck"));
+        QSignalSpy copying(typing, &Typing::copyingOutside);
+        QSignalSpy pasting(typing, &Typing::pastingOutside);
+        QVERIFY(QMetaObject::invokeMethod(outside, "pressHead", Q_ARG(QVariant, "copy")));
+        QCOMPARE(copying.size(), 1);
+        if (QGuiApplication::platformName() == "offscreen") {
+            QGuiApplication::clipboard()->setText("Lunch");
+            QTRY_VERIFY(typing->copied());
+            QTRY_VERIFY(visibleItem(shelfWindow->contentItem(), "keyboardTool-paste"));
+            QVERIFY(QMetaObject::invokeMethod(outside, "pressHead", Q_ARG(QVariant, "paste")));
+            QCOMPARE(pasting.size(), 1);
+            QGuiApplication::clipboard()->clear();
+            QTRY_VERIFY(!typing->copied());
+        }
         typing->setOutsideKind("phone");
         QCOMPARE(outside->property("kind").toString(), "phone");
         // A press in the program beside the field: it waits no longer.
@@ -10657,9 +11406,215 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("screenKeyboard"), "toggleAuto"));
         QVERIFY(!prefs->property("autoKeyboard").toBool());
         QVERIFY(!typing->outside());
-        clickItem("topic-Controls");
+        openDevice("keyboard");
         clickItem("toggle-screenKeyboard");
+        closeDevice();
         closeWithEscape();
+        backHome();
+    }
+
+    // Writing is chosen with a controller by Select on the keyboard on the screen, which makes
+    // the arrows choose as Shift and the arrows do, and with a finger by a double tap on a
+    // word and two handles to drag.
+    void writingIsChosenWithAControllerAndAFinger()
+    {
+        QObject *prefs = singleton("Prefs");
+        const bool offscreen = QGuiApplication::platformName() == "offscreen";
+        // Nothing copied, so that there is no Paste above the keys.
+        if (offscreen)
+            QGuiApplication::clipboard()->clear();
+        backHome();
+        dismissNotices();
+        prefs->setProperty("screenKeyboard", true);
+        prefs->setProperty("autoKeyboard", true);
+        QQmlComponent component(&m_engine);
+        component.setData("import QtQuick\n"
+                          "TextInput { objectName: \"choiceField\"; x: 60; y: 140; width: 600;"
+                          " height: 44; font.pixelSize: 28; text: \"Lunch at noon\" }", QUrl());
+        auto *field = qobject_cast<QQuickItem *>(component.create());
+        QVERIFY(field);
+        // Taken away again, also when the test fails.
+        const auto cleanup = qScopeGuard([field, prefs] {
+            delete field;
+            prefs->setProperty("autoKeyboard", false);
+            prefs->setProperty("screenKeyboard", false);
+        });
+        field->setParentItem(m_window->contentItem());
+        field->forceActiveFocus();
+        QTRY_VERIFY(find("autoKeyboard"));
+        QObject *board = find("autoKeyboard");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "keyboardTool-select"));
+        QVERIFY(!visibleItem(m_window->contentItem(), "keyboardTool-copy"));
+
+        // Walked with the arrows: Select, and then the arrows choose.
+        field->setProperty("cursorPosition", 0);
+        QVERIFY(QMetaObject::invokeMethod(board, "begin"));
+        QTRY_COMPARE(focused(), "autoKeyboard");
+        press(Qt::Key_Up);
+        QCOMPARE(board->property("row").toInt(), -1);
+        QVERIFY(find("keyboardTool-select")->property("selected").toBool());
+        press(Qt::Key_Return);
+        QVERIFY(board->property("choosing").toBool());
+        for (int i = 0; i < 5; ++i)
+            press(Qt::Key_Right);
+        QCOMPARE(field->property("selectedText").toString(), "Lunch");
+        // Copy comes, and the highlight stays on Select.
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "keyboardTool-copy"));
+        QTRY_VERIFY(find("keyboardTool-select")->property("selected").toBool());
+        QCOMPARE(board->property("row").toInt(), -1);
+        // Down chooses to the end of a field of one line.
+        press(Qt::Key_Down);
+        QCOMPARE(field->property("selectedText").toString(), "Lunch at noon");
+        for (int i = 0; i < 5; ++i)
+            press(Qt::Key_Left);
+        QCOMPARE(field->property("selectedText").toString(), "Lunch at");
+        QTest::qWait(100);
+        screenshot("keyboard-select");
+        // Enter on Select ends it, and the highlight goes to Copy.
+        press(Qt::Key_Return);
+        QVERIFY(!board->property("choosing").toBool());
+        QTRY_VERIFY(find("keyboardTool-copy")->property("selected").toBool());
+        press(Qt::Key_Left);
+        QCOMPARE(field->property("selectedText").toString(), "Lunch at");
+        if (offscreen) {
+            press(Qt::Key_Return);
+            QCOMPARE(QGuiApplication::clipboard()->text(), "Lunch at");
+        }
+        // Esc ends choosing, and only then puts the keyboard away.
+        clickVisible("keyboardTool-select");
+        QVERIFY(board->property("choosing").toBool());
+        press(Qt::Key_Escape);
+        QVERIFY(!board->property("choosing").toBool());
+        QVERIFY(find("autoKeyboard"));
+
+        // With a finger, without the keyboard on the screen: a double tap chooses the word.
+        prefs->setProperty("autoKeyboard", false);
+        prefs->setProperty("screenKeyboard", false);
+        QTRY_VERIFY(!find("autoKeyboard"));
+        field->forceActiveFocus();
+        field->setProperty("cursorPosition", 0);
+        static QPointingDevice *finger = QTest::createTouchDevice();
+        const auto pointAt = [field](int position) {
+            QRectF place;
+            QMetaObject::invokeMethod(field, "positionToRectangle", Q_RETURN_ARG(QRectF, place),
+                                      Q_ARG(int, position));
+            return field->mapToScene(QPointF(place.x() + 3, place.center().y())).toPoint();
+        };
+        const auto tap = [this](QPoint at) {
+            QTest::touchEvent(m_window, finger).press(0, at);
+            QTest::touchEvent(m_window, finger).release(0, at);
+            QTest::qWait(60);
+        };
+        tap(pointAt(10));
+        QCOMPARE(field->property("selectedText").toString(), "");
+        tap(pointAt(10));
+        QTRY_COMPARE(field->property("selectedText").toString(), "noon");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "choiceStart"));
+        QVERIFY(visibleItem(m_window->contentItem(), "choiceEnd"));
+        QVERIFY(visibleItem(m_window->contentItem(), "choiceCopy"));
+        QTest::qWait(100);
+        screenshot("choosing-with-a-finger");
+        // The start handle dragged to the start chooses all of it.
+        QQuickItem *start = visibleItem(m_window->contentItem(), "choiceStart");
+        QPoint from = start->mapToScene(QPointF(start->width() / 2, start->height() - 12)).toPoint();
+        const int to = pointAt(0).x() - 2;
+        QTest::touchEvent(m_window, finger).press(0, from);
+        for (int x = from.x(); x > to; x -= 20)
+            QTest::touchEvent(m_window, finger).move(0, QPoint(x, from.y()));
+        QTest::touchEvent(m_window, finger).move(0, QPoint(to, from.y()));
+        QTest::touchEvent(m_window, finger).release(0, QPoint(to, from.y()));
+        QTRY_COMPARE(field->property("selectedText").toString(), "Lunch at noon");
+        // The end, dragged back, chooses less.
+        QQuickItem *end = visibleItem(m_window->contentItem(), "choiceEnd");
+        from = end->mapToScene(QPointF(end->width() / 2, end->height() - 12)).toPoint();
+        const int back = pointAt(5).x() - 3;
+        QTest::touchEvent(m_window, finger).press(0, from);
+        for (int x = from.x(); x > back; x -= 20)
+            QTest::touchEvent(m_window, finger).move(0, QPoint(x, from.y()));
+        QTest::touchEvent(m_window, finger).move(0, QPoint(back, from.y()));
+        QTest::touchEvent(m_window, finger).release(0, QPoint(back, from.y()));
+        QTRY_COMPARE(field->property("selectedText").toString(), "Lunch");
+        // Copy above it.
+        if (offscreen) {
+            QQuickItem *copy = visibleItem(m_window->contentItem(), "choiceCopy");
+            tap(copy->mapToScene(QPointF(copy->width() / 2, copy->height() / 2)).toPoint());
+            QCOMPARE(QGuiApplication::clipboard()->text(), "Lunch");
+            QTRY_VERIFY(!visibleItem(m_window->contentItem(), "choiceStart"));
+            QGuiApplication::clipboard()->clear();
+        }
+        // A tap beside them puts them away.
+        QTest::qWait(500);
+        tap(pointAt(1));
+        tap(pointAt(1));
+        QTRY_COMPARE(field->property("selectedText").toString(), "Lunch");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "choiceStart"));
+        QTest::qWait(500);
+        tap(QPoint(m_window->width() / 2, m_window->height() - 60));
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "choiceStart"));
+        backHome();
+    }
+
+    // The blocks of the chosen topic are listed under it at the side: chosen there, the page
+    // goes to them, and the one in view is marked.
+    void theBlocksOfATopicAreListedAtTheSide()
+    {
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-About");
+        QObject *settings = find("settings");
+        QObject *page = find("settingsPage");
+        QVERIFY(page);
+        QTRY_VERIFY(visible("topicBlock-This computer"));
+        QVERIFY(visible("topicBlock-Updates"));
+        QVERIFY(visible("topicBlock-Privacy"));
+        QVERIFY(!visible("topicBlock-Background"));
+        const int count = settings->property("blocks").toList().size();
+        QVERIFY(count >= 3);
+        QVERIFY(find("topicBlock-This computer")->property("shown").toBool());
+        // Down goes through them, after the topic; the last is brought into view.
+        for (int i = 0; i < count; ++i)
+            press(Qt::Key_Down);
+        QCOMPARE(settings->property("sideRow").toInt(), count - 1);
+        QCOMPARE(settings->property("topic").toString(), "About");
+        QTRY_VERIFY(page->property("contentY").toReal() > 0);
+        QTRY_VERIFY(find("topicBlock-Privacy")->property("shown").toBool());
+        QVERIFY(!find("topicBlock-This computer")->property("shown").toBool());
+        QTest::qWait(300);
+        screenshot("settings-blocks-at-the-side");
+        // Up to the topic again goes to the top of the page.
+        for (int i = 0; i < count; ++i)
+            press(Qt::Key_Up);
+        QCOMPARE(settings->property("sideRow").toInt(), -1);
+        QTRY_COMPARE(page->property("contentY").toReal(), 0.0);
+        // A block pressed at the side, and Right into it; one with nothing to choose keeps
+        // the keyboard at the side.
+        clickItem("topicBlock-Privacy");
+        QCOMPARE(focused(), "topicList");
+        QTRY_VERIFY(page->property("contentY").toReal() > 0);
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "topicList");
+        clickItem("topicBlock-Update automatically");
+        press(Qt::Key_Right);
+        QVERIFY(focused() != "topicList");
+        QTRY_VERIFY(find("topicBlock-Update automatically")->property("shown").toBool());
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "topicList");
+        clickItem("topicBlock-Privacy");
+        // Down from the last block is the next topic, whose blocks are listed instead.
+        press(Qt::Key_Down);
+        QTRY_VERIFY(settings->property("topic").toString() != "About");
+        QTRY_VERIFY(!visible("topicBlock-Privacy"));
+        // A topic of a single block lists none.
+        clickItem("topic-Devices");
+        QTRY_COMPARE(settings->property("blocks").toList().size(), 0);
+        // The last topic is brought into view at the side when it does not all fit.
+        auto *last = qobject_cast<QQuickItem *>(find("topic-Search"));
+        QVERIFY(last);
+        QMetaObject::invokeMethod(find("topicList"), "forceActiveFocus");
+        for (int i = 0; i < 40 && settings->property("topic").toString() != "Search"; ++i)
+            press(Qt::Key_Down);
+        QCOMPARE(settings->property("topic").toString(), "Search");
+        QTRY_VERIFY(last->mapToScene({0, last->height()}).y() <= m_window->height());
         backHome();
     }
 
@@ -10675,16 +11630,16 @@ private slots:
         backHome();
     }
 
-    // The titles inside the topics are found too: Keyboards is in Controls, Updates in About.
+    // The titles inside the topics are found too: Keyboard is in Devices, Updates in About.
     void aTitleInsideSettingsIsReachedFromTheSearch()
     {
         press(Qt::Key_Space);
         type("keyboards");
-        QCOMPARE(find("result-0")->property("title").toString(), "Keyboards");
-        QCOMPARE(find("result-0")->property("detail").toString(), "Settings, Controls");
+        QCOMPARE(find("result-0")->property("title").toString(), "Keyboard");
+        QCOMPARE(find("result-0")->property("detail").toString(), "Settings, Devices");
         press(Qt::Key_Return);
         QCOMPARE(opened(), "Settings");
-        QCOMPARE(find("settings")->property("topic").toString(), "Controls");
+        QCOMPARE(find("settings")->property("topic").toString(), "Devices");
         backHome();
 
         press(Qt::Key_Space);
@@ -10696,6 +11651,8 @@ private slots:
         QCOMPARE(find("settings")->property("topic").toString(), "About");
         // Its block is brought into view, not only its page.
         QTRY_VERIFY(find("settings")->property("blockShown").toBool());
+        // And marked at the side.
+        QTRY_VERIFY(find("topicBlock-Updates")->property("shown").toBool());
         QTest::qWait(300);
         screenshot("search-updates");
         backHome();
@@ -10703,7 +11660,8 @@ private slots:
         // Other words that people search with find the block, under its own name.
         const QList<QStringList> words = {
             { "patching", "Updates", "Settings, About" },
-            { "gamepad", "Game controller", "Settings, Controls" },
+            { "gamepad", "Game controller", "Settings, Devices" },
+            { "screen saver", "Screen", "Settings, Devices" },
             { "country", "Time zone", "Settings, Time and Date" },
         };
         for (const QStringList &word : words) {
@@ -10724,7 +11682,7 @@ private slots:
         };
         const QString topics = source("topics.js");
         const QString pages = source("SettingsView.qml") + source("ProfileSettings.qml")
-                              + source("SecurityCenter.qml");
+                              + source("SecurityControl.qml") + source("DeviceBoxes.qml");
         QVERIFY(!topics.isEmpty());
         QVERIFY(!pages.isEmpty());
         const QRegularExpression entry(QStringLiteral("\\{ name: \"([^\"]+)\", topic: \"([^\"]+)\""));
@@ -11099,6 +12057,19 @@ private:
         }
     }
 
+    // Settings is open: the window of a device under Devices, and closing it again.
+    void openDevice(const char *key)
+    {
+        clickItem("topic-Devices");
+        clickItem(qPrintable(QStringLiteral("device-%1").arg(QLatin1String(key))));
+        QTRY_VERIFY(visible("deviceSheet"));
+    }
+    void closeDevice()
+    {
+        clickItem("deviceDone");
+        QTRY_VERIFY(!visible("deviceSheet"));
+    }
+
     // Clicks Inks and waits for the small icons to arrive.
     void openFan()
     {
@@ -11257,6 +12228,23 @@ private:
                 return found;
         }
         return nullptr;
+    }
+
+    // All that are shown whose names begin so, among delegates too.
+    static void findItems(QQuickItem *item, const QString &start, QList<QQuickItem *> *found)
+    {
+        if (!item->isVisible())
+            return;
+        if (item->objectName().startsWith(start))
+            found->append(item);
+        for (QQuickItem *child : item->childItems())
+            findItems(child, start, found);
+    }
+    QList<QQuickItem *> findAll(const QString &start) const
+    {
+        QList<QQuickItem *> found;
+        findItems(m_window->contentItem(), start, &found);
+        return found;
     }
 
     QObject *find(const QString &objectName) const { return find(objectName.toUtf8().constData()); }

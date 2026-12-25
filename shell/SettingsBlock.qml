@@ -6,10 +6,14 @@ Rectangle {
     id: block
 
     property alias title: heading.text
+    // Found by Settings, which lists the blocks of a page at the side.
+    readonly property bool settingsBlock: true
     property url icon
     // The room there is for what lies on the card.
     readonly property real contentWidth: column.width
     default property alias content: body.data
+    // What stands beside the heading, such as how something is and a link to it.
+    property alias beside: besideRow.data
 
     // A card beside another may be made as tall as that one.
     implicitHeight: column.height + 32
@@ -44,6 +48,13 @@ Rectangle {
                 color: Theme.text
                 font.pixelSize: 22
                 font.bold: true
+            }
+            Row {
+                id: besideRow
+
+                anchors.verticalCenter: parent.verticalCenter
+                leftPadding: 12
+                spacing: 4
             }
         }
         Column {

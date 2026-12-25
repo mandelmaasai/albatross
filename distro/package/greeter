@@ -2,4 +2,7 @@
 # The login screen, run by greetd as the user _greetd. It ends when somebody has
 # logged in. What goes wrong: journalctl -t albatross
 . /usr/libexec/albatross/environment.sh
+# greetd may lock any amount of memory, for pam_fscrypt (greetd-service.conf); the
+# login screen gets the usual 8 MB, as the session does.
+ulimit -l 8192 2> /dev/null || true
 exec systemd-cat -t albatross labwc -C /etc/albatross/labwc -S /usr/libexec/albatross/albatross

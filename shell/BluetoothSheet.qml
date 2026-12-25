@@ -4,7 +4,8 @@ import QtQuick
 
 // Search under Settings, Bluetooth: looks for devices nearby for half a minute and
 // lists those that tell their name. Pressing one pairs with it; then the window
-// closes and a notice says so.
+// closes and a notice says so. A device that shows numbers has them compared here,
+// and a keyboard is given numbers to type on it.
 Sheet {
     id: sheet
 
@@ -25,7 +26,28 @@ Sheet {
         again.forceActiveFocus()
     }
 
+    // Numbers to look at while pairing: "compare", "type" or "".
+    readonly property string codeKind: Bluetooth.code.kind ?? ""
+    // Spaced in two threes, to be read more easily: "123 456".
+    readonly property string digits: {
+        const all = Bluetooth.code.digits ?? ""
+        return all.length === 6 ? all.slice(0, 3) + " " + all.slice(3) : all
+    }
+    onCodeKindChanged: {
+        if (!visible)
+            return
+        if (codeKind === "compare")
+            same.forceActiveFocus()
+        else if (codeKind === "type")
+            stopPairing.forceActiveFocus()
+        else
+            again.forceActiveFocus()
+    }
+
+    // A pairing goes on after the window closes, unless it waits for the person.
     function close() {
+        if (codeKind !== "")
+            Bluetooth.cancelPairing()
         Bluetooth.stopSearch()
         visible = false
         closed()
@@ -57,6 +79,7 @@ Sheet {
         spacing: 10
 
         Text {
+            visible: sheet.codeKind === ""
             width: parent.width
             wrapMode: Text.Wrap
             text: "Put the device close to the computer, and make it ready to pair. On an Xbox "
@@ -69,6 +92,7 @@ Sheet {
             objectName: "bluetoothSearching"
             width: parent.width
             wrapMode: Text.Wrap
+            visible: sheet.codeKind === ""
             text: Bluetooth.working !== "" ? "Pairing…"
                   : Bluetooth.searching ? "Looking for devices nearby…"
                   : devices.count > 0 ? "Press the one to pair with."
@@ -88,9 +112,88 @@ Sheet {
         }
     }
 
+    // The numbers, large, with what to do with them.
+    Column {
+        id: codeBox
+
+        objectName: "bluetoothCode"
+        anchors.top: top.bottom
+        anchors.topMargin: 24
+        width: parent.width
+        spacing: 20
+        visible: sheet.codeKind !== ""
+
+        Text {
+            objectName: "bluetoothCodeAsk"
+            width: parent.width
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+            textFormat: Text.PlainText
+            text: sheet.codeKind === "compare"
+                  ? "Does " + (Bluetooth.code.name ?? "the device") + " show the same numbers?"
+                  : "Type these numbers on " + (Bluetooth.code.name ?? "the keyboard")
+                    + ", then press Enter on it."
+            color: Theme.text
+            font.pixelSize: 18
+        }
+        Text {
+            objectName: "bluetoothDigits"
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: sheet.digits
+            color: Theme.text
+            font.pixelSize: 64
+            font.weight: Font.Medium
+            font.letterSpacing: 6
+        }
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+            text: sheet.codeKind === "compare"
+                  ? "If they are not the same, another device may be trying to come in between."
+                  : "Pairing goes on by itself once they are typed."
+            color: Theme.muted
+            font.pixelSize: 15
+        }
+        Row {
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 12
+            visible: sheet.codeKind === "compare"
+
+            BarButton {
+                id: notSame
+
+                objectName: "bluetoothNotSame"
+                text: "No"
+                onClicked: Bluetooth.answer(false)
+                Keys.onRightPressed: same.forceActiveFocus()
+            }
+            BarButton {
+                id: same
+
+                objectName: "bluetoothSame"
+                primary: true
+                text: "Yes, the same"
+                onClicked: Bluetooth.answer(true)
+                Keys.onLeftPressed: notSame.forceActiveFocus()
+            }
+        }
+        BarButton {
+            id: stopPairing
+
+            objectName: "bluetoothStopPairing"
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: sheet.codeKind === "type"
+            text: "Cancel"
+            onClicked: Bluetooth.cancelPairing()
+        }
+    }
+
     Flickable {
         id: scroller
 
+        visible: sheet.codeKind === ""
         anchors.top: top.bottom
         anchors.topMargin: 12
         anchors.bottom: again.top
@@ -152,6 +255,7 @@ Sheet {
         objectName: "bluetoothAgain"
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
+        visible: sheet.codeKind === ""
         text: Bluetooth.searching ? "Stop" : "Search again"
         onClicked: {
             if (Bluetooth.working !== "")

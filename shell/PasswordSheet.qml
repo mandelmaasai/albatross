@@ -43,20 +43,28 @@ Sheet {
 
     objectName: "passwordSheet"
     title: "Change password"
-    panelWidth: 480
-    panelHeight: 494
+    paper: true
+    panelWidth: 560
+    panelHeight: 574
     onDismissed: close()
 
     Column {
         width: parent.width
         spacing: 12
 
+        PasswordHeading {
+            width: parent.width
+            bottomPadding: 4
+            title: "Change password"
+            text: "Your present one first, then the new one twice."
+        }
         Field {
             id: present
 
             inputName: "presentPassword"
             width: parent.width
             secret: true
+            showable: true
             placeholder: "Present password"
             onAccepted: next.forceActiveFocus()
             KeyNavigation.down: next
@@ -67,6 +75,7 @@ Sheet {
             inputName: "nextPassword"
             width: parent.width
             secret: true
+            showable: true
             placeholder: "New password"
             onAccepted: again.forceActiveFocus()
             KeyNavigation.up: present
@@ -85,6 +94,7 @@ Sheet {
             inputName: "againPassword"
             width: parent.width
             secret: true
+            showable: true
             placeholder: "New password once more"
             onAccepted: sheet.save()
             KeyNavigation.up: next
@@ -118,7 +128,8 @@ Sheet {
             id: ok
 
             objectName: "savePassword"
-            checked: true
+            primary: true
+            strong: Theme.forest
             text: "Change"
             KeyNavigation.left: cancel
             Keys.onUpPressed: again.forceActiveFocus()

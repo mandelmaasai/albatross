@@ -81,6 +81,8 @@ write(os.path.join(IMAGES, 'bird.svg'), '<svg xmlns="http://www.w3.org/2000/svg"
       '<!-- The Albatross mark, made by design/brand/make.py. -->\n' + mark_group('#E8C9A8') + '\n</svg>\n')
 # The whole logo on the login screen.
 lockup(os.path.join(IMAGES, 'logo.svg'), '#E8C9A8', '#D5E4E8')
+# The whole logo in Winter Night, at the top of the windows that ask for a password.
+lockup(os.path.join(IMAGES, 'logo-light.svg'), '#06283B', '#06283B')
 # The mark in Winter Night, faint in the corner of the film on the login screen.
 write(os.path.join(IMAGES, 'watermark.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="10 10 180 180">\n'
       '<!-- The Albatross mark, made by design/brand/make.py. -->\n' + mark_group('#06283B') + '\n</svg>\n')

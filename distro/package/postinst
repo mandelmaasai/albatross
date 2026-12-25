@@ -83,6 +83,7 @@ if [ "$1" = configure ]; then
     # after the next start. Nothing happens while the ISO is built.
     systemctl start dev-zram0.swap > /dev/null 2>&1 || true
     systemctl try-restart earlyoom.service > /dev/null 2>&1 || true
+    sysctl -q -p /usr/lib/sysctl.d/90-albatross-swap.conf > /dev/null 2>&1 || true
 
     # A game controller that is connected already gets the usual layout at once
     # (pad.rules), not only when it is connected again.
@@ -90,9 +91,20 @@ if [ "$1" = configure ]; then
     udevadm trigger --subsystem-match=input --property-match=ID_INPUT_JOYSTICK=1 \
         --action=change > /dev/null 2>&1 || true
 
-    # The firewall, at once if systemd runs. What is connected already goes on.
-    systemctl enable albatross-firewall.service
-    systemctl start albatross-firewall.service > /dev/null 2>&1 || true
+    # The firewall, at once if systemd runs, unless an owner has turned it off in
+    # Settings. What is connected already goes on. If it runs already, it takes
+    # the rules of this version at once.
+    if [ ! -e /var/lib/albatross/firewall-off ]; then
+        systemctl enable albatross-firewall.service
+        if systemctl is-active --quiet albatross-firewall.service; then
+            /usr/libexec/albatross/firewall apply > /dev/null 2>&1 || true
+        else
+            systemctl start albatross-firewall.service > /dev/null 2>&1 || true
+        fi
+    fi
+    # The updates that are installed by themselves (Settings, About).
+    systemctl enable albatross-automatic.timer
+    systemctl start albatross-automatic.timer > /dev/null 2>&1 || true
     systemctl enable greetd.service
     # Esc over other programs. Started now if systemd runs (not while the ISO is
     # built), so that it works without a restart.

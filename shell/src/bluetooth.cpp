@@ -1,6 +1,7 @@
 #include "bluetooth.h"
 
 #include <QProcess>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QSet>
 
@@ -349,6 +350,9 @@ void Bluetooth::pair(const QString &address)
     m_pairFrom = 0;
     m_pairStep = 0;
     m_pairAnswered = 0;
+    m_pinsGiven = 0;
+    m_compared = false;
+    m_code.clear();
     m_pairSince.start();
     // Only while it is the pairing: one given up may still be leaving.
     QProcess *process = m_pair;
@@ -368,7 +372,11 @@ void Bluetooth::pair(const QString &address)
             endPairing(QStringLiteral("Could not pair with %1.").arg(nameOf(m_working)));
     });
     m_pairTick.start();
-    process->start(own.isEmpty() ? QStringLiteral("bluetoothctl") : own, QStringList());
+    // Able to show numbers and to take yes or no, not to have numbers typed in: a
+    // device with a screen then shows the same numbers as the computer, and a
+    // keyboard is given numbers to type on it.
+    process->start(own.isEmpty() ? QStringLiteral("bluetoothctl") : own,
+                   {QStringLiteral("--agent"), QStringLiteral("DisplayYesNo")});
 }
 
 void Bluetooth::pairing()
@@ -397,22 +405,70 @@ void Bluetooth::pairing()
             say(QStringLiteral("pair ") + address, Pairing);
         return;
     case Pairing: {
-        // A code to compare or type in needs the person: not yet (docs/later.md).
-        static const QRegularExpression code(
-                QStringLiteral("Confirm passkey|Passkey:|PIN code|Enter passkey"));
-        if (code.match(since).hasMatch()) {
-            endPairing(QStringLiteral("%1 asks for a code. Albatross cannot do that yet.").arg(name));
+        // Numbers for the person to compare: the device shows them too. Only the
+        // person answers (answer()), so that nobody nearby can come in between.
+        static const QRegularExpression compare(QStringLiteral("Confirm passkey (\\d{6}) \\(yes/no\\)"));
+        // Numbers to type on the device, a keyboard, then Enter. BlueZ writes them
+        // again as each is typed; they stay the same.
+        static const QRegularExpression shown(QStringLiteral("\\[agent\\] (?:Passkey|PIN code): (\\w+)"));
+        if (!m_compared) {
+            const QRegularExpressionMatch match = compare.match(since);
+            if (match.hasMatch() && m_code.isEmpty()) {
+                m_code = {{QStringLiteral("kind"), QStringLiteral("compare")},
+                          {QStringLiteral("digits"), match.captured(1)},
+                          {QStringLiteral("name"), name}};
+                emit changed();
+            }
+        }
+        QRegularExpressionMatchIterator typed = shown.globalMatch(since);
+        QString digits;
+        while (typed.hasNext())
+            digits = typed.next().captured(1);
+        if (!digits.isEmpty() && m_code.value(QStringLiteral("digits")).toString() != digits) {
+            m_code = {{QStringLiteral("kind"), QStringLiteral("type")},
+                      {QStringLiteral("digits"), digits},
+                      {QStringLiteral("name"), name}};
+            emit changed();
+        }
+        // An old device that asks for a PIN code. A keyboard is given one to type on
+        // it; anything else is tried once with 0000, which most old headsets have.
+        if (int(since.count(QLatin1String("Enter PIN code:"))) > m_pinsGiven) {
+            if (m_pinsGiven > 0) {
+                endPairing(QStringLiteral("Could not pair with %1. It asks for a PIN other than 0000.").arg(name));
+                return;
+            }
+            ++m_pinsGiven;
+            QString pin = QStringLiteral("0000");
+            if (m_kinds.value(address) == QLatin1String("keyboard")) {
+                pin = QStringLiteral("%1").arg(QRandomGenerator::system()->bounded(1000000), 6, 10, QChar(u'0'));
+                m_code = {{QStringLiteral("kind"), QStringLiteral("type")},
+                          {QStringLiteral("digits"), pin},
+                          {QStringLiteral("name"), name}};
+                emit changed();
+            }
+            m_pair->write((pin + u'\n').toUtf8());
+        }
+        // Numbers to type on the computer are not asked for (DisplayYesNo above),
+        // but a device could still ask.
+        if (since.contains(QLatin1String("Enter passkey"))) {
+            endPairing(QStringLiteral("Could not pair with %1. It asks for numbers to be typed on the "
+                                      "computer, which Albatross cannot do yet.").arg(name));
             return;
         }
         // "Accept pairing" and "Authorize service": the person asked for this
-        // device by choosing it.
-        const int asked = int(since.count(QLatin1String("(yes/no)")));
+        // device by choosing it. Never the numbers to compare.
+        const int asked = int(since.count(QLatin1String("Accept pairing (yes/no)"))
+                              + since.count(QRegularExpression(QStringLiteral("Authorize service \\S+ \\(yes/no\\)"))));
         for (; m_pairAnswered < asked; ++m_pairAnswered)
             m_pair->write("yes\n");
         if (since.contains(QLatin1String("Pairing successful")) || since.contains(QLatin1String("AlreadyExists"))) {
+            if (!m_code.isEmpty()) {
+                m_code.clear();
+                emit changed();
+            }
             say(QStringLiteral("trust ") + address, Trusting);
         } else if (since.contains(QLatin1String("Failed to pair")) || since.contains(QLatin1String("not available"))
-                   || elapsed > 40000) {
+                   || elapsed > (m_code.isEmpty() && !m_compared ? 40000 : 90000)) {
             endPairing(QStringLiteral("Could not pair with %1. Put it in pairing mode and try again.").arg(name));
         }
         return;
@@ -437,9 +493,32 @@ void Bluetooth::pairing()
     }
 }
 
+void Bluetooth::answer(bool same)
+{
+    if (!m_pair || m_code.value(QStringLiteral("kind")).toString() != QLatin1String("compare"))
+        return;
+    const QString name = m_code.value(QStringLiteral("name")).toString();
+    m_compared = true;
+    m_code.clear();
+    if (!same) {
+        m_pair->write("no\n");
+        endPairing(QStringLiteral("Not paired with %1: the numbers were not the same.").arg(name));
+        return;
+    }
+    m_pair->write("yes\n");
+    emit changed();
+}
+
+void Bluetooth::cancelPairing()
+{
+    if (m_pair)
+        endPairing({});
+}
+
 void Bluetooth::endPairing(const QString &problem)
 {
     m_pairTick.stop();
+    m_code.clear();
     if (QProcess *process = std::exchange(m_pair, nullptr)) {
         if (process->state() == QProcess::NotRunning) {
             process->deleteLater();

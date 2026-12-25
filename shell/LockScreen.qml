@@ -14,6 +14,10 @@ FocusScope {
     property var check: null
     property string problem
     property bool typingOnScreen: false
+    // The password was right: it fades away, and nothing can be done in it meanwhile.
+    property bool leaving: false
+    // Comes softly over what was there, and goes softly.
+    property real shown: 0
 
     // Ready for the password, with nothing left from before.
     function begin() {
@@ -33,6 +37,16 @@ FocusScope {
     }
 
     objectName: "lockScreen"
+    opacity: leaving ? 0 : shown
+    enabled: !leaving
+    Component.onCompleted: shown = 1
+
+    Behavior on opacity {
+        NumberAnimation {
+            duration: 260
+            easing.type: Easing.OutCubic
+        }
+    }
 
     // No key goes through to what is behind.
     Keys.onPressed: event => {

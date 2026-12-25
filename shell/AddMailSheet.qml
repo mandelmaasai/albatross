@@ -56,6 +56,8 @@ Sheet {
             return
         address = who
         Mails.add(account, nameField.text, service)
+        const added = Mails.find(account)
+        Notices.post({ source: "", icon: added.icon, title: added.name, text: "Added to Emails." })
         step = "done"
         okButton.forceActiveFocus()
     }

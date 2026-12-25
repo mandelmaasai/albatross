@@ -1,0 +1,12 @@
+# Albatross: once a day, a quarter of an hour after the computer started at the
+# earliest, so that it does not slow the start.
+[Unit]
+Description=Albatross automatic updates, once a day
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1d
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

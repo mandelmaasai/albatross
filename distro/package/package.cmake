@@ -5,7 +5,8 @@
 set(files ${CMAKE_CURRENT_LIST_DIR})
 
 install(PROGRAMS ${files}/greeter ${files}/session ${files}/update
-        ${files}/packages ${files}/volume DESTINATION libexec/albatross)
+        ${files}/packages ${files}/volume ${files}/firewall ${files}/ended
+        DESTINATION libexec/albatross)
 install(FILES ${files}/environment.sh DESTINATION libexec/albatross)
 install(FILES ${files}/greetd-service.conf
         DESTINATION lib/systemd/system/greetd.service.d RENAME albatross.conf)
@@ -21,20 +22,34 @@ install(FILES ${files}/release-signers DESTINATION share/albatross)
 # The licence of the typeface built into the program, which has to go with it.
 install(FILES ${files}/../../shell/fonts/OFL.txt
         DESTINATION share/albatross RENAME poppins-OFL.txt)
+install(FILES ${files}/../../shell/fonts/OFL-Noto.txt
+        DESTINATION share/albatross RENAME noto-OFL.txt)
 # apt and dpkg take less of the disk. The ISO has the same files from the start.
 set(includes ${files}/../config/includes.chroot_before_packages/etc)
 install(FILES ${includes}/apt/apt.conf.d/90albatross DESTINATION /etc/apt/apt.conf.d)
 install(FILES ${includes}/dpkg/dpkg.cfg.d/albatross DESTINATION /etc/dpkg/dpkg.cfg.d)
+# Pictures for the Debian store, in one size. Only with the package, which needs
+# appstream, where the sizes are defined.
+install(FILES ${files}/appstream-icons.conf DESTINATION /etc/apt/apt.conf.d
+        RENAME 91albatross-icons)
 # Debian's own packages always come from Debian, not from another apt source.
 install(FILES ${files}/debian-first.pref DESTINATION /etc/apt/preferences.d RENAME albatross.pref)
 # What comes in from the network unasked is refused.
 install(FILES ${files}/firewall.nft DESTINATION share/albatross)
 install(FILES ${files}/albatross-firewall.service DESTINATION lib/systemd/system)
+# NetworkManager tells the firewall which network each device is on, for the
+# networks an owner trusts.
+install(PROGRAMS ${files}/network-dispatcher DESTINATION lib/NetworkManager/dispatcher.d
+        RENAME 50-albatross-firewall)
+# The updates that are installed by themselves, once a day.
+install(FILES ${files}/albatross-automatic.service ${files}/albatross-automatic.timer
+        DESTINATION lib/systemd/system)
 # A log that stays small.
 install(FILES ${files}/journal.conf DESTINATION lib/systemd/journald.conf.d RENAME albatross.conf)
 # Swap in compressed memory, and a program ended before the memory runs out
 # (decisions.md, 2026-12-25).
 install(FILES ${files}/zram.conf DESTINATION lib/systemd/zram-generator.conf.d RENAME albatross.conf)
+install(FILES ${files}/swap.conf DESTINATION lib/sysctl.d RENAME 90-albatross-swap.conf)
 install(FILES ${files}/earlyoom.conf DESTINATION lib/systemd/system/earlyoom.service.d RENAME albatross.conf)
 # The serial number under About in Settings, which else only root can read.
 install(FILES ${files}/network.rules DESTINATION share/polkit-1/rules.d RENAME 50-albatross.rules)
@@ -78,12 +93,18 @@ set(needs
     fonts-dejavu-core fonts-liberation fonts-noto-color-emoji ca-certificates
     # The window manager, the login screen and the browser.
     labwc xwayland greetd firefox-esr xdg-utils
+    # Ads are what takes most of the processor in Firefox on an old computer.
+    # Debian's uBlock Origin, which Firefox turns on by itself.
+    webext-ublock-origin-firefox
     # Albatross makes profiles and turns the computer off through these.
-    passwd adduser perl sudo polkitd systemd dbus-user-session libpam-systemd
+    passwd adduser sudo polkitd systemd dbus-user-session libpam-systemd
     # The code from the phone at sign-in.
     libpam-google-authenticator
     # The firewall: only the program nft, nothing that keeps running.
     nftables
+    # The screen goes dark when nobody uses the computer, and it is locked:
+    # swayidle tells, wlopm turns the screen off and on.
+    swayidle wlopm
     # New passwords are judged by Debian's rules for passwords (pwquality.conf):
     # pwscore, with its list of common words.
     libpwquality-tools cracklib-runtime
@@ -120,7 +141,7 @@ set(needs
     va-driver-all
     # What downloaded programs expect to find.
     librsvg2-common desktop-file-utils p11-kit xdg-user-dirs libgtk-3-bin at-spi2-core
-    xfonts-base libsasl2-modules libdecor-0-plugin-1-cairo gstreamer1.0-x
+    libsasl2-modules libdecor-0-plugin-1-cairo gstreamer1.0-x
     # Tab in the terminal.
     bash-completion)
 list(JOIN needs ", " CPACK_DEBIAN_PACKAGE_DEPENDS)

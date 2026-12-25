@@ -41,8 +41,9 @@ Sheet {
 
     objectName: "updateSheet"
     title: "Install updates"
-    panelWidth: 560
-    panelHeight: 330 + rows.length * 34
+    paper: true
+    panelWidth: 600
+    panelHeight: 340 + rows.length * 34
     // Once it has started it cannot be taken back here.
     onDismissed: {
         if (!waiting)
@@ -69,12 +70,11 @@ Sheet {
         width: parent.width
         spacing: 12
 
-        Text {
+        PasswordHeading {
             width: parent.width
-            wrapMode: Text.Wrap
-            text: sheet.rows.length === 1 ? "This is installed:" : "These are installed:"
-            color: Theme.label
-            font.pixelSize: 16
+            title: "Enter your password"
+            text: (sheet.rows.length === 1 ? "This is installed" : "These are installed")
+                  + ", while you go on using the computer:"
         }
         Repeater {
             model: sheet.rows
@@ -92,19 +92,14 @@ Sheet {
                 font.weight: Font.Medium
             }
         }
-        Text {
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: "Type your password to begin. You can go on using the computer meanwhile."
-            color: Theme.label
-            font.pixelSize: 16
-        }
         Field {
             id: password
 
             inputName: "updatePassword"
             width: parent.width
+            height: 56
             secret: true
+            showable: true
             readOnly: sheet.waiting
             placeholder: "Your password"
             onAccepted: sheet.install()
@@ -142,6 +137,7 @@ Sheet {
             objectName: "confirmUpdate"
             enabled: !sheet.waiting
             primary: true
+            strong: Theme.forest
             text: "Install"
             KeyNavigation.left: cancel
             Keys.onUpPressed: password.forceActiveFocus()

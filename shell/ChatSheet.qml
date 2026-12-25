@@ -65,6 +65,7 @@ Sheet {
 
     function done() {
         step = "done"
+        Notices.post({ source: "", icon: chat?.icon ?? "", title: name, text: "Added to Squid." })
         mainButton.forceActiveFocus()
     }
 

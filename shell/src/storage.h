@@ -23,6 +23,8 @@ class Storage : public QObject
     Q_PROPERTY(qint64 apps READ apps NOTIFY changed)
     // True while the folders are being measured.
     Q_PROPERTY(bool measuring READ measuring NOTIFY measuringChanged)
+    // The disk Albatross runs from is encrypted as a whole, with LUKS.
+    Q_PROPERTY(bool encrypted READ encrypted CONSTANT)
 
 public:
     explicit Storage(QObject *parent = nullptr);
@@ -34,6 +36,7 @@ public:
     qint64 diggy() const { return m_diggy; }
     qint64 apps() const { return m_apps; }
     bool measuring() const { return m_measuring; }
+    bool encrypted() const { return m_encrypted; }
 
     // Measures again, in the background. Folders are counted once even when files
     // are linked, as Flatpak does.
@@ -53,6 +56,7 @@ private:
     qint64 m_diggy = 0;
     qint64 m_apps = 0;
     bool m_measuring = false;
+    bool m_encrypted = false;
     QThread *m_thread = nullptr;
     std::atomic_bool m_stop = false;
 };

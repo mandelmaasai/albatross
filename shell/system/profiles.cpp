@@ -519,7 +519,7 @@ int create()
         || !run({"/usr/sbin/adduser", user, group})
         || ((all.empty() || role == "owner") && !run({"/usr/sbin/adduser", user, administrators}))
         || (!all.empty() && role == "restricted" && !run({"/usr/sbin/adduser", user, restrictedGroup}))) {
-        run({"/usr/sbin/deluser", "--remove-home", user});
+        run({"/usr/sbin/userdel", "--remove", user});
         return fail("The profile could not be made.");
     }
     // Nothing left from somebody who had the name before.
@@ -764,7 +764,11 @@ int changeAvatar()
         return 0;
     }
     if (kind == "image") {
-        const std::string picture((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
+        // At most one byte more than may be used, so that a larger picture is
+        // told apart without reading all of it as administrator.
+        std::string picture(largestPicture + 1, '\0');
+        std::cin.read(picture.data(), static_cast<std::streamsize>(picture.size()));
+        picture.resize(static_cast<size_t>(std::cin.gcount()));
         if (picture.size() > largestPicture || picture.compare(0, 8, "\x89PNG\r\n\x1a\n") != 0)
             return fail("That picture cannot be used.");
         if (!keep(avatarPath(user, ".png"), picture))
@@ -1079,9 +1083,9 @@ int changeRole()
     if (!among(membersOf(administrators), asking))
         ok = run({"/usr/sbin/adduser", asking, administrators});
     if (ok && isOwner && role != "owner")
-        ok = run({"/usr/sbin/deluser", user, administrators});
+        ok = run({"/usr/bin/gpasswd", "--delete", user, administrators});
     if (ok && isRestricted && role != "restricted")
-        ok = run({"/usr/sbin/deluser", user, restrictedGroup});
+        ok = run({"/usr/bin/gpasswd", "--delete", user, restrictedGroup});
     if (ok && !isOwner && role == "owner")
         ok = run({"/usr/sbin/adduser", user, administrators});
     if (ok && !isRestricted && role == "restricted")
@@ -1157,7 +1161,9 @@ int removeProfile()
     // A later profile could get the same number, and fscrypt would take this lock
     // for its own.
     forgetLock(user);
-    if (!run({"/usr/sbin/deluser", "--remove-home", user}))
+    // userdel from passwd, not deluser: its --remove-home needs all of perl.
+    // The profile's own group goes with it.
+    if (!run({"/usr/sbin/userdel", "--remove", user}))
         return fail("The profile could not be removed. Restart the computer and try again.");
     unlink(avatarPath(user, ".png").c_str());
     unlink(avatarPath(user, ".txt").c_str());

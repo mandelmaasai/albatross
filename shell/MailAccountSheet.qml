@@ -280,6 +280,8 @@ Sheet {
             text: "Remove"
             onClicked: {
                 box.forget(sheet.account.key)
+                Notices.post({ source: "", icon: sheet.account.icon, title: sheet.account.name,
+                               text: "Removed from Emails." })
                 Mails.remove(sheet.account.key)
                 sheet.close(true)
             }

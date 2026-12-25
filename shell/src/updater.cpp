@@ -4,6 +4,8 @@
 #include "progress.h"
 
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QProcess>
 #include <QStandardPaths>
 
@@ -11,6 +13,28 @@ namespace {
 
 // The tests name a program of their own.
 QString own() { return qEnvironmentVariable("ALBATROSS_UPDATER"); }
+
+// What is installed by itself, and what was: the files of update automatic-set and
+// update automatic.
+QString automaticFile()
+{
+    const QString own = qEnvironmentVariable("ALBATROSS_AUTOMATIC");
+    return own.isEmpty() ? QStringLiteral("/var/lib/albatross/automatic") : own;
+}
+QString automaticDoneFile()
+{
+    const QString own = qEnvironmentVariable("ALBATROSS_AUTOMATIC_DONE");
+    return own.isEmpty() ? QStringLiteral("/var/lib/albatross/automatic-done") : own;
+}
+
+// The lines of a small file, or nothing.
+QStringList linesOf(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QString::fromUtf8(file.read(65536)).split(u'\n', Qt::SkipEmptyParts);
+}
 
 // flatpak, which the tests also stand in for.
 QString flatpak()
@@ -22,6 +46,128 @@ QString flatpak()
 }
 
 bool Updater::available() const { return Profiles::system() || !own().isEmpty(); }
+
+QVariantMap Updater::automatic() const
+{
+    if (m_automaticRead)
+        return m_automatic;
+    m_automaticRead = true;
+    // Without the file, both: that is what update does too.
+    const QStringList chosen = QFileInfo::exists(automaticFile())
+            ? linesOf(automaticFile()).value(0).split(u' ', Qt::SkipEmptyParts)
+            : QStringList{QStringLiteral("system"), QStringLiteral("firefox")};
+    qint64 when = 0;
+    QStringList installed;
+    for (const QString &line : linesOf(automaticDoneFile())) {
+        if (line.startsWith(u"when "))
+            when = line.mid(5).trimmed().toLongLong();
+        else if (line.startsWith(u"installed "))
+            installed.append(line.mid(10).trimmed());
+    }
+    m_automatic = {{QStringLiteral("system"), chosen.contains(QStringLiteral("system"))},
+                   {QStringLiteral("firefox"), chosen.contains(QStringLiteral("firefox"))},
+                   {QStringLiteral("when"), when},
+                   {QStringLiteral("installed"), installed}};
+    return m_automatic;
+}
+
+void Updater::readAutomatic()
+{
+    m_automaticRead = false;
+    emit automaticChanged();
+}
+
+void Updater::setAutomatic(bool system, bool firefox)
+{
+    QString program = own().isEmpty() ? QStringLiteral("/usr/libexec/albatross/update") : own();
+    QStringList arguments{QStringLiteral("automatic-set")};
+    if (own().isEmpty()) {
+        arguments.prepend(program);
+        arguments.prepend(QStringLiteral("-n"));
+        program = QStringLiteral("sudo");
+    }
+    QStringList words;
+    if (system)
+        words << QStringLiteral("system");
+    if (firefox)
+        words << QStringLiteral("firefox");
+    auto *process = new QProcess(this);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    connect(process, &QProcess::finished, this, [this, process](int code, QProcess::ExitStatus status) {
+        const QStringList said = QString::fromUtf8(process->readAll()).split(u'\n', Qt::SkipEmptyParts);
+        process->deleteLater();
+        readAutomatic();
+        if (status != QProcess::NormalExit || code != 0)
+            emit automaticFailed(said.isEmpty() ? QStringLiteral("That could not be changed.")
+                                                : said.last().trimmed());
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        process->deleteLater();
+        emit automaticFailed(QStringLiteral("That could not be changed."));
+    });
+    process->start(program, arguments);
+    process->write(words.join(u' ').toUtf8() + '\n');
+    process->closeWriteChannel();
+}
+
+void Updater::updateApps()
+{
+    if (m_apps || m_process || !hasFlathubApps())
+        return;
+    m_appNames.clear();
+    // Lowest priority, so that it gives way to what the user does.
+    const auto run = [this](const QStringList &arguments, auto next) {
+        m_apps = new QProcess(this);
+        m_apps->setProcessChannelMode(QProcess::ForwardedErrorChannel);
+        connect(m_apps, &QProcess::finished, this, [this, next](int code, QProcess::ExitStatus status) {
+            const QString output = QString::fromUtf8(m_apps->readAllStandardOutput());
+            m_apps->deleteLater();
+            m_apps = nullptr;
+            next(status == QProcess::NormalExit && code == 0, output);
+        });
+        const QString nice = QStandardPaths::findExecutable(QStringLiteral("nice"));
+        if (nice.isEmpty())
+            m_apps->start(flatpak(), arguments);
+        else
+            m_apps->start(nice, QStringList{QStringLiteral("-n"), QStringLiteral("19"), flatpak()} + arguments);
+        emit automaticChanged();
+    };
+    const auto finish = [this](bool ok) {
+        emit automaticChanged();
+        emit appsUpdated(ok ? m_appNames : QStringList());
+    };
+    run({QStringLiteral("remote-ls"), QStringLiteral("--user"), QStringLiteral("--updates"),
+         QStringLiteral("--columns=ref,name")},
+        [this, run, finish](bool ok, const QString &output) {
+            bool any = false;
+            for (const QString &line : output.split(u'\n', Qt::SkipEmptyParts)) {
+                const QStringList fields = line.split(u'\t');
+                const QString ref = fields.first().trimmed();
+                if (!ref.startsWith(u"app/") && !ref.startsWith(u"runtime/"))
+                    continue;
+                any = true;
+                const QString name = fields.value(1).trimmed();
+                if (ref.startsWith(u"app/"))
+                    m_appNames.append(name.isEmpty() ? ref.section(u'/', 1, 1) : name);
+            }
+            if (!ok || !any) {
+                finish(false);
+                return;
+            }
+            run({QStringLiteral("update"), QStringLiteral("--user"), QStringLiteral("--noninteractive")},
+                [this, run, finish](bool updated, const QString &) {
+                    if (!updated) {
+                        finish(false);
+                        return;
+                    }
+                    run({QStringLiteral("uninstall"), QStringLiteral("--user"), QStringLiteral("--unused"),
+                         QStringLiteral("--noninteractive")},
+                        [finish](bool, const QString &) { finish(true); });
+                });
+        });
+}
 
 void Updater::setState(const QString &state)
 {

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// What the buttons of a game controller do in Albatross, under Settings, Controls:
+// What the buttons of a game controller do in Albatross, under Settings, Devices:
 // a controller in the middle, with lines from the buttons that matter to words
 // beside it. The letters on the buttons are those of the kind of controller that
 // is connected: Xbox, PlayStation or Nintendo.

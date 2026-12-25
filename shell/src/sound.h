@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QFileSystemWatcher>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QObject>
 #include <QProcess>
 #include <QStringList>
@@ -14,7 +17,8 @@
 //
 // It also tells which programs are playing sound, which the home screen shows on
 // their icons and the strip over a program with buttons for the volume. PipeWire
-// is asked (pw-dump), only while that can be seen.
+// tells it (pw-dump --monitor, one program that says what changes), only while that
+// can be seen.
 class Sound : public QObject
 {
     Q_OBJECT
@@ -54,12 +58,16 @@ public:
     // Turns the sound off, or on again.
     Q_INVOKABLE void toggle();
 
-    bool listening() const { return m_ask.isActive(); }
+    bool listening() const { return m_listening; }
     void setListening(bool listening);
     QStringList playing() const { return m_playing; }
 
     // Those that are playing, in what pw-dump wrote.
     static QStringList playingIn(const QByteArray &dump);
+    static QStringList playingIn(const QJsonArray &objects);
+    // The whole arrays at the start of what pw-dump --monitor has written so far, taken
+    // away from it; a part that is not whole yet is left.
+    static QList<QByteArray> takeArrays(QByteArray &written);
 
 signals:
     // With the keys, which is shown for a moment.
@@ -76,6 +84,8 @@ private:
     void read();
     void ask();
     void heard(const QStringList &playing);
+    // What changed: objects in whole or in part, and those that are gone ("info": null).
+    void apply(const QJsonArray &objects);
 
     int m_level = -1;
     bool m_muted = false;
@@ -87,7 +97,12 @@ private:
 
     QString m_file;
     QFileSystemWatcher m_watcher;
+    bool m_listening = false;
+    // Starts pw-dump again a moment after it ended, while it is wanted.
     QTimer m_ask;
     QProcess m_dump;
+    QByteArray m_written;
+    // What PipeWire has, by id, as pw-dump has told it.
+    QHash<int, QJsonObject> m_objects;
     QStringList m_playing;
 };

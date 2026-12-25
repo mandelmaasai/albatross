@@ -1,0 +1,54 @@
+.pragma library
+
+// Who collects what, for what can be turned on in Albatross besides the chats (whose
+// lists are in chats.js): told before it is set up, and gathered in the Privacy summary
+// of Security Control. "who" is the company, "what" what it keeps. The lists for email
+// accounts and cloud drives were checked against each company's privacy policy on
+// 2026-12-25 (docs/decisions.md).
+
+// The app stores, by their key in StoreBoxes.qml.
+const stores = {
+    flathub: { who: "Flathub", what: ["Your network address", "Which apps you download"] },
+    debian: { who: "Debian", what: ["Your network address", "Which apps you download"] },
+    steam: { who: "Valve", what: ["Your account and what you buy", "What you play, and for how long",
+                                  "Your friends and chats", "Your network address"] },
+    xcloud: { who: "Microsoft", what: ["Your account", "What you play, and for how long",
+                                       "Your saved games", "Your friends and chats",
+                                       "Your network address"] }
+}
+
+// The email accounts, by their key in mail.js. Yahoo looks at the mail that shops and
+// companies send to choose its ads, which can be turned off at Yahoo; the others say
+// they do not use what is in the mail for ads.
+const ordinaryMail = ["Your emails and contacts, kept on its servers", "Who you write to and when",
+                      "Your device and network address"]
+const mails = {
+    gmail: ordinaryMail,
+    outlook: ordinaryMail,
+    icloudmail: ordinaryMail,
+    yahoomail: ordinaryMail.concat(["Which shops and companies email you, for its ads"])
+}
+function mail(service) {
+    return mails[service] ?? ordinaryMail
+}
+
+// The cloud drives, by their key in drives.js.
+const drives = {
+    onedrive: { who: "Microsoft", what: ["The files you keep there", "What you do with them",
+                                         "Your device and network address"] },
+    googledrive: { who: "Google", what: ["The files you keep there", "What you do with them",
+                                         "Your device and network address"] },
+    dropbox: { who: "Dropbox", what: ["The files you keep there",
+                                      "What you do with them, and whom you share them with",
+                                      "Your device and network address"] },
+    protondrive: { who: "Proton", what: ["Your account, but not your files or their names, which "
+                                         + "are encrypted",
+                                         "When files are added or changed, and whom they are shared with",
+                                         "Your network address, for a short time"] }
+}
+
+// The suggestions in the search box on the home screen (Settings, Search).
+function search(engine) {
+    return { who: engine === "google" ? "Google" : "DuckDuckGo",
+             what: ["What you type in the search box", "Your network address"] }
+}

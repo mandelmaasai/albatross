@@ -1,4 +1,5 @@
 import QtQuick
+import "collectors.js" as Collectors
 
 // The window about one of the app stores in Settings, Apps (StoreBoxes.qml): what
 // it is and what the company behind it keeps, and Set up, or Turn off when it is
@@ -54,16 +55,7 @@ Sheet {
     onDismissed: step === "about" ? close() : go("about")
 
     // Who is behind each store, and what they collect, said before it is set up.
-    readonly property var collectors: ({
-        flathub: { who: "Flathub", what: ["Your network address", "Which apps you download"] },
-        debian: { who: "Debian", what: ["Your network address", "Which apps you download"] },
-        steam: { who: "Valve", what: ["Your account and what you buy", "What you play, and for how long",
-                                      "Your friends and chats", "Your network address"] },
-        xcloud: { who: "Microsoft", what: ["Your account", "What you play, and for how long",
-                                           "Your saved games", "Your friends and chats",
-                                           "Your network address"] }
-    })
-    readonly property var collector: collectors[store] ?? null
+    readonly property var collector: Collectors.stores[store] ?? null
 
     Column {
         id: words
@@ -194,6 +186,15 @@ Sheet {
                         Prefs.debian = on
                     else
                         Prefs.xcloud = on
+                    if (on)
+                        Prefs.markNew("store:" + sheet.store)
+                    else
+                        Prefs.notNew("store:" + sheet.store)
+                    Notices.post({ source: "", title: sheet.title,
+                                   picture: ({ flathub: "images/services/flathub.svg",
+                                               debian: "images/services/debian.svg",
+                                               xcloud: "images/apps/cloud-gaming.svg" })[sheet.store],
+                                   text: on ? "Added to Apps." : "Removed from Apps." })
                     sheet.close()
                     if (sheet.store === "xcloud" && !on)
                         sheet.cloudGamesOff()

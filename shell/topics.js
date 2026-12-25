@@ -3,13 +3,13 @@
 // The topics of Settings, which the search on the home screen also looks in.
 // About comes first, and Settings opens on it. "Profile" is there when somebody
 // has logged in, and "Apps" and "Time and Date" not for a restricted profile.
-// "Security Center" comes last, only for an owner who has logged in.
+// "Security Control" comes last, only for an owner who has logged in.
 function list(loggedIn, role) {
     return ["About"].concat(loggedIn ? ["Profile"] : [])
-            .concat(["Appearance", "Controls", "Bluetooth", "Time and Date", "Files and folders", "Emails", "Squid", "Apps",
+            .concat(["Appearance", "Devices", "Bluetooth", "Time and Date", "Files and folders", "Emails", "Squid", "Apps",
                      "Notices", "Search"])
             .filter(topic => !["Apps", "Time and Date"].includes(topic) || role !== "restricted")
-            .concat(loggedIn && role === "owner" ? ["Security Center"] : [])
+            .concat(loggedIn && role === "owner" ? ["Security Control"] : [])
 }
 
 // Some topics have the picture of an app.
@@ -22,7 +22,7 @@ function icon(topic) {
 }
 
 // The titles of the blocks inside the topics, which the search looks for too, so that
-// "Keyboards" is found under Controls. Each is as it is written on its page, and the
+// "Keyboard" is found under Devices. Each is as it is written on its page, and the
 // ones that have the name of a topic are not here, as the topic is found already.
 // "also" are other words people search with, such as "gamepad" or "patching":
 // they find the block but are not shown.
@@ -31,13 +31,16 @@ const inside = [
     { name: "Background", topic: "Appearance",
       also: ["wallpaper", "desktop picture", "photo"] },
     { name: "Arrange icons", topic: "Appearance" },
-    { name: "Mouse", topic: "Controls",
+    { name: "Mouse", topic: "Devices",
       also: ["touchpad", "trackpad", "cursor", "pointer", "scrolling"] },
-    { name: "Keyboards", topic: "Controls",
-      also: ["on-screen keyboard", "touch keyboard", "typing"] },
-    { name: "Language of the keyboard", topic: "Controls" },
-    { name: "Game controller", topic: "Controls",
+    { name: "Keyboard", topic: "Devices",
+      also: ["keyboards", "on-screen keyboard", "touch keyboard", "typing", "language of the keyboard",
+             "keyboard layout", "layout"] },
+    { name: "Game controller", topic: "Devices",
       also: ["gamepad", "game pad", "joypad", "joystick", "controller", "xbox controller", "playstation", "ps4", "ps5", "dualshock", "dualsense", "switch pro", "8bitdo", "buttons", "play games"] },
+    { name: "Screen", topic: "Devices",
+      also: ["display", "monitor", "screen off", "turn off screen", "sleep", "screen saver",
+             "lock screen", "lock", "power saving", "idle"] },
     { name: "Paired devices", topic: "Bluetooth",
       also: ["pair", "pairing", "wireless", "connect", "headphones", "headset", "earbuds", "airpods", "speaker"] },
     { name: "Time zone", topic: "Time and Date",
@@ -61,10 +64,15 @@ const inside = [
     { name: "Updates", topic: "About",
       also: ["update", "updating", "upgrade", "upgrading", "patch", "patching", "security update", "software update", "new version", "latest version", "check for updates", "uppdate", "uppdating", "upate"] },
     { name: "Privacy", topic: "About" },
-    { name: "Security overview", topic: "Security Center",
+    { name: "Security overview", topic: "Security Control",
       also: ["security", "safety", "secure", "protect", "two-factor", "2fa", "mfa",
              "weak password", "password strength", "strong password", "encryption", "encrypted",
-             "firewall", "ports", "incoming connections"] }
+             "security center", "security control"] },
+    { name: "Privacy summary", topic: "Security Control",
+      also: ["privacy", "data", "tracking", "collects", "collected", "what companies know"] },
+    { name: "Firewall", topic: "Security Control",
+      also: ["firewall", "port", "ports", "open port", "incoming connections", "outgoing",
+             "incoming", "ssh", "nftables", "iptables"] }
 ]
 
 // Those that are on a page that is shown to this person.

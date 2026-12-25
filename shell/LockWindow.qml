@@ -13,12 +13,15 @@ Window {
     property string name
     property url background
     property var check: null
+    property bool leaving: false
 
     objectName: main ? "lockWindow" : "lockCover"
     title: "Albatross"
     flags: Qt.FramelessWindowHint
     transientParent: null
-    color: Theme.night
+    // The lock screen draws its own dark, so that it can fade in and out over what is
+    // behind; the window shows nothing of its own.
+    color: "transparent"
     visible: false
 
     // It has to be put in its place before it is first shown.
@@ -31,12 +34,30 @@ Window {
         }
     }
 
+    // The other screens are only dark.
+    Rectangle {
+        property real shown: 0
+
+        anchors.fill: parent
+        visible: !cover.main
+        color: Theme.night
+        opacity: cover.leaving ? 0 : shown
+        Component.onCompleted: shown = 1
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 260
+                easing.type: Easing.OutCubic
+            }
+        }
+    }
     LockScreen {
         id: view
 
         anchors.fill: parent
         visible: cover.main
         focus: true
+        leaving: cover.leaving
         avatar: cover.avatar
         name: cover.name
         background: cover.background

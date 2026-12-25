@@ -1,0 +1,288 @@
+#!/bin/sh
+# The firewall with the rules an owner adds in Settings, Security Control.
+# Installed as /usr/libexec/albatross/firewall.
+#
+#   firewall apply   by albatross-firewall.service, as administrator: loads
+#                    firewall.nft with the rules in /etc/albatross/firewall
+#   firewall set     through sudo, for an owner, whose password comes first on
+#                    standard input: all the rules anew, one a line after it,
+#                    which take effect at once if it is on
+#   firewall on      through sudo, for an owner: turns it on, also from the
+#                    next start of the computer. Needs no password, as it only
+#                    makes the computer safer
+#   firewall off     the same, with the password on standard input, to turn it
+#                    off; an update of Albatross does not turn it on again
+#   firewall state   "on" or "off"
+#   firewall trust   through sudo, for an owner, whose password comes first on
+#                    standard input, then "<uuid> <name>" of a saved network:
+#                    what comes from that network, while the computer is on it,
+#                    is let in (Wi-Fi, Trust this network)
+#   firewall distrust  the same with only "<uuid>", and no password, as it only
+#                    makes the computer safer
+#
+# Which network each device is on is told by NetworkManager, through
+# /usr/lib/NetworkManager/dispatcher.d/50-albatross-firewall, as a file for each
+# device in /run/albatross-networks with the network's uuid in it. Only "trust"
+# asks NetworkManager itself, for a network joined before Albatross was installed:
+# "apply" must not, as the firewall starts before NetworkManager does.
+#
+# A rule is "<in|out> <tcp|udp|both> <port|from-to> <local|any> <name>". In: what
+# comes in on that port is let in, only from the home network with "local"
+# (private addresses). Out: what goes out to that port is stopped, and takes
+# "any" only. The name is only for the owner to know it again: it is never given
+# to nft. A rule in the file that is not right is left out, so that the rest of
+# the firewall is always loaded.
+#
+# What is wrong is printed on the last line, and it ends with 1.
+set -u
+
+rules_file=${ALBATROSS_FIREWALL_RULES:-/etc/albatross/firewall}
+base=${ALBATROSS_FIREWALL_BASE:-/usr/share/albatross/firewall.nft}
+nft=${ALBATROSS_NFT:-/usr/sbin/nft}
+systemctl=${ALBATROSS_SYSTEMCTL:-systemctl}
+# Turned off by an owner, which an update of Albatross keeps (postinst).
+turned_off=${ALBATROSS_FIREWALL_OFF:-/var/lib/albatross/firewall-off}
+# Checks the password. ALBATROSS_PROFILES is for the tests.
+profiles=${ALBATROSS_PROFILES:-/usr/libexec/albatross/profiles}
+# The networks an owner trusts, one "<uuid> <name>" a line, and the networks the
+# devices are on now.
+trusted_file=${ALBATROSS_FIREWALL_TRUSTED:-/etc/albatross/trusted-networks}
+networks=${ALBATROSS_NETWORKS:-/run/albatross-networks}
+ip=${ALBATROSS_IP:-/usr/sbin/ip}
+nmcli=${ALBATROSS_FIREWALL_NMCLI:-nmcli}
+unit=albatross-firewall.service
+most=100
+most_trusted=50
+
+fail() {
+    echo "$1"
+    exit 1
+}
+
+# An owner is in the group sudo. ALBATROSS_OWNER is for the tests.
+owner() {
+    if [ "$(id -u)" != 0 ] && [ -n "${ALBATROSS_OWNER:-}" ]; then
+        [ "$ALBATROSS_OWNER" = 1 ]
+        return
+    fi
+    [ -n "${SUDO_USER:-}" ] || return 0
+    id -nG "$SUDO_USER" 2> /dev/null | tr ' ' '\n' | grep -qx sudo
+}
+
+# The password of the one who ran sudo, first on standard input. Without it any
+# program that runs as an owner could open the computer to the network.
+confirmed() {
+    IFS= read -r password || fail "The password is missing."
+    printf '%s\n' "$password" | "$profiles" confirm || exit 1
+    password=
+}
+
+# A number from 1 to 65535, written without a 0 first.
+port_number() {
+    case $1 in
+    '' | *[!0-9]* | 0*) return 1 ;;
+    esac
+    [ ${#1} -le 5 ] && [ "$1" -le 65535 ]
+}
+
+# Whether the four words make a rule.
+rule() {
+    case $1 in in | out) ;; *) return 1 ;; esac
+    case $2 in tcp | udp | both) ;; *) return 1 ;; esac
+    case $4 in local) [ "$1" = in ] || return 1 ;; any) ;; *) return 1 ;; esac
+    case $3 in
+    *-*-* | -* | *-) return 1 ;;
+    *-*)
+        port_number "${3%-*}" && port_number "${3#*-}" && [ "${3%-*}" -lt "${3#*-}" ]
+        ;;
+    *) port_number "$3" ;;
+    esac
+}
+
+# The rules in the file, as nft's.
+nft_rules() {
+    [ -f "$rules_file" ] || return 0
+    out=
+    while read -r direction protocol port from name; do
+        rule "$direction" "$protocol" "$port" "$from" || continue
+        if [ "$protocol" = both ]; then
+            match="meta l4proto { tcp, udp } th dport $port"
+        else
+            match="$protocol dport $port"
+        fi
+        if [ "$direction" = out ]; then
+            if [ -z "$out" ]; then
+                echo "add chain inet albatross output { type filter hook output priority filter; policy accept; }"
+                out=1
+            fi
+            echo "add rule inet albatross output $match reject"
+        elif [ "$from" = local ]; then
+            echo "add rule inet albatross input ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } $match accept"
+            echo "add rule inet albatross input ip6 saddr { fe80::/10, fc00::/7 } $match accept"
+        else
+            echo "add rule inet albatross input $match accept"
+        fi
+    done < "$rules_file"
+}
+
+# NetworkManager's uuid of a network: hexadecimal in five groups.
+uuid() {
+    case $1 in
+    *[!0-9a-fA-F-]* | '') return 1 ;;
+    esac
+    [ ${#1} -eq 36 ]
+}
+
+# A device's name, as Linux allows and nft is given it.
+device() {
+    case $1 in
+    *[!A-Za-z0-9._-]* | '' | .*) return 1 ;;
+    esac
+    [ ${#1} -le 15 ]
+}
+
+# Whether the network is trusted.
+trusted() {
+    [ -f "$trusted_file" ] || return 1
+    while read -r known rest; do
+        [ "$known" = "$1" ] && return 0
+    done < "$trusted_file"
+    return 1
+}
+
+# For each device on a trusted network, what comes from that network: from the
+# addresses that are on it, as the routes on the device say (not through the
+# router, so not from the internet), and from IPv6's own addresses on the link.
+trusted_rules() {
+    [ -d "$networks" ] || return 0
+    for file in "$networks"/*; do
+        [ -f "$file" ] || continue
+        name=${file##*/}
+        device "$name" || continue
+        read -r network < "$file" || continue
+        uuid "$network" && trusted "$network" || continue
+        echo "add rule inet albatross input iifname \"$name\" ip6 saddr fe80::/10 accept"
+        "$ip" -4 route show dev "$name" scope link 2> /dev/null | while read -r prefix rest; do
+            case $prefix in
+            */*) ;;
+            *) continue ;;
+            esac
+            case $prefix in *[!0-9./]*) continue ;; esac
+            echo "add rule inet albatross input iifname \"$name\" ip saddr $prefix accept"
+        done
+        "$ip" -6 route show dev "$name" 2> /dev/null | while read -r prefix rest; do
+            case $prefix in
+            */*) ;;
+            *) continue ;;
+            esac
+            case $prefix in *[!0-9a-fA-F:/]* | [fF][fF]* | [fF][eE]80::/*) continue ;; esac
+            case " $rest " in *" via "*) continue ;; esac
+            echo "add rule inet albatross input iifname \"$name\" ip6 saddr $prefix accept"
+        done
+    done
+}
+
+# All at once: until nft has taken the whole, the firewall stays as it was.
+apply() {
+    { cat "$base" && nft_rules; trusted_rules; } | "$nft" -f -
+}
+
+# Applies again, if the firewall is on.
+reapply() {
+    if "$systemctl" is-active --quiet "$unit"; then
+        apply > /dev/null 2>&1 || fail "$1"
+    fi
+}
+
+trust() {
+    owner || fail "Only an owner of the computer can change that."
+    confirmed
+    IFS=' ' read -r network name || fail "The network is missing."
+    uuid "$network" || fail "That network cannot be used."
+    case $name in *[[:cntrl:]]*) fail "The name has a sign that cannot be used." ;; esac
+    [ ${#name} -le 80 ] || fail "The name is too long."
+    if ! trusted "$network"; then
+        count=0
+        [ -f "$trusted_file" ] && count=$(grep -c . "$trusted_file")
+        [ "$count" -lt "$most_trusted" ] || fail "At most $most_trusted networks can be trusted."
+        mkdir -p "$(dirname "$trusted_file")" || fail "The network could not be saved."
+        { [ -f "$trusted_file" ] && cat "$trusted_file"; printf '%s %s\n' "$network" "$name"; } \
+            > "$trusted_file.new" || fail "The network could not be saved."
+        chmod 644 "$trusted_file.new"
+        mv "$trusted_file.new" "$trusted_file"
+    fi
+    "$nmcli" -t -f DEVICE,UUID connection show --active 2> /dev/null |
+        while IFS=: read -r name network; do
+            if device "$name" && uuid "$network" && mkdir -p "$networks"; then
+                printf '%s\n' "$network" > "$networks/$name"
+            fi
+        done
+    reapply "The network was saved but could not be let in."
+}
+
+distrust() {
+    owner || fail "Only an owner of the computer can change that."
+    read -r network || fail "The network is missing."
+    uuid "$network" || fail "That network cannot be used."
+    [ -f "$trusted_file" ] || return 0
+    while read -r known rest; do
+        [ "$known" = "$network" ] || printf '%s %s\n' "$known" "$rest"
+    done < "$trusted_file" > "$trusted_file.new" || fail "The network could not be changed."
+    chmod 644 "$trusted_file.new"
+    mv "$trusted_file.new" "$trusted_file"
+    reapply "The network was changed but the firewall could not be."
+}
+
+set_rules() {
+    owner || fail "Only an owner of the computer can change that."
+    confirmed
+    mkdir -p "$(dirname "$rules_file")" || fail "The rules could not be saved."
+    : > "$rules_file.new" || fail "The rules could not be saved."
+    count=0
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        set -f
+        # shellcheck disable=SC2086
+        set -- $line
+        set +f
+        [ $# -ge 5 ] || fail "A rule needs a direction, a protocol, a port, from where and a name."
+        rule "$1" "$2" "$3" "$4" || fail "That rule cannot be used."
+        direction=$1 protocol=$2 port=$3 from=$4
+        shift 4
+        name=$*
+        case $name in *[[:cntrl:]]*) fail "The name has a sign that cannot be used." ;; esac
+        [ ${#name} -le 80 ] || fail "The name is too long."
+        count=$((count + 1))
+        [ "$count" -le "$most" ] || fail "There can be at most $most rules."
+        printf '%s %s %s %s %s\n' "$direction" "$protocol" "$port" "$from" "$name" \
+            >> "$rules_file.new"
+    done
+    chmod 644 "$rules_file.new"
+    mv "$rules_file.new" "$rules_file"
+    if "$systemctl" is-active --quiet "$unit"; then
+        apply > /dev/null 2>&1 || fail "The rules were saved but could not be used."
+    fi
+}
+
+case ${1:-} in
+apply) apply ;;
+set) set_rules ;;
+trust) trust ;;
+distrust) distrust ;;
+on)
+    owner || fail "Only an owner of the computer can change that."
+    "$systemctl" enable --now "$unit" > /dev/null 2>&1 || fail "The firewall could not be turned on."
+    rm -f "$turned_off"
+    ;;
+off)
+    owner || fail "Only an owner of the computer can change that."
+    confirmed
+    mkdir -p "$(dirname "$turned_off")" && : > "$turned_off" ||
+        fail "The firewall could not be turned off."
+    "$systemctl" disable --now "$unit" > /dev/null 2>&1 || fail "The firewall could not be turned off."
+    ;;
+state)
+    if "$systemctl" is-active --quiet "$unit"; then echo on; else echo off; fi
+    ;;
+*) fail "Use: firewall apply, set, on, off, state, trust or distrust" ;;
+esac

@@ -32,6 +32,18 @@ _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 # profile, which the program turns away.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update firefox-check
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update firefox
+# What is installed by itself, once a day: only an owner, which the program
+# checks. The words come on standard input.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update automatic-set
+# The firewall: its rules, which come on standard input, and turning it on and
+# off. Only an owner, which the program checks, with their password, except for
+# turning it on.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/firewall set
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/firewall on
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/firewall off
+# A network to trust, with the owner's password, and to stop trusting, without.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/firewall trust
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/firewall distrust
 # Debian's own packages as apps. The program asks for the profile's password,
 # turns away restricted profiles, and takes only apps from Debian's own archive
 # (decisions.md). A profile that is not an owner gets only apps with a window,

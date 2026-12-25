@@ -16,6 +16,9 @@ Item {
     // The names of the apps that are open, and of those that are playing sound.
     property var openApps: []
     property var playingApps: []
+    // The names of the apps and stores that have been added and not opened yet,
+    // which send out the word "new".
+    property var newApps: []
     // Set while the home screen is what is seen: nothing moves otherwise.
     property bool awake: true
     property int currentIndex: 0
@@ -91,21 +94,31 @@ Item {
                            : names.includes(app.name)
     }
 
+    // New: itself, or one of its small icons, as a store under Apps.
+    function isNew(app) {
+        return newApps.length > 0 && (newApps.includes(app.name)
+                || (app.members ?? app.stores ?? []).some(member => newApps.includes(member.name)))
+    }
+
     // How far the rings around open apps have turned, in degrees, and how far
     // the notes have come, from 0 to 1. Twenty steps a second, and none at all
     // when there is nothing to show: an old computer has better things to do.
     property real turn: 0
     property real beat: 0
+    // How far the words "new" have come: three words every three seconds.
+    property real newBeats: 0
 
     Timer {
         interval: 50
         running: ring.awake && ring.visible && ring.apps.some(
-                     app => ring.among(ring.openApps, app) || ring.among(ring.playingApps, app))
+                     app => ring.among(ring.openApps, app) || ring.among(ring.playingApps, app)
+                            || ring.isNew(app))
         repeat: true
         onTriggered: {
             // Once round in twenty seconds, and a note is on its way for two.
             ring.turn = (ring.turn + 0.9) % 360
             ring.beat = (ring.beat + 0.025) % 1
+            ring.newBeats = (ring.newBeats + 1 / 60) % 1200
         }
     }
 
@@ -571,6 +584,17 @@ Item {
                 }
             }
 
+            // Added and not opened yet.
+            Loader {
+                anchors.fill: parent
+                active: ring.isNew(bubble.modelData)
+
+                sourceComponent: NewWords {
+                    name: bubble.modelData.name
+                    beats: ring.newBeats
+                }
+            }
+
             Image {
                 anchors.centerIn: parent
                 visible: !bubble.isClock && !bubble.tinted
@@ -787,6 +811,19 @@ Item {
                 visible: small.modelData.app !== undefined
                          && ring.among(ring.openApps, small.modelData.app)
                 size: 76
+            }
+            // And on one that is new.
+            Loader {
+                anchors.fill: parent
+                active: small.modelData.app !== undefined && ring.isNew(small.modelData.app)
+
+                sourceComponent: NewWords {
+                    name: small.modelData.name
+                    beats: ring.newBeats
+                    start: 34
+                    travel: 28
+                    pixelSize: 13
+                }
             }
             // And the circle of one being started, as Steam under Apps, which
             // takes a while.

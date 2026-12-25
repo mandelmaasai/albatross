@@ -1,4 +1,6 @@
 firefox-esr
+# Fewer ads, which take most of the processor on an old computer.
+webext-ublock-origin-firefox
 # Same letter widths as Arial, Times New Roman and Courier New.
 fonts-liberation
 # Emojis in chats.

@@ -7,6 +7,7 @@ import "drives.js" as Drives
 import "mail.js" as Mail
 import "topics.js" as Topics
 import "keyboards.js" as Layouts
+import "ports.js" as Ports
 
 // Settings: topics to the left, the choices for the chosen topic to the right.
 FocusScope {
@@ -19,7 +20,14 @@ FocusScope {
     property string wallpaperProblem: ""
     // The disk is measured when Diggy is shown.
     onTopicChanged: {
+        scrollToBlock.stop()
         page.contentY = 0
+        aimed = -1
+        sideRow = -1
+        blocks = []
+        gatherLater.restart()
+        Qt.callLater(keepSideInView)
+        topicFade.restart()
         if (topic === "Files and folders")
             Storage.refresh()
         else if (topic === "Time and Date")
@@ -28,6 +36,18 @@ FocusScope {
             Flathub.refresh()
             Packages.refresh()
         }
+    }
+
+    // A new topic comes softly, without anything waiting for it.
+    NumberAnimation {
+        id: topicFade
+
+        target: page
+        property: "opacity"
+        from: 0
+        to: 1
+        duration: 220
+        easing.type: Easing.OutQuad
     }
 
     // The clocks of Albatross follow a new time zone at once.
@@ -89,6 +109,150 @@ FocusScope {
     // Set when a block that was searched for is in view.
     property bool blockShown: false
 
+    // The blocks of the page that is shown, in order down it, which are listed under its topic
+    // at the side; none when the page has only one.
+    property var blocks: []
+    // The block chosen at the side, until the page is moved otherwise, and where it was then.
+    property int aimed: -1
+    property real aimedY: 0
+    // The block that is shown as current at the side: the one with the keyboard, the one
+    // chosen, or else the one at the top of what is in view.
+    property int shownBlock: -1
+    // The row at the side that the keyboard is on: -1 for the topic, or one of its blocks.
+    property int sideRow: -1
+
+    function within(item, outer) {
+        for (let up = item; up; up = up.parent) {
+            if (up === outer)
+                return true
+        }
+        return false
+    }
+
+    function gatherBlocks() {
+        const found = []
+        const walk = item => {
+            for (const child of item.children) {
+                if (!child.visible || child.height <= 0)
+                    continue
+                if (child.settingsBlock === true) {
+                    if (child.title !== "")
+                        found.push({ item: child, at: child.mapToItem(pages, 0, 0) })
+                    continue
+                }
+                walk(child)
+            }
+        }
+        walk(pages)
+        // Side by side, the left one first.
+        found.sort((a, b) => Math.round(a.at.y - b.at.y) || a.at.x - b.at.x)
+        const list = found.length > 1 ? found.map(entry => entry.item) : []
+        if (list.length !== blocks.length || list.some((item, i) => item !== blocks[i]
+                                                       || item.title !== blockTitles[i])) {
+            blocks = list
+            blockTitles = list.map(item => item.title)
+            sideRow = Math.min(sideRow, blocks.length - 1)
+        }
+        followPage()
+    }
+    // The titles as they were gathered, which may change with what the page says.
+    property var blockTitles: []
+
+    // Blocks come and go as the page changes: gathered again a moment after.
+    Timer {
+        id: gatherLater
+
+        interval: 30
+        onTriggered: settings.gatherBlocks()
+    }
+
+    function followPage() {
+        if (blocks.length === 0) {
+            shownBlock = -1
+            return
+        }
+        const focused = Window.activeFocusItem
+        for (let i = 0; i < blocks.length; ++i) {
+            if (within(focused, blocks[i])) {
+                shownBlock = i
+                return
+            }
+        }
+        if (aimed >= 0 && aimed < blocks.length) {
+            shownBlock = aimed
+            return
+        }
+        // The last whose top is above a third of the way down what is in view.
+        const line = page.contentY + page.height / 3
+        let at = 0
+        for (let i = 0; i < blocks.length; ++i) {
+            if (blocks[i].mapToItem(page.contentItem, 0, 0).y <= line)
+                at = i
+        }
+        shownBlock = at
+    }
+
+    // Moves the page softly to a block chosen at the side; the first is at the top.
+    function goToBlock(index) {
+        const block = blocks[index]
+        if (!block)
+            return
+        const top = index === 0 ? 0 : block.mapToItem(page.contentItem, 0, 0).y - 8 - page.padding
+        const target = Math.max(0, Math.min(top, page.contentHeight - page.height))
+        aimed = index
+        aimedY = target
+        scrollToBlock.to = target
+        scrollToBlock.restart()
+        followPage()
+    }
+
+    NumberAnimation {
+        id: scrollToBlock
+
+        target: page
+        property: "contentY"
+        duration: 260
+        easing.type: Easing.OutCubic
+    }
+
+    // The chosen topic, and the block the keyboard is on under it, in view at the side,
+    // which moves when it does not all fit.
+    function keepSideInView() {
+        let row = null
+        for (const entry of topicList.children) {
+            for (const child of entry.children) {
+                if (child.objectName === "topic-" + topic)
+                    row = child
+            }
+        }
+        if (!row)
+            return
+        const top = row.mapToItem(topicList, 0, 0).y + topicList.y - 6
+        const below = sideRow >= 0 ? (sideRow + 1) * (sidebar.blockHeight + topicList.spacing) : 0
+        const bottom = top + row.height + below + 12
+        if (top < sideScroll.contentY)
+            sideScroll.contentY = Math.max(0, top)
+        else if (bottom > sideScroll.contentY + sideScroll.height)
+            sideScroll.contentY = bottom - sideScroll.height
+    }
+    onSideRowChanged: keepSideInView()
+
+    // Right or Enter at the side, on a block: its first choice. A block with nothing to
+    // choose keeps the keyboard at the side, rather than going elsewhere on the page.
+    function enterBlock(index) {
+        const block = blocks[index]
+        let item = topicList
+        for (let i = 0; block && i < 1000; ++i) {
+            item = item.nextItemInFocusChain(true)
+            if (!item || item === topicList)
+                break
+            if (item.visible && within(item, block)) {
+                item.forceActiveFocus()
+                return
+            }
+        }
+    }
+
     // Scrolls to the block with this title, when it was searched for. The page is
     // laid out a moment after the topic changed.
     function showBlock(title) {
@@ -102,6 +266,11 @@ FocusScope {
             const top = found.mapToItem(page.contentItem, 0, 0).y - 8 - page.padding
             page.contentY = Math.max(0, Math.min(top, page.contentHeight - page.height))
             blockShown = true
+            // A block that is listed at the side is current there.
+            gatherBlocks()
+            aimed = blocks.indexOf(found)
+            aimedY = page.contentY
+            followPage()
         })
     }
 
@@ -122,6 +291,13 @@ FocusScope {
             topicList.forceActiveFocus()
     }
 
+    // A chat is turned off in Settings, Squid.
+    function chatRemoved(key) {
+        Prefs[key] = false
+        const chat = Chats.list.find(entry => entry.key === key)
+        Notices.post({ source: "", icon: chat?.icon ?? "", title: chat?.name ?? "", text: "Removed from Squid." })
+    }
+
     // Moves the keyboard to the first choice on the page, if there is one.
     function enterPage() {
         const next = topicList.nextItemInFocusChain(true)
@@ -129,7 +305,10 @@ FocusScope {
             next.forceActiveFocus()
     }
 
-    Component.onCompleted: topicList.forceActiveFocus()
+    Component.onCompleted: {
+        topicList.forceActiveFocus()
+        gatherLater.start()
+    }
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
@@ -143,10 +322,16 @@ FocusScope {
         event.accepted = true
     }
 
+    // Security Control is darker, under its banner.
     Rectangle {
         anchors.fill: parent
-        // Security Center stands apart from the other topics.
-        color: settings.topic === "Security Center" ? Theme.security : Theme.page
+        color: settings.topic === "Security Control" ? Theme.controlPage : Theme.page
+
+        Behavior on color {
+            ColorAnimation {
+                duration: 220
+            }
+        }
 
         MouseArea {
             anchors.fill: parent
@@ -202,79 +387,198 @@ FocusScope {
         width: Math.max(170, parent.width * 0.2)
         color: Theme.panel
 
-        Column {
-            id: topicList
+        // The blocks of the chosen topic are listed under it, lower than a topic.
+        readonly property int blockHeight: 34
+        readonly property int topicHeight: Math.max(36, Math.min(48,
+                (height - 12 - settings.blocks.length * (blockHeight + topicList.spacing))
+                / settings.topics.length - topicList.spacing))
 
-            objectName: "topicList"
-            x: 6
-            y: 6
-            width: parent.width - 12
-            spacing: 4
-            activeFocusOnTab: true
+        // Moves when it does not all fit, as on a small screen.
+        Flickable {
+            id: sideScroll
 
-            Keys.onPressed: event => {
-                if (event.key === Qt.Key_Up)
-                    settings.step(-1)
-                else if (event.key === Qt.Key_Down)
-                    settings.step(1)
-                else if (event.key === Qt.Key_Right || event.key === Qt.Key_Return
-                         || event.key === Qt.Key_Enter)
-                    settings.enterPage()
-                else
-                    return
-                event.accepted = true
-            }
+            anchors.fill: parent
+            contentHeight: topicList.height + 12
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
 
-            Repeater {
-                model: settings.topics
+            Column {
+                id: topicList
 
-                delegate: Rectangle {
-                    id: row
+                objectName: "topicList"
+                x: 6
+                y: 6
+                width: parent.width - 12
+                spacing: 4
+                activeFocusOnTab: true
 
-                    required property string modelData
-                    readonly property bool current: settings.topic === modelData
-
-                    objectName: "topic-" + modelData
-                    width: topicList.width
-                    // Lower when all the topics would not fit, as on a small screen.
-                    height: Math.max(36, Math.min(48, (sidebar.height - 12) / settings.topics.length
-                                                      - topicList.spacing))
-                    radius: 8
-                    color: current ? Theme.accentSoft
-                         : modelData === "Security Center" ? Theme.security : "transparent"
-                    border.color: Theme.focus
-                    border.width: current && topicList.activeFocus ? 3 : 0
-
-                    // Profile has the picture of the one who is logged in.
-                    Image {
-                        x: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: row.modelData !== "Profile"
-                        source: visible ? Topics.icon(row.modelData) : ""
-                        sourceSize: Qt.size(32, 32)
+                // Up and Down go through the topics, and through the blocks of the chosen one,
+                // which moves the page to them. Right or Enter goes into the page, or the block.
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Up) {
+                        if (settings.sideRow > 0) {
+                            settings.sideRow -= 1
+                            settings.goToBlock(settings.sideRow)
+                        } else if (settings.sideRow === 0) {
+                            settings.sideRow = -1
+                            settings.goToBlock(0)
+                        } else {
+                            settings.step(-1)
+                        }
+                    } else if (event.key === Qt.Key_Down) {
+                        if (settings.sideRow < settings.blocks.length - 1) {
+                            settings.sideRow += 1
+                            settings.goToBlock(settings.sideRow)
+                        } else {
+                            settings.step(1)
+                        }
+                    } else if (event.key === Qt.Key_Right || event.key === Qt.Key_Return
+                               || event.key === Qt.Key_Enter) {
+                        if (settings.sideRow >= 0)
+                            settings.enterBlock(settings.sideRow)
+                        else
+                            settings.enterPage()
+                    } else {
+                        return
                     }
-                    Avatar {
-                        objectName: "topicPicture"
-                        x: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: row.modelData === "Profile"
-                        size: 32
-                        name: account.currentName
-                        picture: account.currentAvatar
-                    }
-                    Text {
-                        x: 52
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: row.modelData
-                        color: row.current ? Theme.accent : Theme.label
-                        font.pixelSize: 18
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
-                            settings.topic = row.modelData
-                            page.contentY = 0
-                            topicList.forceActiveFocus()
+                    event.accepted = true
+                }
+
+                Repeater {
+                    model: settings.topics
+
+                    delegate: Column {
+                        id: topicEntry
+
+                        required property string modelData
+                        readonly property bool current: settings.topic === modelData
+
+                        width: topicList.width
+                        spacing: topicList.spacing
+
+                        Rectangle {
+                            id: row
+
+                            readonly property bool current: topicEntry.current
+
+                            objectName: "topic-" + topicEntry.modelData
+                            width: topicList.width
+                            // Lower when all the topics would not fit, as on a small screen.
+                            height: sidebar.topicHeight
+                            radius: 8
+                            color: topicEntry.current ? Theme.accentSoft : "transparent"
+                            border.color: Theme.focus
+                            border.width: topicEntry.current && topicList.activeFocus
+                                          && settings.sideRow < 0 ? 3 : 0
+
+                            // Profile has the picture of the one who is logged in.
+                            Image {
+                                x: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: topicEntry.modelData !== "Profile"
+                                source: visible ? Topics.icon(topicEntry.modelData) : ""
+                                sourceSize: Qt.size(32, 32)
+                            }
+                            Avatar {
+                                objectName: "topicPicture"
+                                x: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: topicEntry.modelData === "Profile"
+                                size: 32
+                                name: account.currentName
+                                picture: account.currentAvatar
+                            }
+                            Text {
+                                x: 52
+                                width: parent.width - x - 8
+                                anchors.verticalCenter: parent.verticalCenter
+                                elide: Text.ElideRight
+                                text: topicEntry.modelData
+                                color: topicEntry.current ? Theme.accent : Theme.label
+                                font.pixelSize: 18
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    settings.topic = topicEntry.modelData
+                                    settings.sideRow = -1
+                                    settings.aimed = -1
+                                    scrollToBlock.stop()
+                                    page.contentY = 0
+                                    topicList.forceActiveFocus()
+                                }
+                            }
+                        }
+
+                        // The blocks of the chosen topic, opening softly under it.
+                        Column {
+                            width: topicList.width
+                            height: topicEntry.current ? implicitHeight : 0
+                            spacing: topicList.spacing
+                            clip: true
+                            visible: height > 0
+
+                            Behavior on height {
+                                NumberAnimation {
+                                    duration: 200
+                                    easing.type: Easing.OutQuad
+                                }
+                            }
+
+                            Repeater {
+                                model: topicEntry.current ? settings.blocks : []
+
+                                Rectangle {
+                                    id: blockRow
+
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool shown: settings.shownBlock === index
+
+                                    objectName: "topicBlock-" + modelData.title
+                                    width: topicList.width
+                                    height: sidebar.blockHeight
+                                    radius: 8
+                                    color: blockHover.hovered ? Theme.hover : "transparent"
+                                    border.color: Theme.focus
+                                    border.width: topicList.activeFocus && settings.sideRow === index
+                                                  ? 3 : 0
+
+                                    // Where on the page one is.
+                                    Rectangle {
+                                        x: 40
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 3
+                                        height: parent.height - 14
+                                        radius: 1.5
+                                        color: blockRow.shown ? Theme.accent : Theme.line
+                                    }
+                                    Text {
+                                        x: 52
+                                        width: parent.width - x - 8
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        elide: Text.ElideRight
+                                        textFormat: Text.PlainText
+                                        text: blockRow.modelData.title
+                                        color: blockRow.shown ? Theme.accent : Theme.muted
+                                        font.pixelSize: 15
+                                        font.weight: blockRow.shown ? Font.Medium : Font.Normal
+                                    }
+                                    HoverHandler {
+                                        id: blockHover
+
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+                                    TapHandler {
+                                        onTapped: {
+                                            settings.sideRow = blockRow.index
+                                            settings.goToBlock(blockRow.index)
+                                            topicList.forceActiveFocus()
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -285,6 +589,7 @@ FocusScope {
     // Keeps the choice that has the keyboard in view.
     readonly property Item focusItem: Window.activeFocusItem
     onFocusItemChanged: {
+        followPage()
         let parentItem = focusItem
         while (parentItem && parentItem !== pages)
             parentItem = parentItem.parent
@@ -302,6 +607,8 @@ FocusScope {
     Flickable {
         id: page
 
+        objectName: "settingsPage"
+
         // The room around the page, which the banner of About goes over.
         readonly property int padding: 24
 
@@ -311,6 +618,13 @@ FocusScope {
         anchors.right: parent.right
         contentWidth: width
         contentHeight: pages.y + pages.height + padding
+        // Moved by the wheel, a finger or the keyboard, it is no longer at the chosen block.
+        onContentYChanged: {
+            if (settings.aimed >= 0 && !scrollToBlock.running
+                    && Math.abs(contentY - settings.aimedY) > 2)
+                settings.aimed = -1
+            settings.followPage()
+        }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
@@ -349,14 +663,62 @@ FocusScope {
             }
         }
 
+        // Security Control begins with the albatross over the sea, from edge to edge, as About
+        // with the aurora, and its name in the colour of Pine.
+        Item {
+            id: securityBanner
+
+            objectName: "securityBanner"
+            visible: settings.topic === "Security Control"
+            width: page.width
+            height: Math.round(Math.max(170, Math.min(260, width * 0.24)))
+            clip: true
+
+            Image {
+                anchors.fill: parent
+                source: "images/security-banner.jpg"
+                sourceSize.width: 1600
+                fillMode: Image.PreserveAspectCrop
+                // The bird is a little above the middle.
+                verticalAlignment: Image.AlignTop
+                asynchronous: true
+            }
+            // Darker on the left, where the name is, so that it stands out.
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "#a6000000" }
+                    GradientStop { position: 0.55; color: "#33000000" }
+                    GradientStop { position: 1.0; color: "#00000000" }
+                }
+            }
+            Text {
+                objectName: "securityTitle"
+                x: page.padding + 16
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Security Control"
+                color: Theme.pine
+                font.pixelSize: Math.round(Math.max(34, Math.min(52, securityBanner.width * 0.05)))
+                font.weight: Font.Bold
+                style: Text.Raised
+                styleColor: "#66000000"
+            }
+        }
+
         Item {
             id: pages
 
             x: page.padding
-            y: settings.topic === "About" ? aboutBanner.height + page.padding : page.padding
+            y: settings.topic === "About" ? aboutBanner.height + page.padding
+             : settings.topic === "Security Control" ? securityBanner.height + page.padding
+             : page.padding
             // About has two cards side by side, and room for them.
-            width: Math.min(settings.topic === "About" ? 1000 : 640, page.width - 2 * page.padding)
+            // Security Control fills the width, as its banner does.
+            width: settings.topic === "Security Control" ? page.width - 2 * page.padding
+                 : Math.min(settings.topic === "About" ? 1000 : 640, page.width - 2 * page.padding)
             height: childrenRect.height
+            onHeightChanged: gatherLater.restart()
 
             // Down and Right go to the next choice on the page, and Up back. What a
             // choice does with them itself comes first.
@@ -374,15 +736,33 @@ FocusScope {
                 event.accepted = true
             }
 
-            SecurityCenter {
+            SecurityControl {
+                id: securityControl
+
                 width: parent.width
-                visible: settings.topic === "Security Center"
+                visible: settings.topic === "Security Control"
                 profiles: account
-                onProfileRequested: profile => profileSheet.begin(profile)
-                onUpdatesRequested: {
-                    settings.topic = "About"
-                    settings.showBlock("Updates")
+                onProfilesRequested: {
+                    settings.topic = "Profile"
+                    settings.showBlock("Profiles on this computer")
                 }
+                onUpdatesRequested: block => {
+                    settings.topic = "About"
+                    settings.showBlock(block)
+                }
+                // Back on its row when the window closes.
+                onDiskRequested: {
+                    diskSheet.back = () => securityControl.focusAction("disk")
+                    diskSheet.begin()
+                }
+                // In Devices, where the window comes back to the screen's box.
+                onScreenRequested: {
+                    settings.topic = "Devices"
+                    deviceSheet.begin("screen")
+                }
+                onRuleRequested: direction => firewallSheet.begin(direction)
+                onFirewallOffRequested: firewallOffSheet.ask()
+                onChangeRequested: (index, rule) => firewallSheet.beginChange(index, rule)
             }
 
             ProfileSettings {
@@ -615,117 +995,25 @@ FocusScope {
                 }
             }
 
+            // The devices, as boxes that show how each is set; each opens a window.
             Column {
                 width: parent.width
                 spacing: 16
-                visible: settings.topic === "Controls"
+                visible: settings.topic === "Devices"
 
                 SettingsBlock {
+                    objectName: "devicesBlock"
                     width: parent.width
-                    title: "Mouse"
-                    icon: "images/settings/mouse.svg"
+                    title: "Devices"
+                    icon: "images/settings/devices.svg"
 
-                    Toggle {
-                        objectName: "toggle-reverseScroll"
-                        width: parent.width
-                        text: "Scroll the other way"
-                        checked: Prefs.classicScroll
-                        onToggled: Prefs.classicScroll = !Prefs.classicScroll
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Turn this on if the page moves the wrong way when you scroll. It goes "
-                              + "for every program, and for a touchpad too."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        visible: !Scrolling.available
-                        text: "This works in the installed Albatross."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                }
-                SettingsBlock {
-                    width: parent.width
-                    title: "Keyboards"
-                    icon: "images/settings/keyboard.svg"
+                    DeviceBoxes {
+                        id: deviceBoxes
 
-                    Toggle {
-                        objectName: "toggle-screenKeyboard"
+                        objectName: "deviceBoxes"
                         width: parent.width
-                        text: "Keyboard on the screen, for touch screens"
-                        checked: Prefs.screenKeyboard
-                        onToggled: Prefs.screenKeyboard = !Prefs.screenKeyboard
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "A button for it shows by the albatross when you search. Turn on Auto "
-                              + "on the keyboard, and it comes up by itself when there is something "
-                              + "to write, in the browser too."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                    Options {
-                        width: parent.width
-                        title: "Language of the keyboard"
-                        value: Prefs.keyboard || Keyboards.computer
-                        choices: Layouts.all.map(entry => ({ label: entry.name, value: entry.code }))
-                        onChosen: value => Prefs.keyboard = value
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "The sign-in screen keeps the keyboard that the computer was set up with."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                }
-                // What the buttons of a game controller do, with the letters of the one
-                // connected. Nothing to set up: SDL knows the buttons.
-                SettingsBlock {
-                    objectName: "gamepadBlock"
-                    width: parent.width
-                    title: "Game controller"
-                    icon: "images/settings/controls.svg"
-
-                    Text {
-                        objectName: "gamepadConnected"
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        textFormat: Text.PlainText
-                        text: Gamepad.connected.length === 0 ? "No game controller is connected."
-                              : Gamepad.connected.map(pad => pad.name).join(" and ")
-                                + (Gamepad.connected.length === 1 ? " is connected." : " are connected.")
-                        color: Theme.text
-                        font.pixelSize: 16
-                    }
-                    LinkButton {
-                        objectName: "gamepadPair"
-                        visible: Gamepad.connected.length === 0
-                        text: "Pair one under Bluetooth"
-                        // On Bluetooth in the list, from where Right goes into it.
-                        onClicked: {
-                            settings.topic = "Bluetooth"
-                            topicList.forceActiveFocus()
-                        }
-                    }
-                    GamepadPicture {
-                        objectName: "gamepadPicture"
-                        width: parent.width
-                        kind: Gamepad.connected.length > 0 ? Gamepad.connected[0].kind : "other"
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "In a game or another program the buttons are its own, except the "
-                              + "middle button held."
-                        color: Theme.muted
-                        font.pixelSize: 15
+                        page: pages
+                        onChosen: device => deviceSheet.begin(device)
                     }
                 }
             }
@@ -1043,7 +1331,13 @@ FocusScope {
                             text: modelData.name
                             icon: modelData.icon
                             checked: Prefs[modelData.key]
-                            onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
+                            onToggled: {
+                                const on = !Prefs[modelData.key]
+                                Prefs[modelData.key] = on
+                                Notices.post({ source: "", icon: modelData.icon, title: modelData.name,
+                                               text: on ? "Added to Files and folders."
+                                                        : "Removed from Files and folders." })
+                            }
                         }
                     }
                     Text {
@@ -1059,6 +1353,29 @@ FocusScope {
                     width: parent.width
                     title: "Storage"
                     icon: "images/settings/storage.svg"
+                    // Whether the whole disk is encrypted, not on the USB stick where nothing is
+                    // kept. An owner sets it up from here. Each profile is encrypted on its own
+                    // under Profile.
+                    beside: [
+                        Text {
+                            objectName: "storageEncrypted"
+                            visible: !Machine.fromStick
+                            anchors.verticalCenter: parent?.verticalCenter
+                            text: Storage.encrypted ? "Encrypted" : "Not encrypted"
+                            color: Storage.encrypted ? Theme.ok : Theme.danger
+                            font.pixelSize: 17
+                            font.weight: Font.Medium
+                        },
+                        LinkButton {
+                            id: diskLink
+
+                            objectName: "encryptStorage"
+                            visible: account.owner && !Storage.encrypted && !Machine.fromStick
+                            anchors.verticalCenter: parent?.verticalCenter
+                            text: "Set up"
+                            onClicked: diskSheet.begin()
+                        }
+                    ]
 
                     // From the USB stick the home folder is in memory: there is no disk to
                     // share out, only room until the computer turns off.
@@ -1192,35 +1509,6 @@ FocusScope {
                         text: "Albatross is the system and its settings. Files and folders is your documents and "
                               + "the other files in the Albatross folder. Apps are those installed from "
                               + "Flathub, with what they need."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-
-                    // The whole disk, for an owner, not on the USB stick where nothing is kept.
-                    // Each profile is encrypted on its own under Profile.
-                    Rectangle {
-                        visible: account.owner && !Machine.fromStick
-                        width: parent.width
-                        height: 1
-                        color: Theme.line
-                    }
-                    Toggle {
-                        id: diskToggle
-
-                        objectName: "toggle-encryptStorage"
-                        visible: account.owner && !Machine.fromStick
-                        width: parent.width
-                        text: "Encrypt storage"
-                        checked: false
-                        onToggled: diskSheet.begin()
-                    }
-                    Text {
-                        visible: account.owner && !Machine.fromStick
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Not encrypted. Turn this on to encrypt everything on the computer, so "
-                              + "that nobody can read it without a password, also if it is stolen. "
-                              + "Each profile can also be encrypted on its own, under Profile."
                         color: Theme.muted
                         font.pixelSize: 15
                     }
@@ -1506,7 +1794,7 @@ FocusScope {
                                              && WhatsApp.state !== "unlinked")
                                         unlinkSheet.ask()
                                     else
-                                        Prefs[key] = false
+                                        settings.chatRemoved(key)
                                 }
                             }
                         }
@@ -1671,14 +1959,14 @@ FocusScope {
                             font.bold: true
                         }
                         Text {
-                            width: parent.width - x - 96
+                            width: parent.width - x - 116
                             text: "Name"
                             color: Theme.muted
                             font.pixelSize: 15
                             font.bold: true
                         }
                         Text {
-                            width: 84
+                            width: 104
                             horizontalAlignment: Text.AlignRight
                             text: "On"
                             color: Theme.muted
@@ -1736,7 +2024,7 @@ FocusScope {
                             }
                             Text {
                                 x: rowIcon.x + rowIcon.width + 10
-                                width: parent.width - x - 96
+                                width: parent.width - x - 116
                                 anchors.verticalCenter: parent.verticalCenter
                                 elide: Text.ElideRight
                                 textFormat: Text.PlainText
@@ -1744,23 +2032,11 @@ FocusScope {
                                 color: Theme.text
                                 font.pixelSize: 17
                             }
-                            Rectangle {
+                            OnOff {
                                 anchors.right: parent.right
                                 anchors.rightMargin: 14
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 56
-                                height: 30
-                                radius: 15
-                                color: noticeRow.checked ? Theme.accent : Theme.edge
-
-                                Rectangle {
-                                    x: noticeRow.checked ? parent.width - width - 3 : 3
-                                    y: 3
-                                    width: 24
-                                    height: 24
-                                    radius: 12
-                                    color: Theme.panel
-                                }
+                                on: noticeRow.checked
                             }
                             MouseArea {
                                 id: rowArea
@@ -2228,6 +2504,19 @@ FocusScope {
                     }
                 }
 
+                SettingsBlock {
+                    objectName: "automaticBlock"
+                    visible: account.role !== "restricted"
+                    width: parent.width
+                    title: "Update automatically"
+                    icon: "images/settings/updates.svg"
+
+                    AutomaticUpdates {
+                        width: parent.width
+                        profiles: account
+                    }
+                }
+
                 // What Albatross sends, and what connects to the internet.
                 SettingsBlock {
                     objectName: "privacyBlock"
@@ -2261,8 +2550,9 @@ FocusScope {
                               + "Debian's package servers, if Debian packages are turned on, are contacted "
                               + "when you install, remove or update the lists.\n\n"
                               + "Check for updates, above, connects to GitHub and Debian. So does "
-                              + "starting Firefox, at most once an hour, to look for a new Firefox, "
-                              + "unless that is turned off there.\n\n"
+                              + "updating automatically, once a day, and starting Firefox, at most "
+                              + "once an hour, to look for a new Firefox, unless that is turned off "
+                              + "there. Updating apps automatically connects to Flathub.\n\n"
                               + "A clock of Debian's on the internet is asked for the time now and then, "
                               + "unless that is turned off under Time and Date."
                         color: Theme.label
@@ -2401,8 +2691,118 @@ FocusScope {
                 Keys.onLeftPressed: keepChat.forceActiveFocus()
                 onClicked: {
                     WhatsApp.unlink()
-                    Prefs.whatsapp = false
+                    settings.chatRemoved("whatsapp")
                     unlinkSheet.close()
+                }
+            }
+        }
+    }
+    // A rule for the firewall, from Security Control.
+    FirewallSheet {
+        id: firewallSheet
+
+        onClosed: {
+            if (index >= 0)
+                securityControl.focusRule(index, direction)
+            else
+                securityControl.focusArrow(direction)
+        }
+        // Back on the row, which stays where it was.
+        onChangeReady: (index, direction, protocol, port, from, name) => {
+            const old = Firewall.rules[index]
+            const same = old.direction === direction && old.from === from
+            firewallPasswordSheet.back = () => securityControl.focusRule(index, direction)
+            firewallPasswordSheet.begin(Ports.rule(direction, protocol, port, from, name)
+                                        + (same ? " (was " + Ports.describe(old.protocol, old.port) + ")"
+                                                : " (was: " + Ports.rule(old.direction, old.protocol,
+                                                                         old.port, old.from, old.name) + ")"),
+                                        password => Firewall.change(index, direction, protocol, port,
+                                                                    from, name, password))
+        }
+        // The row is gone afterwards: back on its arrow.
+        onRemoveAsked: index => {
+            const rule = Firewall.rules[index]
+            firewallPasswordSheet.back = () => securityControl.focusArrow(rule.direction)
+            firewallPasswordSheet.begin("Remove " + rule.name + ", "
+                                        + Ports.describe(rule.protocol, rule.port),
+                                        password => Firewall.remove(index, password))
+        }
+        onReady: (direction, protocol, port, from, name) => {
+            firewallPasswordSheet.back = () => securityControl.focusArrow(direction)
+            firewallPasswordSheet.begin(Ports.rule(direction, protocol, port, from, name),
+                                        password => Firewall.add(direction, protocol, port, from,
+                                                                 name, password))
+        }
+    }
+    // The password, last, for each change to the firewall but turning it on.
+    FirewallPasswordSheet {
+        id: firewallPasswordSheet
+
+        // Where the keyboard goes back to.
+        property var back: null
+
+        onClosed: {
+            if (back)
+                back()
+            back = null
+        }
+    }
+    // Turning the firewall off, which lets everything in.
+    Sheet {
+        id: firewallOffSheet
+
+        objectName: "firewallOffSheet"
+
+        function ask() {
+            visible = true
+            keepFirewall.forceActiveFocus()
+        }
+
+        function close() {
+            visible = false
+            securityControl.focusFirewall()
+        }
+
+        title: "Turn off the firewall?"
+        panelHeight: 230
+        onDismissed: close()
+
+        Text {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "Other computers on the network, and on the internet if the router lets them, "
+                  + "can then reach anything on this computer that waits for them. It stays off "
+                  + "until you turn it on again."
+            color: Theme.text
+            font.pixelSize: 16
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                id: keepFirewall
+
+                objectName: "keepFirewall"
+                text: "Cancel"
+                KeyNavigation.tab: confirmFirewallOff
+                Keys.onRightPressed: confirmFirewallOff.forceActiveFocus()
+                onClicked: firewallOffSheet.close()
+            }
+            BarButton {
+                id: confirmFirewallOff
+
+                objectName: "confirmFirewallOff"
+                danger: true
+                text: "Turn off"
+                KeyNavigation.tab: keepFirewall
+                Keys.onLeftPressed: keepFirewall.forceActiveFocus()
+                onClicked: {
+                    firewallOffSheet.visible = false
+                    firewallPasswordSheet.back = () => securityControl.focusFirewall()
+                    firewallPasswordSheet.begin("Turn off the firewall",
+                                                password => Firewall.turn(false, password))
                 }
             }
         }
@@ -2415,6 +2815,16 @@ FocusScope {
     }
 
     // Over the whole of Settings, which the page cannot be.
+    DeviceSheet {
+        id: deviceSheet
+
+        onClosed: deviceBoxes.focusDevice(device)
+        // On Bluetooth in the list, from where Right goes into it.
+        onPairAsked: {
+            settings.topic = "Bluetooth"
+            topicList.forceActiveFocus()
+        }
+    }
     StoreSheet {
         id: storeSheet
 
@@ -2442,7 +2852,16 @@ FocusScope {
     DiskSheet {
         id: diskSheet
 
-        onClosed: diskToggle.forceActiveFocus()
+        // Where the keyboard goes back to, when it was opened from elsewhere than Storage.
+        property var back: null
+
+        onClosed: {
+            if (back)
+                back()
+            else
+                diskLink.forceActiveFocus()
+            back = null
+        }
     }
     UpdateSheet {
         id: updateSheet

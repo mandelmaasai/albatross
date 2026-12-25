@@ -17,6 +17,14 @@
 #   update firefox        through sudo, for the same: installs only the newer
 #                         Firefox. Needs no password: it is only Debian's own
 #                         newer version of what is installed already
+#   update automatic-set  through sudo, for an owner: what is installed by itself,
+#                         as words on standard input: "system" (Albatross and
+#                         Debian) and "firefox", or nothing
+#   update automatic      by albatross-automatic.timer, as administrator, once a
+#                         day: installs what was chosen, at the lowest priority.
+#                         Firefox only while it is not running; nothing from the
+#                         USB stick. What was installed is written to
+#                         /var/lib/albatross/automatic-done
 #
 # Without sudo, as in the tests, Debian is left out, unless ALBATROSS_APT_GET
 # names a program to use in place of apt-get.
@@ -41,6 +49,10 @@ packages_address=https://github.com/mandelmaasai/albatross/releases/download
 installed=
 apt_get=apt-get
 lists_stamp=/var/lib/albatross/lists-updated
+# What is installed by itself, and what was. Without the first file: both.
+automatic_file=/var/lib/albatross/automatic
+automatic_done=/var/lib/albatross/automatic-done
+automatic=
 # For the tests. Not as administrator, who takes nothing from the outside.
 if [ "$(id -u)" != 0 ]; then
     signers=${ALBATROSS_SIGNERS:-$signers}
@@ -48,6 +60,8 @@ if [ "$(id -u)" != 0 ]; then
     installed=${ALBATROSS_INSTALLED:-}
     apt_get=${ALBATROSS_APT_GET:-}
     lists_stamp=${ALBATROSS_LISTS_STAMP:-}
+    automatic_file=${ALBATROSS_AUTOMATIC:-$automatic_file}
+    automatic_done=${ALBATROSS_AUTOMATIC_DONE:-$automatic_done}
 fi
 # What apt prints is read, so it has to be in English.
 export LC_ALL=C
@@ -58,7 +72,8 @@ fail() {
 }
 
 # Fetches address $1 into file $2, at most $3 bytes. Only https: curl is told
-# "=https". The tests fetch files, which the administrator never does.
+# "=https", for the address and for where it is sent on. The tests fetch files,
+# which the administrator never does.
 fetch() {
     protocols="=https"
     case $1 in
@@ -68,7 +83,7 @@ fetch() {
         fi
         ;;
     esac
-    curl --silent --show-error --fail --location --proto "$protocols" --max-time 600 \
+    curl --silent --show-error --fail --location --proto "$protocols" --proto-redir "$protocols" --max-time 600 \
         --max-filesize "$3" --dump-header "${4:-/dev/null}" --output "$2" "$1"
 }
 
@@ -216,21 +231,29 @@ check() {
 firefox_check() {
     [ -n "$apt_get" ] || return 0
     not_restricted
+    # Nobody waits for it, and Firefox is starting: apt gives way to everything else.
+    renice -n 19 -p $$ > /dev/null 2>&1 || true
+    ionice -c 3 -p $$ > /dev/null 2>&1 || true
     fetch_lists 60
     firefox=$(debian_updates | firefox_in)
     [ -z "$firefox" ] || echo "firefox $firefox"
 }
 
 # Debian's apt, as a unit of its own, so that it is finished also if one logs
-# out. How far apt has come goes to standard output, as in packages.
+# out. How far apt has come goes to standard output, as in packages. By itself,
+# it gives way to everything else the computer does.
 apt_unit() {
     if [ "$(id -u)" != 0 ]; then
         "$apt_get" --option APT::Status-Fd=3 "$@" 3>&1 >&2
         return
     fi
+    set -- /bin/sh -c 'exec apt-get --option APT::Status-Fd=3 "$@" 3>&1 >&2' apt-get "$@"
+    if [ -n "$automatic" ]; then
+        set -- --property=Nice=19 --property=IOSchedulingClass=idle --property=CPUWeight=idle "$@"
+    fi
     systemd-run --quiet --wait --collect --pipe --unit=albatross-update \
         --setenv=DEBIAN_FRONTEND=noninteractive --setenv=LC_ALL=C --expand-environment=no \
-        /bin/sh -c 'exec apt-get --option APT::Status-Fd=3 "$@" 3>&1 >&2' apt-get "$@"
+        "$@"
 }
 
 install_firefox() {
@@ -254,7 +277,11 @@ install_latest() {
     printf '%s\n' "$password" | /usr/libexec/albatross/profiles confirm || exit 1
     password=
     echo begun
+    install_all
+}
 
+# Albatross and Debian's updates. With "keep-firefox", Firefox is left as it is.
+install_all() {
     # A folder that only the administrator can write in.
     folder=/var/cache/albatross-update
     rm -rf "$folder"
@@ -294,6 +321,12 @@ install_latest() {
     fi
 
     # Then Debian's updates, Firefox among them, as they are after Albatross.
+    # Firefox is held for the time it takes, unless somebody held it already.
+    held=
+    if [ "${1:-}" = keep-firefox ] && dpkg-query --show firefox-esr > /dev/null 2>&1 &&
+        ! apt-mark showhold | grep -qx firefox-esr; then
+        apt-mark hold firefox-esr > /dev/null && held=1
+    fi
     debian_updates > "$folder/debian"
     if [ -s "$folder/debian" ]; then
         if [ -n "$albatross" ]; then
@@ -301,13 +334,100 @@ install_latest() {
         else
             echo "part 0 100 debian"
         fi
-        apt_unit upgrade --yes --with-new-pkgs --no-install-recommends \
-            --option Dpkg::Options::=--force-confold ||
+        if ! apt_unit upgrade --yes --with-new-pkgs --no-install-recommends \
+            --option Dpkg::Options::=--force-confold; then
+            [ -z "$held" ] || apt-mark unhold firefox-esr > /dev/null
             fail "Debian's updates did not work. See journalctl -u albatross-update."
+        fi
         echo "installed debian $(wc -l < "$folder/debian" | tr -d ' ')"
+        linux=$(linux_in < "$folder/debian")
+        [ -z "$linux" ] || echo "installed linux $linux"
+        firefox=$(firefox_in < "$folder/debian")
+        [ -z "$firefox" ] || echo "installed firefox $firefox"
     fi
+    [ -z "$held" ] || apt-mark unhold firefox-esr > /dev/null
     tidy
     rm -rf "$folder"
+}
+
+# Whoever asked through sudo is an owner (the group sudo). The administrator
+# without sudo is too; the tests say it with ALBATROSS_OWNER.
+owner() {
+    if [ "$(id -u)" != 0 ] && [ -n "${ALBATROSS_OWNER:-}" ]; then
+        [ "$ALBATROSS_OWNER" = 1 ]
+        return
+    fi
+    [ -n "${SUDO_USER:-}" ] || return 0
+    id -nG "$SUDO_USER" 2> /dev/null | tr ' ' '\n' | grep -qx sudo
+}
+
+# What is installed by itself: the words in the file, or both without it.
+automatic_choice() {
+    if [ -f "$automatic_file" ]; then
+        head -n 1 "$automatic_file"
+    else
+        echo "system firefox"
+    fi
+}
+
+set_automatic() {
+    owner || fail "Only an owner of the computer can change that."
+    IFS= read -r asked || asked=
+    words=
+    for word in $asked; do
+        case $word in
+        system | firefox) words="$words $word" ;;
+        *) fail "Use: system, firefox or nothing." ;;
+        esac
+    done
+    mkdir -p "$(dirname "$automatic_file")"
+    printf '%s\n' "${words# }" > "$automatic_file.new"
+    chmod 644 "$automatic_file.new"
+    mv "$automatic_file.new" "$automatic_file"
+}
+
+# Once a day, by albatross-automatic.timer. What was installed goes to a small
+# file that Settings reads: "when <seconds>", and the lines install prints.
+install_automatic() {
+    [ -n "$apt_get" ] || fail "This has to be run as administrator."
+    # From the USB stick everything is kept in memory, which updates would fill.
+    [ ! -d /run/live/medium ] || return 0
+    chosen=" $(automatic_choice) "
+    system= firefox=
+    case $chosen in *" system "*) system=1 ;; esac
+    case $chosen in *" firefox "*) firefox=1 ;; esac
+    # Not under the feet of a Firefox that is open: the next day instead.
+    if [ -n "$firefox" ] && pgrep -x firefox-esr > /dev/null 2>&1; then
+        firefox=
+    fi
+    [ -n "$system$firefox" ] || return 0
+    automatic=1
+    folder=$(mktemp -d)
+    trap 'rm -rf "$folder"' EXIT
+    if [ -n "$system" ]; then
+        keep=keep-firefox
+        [ -z "$firefox" ] || keep=
+        # What it says goes to the journal too, without apt's steps.
+        ( install_all $keep ) > "$folder/said" || true
+        grep -v -e '^dlstatus:' -e '^pmstatus:' -e '^progress ' -e '^part ' "$folder/said" >&2 || true
+    else
+        fetch_lists 0
+        newer_firefox=$(debian_updates | firefox_in)
+        if [ -n "$newer_firefox" ]; then
+            apt_unit install --yes --only-upgrade --no-install-recommends \
+                --option Dpkg::Options::=--force-confold firefox-esr > /dev/null ||
+                fail "Firefox could not be updated. See journalctl -u albatross-update."
+            echo "installed firefox $newer_firefox" > "$folder/said"
+        fi
+    fi
+    # Only what was installed; "There is nothing newer" is no news.
+    grep '^installed ' "$folder/said" > "$folder/done" 2> /dev/null || true
+    if [ -s "$folder/done" ]; then
+        mkdir -p "$(dirname "$automatic_done")"
+        { echo "when $(date +%s)"; cat "$folder/done"; } > "$automatic_done.new"
+        chmod 644 "$automatic_done.new"
+        mv "$automatic_done.new" "$automatic_done"
+    fi
 }
 
 # Takes away what nothing needs any more, as old versions of Linux, 300–400 MB
@@ -325,5 +445,7 @@ check) check ;;
 install) install_latest ;;
 firefox-check) firefox_check ;;
 firefox) install_firefox ;;
-*) fail "Use: update check, install, firefox-check or firefox." ;;
+automatic-set) set_automatic ;;
+automatic) install_automatic ;;
+*) fail "Use: update check, install, firefox-check, firefox, automatic-set or automatic." ;;
 esac

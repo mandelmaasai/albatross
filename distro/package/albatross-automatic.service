@@ -1,0 +1,14 @@
+# Albatross: installs the updates that were chosen under Settings, About, Update
+# automatically (update automatic). Started by albatross-automatic.timer.
+[Unit]
+Description=Albatross automatic updates
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/albatross/update automatic
+# Gives way to everything else the computer does; apt itself runs the same way.
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=idle

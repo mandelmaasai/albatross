@@ -21,7 +21,9 @@ import "keyboards.js" as Layouts
 // Copy, Paste and On Deck, as the row of suggestions on a telephone: Paste when
 // something has been copied, the other two when something is chosen. The row is
 // there only when one of them is. Up from the keys reaches them. There is no
-// Cut: ⌫ takes away what is chosen.
+// Cut: ⌫ takes away what is chosen. Select, when there is writing, makes the
+// arrows choose, as Shift and the arrows do, for a controller; Enter on it, Esc
+// or Copy ends that.
 FocusScope {
     id: board
 
@@ -47,6 +49,9 @@ FocusScope {
     property bool canPaste: false
     // Whether On Deck is among them.
     property bool deckChoice: true
+    // Whether there is writing to choose from, and whether the arrows choose.
+    property bool canChoose: false
+    property bool choosing: false
     // The highlighted key, while the keyboard has the focus. Row -1 is the row
     // above the keys: Copy, Paste, On Deck, and Auto in the corner, where they are.
     property int row: 0
@@ -67,6 +72,8 @@ FocusScope {
     signal copyAsked()
     signal pasteAsked()
     signal deckAsked()
+    // An arrow while choosing.
+    signal chooseMoved(int key)
 
     readonly property var letters: Layouts.find(layout).rows
     // By row, each key as {key, label, units, joins, pad}: how wide it is, in
@@ -123,10 +130,11 @@ FocusScope {
         const pad = [plain("123"), plain("456"), plain("789"), [special("0", "0", 3, 2)]]
         return rows.map((entries, i) => entries.concat(padded(pad[i])))
     }
-    // Above the keys, from the left: those of Copy, Paste and On Deck that can be
-    // used, and in the corner Auto, where it is not among the keys.
+    // Above the keys, from the left: those of Copy, Paste, On Deck and Select that
+    // can be used, and in the corner Auto, where it is not among the keys.
     readonly property var heads: (tools ? [canCopy ? "copy" : "", canPaste ? "paste" : "",
-                                           canCopy && deckChoice ? "deck" : ""].filter(key => key !== "") : [])
+                                           canCopy && deckChoice ? "deck" : "",
+                                           canChoose || choosing ? "select" : ""].filter(key => key !== "") : [])
                                  .concat(autoChoice && !wide ? ["auto"] : [])
     // The row above the keys is there only when it has something, so that the
     // keyboard stays low. Once something has been copied, Paste is always there.
@@ -229,10 +237,19 @@ FocusScope {
     function pressHead(key) {
         switch (key) {
         case "auto": toggleAuto(); break
-        case "copy": copyAsked(); break
+        case "copy": choosing = false; copyAsked(); break
         case "paste": pasteAsked(); break
         case "deck": deckAsked(); break
+        case "select": choose(!choosing); break
         }
+    }
+
+    // While choosing, the highlight stays on Select; after, it goes to Copy, if
+    // something was chosen.
+    function choose(on) {
+        choosing = on
+        if (!on && heads.includes("copy") && row < 0)
+            column = heads.indexOf("copy")
     }
 
     function press(entry) {
@@ -286,7 +303,12 @@ FocusScope {
         column = 0
     }
     onKeysChanged: settle()
-    onHeadsChanged: settle()
+    onHeadsChanged: {
+        if (choosing && row < 0)
+            column = heads.indexOf("select")
+        settle()
+    }
+    onToolsChanged: choosing = choosing && tools
 
     implicitWidth: Math.max(lettersWidth + (padWidth > 0 ? apart + padWidth : 0),
                             (corner.visible ? corner.width : 0)
@@ -295,6 +317,22 @@ FocusScope {
                     + keys.length * keyHeight + (keys.length - 1) * gap + 20
 
     Keys.onPressed: event => {
+        if (choosing) {
+            switch (event.key) {
+            case Qt.Key_Left:
+            case Qt.Key_Right:
+            case Qt.Key_Up:
+            case Qt.Key_Down:
+                chooseMoved(event.key)
+                event.accepted = true
+                return
+            case Qt.Key_Escape:
+                if (!event.isAutoRepeat)
+                    choose(false)
+                event.accepted = true
+                return
+            }
+        }
         switch (event.key) {
         case Qt.Key_Left:
             column = Math.max(0, column - 1)
@@ -414,7 +452,7 @@ FocusScope {
         }
     }
 
-    // Copy, Paste and On Deck, from the top left, as round as Auto.
+    // Copy, Paste, On Deck and Select, from the top left, as round as Auto.
     Row {
         id: toolRow
 
@@ -435,11 +473,15 @@ FocusScope {
                 readonly property bool selected: board.activeFocus && board.row === -1
                                                  && board.heads[board.column] === modelData
 
+                // Select is filled while the arrows choose.
+                readonly property bool on: modelData === "select" && board.choosing
+
                 objectName: "keyboardTool-" + modelData
                 width: toolText.implicitWidth + 36
                 height: board.keyHeight
                 radius: height / 2
-                color: toolArea.pressed ? Theme.accentSoft : toolArea.containsMouse ? Theme.hover : Theme.panel
+                color: on ? Theme.button
+                       : toolArea.pressed ? Theme.accentSoft : toolArea.containsMouse ? Theme.hover : Theme.panel
                 border.color: selected ? Theme.focus : Theme.button
                 border.width: selected ? 4 : 2
 
@@ -448,8 +490,9 @@ FocusScope {
 
                     anchors.centerIn: parent
                     text: tool.modelData === "copy" ? "Copy"
-                          : tool.modelData === "paste" ? "Paste" : "On Deck"
-                    color: Theme.button
+                          : tool.modelData === "paste" ? "Paste"
+                          : tool.modelData === "select" ? "Select" : "On Deck"
+                    color: tool.on ? Theme.panel : Theme.button
                     font.weight: Font.Medium
                     font.pixelSize: 18
                 }

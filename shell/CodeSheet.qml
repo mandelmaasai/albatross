@@ -79,8 +79,9 @@ Sheet {
     title: step === "scan" ? "Connect your phone"
            : step === "reserve" ? "Write these down"
            : step === "off" ? "Remove the phone code" : "Phone code"
-    panelWidth: step === "scan" ? 680 : 520
-    panelHeight: step === "scan" ? 480 : step === "reserve" ? 470 : step === "off" ? 380 : 450
+    paper: step === "password" || step === "off"
+    panelWidth: step === "scan" ? 680 : step === "password" || step === "off" ? 600 : 520
+    panelHeight: step === "scan" ? 480 : step === "reserve" ? 470 : step === "off" ? 400 : 500
     // Esc does not take away the codes before they are written down.
     onDismissed: {
         if (step !== "reserve")
@@ -92,6 +93,11 @@ Sheet {
         spacing: 12
         visible: sheet.step === "password"
 
+        PasswordHeading {
+            width: parent.width
+            title: "Enter your password"
+            text: "To set up a code from your phone."
+        }
         Text {
             width: parent.width
             wrapMode: Text.Wrap
@@ -100,15 +106,17 @@ Sheet {
                   + "steal your password.\n\nWhen you sign in, you will also type a code from your "
                   + "phone. You need an authenticator app on it, such as Google Authenticator or "
                   + "Microsoft Authenticator."
-            color: Theme.text
-            font.pixelSize: 16
+            color: Theme.label
+            font.pixelSize: 15
         }
         Field {
             id: first
 
             inputName: "codePassword"
             width: parent.width
+            height: 56
             secret: true
+            showable: true
             placeholder: "Your password"
             onAccepted: sheet.next()
             KeyNavigation.down: nextButton
@@ -248,13 +256,10 @@ Sheet {
         spacing: 12
         visible: sheet.step === "off"
 
-        Text {
+        PasswordHeading {
             width: parent.width
-            wrapMode: Text.Wrap
-            text: "Type your password and the code from your phone. One of the codes you wrote "
-                  + "down works too."
-            color: Theme.text
-            font.pixelSize: 16
+            title: "Enter your password"
+            text: "And the code from your phone. One of the codes you wrote down works too."
         }
         Field {
             id: offPassword
@@ -262,6 +267,7 @@ Sheet {
             inputName: "codeOffPassword"
             width: parent.width
             secret: true
+            showable: true
             placeholder: "Your password"
             onAccepted: offCode.forceActiveFocus()
             KeyNavigation.down: offCode
@@ -313,7 +319,8 @@ Sheet {
 
             objectName: "nextCode"
             visible: sheet.step === "password"
-            checked: true
+            primary: true
+            strong: Theme.forest
             text: "Next"
             KeyNavigation.left: cancel
             Keys.onUpPressed: parent.up()

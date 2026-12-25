@@ -100,16 +100,27 @@ Window {
     readonly property var stores: {
         const list = []
         if (Prefs.flathub)
-            list.push({ name: "Flathub", view: "apps", store: "flathub", picture: "images/services/flathub.svg" })
+            list.push({ name: "Flathub", view: "apps", store: "flathub", newKey: "store:flathub",
+                        picture: "images/services/flathub.svg" })
         if (Prefs.debian)
-            list.push({ name: "Debian packages", view: "apps", store: "debian",
+            list.push({ name: "Debian packages", view: "apps", store: "debian", newKey: "store:debian",
                         picture: "images/services/debian.svg" })
         const steam = allApps.find(app => app.flatpak === steamId)
         if (steam)
             list.push(steam)
         if (Prefs.xcloud)
-            list.push({ name: "Cloud games", cloudGames: true, picture: "images/apps/cloud-gaming.svg" })
+            list.push({ name: "Cloud games", cloudGames: true, newKey: "store:xcloud",
+                        picture: "images/apps/cloud-gaming.svg" })
         return list
+    }
+
+    // The names of what has been added and not opened yet, which says "new" on
+    // the home screen: downloaded apps and app stores.
+    readonly property var newApps: {
+        const keys = Prefs.newApps !== "[]" ? Prefs.newKeys() : []
+        return allApps.filter(app => app.job && keys.includes(app.job))
+                .concat(stores.filter(store => store.newKey && keys.includes(store.newKey)))
+                .map(app => app.name)
     }
 
     // The groups that are shown. One that has lost apps and has fewer than two
@@ -150,10 +161,24 @@ Window {
             return "Web"
         if (id === CloudGames.appId)
             return "Cloud games"
-        const found = allApps.find(app => [app.flatpak, app.debian, app.windowId,
-                                           app.command && app.command.split(" ")[0]]
-                .some(own => own && own.toLowerCase() === id))
+        const found = appOfWindow(id)
         return found ? found.name : ""
+    }
+
+    // The app that a window of another program belongs to, by what the window
+    // calls itself (in small letters). Some programs call it by a part of their
+    // id, as Steam does, or by their name, as draw.io does.
+    function appOfWindow(id) {
+        if (id === "")
+            return undefined
+        const plain = text => text.toLowerCase().replace(/[^a-z0-9]/g, "")
+        return allApps.find(app => [app.flatpak, app.debian, app.windowId,
+                                    app.command && app.command.split(" ")[0]]
+                .some(own => own && own.toLowerCase() === id))
+            ?? allApps.find(app => (app.flatpak || app.debian)
+                && ((app.flatpak && app.flatpak.toLowerCase().split(".").slice(1)
+                                       .filter(part => part !== "desktop").includes(id))
+                    || plain(app.name) === plain(id)))
     }
 
     // The apps that are open. A document of Inks or Cells counts as its app.
@@ -271,6 +296,16 @@ Window {
         }
     }
 
+    // Nobody has used the computer for a while: the screen goes dark, and it is
+    // locked, so that waking it asks for the password (Settings, Devices).
+    ScreenSleep {
+        id: screenSleep
+
+        objectName: "screenSleep"
+        minutes: Prefs.screenSleep
+        onIdle: window.lock()
+    }
+
     // A moment for the lock to be drawn, so that it is what is seen on waking.
     Timer {
         id: sleepWhenLocked
@@ -289,6 +324,11 @@ Window {
                 failedSheet.begin(failed)
             return
         }
+        // Opened once: it is no longer new.
+        if (app.job)
+            Prefs.notNew(app.job)
+        if (app.newKey)
+            Prefs.notNew(app.newKey)
         // Apps from the search, not from its small icons: the first store, or
         // where the stores are turned on.
         if (app.view === "apps" && !app.store) {
@@ -430,12 +470,52 @@ Window {
     // newer one (Settings, About). It is not asked while Firefox is open already.
     function lookForFirefox() {
         const running = OtherWindows.list.some(found => found.appId.toLowerCase().startsWith("firefox"))
-        if (running || firefoxUpdated || !Prefs.firefoxUpdates || account.role === "restricted")
+        if (running || firefoxUpdated || !Prefs.firefoxUpdates || Updater.automatic.firefox !== true
+                || account.role === "restricted")
             return
         if (Updater.firefoxState === "found")
             tellOfFirefox()
         else if (Updater.firefoxState === "" || Updater.firefoxState === "installed")
-            Updater.checkFirefox()
+            firefoxLook.restart()
+    }
+
+    // Looked for a minute after Firefox starts, so that apt does not take from it while it
+    // starts. The tests wait less.
+    property int firefoxWait: 60000
+
+    Timer {
+        id: firefoxLook
+
+        interval: window.firefoxWait
+        onTriggered: Updater.checkFirefox()
+    }
+
+    // The profile's apps from Flathub, once a day, quietly, while Albatross runs
+    // (Settings, About, Update automatically). Never just as it starts.
+    Timer {
+        interval: 15 * 60 * 1000
+        repeat: true
+        running: Prefs.appsUpdate && account.role !== "restricted"
+        onTriggered: {
+            if (Date.now() - Prefs.appsUpdatedAt < 24 * 3600 * 1000 || Updater.state === "installing")
+                return
+            Prefs.appsUpdatedAt = Date.now()
+            Updater.updateApps()
+        }
+    }
+    Connections {
+        target: Updater
+
+        function onAppsUpdated(names) {
+            if (names.length === 0)
+                return
+            Notices.post({ source: "flathub", picture: "images/settings/updates.svg",
+                           title: names.length === 1 ? names[0] : "Apps updated",
+                           text: names.length === 1 ? "Updated to its newest version."
+                                 : Jobs.namesOf(names).replace(/^your apps$/, names.length + " apps")
+                                   + (names.length > 3 ? " are updated." : "."),
+                           target: { kind: "settings", topic: "About" } })
+        }
     }
 
     function tellOfFirefox() {
@@ -452,6 +532,20 @@ Window {
         }
         goHome()
         Updater.installFirefox()
+    }
+
+    // earlyoom ended a program because the memory was nearly full: said, so that it is not
+    // just gone. A tab of Firefox is the one it ends first.
+    Connections {
+        target: Ended
+
+        function onEnded(name) {
+            const tab = name === "Web Content" || name === "Isolated Web Co"
+            Notices.post({ source: "", picture: tab ? "images/apps/firefox.png" : "",
+                           title: tab ? "Firefox" : (name || "A program"),
+                           text: tab ? "A tab was closed to free memory. Reload it to get it back."
+                                     : "Closed to free memory, which was nearly full." })
+        }
     }
 
     Connections {
@@ -667,9 +761,10 @@ Window {
             key = "app:cloudgames"
             picture = "images/apps/cloud-gaming.svg"
         } else {
-            app = allApps.find(one => (one.flatpak || one.debian)
-                    && [one.flatpak, one.debian, one.windowId].some(own => own && own.toLowerCase() === id))
+            const own = appOfWindow(id)
+            app = own && (own.flatpak || own.debian) ? own : null
             key = app ? "app:" + (app.flatpak ? "flatpak:" + app.flatpak : "debian:" + app.windowId) : ""
+            picture = app?.picture || picture
         }
         if (!app)
             return null
@@ -764,7 +859,9 @@ Window {
                 kind: "other", id: found.id, used: found.used, current: found.front, thumb: "",
                 // A page is known by its title, as in a browser's own tabs.
                 name: games ? "Cloud games" : found.title !== "" ? found.title : web ? "Web" : found.appId,
-                picture: "images/apps/" + (games ? "cloud-gaming.svg" : web ? "firefox.png" : "software.svg")
+                // A downloaded app has its own icon, as in the ring.
+                picture: games ? "images/apps/cloud-gaming.svg" : web ? "images/apps/firefox.png"
+                               : appOfWindow(id)?.picture || "images/apps/software.svg"
             }
         }))
         entries.push(...sleepingEntries(entries.length))
@@ -1212,10 +1309,24 @@ Window {
     // Locks the screen: nothing can be seen or reached until the password of the
     // one logged in is given. Without a profile there is no password to ask for.
     property Item lockedFrom: null
+    // Open again, while the lock fades away: it is gone a moment later.
+    property bool unlockFading: false
+
+    Timer {
+        id: unlockFade
+
+        interval: 280
+        onTriggered: window.unlockFading = false
+    }
 
     function lock() {
         if (account.currentId === "" || OtherWindows.locked)
             return
+        // Still fading from the last time: made anew, ready for the password.
+        if (unlockFading) {
+            unlockFade.stop()
+            unlockFading = false
+        }
         lockedFrom = window.activeFocusItem
         putSearchAway()
         switcher.visible = false
@@ -1229,6 +1340,8 @@ Window {
         if (problem !== "")
             return problem
         OtherWindows.locked = false
+        unlockFading = true
+        unlockFade.restart()
         if (lockedFrom)
             lockedFrom.forceActiveFocus()
         else
@@ -1706,6 +1819,7 @@ Window {
             apps: window.apps
             openApps: window.listedApps
             playingApps: window.playingApps
+            newApps: window.newApps
             awake: window.homeSeen
             backdrop: wallpaper
             floorY: stage.height + stage.edge.height
@@ -2047,7 +2161,10 @@ Window {
         Appearing {}
         source: "WifiView.qml"
         // qmllint disable missing-property
-        onLoaded: item.homeClicked.connect(() => window.leave("wifi"))
+        onLoaded: {
+            item.homeClicked.connect(() => window.leave("wifi"))
+            item.owner = Qt.binding(() => account.role === "owner")
+        }
         onVisibleChanged: {
             if (visible && item)
                 item.forceActiveFocus()
@@ -2258,14 +2375,31 @@ Window {
         onChosen: key => window.powerChosen(key)
     }
 
+    // The login screen ends in black (Login.qml), and Albatross comes softly out of it.
+    // It takes no clicks or keys, so nothing waits for it.
+    Rectangle {
+        anchors.fill: parent
+        z: 200
+        color: "black"
+        visible: opacity > 0
+
+        NumberAnimation on opacity {
+            from: 1
+            to: 0
+            duration: 600
+            easing.type: Easing.InOutQuad
+        }
+    }
+
     // The lock: in a window over all others where that can be done, as installed
     // on Linux, one for each screen; otherwise over everything in this window.
     Loader {
         anchors.fill: parent
         z: 100
-        active: OtherWindows.locked && !OtherWindows.canCover
+        active: (OtherWindows.locked || window.unlockFading) && !OtherWindows.canCover
 
         sourceComponent: LockScreen {
+            leaving: !OtherWindows.locked
             avatar: account.currentAvatar
             name: account.currentName
             background: wallpaper.source
@@ -2277,13 +2411,14 @@ Window {
     }
 
     Instantiator {
-        active: OtherWindows.locked && OtherWindows.canCover
+        active: (OtherWindows.locked || window.unlockFading) && OtherWindows.canCover
         model: Qt.application.screens
 
         delegate: LockWindow {
             required property var modelData
             required property int index
 
+            leaving: !OtherWindows.locked
             screen: modelData
             main: index === 0
             width: modelData.width
@@ -2388,7 +2523,7 @@ Window {
         // it does: on another field, the keyboard goes on writing there.
         function pressedAt(x, y) {
             const before = field
-            if (!before)
+            if (!before || choiceHandles.holds(x, y))
                 return
             const board = autoLoader.item
             if (board && board.contains(board.mapFromItem(null, x, y)))
@@ -2406,13 +2541,34 @@ Window {
             target: Typing
 
             function onPressed(where, x, y) {
-                if (where === window)
-                    autoTyping.pressedAt(x, y)
+                if (where !== window)
+                    return
+                autoTyping.pressedAt(x, y)
+                choiceHandles.pressedAt(x, y)
             }
+
+            function onDoubleTapped(where, item, x, y) {
+                if (where === window)
+                    choiceHandles.begin(item, x, y)
+            }
+        }
+
+        // Select ends with the field.
+        onFieldChanged: {
+            if (autoLoader.item)
+                autoLoader.item.choosing = false
         }
 
         anchors.fill: parent
         z: 55
+
+        // What is chosen with a finger: Copy is on the keyboard when it is there.
+        ChoiceHandles {
+            id: choiceHandles
+
+            anchors.fill: parent
+            copyChoice: !autoLoader.item
+        }
 
         // Made only while it is shown.
         Loader {
@@ -2441,6 +2597,10 @@ Window {
                 onCopyAsked: Typing.copy(autoTyping.field)
                 onPasteAsked: Typing.paste(autoTyping.field)
                 onDeckAsked: autoTyping.askForDeck()
+                // Select, for writing there is, not a password.
+                canChoose: (autoTyping.field?.length ?? 0) > 0
+                           && (autoTyping.field?.echoMode ?? TextInput.Normal) === TextInput.Normal
+                onChooseMoved: key => Typing.choose(autoTyping.field, key)
                 onClosed: {
                     // Walked with the arrows, the writing gets the keys back.
                     const field = autoTyping.field

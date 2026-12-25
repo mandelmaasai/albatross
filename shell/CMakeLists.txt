@@ -29,8 +29,11 @@ file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} 
 set_source_files_properties(Theme.qml Prefs.qml Deck.qml Cloud.qml WhatsApp.qml Switching.qml SigningIn.qml Pixels.qml
                             Jobs.qml Notices.qml Mails.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
-# Poppins, the typeface of the interface, under the licence in fonts/OFL.txt.
-set(fonts fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf)
+# Poppins, the typeface of the interface, under the licence in fonts/OFL.txt, and
+# the word "new" in other scripts, cut from Noto, under fonts/OFL-Noto.txt.
+set(fonts fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.ttf
+          fonts/AlbatrossNew-LGC.ttf fonts/AlbatrossNew-CJK.ttf fonts/AlbatrossNew-Arabic.ttf
+          fonts/AlbatrossNew-Hebrew.ttf fonts/AlbatrossNew-Bengali.ttf fonts/AlbatrossNew-Telugu.ttf)
 
 # For the terminal. Without it Albatross is built without a terminal.
 find_path(VTERM_INCLUDE vterm.h HINTS /opt/homebrew/include)
@@ -58,12 +61,23 @@ qt_add_qml_module(albatross_ui
         Login.qml
         ProfileSettings.qml
         SettingsBlock.qml
-        SecurityCenter.qml
+        SecurityControl.qml
+        FirewallPicture.qml
+        Globe.qml
+        FirewallSheet.qml
+        FirewallPasswordSheet.qml
+        PasswordHeading.qml
+        AutomaticUpdates.qml
+        DeviceBoxes.qml
+        DeviceSheet.qml
         Ring.qml
+        NewWords.qml
         SearchBox.qml
         topics.js
         keyboards.js
         roles.js
+        ports.js
+        collectors.js
         AddProfileSheet.qml
         ProfileSheet.qml
         ArcText.qml
@@ -112,6 +126,7 @@ qt_add_qml_module(albatross_ui
         FailedSheet.qml
         BusySheet.qml
         ScreenKeyboard.qml
+        ChoiceHandles.qml
         CodeSheet.qml
         DeckLever.qml
         SortHeader.qml
@@ -130,6 +145,7 @@ qt_add_qml_module(albatross_ui
         Prefs.qml
         SettingsView.qml
         Toggle.qml
+        OnOff.qml
         Options.qml
         Squid.qml
         SquidBanner.qml
@@ -226,6 +242,12 @@ qt_add_qml_module(albatross_ui
         src/terminal.cpp
         src/updater.h
         src/updater.cpp
+        src/screensleep.h
+        src/screensleep.cpp
+        src/firewall.h
+        src/firewall.cpp
+        src/ended.h
+        src/ended.cpp
         src/status.h
         src/status.cpp
         src/wifi.h
@@ -304,14 +326,15 @@ endif()
 
 # The strip over other programs' windows, on Linux: the layer shell puts it
 # there, and a Wayland protocol tells which windows there are. Two more make
-# the keyboard on the screen the input method of other programs.
+# the keyboard on the screen the input method of other programs, and one keeps
+# what is copied.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     enable_language(C)
     find_package(LayerShellQt REQUIRED)
     find_library(WAYLAND_CLIENT_LIBRARY wayland-client REQUIRED)
     find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
     foreach(protocol wlr-foreign-toplevel-management-unstable-v1 input-method-unstable-v2
-                     virtual-keyboard-unstable-v1)
+                     virtual-keyboard-unstable-v1 wlr-data-control-unstable-v1)
         set(protocol_xml ${CMAKE_CURRENT_SOURCE_DIR}/protocols/${protocol}.xml)
         set(protocol_header ${CMAKE_CURRENT_BINARY_DIR}/${protocol}-client-protocol.h)
         set(protocol_code ${CMAKE_CURRENT_BINARY_DIR}/${protocol}-protocol.c)
@@ -323,7 +346,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             VERBATIM)
         target_sources(albatross_ui PRIVATE ${protocol_header} ${protocol_code})
     endforeach()
-    target_sources(albatross_ui PRIVATE src/waylandwindows.cpp src/waylandtyping.cpp)
+    target_sources(albatross_ui PRIVATE src/waylandwindows.cpp src/waylandtyping.cpp
+                                        src/waylandclipboard.cpp)
     target_include_directories(albatross_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(albatross_ui PRIVATE LayerShellQt::Interface ${WAYLAND_CLIENT_LIBRARY})
     target_compile_definitions(albatross_ui PRIVATE ALBATROSS_WAYLAND)

@@ -82,9 +82,40 @@ Settings {
     // When Firefox starts, Debian is asked whether there is a newer one (at most
     // once an hour), and the user is asked whether to install it.
     property bool firefoxUpdates: true
+    // This profile's apps from Flathub are updated by themselves, once a day
+    // (Settings, About, Update automatically), and when that was last done, in
+    // milliseconds.
+    property bool appsUpdate: true
+    property real appsUpdatedAt: 0
+    // After how many minutes without use the screen goes dark and the computer is
+    // locked (Settings, Devices, Screen); 0 for never.
+    property int screenSleep: 2
     // Where icons on the home screen have been moved to, as {name: [x, y]}. The
     // others have their places in the ring.
     property string iconPlaces: "{}"
     // How the icons on the home screen lie: "circle", or "rows", two rows.
     property string iconLayout: "circle"
+    // What has been added and not opened yet, which says "new" on the home screen:
+    // apps by their key ("flatpak:id", "debian:id") and app stores ("store:flathub",
+    // "store:debian", "store:xcloud"), as ["flatpak:org.example.Game"].
+    property string newApps: "[]"
+
+    function newKeys() {
+        try {
+            const found = JSON.parse(newApps)
+            return Array.isArray(found) ? found : []
+        } catch (error) {
+            return []
+        }
+    }
+
+    function markNew(key) {
+        newApps = JSON.stringify(newKeys().filter(one => one !== key).concat([key]))
+    }
+
+    // Opened, or taken away: no longer new.
+    function notNew(key) {
+        if (newKeys().includes(key))
+            newApps = JSON.stringify(newKeys().filter(one => one !== key))
+    }
 }

@@ -16,6 +16,9 @@ on:
 permissions:
   contents: read
 
+# Each action is pinned to a commit, not to a tag that its owner can move; the
+# comment says which version it is. Update by hand.
+
 jobs:
   debian:
     name: Debian 13, ${{ matrix.arch }}
@@ -37,7 +40,7 @@ jobs:
           apt-get update
           apt-get install -y git ca-certificates
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Packages
         run: |
@@ -101,13 +104,17 @@ jobs:
           test -f /etc/apt/apt.conf.d/90albatross
           test -f /etc/dpkg/dpkg.cfg.d/albatross
           apt-config dump | grep -q 'APT::Keep-Downloaded-Packages "false"'
+          # The Debian store's pictures: apt fetches the icons in one size, 64x64.
+          apt-get update -qq
+          ls /var/lib/apt/lists | grep -q 'icons-64x64\.tar'
+          if ls /var/lib/apt/lists | grep -E 'icons-(48x48|128x128|64x64@2)'; then exit 1; fi
           test -f /usr/lib/systemd/system/greetd.service.d/albatross.conf
           test -f /usr/lib/systemd/journald.conf.d/albatross.conf
           test "$(stat -c '%U %a' /etc/sudoers.d/albatross)" = "root 440"
           visudo -c
           /usr/libexec/albatross/profiles list
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: albatross-${{ matrix.arch }}
           path: build/albatross_*.deb
@@ -121,7 +128,7 @@ jobs:
     runs-on: ubuntu-latest
     container: debian:trixie
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: albatross-amd64
 
@@ -164,7 +171,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: albatross-*
           merge-multiple: true

@@ -1,5 +1,6 @@
 #include "wifi.h"
 
+#include <QHash>
 #include <QProcess>
 
 #include <algorithm>
@@ -88,16 +89,19 @@ void Wifi::scan()
 void Wifi::list()
 {
     // The known ones first, which need no password.
-    run({"-t", "-f", "NAME,TYPE", "connection", "show"}, [this](bool, const QString &saved) {
+    run({"-t", "-f", "NAME,UUID,TYPE", "connection", "show"}, [this](bool, const QString &saved) {
         QStringList known;
+        QHash<QString, QString> uuids;
         const QStringList lines = saved.split(u'\n', Qt::SkipEmptyParts);
         for (const QString &line : lines) {
             const QStringList parts = fields(line);
-            if (parts.size() > 1 && parts[1] == u"802-11-wireless")
+            if (parts.size() > 2 && parts[2] == u"802-11-wireless") {
                 known.append(parts[0]);
+                uuids.insert(parts[0], parts[1]);
+            }
         }
         run({"-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", "yes"},
-            [this, known](bool ok, const QString &output) {
+            [this, known, uuids](bool ok, const QString &output) {
                 QList<QVariantMap> found;
                 const QStringList rows = output.split(u'\n', Qt::SkipEmptyParts);
                 for (const QString &row : rows) {
@@ -111,7 +115,8 @@ void Wifi::list()
                             {QStringLiteral("strength"), signal > 66 ? 3 : signal > 33 ? 2 : 1},
                             {QStringLiteral("secured"), !parts[2].isEmpty() && parts[2] != u"--"},
                             {QStringLiteral("active"), parts[0] == u"*"},
-                            {QStringLiteral("known"), known.contains(parts[3])}};
+                            {QStringLiteral("known"), known.contains(parts[3])},
+                            {QStringLiteral("uuid"), uuids.value(parts[3])}};
                     // A network may be sent out from several places.
                     const auto same = std::find_if(found.begin(), found.end(),
                             [&](const QVariantMap &other) { return other["name"] == parts[3]; });

@@ -15,7 +15,7 @@ The mark is a circle cut in two by a wave. The lower part ends in a wing tip: th
 | File | Use |
 |---|---|
 | `logo-on-dark.svg` | The whole logo on Winter Night or a dark picture: the mark in Nordic Pine, "albatross" in Snow Light. The login screen has it (`shell/images/logo.svg`) |
-| `logo-on-light.svg` | The whole logo on white or light grey, in Winter Night |
+| `logo-on-light.svg` | The whole logo on white or light grey, in Winter Night. The windows that ask for a password have it (`shell/images/logo-light.svg`) |
 | `mark-pine.svg` | The mark alone on dark. The first choice. The albatross button has it (`shell/images/bird.svg`) on a Winter Night disc |
 | `mark-aurora.svg` | On dark, large: login, the start of the system |
 | `mark-granite.svg` | On dark, large, when the picture behind is green |

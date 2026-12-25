@@ -1,7 +1,7 @@
 import QtQuick
 
-// Makes what it is put in come softly when it is shown: a short fade, and a
-// little growing from the middle. It takes about a fifth of a second and nothing
+// Makes what it is put in come softly when it is shown: a fade, and a little
+// growing from the middle. It takes about a quarter of a second and nothing
 // waits for it, so keys and clicks go to the window the whole time. It does
 // nothing while the window is hidden, so it costs nothing then.
 Item {
@@ -28,14 +28,15 @@ Item {
             property: "opacity"
             from: 0
             to: 1
-            duration: 150
+            duration: 240
+            easing.type: Easing.OutQuad
         }
         NumberAnimation {
             target: appearing.target
             property: "scale"
-            from: 0.985
+            from: 0.97
             to: 1
-            duration: 190
+            duration: 300
             easing.type: Easing.OutCubic
         }
     }

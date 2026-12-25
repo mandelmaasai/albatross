@@ -33,23 +33,44 @@ Sound::Sound(QObject *parent) : QObject(parent)
     look();
 
     m_ask.setInterval(2000);
+    m_ask.setSingleShot(true);
     connect(&m_ask, &QTimer::timeout, this, &Sound::ask);
+    connect(&m_dump, &QProcess::readyReadStandardOutput, this, [this] {
+        m_written += m_dump.readAllStandardOutput();
+        for (const QByteArray &array : takeArrays(m_written))
+            apply(QJsonDocument::fromJson(array).array());
+    });
     connect(&m_dump, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-        const QByteArray dump = m_dump.readAllStandardOutput();
-        if (listening())
-            heard(status == QProcess::NormalExit && code == 0 ? playingIn(dump) : QStringList());
+        m_written += m_dump.readAllStandardOutput();
+        if (m_listening && status == QProcess::NormalExit && code == 0) {
+            for (const QByteArray &array : takeArrays(m_written))
+                apply(QJsonDocument::fromJson(array).array());
+        }
+        m_written.clear();
+        // Asked again in a moment: PipeWire may have been started anew.
+        if (m_listening)
+            m_ask.start();
+    });
+    connect(&m_dump, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        // Where there is no such program, as on the Mac, nothing is ever playing; it is
+        // looked for again in a moment.
+        if (error == QProcess::FailedToStart && m_listening)
+            m_ask.start();
     });
 }
 
 void Sound::setListening(bool listening)
 {
-    if (listening == this->listening())
+    if (listening == m_listening)
         return;
+    m_listening = listening;
     if (listening) {
-        m_ask.start();
         ask();
     } else {
         m_ask.stop();
+        if (m_dump.state() != QProcess::NotRunning)
+            m_dump.kill();
+        m_objects.clear();
         heard({});
     }
     emit listeningChanged();
@@ -57,11 +78,88 @@ void Sound::setListening(bool listening)
 
 void Sound::ask()
 {
-    if (m_dump.state() != QProcess::NotRunning)
+    if (!m_listening || m_dump.state() != QProcess::NotRunning)
         return;
+    // It begins with all there is, and then only what changes.
+    m_objects.clear();
+    m_written.clear();
     const QString own = qEnvironmentVariable("ALBATROSS_PWDUMP");
-    // Where there is no such program, as on the Mac, nothing is ever playing.
-    m_dump.start(own.isEmpty() ? QStringLiteral("pw-dump") : own, QStringList());
+    m_dump.start(own.isEmpty() ? QStringLiteral("pw-dump") : own, {QStringLiteral("--monitor")});
+}
+
+QList<QByteArray> Sound::takeArrays(QByteArray &written)
+{
+    QList<QByteArray> arrays;
+    int depth = 0;
+    int start = -1;
+    int taken = 0;
+    bool quoted = false;
+    bool escaped = false;
+    for (int at = 0; at < written.size(); ++at) {
+        const char c = written.at(at);
+        if (quoted) {
+            if (escaped)
+                escaped = false;
+            else if (c == '\\')
+                escaped = true;
+            else if (c == '"')
+                quoted = false;
+            continue;
+        }
+        if (c == '"') {
+            quoted = true;
+        } else if (c == '[' || c == '{') {
+            if (depth++ == 0)
+                start = at;
+        } else if ((c == ']' || c == '}') && depth > 0) {
+            if (--depth == 0 && start >= 0) {
+                if (written.at(start) == '[')
+                    arrays.append(written.mid(start, at - start + 1));
+                taken = at + 1;
+                start = -1;
+            }
+        }
+    }
+    // What is left begins where the array that is not whole yet begins; nothing is left
+    // between the arrays.
+    if (depth > 0 && start >= 0)
+        taken = start;
+    else if (depth == 0 && !quoted)
+        taken = written.size();
+    written.remove(0, taken);
+    return arrays;
+}
+
+void Sound::apply(const QJsonArray &objects)
+{
+    for (const QJsonValue &value : objects) {
+        const QJsonObject object = value.toObject();
+        const int id = object.value(QLatin1String("id")).toInt(-1);
+        if (id < 0)
+            continue;
+        if (object.value(QLatin1String("info")).isNull()) {
+            m_objects.remove(id);
+            continue;
+        }
+        // What is told again replaces what was, part by part.
+        QJsonObject kept = m_objects.value(id);
+        for (auto part = object.begin(); part != object.end(); ++part) {
+            if (part.key() == QLatin1String("info") && kept.value(QLatin1String("info")).isObject()) {
+                QJsonObject info = kept.value(QLatin1String("info")).toObject();
+                const QJsonObject told = part.value().toObject();
+                for (auto field = told.begin(); field != told.end(); ++field)
+                    info.insert(field.key(), field.value());
+                kept.insert(QLatin1String("info"), info);
+            } else {
+                kept.insert(part.key(), part.value());
+            }
+        }
+        m_objects.insert(id, kept);
+    }
+    QJsonArray all;
+    for (const QJsonObject &object : std::as_const(m_objects))
+        all.append(object);
+    heard(playingIn(all));
 }
 
 void Sound::heard(const QStringList &playing)
@@ -74,7 +172,11 @@ void Sound::heard(const QStringList &playing)
 
 QStringList Sound::playingIn(const QByteArray &dump)
 {
-    const QJsonArray objects = QJsonDocument::fromJson(dump).array();
+    return playingIn(QJsonDocument::fromJson(dump).array());
+}
+
+QStringList Sound::playingIn(const QJsonArray &objects)
+{
     // A stream says which client it belongs to, and the client which program it is.
     QHash<int, QJsonObject> clients;
     for (const QJsonValue &value : objects) {

@@ -13,11 +13,18 @@ QtObject {
     readonly property color night: "#06283b"
     readonly property color snow: "#d5e4e8"
     readonly property color forest: "#174f43"
+    // Warm paper, a light Nordic Pine: the windows that ask for a password, with
+    // hills of Nordic Pine at the bottom and a lock in Pine Bark.
+    readonly property color paper: "#fbf6ef"
+    readonly property color paperEdge: "#eadcc9"
+    readonly property color bark: "#8c6a48"
     // Aurora Green on a dark surface, where the full colour is too dark to see.
     readonly property color auroraLight: "#7ea9a2"
 
     // What an app lies on, and the bars, cards and dialogs on it.
     readonly property color page: "#f5f5f4"
+    // The page of Security Control, darker, with its white cards on it.
+    readonly property color controlPage: "#4a4d50"
     readonly property color panel: "#ffffff"
     // Behind what the pointer rests on, unless it is a button.
     readonly property color hover: "#ececeb"
@@ -49,8 +56,6 @@ QtObject {
     readonly property color ok: forest
     readonly property color okSoft: "#dce5e3"
     readonly property color mark: "#f6e9dc"
-    // Behind Security Center: Snow, a little lighter.
-    readonly property color security: "#e3edf0"
     readonly property color selection: snow
 
     // How high the bar at the top of an app is, and the strip above other

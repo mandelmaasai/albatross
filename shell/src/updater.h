@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QVariant>
 #include <QStringList>
 #include <QtQml/qqmlregistration.h>
 
@@ -56,6 +57,13 @@ class Updater : public QObject
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     // How far installing has come, or -1 if that is not known.
     Q_PROPERTY(int percent READ percent NOTIFY percentChanged)
+    // What is installed by itself once a day, the same for the whole computer:
+    // {system: Albatross and Debian, firefox, when: the last time something was
+    // (in seconds, 0 if never), installed: what it was, as "albatross 0.8.3",
+    // "debian 12", "linux 6.12.9" or "firefox 128.6.0"}.
+    Q_PROPERTY(QVariantMap automatic READ automatic NOTIFY automaticChanged)
+    // The apps from Flathub being updated by themselves, quietly.
+    Q_PROPERTY(bool updatingApps READ updatingApps NOTIFY automaticChanged)
 
 public:
     using QObject::QObject;
@@ -80,6 +88,8 @@ public:
     QString firefoxState() const { return m_firefoxState; }
     QString problem() const { return m_problem; }
     int percent() const { return m_percent; }
+    QVariantMap automatic() const;
+    bool updatingApps() const { return m_apps != nullptr; }
 
     Q_INVOKABLE void check();
     // With the password of the profile, unless only Flathub has updates.
@@ -89,6 +99,14 @@ public:
     Q_INVOKABLE void checkFirefox();
     // Installs only that, without a password.
     Q_INVOKABLE void installFirefox();
+    // What is installed by itself; only an owner may change it. Gives what is
+    // wrong through automaticFailed.
+    Q_INVOKABLE void setAutomatic(bool system, bool firefox);
+    // Reads again what is installed by itself, and what was.
+    Q_INVOKABLE void readAutomatic();
+    // Updates the profile's apps from Flathub without showing it, at the lowest
+    // priority. appsUpdated() tells which were.
+    Q_INVOKABLE void updateApps();
 
 signals:
     void changed();
@@ -98,6 +116,10 @@ signals:
     // A newer Firefox was found when it started.
     void firefoxFound();
     void firefoxInstalled(bool ok);
+    void automaticChanged();
+    void automaticFailed(const QString &problem);
+    // The names of the apps that updateApps() updated; empty if none.
+    void appsUpdated(const QStringList &names);
 
 private:
     void run(const QString &command, const QString &password = {});
@@ -136,6 +158,11 @@ private:
     QString m_firefoxState;
     QString m_problem;
     QProcess *m_process = nullptr;
+    // updateApps(), and the names it found.
+    QProcess *m_apps = nullptr;
+    QStringList m_appNames;
+    mutable QVariantMap m_automatic;
+    mutable bool m_automaticRead = false;
     int m_percent = -1;
     bool m_begun = false;
     // The share of the whole that the step being done is, in percent. Without

@@ -239,18 +239,37 @@ Grid {
                         font.pixelSize: 14
                     }
                 }
-                // Whether it is set up, in green, or what to press.
-                Text {
-                    objectName: "storeState-" + box.modelData.key
+                // Whether it is set up: a green dot and On, or a red dot and Off; grey while
+                // something is being done with it, or where it cannot be used.
+                Row {
                     x: 16
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 14
                     width: parent.width - 32
-                    elide: Text.ElideRight
-                    text: box.state !== "" ? box.state : "Set up"
-                    color: box.on ? Theme.ok : Theme.muted
-                    font.pixelSize: 15
-                    font.bold: box.on
+                    spacing: 8
+
+                    readonly property bool working: box.state.includes("…")
+                    readonly property color shade: box.off || working ? Theme.muted
+                                                   : box.on ? Theme.ok : Theme.danger
+
+                    Rectangle {
+                        objectName: "storeDot-" + box.modelData.key
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 14
+                        height: 14
+                        radius: 7
+                        color: parent.shade
+                    }
+                    Text {
+                        objectName: "storeState-" + box.modelData.key
+                        width: parent.width - 22
+                        elide: Text.ElideRight
+                        text: box.state !== "" ? box.state
+                              : box.modelData.key === "steam" ? "Not installed" : "Off"
+                        color: parent.shade
+                        font.pixelSize: 15
+                        font.bold: true
+                    }
                 }
             }
             // The edge, and the highlight, above the picture.

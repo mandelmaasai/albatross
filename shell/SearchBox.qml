@@ -8,7 +8,7 @@ import "topics.js" as Topics
 // touched or opened with Space. It looks for apps, for the topics of Settings,
 // and for files and folders in Diggy by their names, and below those it shows
 // searches on the internet that DuckDuckGo suggests. With the keyboard on the
-// screen turned on (Settings, Controls), the open search also has a button that
+// screen turned on (Settings, Devices, Keyboard), the open search also has a button that
 // shows it, above the half circle.
 FocusScope {
     id: search

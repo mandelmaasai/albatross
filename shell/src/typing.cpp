@@ -7,20 +7,42 @@
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPointer>
+#include <QStyleHints>
+#include <QTimer>
 #include <QTouchEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
 
+#include <algorithm>
+#include <cmath>
+
 Typing::Typing(QObject *parent) : QObject(parent)
 {
+    m_clock.start();
 #ifdef ALBATROSS_WAYLAND
     watchWaylandTyping(this);
 #endif
     // Only Wayland loses what a program copied when it closes, and only there
-    // can Albatross tell whether it holds it itself.
+    // can Albatross tell whether it holds it itself. Through the window manager
+    // all of it is kept; else what Albatross sees.
     if (QGuiApplication::platformName().startsWith(u"wayland")) {
+#ifdef ALBATROSS_WAYLAND
+        // It also tells whether something is copied.
+        if (keepWaylandClipboard(this))
+            return;
+#endif
         if (QClipboard *board = QGuiApplication::clipboard())
             connect(board, &QClipboard::dataChanged, this, &Typing::keep);
+    }
+    // Else as far as Albatross is told.
+    if (QClipboard *board = QGuiApplication::clipboard()) {
+        const auto look = [this, board] {
+            const QMimeData *now = board->mimeData();
+            setCopied(now && !now->formats().isEmpty());
+        };
+        connect(board, &QClipboard::dataChanged, this, look);
+        look();
     }
 }
 
@@ -28,6 +50,29 @@ namespace {
 
 // A larger picture is not kept: it would take too much memory.
 constexpr qsizetype largestPicture = 16 * 1024 * 1024;
+
+bool isWriting(const QQuickItem *item)
+{
+    return item && (item->inherits("QQuickTextInput") || item->inherits("QQuickTextEdit"));
+}
+
+// The writing at a point of the window, in what is drawn on top.
+QQuickItem *writingAt(QQuickItem *item, QPointF at)
+{
+    if (!item->isVisible() || !item->isEnabled() || item->opacity() <= 0)
+        return nullptr;
+    const QPointF here = item->mapFromScene(at);
+    if (item->clip() && !item->contains(here))
+        return nullptr;
+    QList<QQuickItem *> children = item->childItems();
+    std::stable_sort(children.begin(), children.end(),
+                     [](QQuickItem *a, QQuickItem *b) { return a->z() < b->z(); });
+    for (auto it = children.crbegin(); it != children.crend(); ++it) {
+        if (QQuickItem *found = writingAt(*it, at))
+            return found;
+    }
+    return isWriting(item) && item->contains(here) ? item : nullptr;
+}
 
 }
 
@@ -140,6 +185,20 @@ void Typing::paste(QObject *item)
         QMetaObject::invokeMethod(field, "paste");
 }
 
+void Typing::choose(QObject *item, int key)
+{
+    auto *field = qobject_cast<QQuickItem *>(item);
+    if (!field)
+        return;
+    if ((key == Qt::Key_Up || key == Qt::Key_Down) && field->inherits("QQuickTextInput")) {
+        const int to = key == Qt::Key_Up ? 0 : field->property("length").toInt();
+        QMetaObject::invokeMethod(field, "moveCursorSelection", Q_ARG(int, to));
+        return;
+    }
+    if (key == Qt::Key_Left || key == Qt::Key_Right || key == Qt::Key_Up || key == Qt::Key_Down)
+        send(item, key, {}, Qt::ShiftModifier);
+}
+
 void Typing::watch(QObject *window)
 {
     if (window)
@@ -158,7 +217,69 @@ bool Typing::eventFilter(QObject *watched, QEvent *event)
             emit pressed(watched, at.x(), at.y());
         }
     }
+    if (event->type() == QEvent::TouchBegin || event->type() == QEvent::TouchUpdate
+            || event->type() == QEvent::TouchEnd) {
+        touched(watched, static_cast<QTouchEvent *>(event));
+    }
     return false;
+}
+
+// Two taps by one finger, close in time and place, as two clicks are a double click.
+void Typing::touched(QObject *window, const QTouchEvent *touch)
+{
+    if (touch->points().isEmpty())
+        return;
+    const QPointF at = touch->points().first().position();
+    const QStyleHints *hints = QGuiApplication::styleHints();
+    const qreal near = std::max(hints->touchDoubleTapDistance(), 24);
+    const auto apart = [](QPointF a, QPointF b) { return std::hypot(a.x() - b.x(), a.y() - b.y()); };
+    switch (touch->type()) {
+    case QEvent::TouchBegin: {
+        const qint64 now = m_clock.elapsed();
+        m_secondTap = touch->points().size() == 1 && m_lastTapTime >= 0
+                      && now - m_lastTapTime <= hints->mouseDoubleClickInterval()
+                      && apart(at, m_lastTapAt) <= near;
+        m_tapAt = at;
+        m_tapTime = now;
+        m_tapMoved = touch->points().size() != 1;
+        break;
+    }
+    case QEvent::TouchUpdate:
+        if (touch->points().size() != 1 || apart(at, m_tapAt) > near)
+            m_tapMoved = true;
+        break;
+    default:
+        if (m_tapTime < 0 || m_tapMoved || apart(at, m_tapAt) > near) {
+            m_lastTapTime = -1;
+        } else if (m_secondTap) {
+            // A third tap is not a second double tap.
+            m_lastTapTime = -1;
+            QPointer<QQuickWindow> to = qobject_cast<QQuickWindow *>(window);
+            const QPointF where = m_tapAt;
+            // Once the taps have done what they do, as moving the cursor there.
+            QTimer::singleShot(0, this, [this, to, where] {
+                if (to)
+                    tappedTwice(to, where);
+            });
+        } else {
+            m_lastTapAt = m_tapAt;
+            m_lastTapTime = m_tapTime;
+        }
+        m_tapTime = -1;
+        m_secondTap = false;
+    }
+}
+
+// The field the taps went to, or else the writing drawn there.
+void Typing::tappedTwice(QQuickWindow *window, QPointF at)
+{
+    QQuickItem *item = window->activeFocusItem();
+    if (!isWriting(item) || !item->contains(item->mapFromScene(at)))
+        item = writingAt(window->contentItem(), at);
+    if (!item)
+        return;
+    const QPointF here = item->mapFromScene(at);
+    emit doubleTapped(window, item, here.x(), here.y());
 }
 
 // As from a real keyboard: through the window, so that what holds the field
@@ -212,4 +333,24 @@ void Typing::enterOutside()
 {
     if (!m_outsideKind.isEmpty())
         emit enteredOutside();
+}
+
+void Typing::copyOutside()
+{
+    if (!m_outsideKind.isEmpty())
+        emit copyingOutside();
+}
+
+void Typing::pasteOutside()
+{
+    if (!m_outsideKind.isEmpty())
+        emit pastingOutside();
+}
+
+void Typing::setCopied(bool copied)
+{
+    if (m_copied == copied)
+        return;
+    m_copied = copied;
+    emit copiedChanged();
 }

@@ -16,8 +16,8 @@ class Wifi : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    // As {name, strength (1 to 3), secured, active, known}; the one in use first,
-    // then the strongest.
+    // As {name, strength (1 to 3), secured, active, known, uuid (of a known one,
+    // as NetworkManager saved it)}; the one in use first, then the strongest.
     Q_PROPERTY(QVariantList networks READ networks NOTIFY changed)
     // Being looked for, or connected to.
     Q_PROPERTY(bool busy READ busy NOTIFY changed)

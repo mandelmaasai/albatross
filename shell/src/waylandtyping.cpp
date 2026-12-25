@@ -2,7 +2,8 @@
 // protocols that keyboards on the screen use (shell/protocols): the window manager
 // tells when a program waits for writing, and of what kind, and takes what is
 // written. Erase and Enter are not text, so they are pressed on a keyboard of
-// Albatross's own that has only those two keys. Only built on Linux.
+// Albatross's own that has only those two keys, and Ctrl with C and V, for Copy
+// and Paste. Only built on Linux.
 
 #include "typing.h"
 #include "input-method-unstable-v2-client-protocol.h"
@@ -20,20 +21,32 @@ namespace {
 // In the numbering of Linux, which is the keymap's less 8.
 constexpr uint32_t backspaceKey = 14;
 constexpr uint32_t enterKey = 28;
+constexpr uint32_t controlKey = 29;
+constexpr uint32_t cKey = 46;
+constexpr uint32_t vKey = 47;
+// Control, as the keymap's modifiers count.
+constexpr uint32_t controlMask = 1 << 2;
 
-// What the virtual keyboard has: only erase and Enter.
+// What the virtual keyboard has: only erase, Enter, and Ctrl with C and V.
 constexpr char keymap[] = R"(xkb_keymap {
 xkb_keycodes "albatross" {
     minimum = 8;
     maximum = 255;
     <BKSP> = 22;
     <RTRN> = 36;
+    <LCTL> = 37;
+    <AB03> = 54;
+    <AB04> = 55;
 };
 xkb_types "albatross" { include "complete" };
 xkb_compatibility "albatross" { include "complete" };
 xkb_symbols "albatross" {
     key <BKSP> { [ BackSpace ] };
     key <RTRN> { [ Return ] };
+    key <LCTL> { [ Control_L ] };
+    key <AB03> { [ c, C ] };
+    key <AB04> { [ v, V ] };
+    modifier_map Control { <LCTL> };
 };
 };
 )";
@@ -68,6 +81,8 @@ private:
     void erase();
     void enter();
     void press(uint32_t key);
+    // Ctrl with a key, as for Copy and Paste.
+    void pressWithControl(uint32_t key);
     void tell();
 
     Typing *m_typing;
@@ -133,6 +148,8 @@ Method::Method(Typing *typing, wl_display *display)
     connect(typing, &Typing::typedOutside, this, &Method::type);
     connect(typing, &Typing::erasedOutside, this, &Method::erase);
     connect(typing, &Typing::enteredOutside, this, &Method::enter);
+    connect(typing, &Typing::copyingOutside, this, [this] { pressWithControl(cKey); });
+    connect(typing, &Typing::pastingOutside, this, [this] { pressWithControl(vKey); });
     // The answers arrive with Qt's own events.
     m_registry = wl_display_get_registry(display);
     wl_registry_add_listener(m_registry, &registryListener, this);
@@ -292,6 +309,22 @@ void Method::press(uint32_t key)
     const auto time = uint32_t(m_clock.elapsed());
     zwp_virtual_keyboard_v1_key(m_keyboard, time, key, WL_KEYBOARD_KEY_STATE_PRESSED);
     zwp_virtual_keyboard_v1_key(m_keyboard, time, key, WL_KEYBOARD_KEY_STATE_RELEASED);
+    wl_display_flush(m_display);
+}
+
+// Ctrl held down, the key, and Ctrl let go, as a person would, so that the program
+// takes it as the shortcut: Ctrl+C copies and Ctrl+V pastes in nearly all of them.
+void Method::pressWithControl(uint32_t key)
+{
+    if (!m_keyboard)
+        return;
+    const auto time = uint32_t(m_clock.elapsed());
+    zwp_virtual_keyboard_v1_key(m_keyboard, time, controlKey, WL_KEYBOARD_KEY_STATE_PRESSED);
+    zwp_virtual_keyboard_v1_modifiers(m_keyboard, controlMask, 0, 0, 0);
+    zwp_virtual_keyboard_v1_key(m_keyboard, time, key, WL_KEYBOARD_KEY_STATE_PRESSED);
+    zwp_virtual_keyboard_v1_key(m_keyboard, time, key, WL_KEYBOARD_KEY_STATE_RELEASED);
+    zwp_virtual_keyboard_v1_modifiers(m_keyboard, 0, 0, 0, 0);
+    zwp_virtual_keyboard_v1_key(m_keyboard, time, controlKey, WL_KEYBOARD_KEY_STATE_RELEASED);
     wl_display_flush(m_display);
 }
 

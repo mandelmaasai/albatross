@@ -143,9 +143,9 @@ release)
     # As an update is checked (distro/package/update): the file about the latest
     # version must be signed with one of the keys in the code, and the package
     # must have the checksum that the file names.
-    curl --silent --show-error --fail --location --proto =https \
+    curl --silent --show-error --fail --location --proto =https --proto-redir =https \
         --output "$package_folder/latest" "$manifest_address/latest"
-    curl --silent --show-error --fail --location --proto =https \
+    curl --silent --show-error --fail --location --proto =https --proto-redir =https \
         --output "$package_folder/latest.sig" "$manifest_address/latest.sig"
     ssh-keygen -Y verify -f "$root/distro/package/release-signers" -I albatross \
         -n albatross-release -s "$package_folder/latest.sig" < "$package_folder/latest" > /dev/null ||
@@ -155,7 +155,7 @@ release)
     checksum=$(awk -v file="$file" '$1 == "file" && $3 == file { print $2 }' "$package_folder/latest")
     [ -n "$checksum" ] || fail "Version $version has no package for $architecture."
     echo "Fetching $file"
-    curl --silent --show-error --fail --location --proto =https \
+    curl --silent --show-error --fail --location --proto =https --proto-redir =https \
         --output "$package_folder/$file" "$packages_address/v$version/$file"
     [ "$(sha256sum "$package_folder/$file" | cut -d ' ' -f 1)" = "$checksum" ] ||
         fail "$file is not the one that was signed."

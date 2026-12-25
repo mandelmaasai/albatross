@@ -1,0 +1,32 @@
+#!/bin/sh
+# Tells the firewall which network each device is on, so that what comes from a
+# network an owner trusts is let in while the computer is on it (Wi-Fi, Trust this
+# network). Run by NetworkManager as root, with the device as $1 and what
+# happened as $2. Installed as
+# /usr/lib/NetworkManager/dispatcher.d/50-albatross-firewall.
+set -u
+
+networks=/run/albatross-networks
+name=${DEVICE_IP_IFACE:-${1:-}}
+case $name in
+*[!A-Za-z0-9._-]* | '' | .*) exit 0 ;;
+esac
+
+case ${2:-} in
+up | dhcp4-change | dhcp6-change | reapply)
+    mkdir -p "$networks" && chmod 755 "$networks" || exit 0
+    printf '%s\n' "${CONNECTION_UUID:-}" > "$networks/$name"
+    ;;
+down | pre-down)
+    rm -f "$networks/$name"
+    ;;
+*)
+    exit 0
+    ;;
+esac
+
+# Only while the firewall is on; it reads the files itself when it starts.
+if systemctl is-active --quiet albatross-firewall.service; then
+    /usr/libexec/albatross/firewall apply > /dev/null 2>&1 || true
+fi
+exit 0

@@ -29,9 +29,10 @@ Sheet {
     }
 
     objectName: "diskSheet"
-    title: step === "about" ? "Encrypt storage" : "A password for the disk"
+    title: step === "about" ? "Encrypt disk" : "A password for the disk"
+    paper: step === "password"
     panelWidth: 640
-    panelHeight: step === "about" ? 520 : 440
+    panelHeight: step === "about" ? 520 : 500
     onDismissed: close()
 
     Column {
@@ -84,13 +85,11 @@ Sheet {
         width: parent.width
         spacing: 12
 
-        Text {
+        PasswordHeading {
             width: parent.width
-            wrapMode: Text.Wrap
-            text: "The disk has a password of its own, asked for when the computer starts. "
-                  + "Write it down and keep it somewhere safe."
-            color: Theme.label
-            font.pixelSize: 16
+            bottomPadding: 4
+            title: "A password for the disk"
+            text: "Asked for each time the computer starts. Write it down and keep it somewhere safe."
         }
         Field {
             id: diskPassword
@@ -98,6 +97,7 @@ Sheet {
             inputName: "diskPassword"
             width: parent.width
             secret: true
+            showable: true
             placeholder: "Password for the disk"
             onAccepted: diskAgain.forceActiveFocus()
             KeyNavigation.down: diskAgain
@@ -108,6 +108,7 @@ Sheet {
             inputName: "diskAgain"
             width: parent.width
             secret: true
+            showable: true
             placeholder: "Password once more"
             KeyNavigation.up: diskPassword
             KeyNavigation.down: back
@@ -163,9 +164,10 @@ Sheet {
 
             objectName: "diskNext"
             primary: true
+            strong: sheet.paper ? Theme.forest : Theme.button
             // Not built yet: the last step cannot be taken.
             enabled: sheet.step === "about"
-            text: sheet.step === "about" ? "Next" : "Encrypt at the next start"
+            text: sheet.step === "about" ? "Encrypt disk" : "Encrypt at the next start"
             KeyNavigation.left: back
             onClicked: {
                 sheet.step = "password"

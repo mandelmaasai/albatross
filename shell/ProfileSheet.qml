@@ -147,9 +147,10 @@ Sheet {
            : step === "reset" ? "A new password for " + profileName
            : step === "password" ? "Your password"
            : own ? "Your profile" : profileName
+    paper: step === "reset" || step === "password"
     panelWidth: 640
     panelHeight: step === "choose" ? (own ? 290 : 620) : step === "remove" ? 300
-                 : step === "reset" ? (encryption === "on" ? 474 : 394) : 340
+                 : step === "reset" ? (encryption === "on" ? 554 : 474) : 380
     onDismissed: close()
 
     // The choices.
@@ -218,12 +219,19 @@ Sheet {
         width: parent.width
         spacing: 12
 
+        PasswordHeading {
+            width: parent.width
+            bottomPadding: 4
+            title: "A new password"
+            text: "For " + sheet.profileName + ", who signs in with it from now on."
+        }
         Field {
             id: newPassword
 
             inputName: "resetPassword"
             width: parent.width
             secret: true
+            showable: true
             placeholder: "New password"
             onAccepted: newAgain.forceActiveFocus()
             KeyNavigation.down: newAgain
@@ -241,6 +249,7 @@ Sheet {
             inputName: "resetAgain"
             width: parent.width
             secret: true
+            showable: true
             placeholder: "New password once more"
             onAccepted: sheet.toOwner()
             KeyNavigation.up: newPassword
@@ -285,23 +294,22 @@ Sheet {
     Column {
         visible: sheet.step === "password"
         width: parent.width
-        spacing: 12
+        spacing: 16
 
-        Text {
-            objectName: "profileSummary"
+        PasswordHeading {
             width: parent.width
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
+            title: "Enter your password"
+            textName: "profileSummary"
             text: sheet.step === "password" ? sheet.summary() : ""
-            color: Theme.text
-            font.pixelSize: 17
         }
         Field {
             id: password
 
             inputName: "approvePassword"
             width: parent.width
+            height: 56
             secret: true
+            showable: true
             placeholder: "Your password, to allow it"
             onAccepted: sheet.apply()
             Keys.onDownPressed: confirm.forceActiveFocus()
@@ -429,6 +437,7 @@ Sheet {
 
             objectName: "resetNext"
             primary: true
+            strong: Theme.forest
             text: "Next"
             KeyNavigation.left: resetBack
             Keys.onUpPressed: newAgain.forceActiveFocus()
@@ -455,6 +464,7 @@ Sheet {
 
             objectName: "confirmProfile"
             primary: true
+            strong: Theme.forest
             danger: sheet.action === "remove" || (sheet.action === "reset" && sheet.encryption === "on")
             text: sheet.action === "remove" ? "Remove" : "Save"
             KeyNavigation.left: backButton

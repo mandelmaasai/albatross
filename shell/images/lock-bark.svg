@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<!-- The lock of the windows that ask for a password, in Pine Bark. -->
+<g fill="none" stroke="#8c6a48" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+<rect x="15" y="29" width="34" height="25" rx="4"/><path d="M21 29V21a11 11 0 0 1 22 0v8"/>
+</g>
+</svg>

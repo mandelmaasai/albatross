@@ -46,12 +46,25 @@ Sheet {
 
     objectName: "debianSheet"
     title: action === "install" ? "Install?" : action === "remove" ? "Remove?" : "Update the lists?"
-    panelHeight: 360
+    paper: true
+    panelWidth: 600
+    panelHeight: 440
     onDismissed: close()
 
+    PasswordHeading {
+        id: heading
+
+        width: parent.width
+        title: sheet.allowed ? "Enter your password" : sheet.title
+        text: sheet.action === "install" ? "Install “" + (sheet.app?.name ?? "") + "”."
+            : sheet.action === "remove" ? "Remove “" + (sheet.app?.name ?? "") + "”."
+            : "Update Debian's lists of apps."
+    }
     Text {
         id: explanation
 
+        anchors.top: heading.bottom
+        anchors.topMargin: 16
         width: parent.width
         wrapMode: Text.Wrap
         textFormat: Text.PlainText
@@ -75,8 +88,10 @@ Sheet {
         anchors.top: explanation.bottom
         anchors.topMargin: 14
         width: parent.width
+        height: 56
         visible: sheet.allowed
         secret: true
+        showable: true
         placeholder: "Your password"
         onAccepted: sheet.confirm()
         KeyNavigation.down: confirmDebian
@@ -111,6 +126,8 @@ Sheet {
             objectName: "confirmDebian"
             visible: sheet.allowed
             danger: sheet.action === "remove"
+            primary: sheet.action !== "remove"
+            strong: Theme.forest
             text: sheet.action === "install" ? "Install" : sheet.action === "remove" ? "Remove" : "Update"
             KeyNavigation.left: cancelDebian
             KeyNavigation.up: ownerPassword

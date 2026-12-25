@@ -3,7 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // The wireless networks within reach. Choosing one connects to it, and asks for
-// the password if it needs one that is not known.
+// the password if it needs one that is not known. An owner can trust the network
+// in use, so that devices on it can reach this computer past the firewall.
 FocusScope {
     id: view
 
@@ -11,6 +12,17 @@ FocusScope {
 
     // The network whose password is being asked for.
     property string asking: ""
+    // The profile is an owner, who may change the firewall.
+    property bool owner: false
+    // The network in use, if it is saved, which can be trusted.
+    readonly property var current: Wifi.networks.find(network => network.active && network.uuid) ?? null
+    readonly property bool canTrust: owner && Firewall.available && current !== null
+    readonly property bool trusted: current !== null
+                                    && Firewall.trusted.some(network => network.uuid === view.current.uuid)
+    // Why trusting could not be changed, until the next try.
+    property string trustProblem: ""
+    // The switch under the network in use, while it is there.
+    property Item trustRow: null
 
     signal homeClicked()
 
@@ -41,9 +53,38 @@ FocusScope {
         list.forceActiveFocus()
     }
 
+    // Trusting needs the password, in a window of its own; not trusting does not.
+    function toggleTrust() {
+        if (!canTrust || Firewall.busy)
+            return
+        trustProblem = ""
+        const network = current
+        if (trusted) {
+            stoppingTrust = true
+            Firewall.distrust(network.uuid)
+        } else {
+            trustPassword.begin("Trust " + network.name + ": devices on it can reach this computer.",
+                                password => Firewall.trust(network.uuid, network.name, password))
+        }
+    }
+    property bool stoppingTrust: false
+    Connections {
+        target: Firewall
+        enabled: view.stoppingTrust
+
+        function onDone() {
+            view.stoppingTrust = false
+        }
+        function onFailed(problem) {
+            view.stoppingTrust = false
+            view.trustProblem = problem
+        }
+    }
+
     Component.onCompleted: {
         list.forceActiveFocus()
         Wifi.scan()
+        Firewall.refresh()
     }
 
     Keys.onEscapePressed: event => {
@@ -139,6 +180,9 @@ FocusScope {
         readonly property var rows: Wifi.networks
         // The name of the highlighted network.
         property string chosen: ""
+        // The keys are on a row, not on the switch under the network in use, so
+        // that only one thing is highlighted.
+        readonly property bool onRows: activeFocus && !(view.trustRow && view.trustRow.activeFocus)
 
         function stayPut() {
             currentIndex = Math.max(0, rows.findIndex(row => row.name === chosen))
@@ -163,7 +207,11 @@ FocusScope {
                 else
                     again.forceActiveFocus()
             } else if (event.key === Qt.Key_Down) {
-                incrementCurrentIndex()
+                // The network in use is first, with its switch under it.
+                if (currentIndex === 0 && view.trustRow && rows[0]?.active)
+                    view.trustRow.forceActiveFocus()
+                else
+                    incrementCurrentIndex()
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
                        || event.key === Qt.Key_Space) {
                 if (!event.isAutoRepeat && rows[currentIndex])
@@ -191,8 +239,8 @@ FocusScope {
                 height: 56
                 radius: 12
                 color: entry.network.active ? Theme.accentSoft : area.containsMouse ? Theme.hover : Theme.panel
-                border.color: list.activeFocus && list.currentIndex === entry.index ? Theme.focus : Theme.line
-                border.width: list.activeFocus && list.currentIndex === entry.index ? 3 : 2
+                border.color: list.onRows && list.currentIndex === entry.index ? Theme.focus : Theme.line
+                border.width: list.onRows && list.currentIndex === entry.index ? 3 : 2
 
                 Image {
                     x: 16
@@ -244,6 +292,56 @@ FocusScope {
                 }
             }
 
+            // Under the network in use: whether to trust it.
+            Loader {
+                width: parent.width
+                active: entry.network.active === true && view.canTrust
+                visible: active
+
+                sourceComponent: Column {
+                    spacing: 6
+                    bottomPadding: 6
+
+                    Toggle {
+                        objectName: "trustNetwork"
+                        width: list.width
+                        text: "Trust this network"
+                        checked: view.trusted
+                        onToggled: view.toggleTrust()
+                        Component.onCompleted: view.trustRow = this
+                        Component.onDestruction: {
+                            if (view.trustRow === this)
+                                view.trustRow = null
+                        }
+                        Keys.onUpPressed: {
+                            list.currentIndex = 0
+                            list.forceActiveFocus()
+                        }
+                        Keys.onDownPressed: {
+                            list.currentIndex = Math.min(1, list.count - 1)
+                            list.chosen = list.rows[list.currentIndex]?.name ?? ""
+                            list.forceActiveFocus()
+                        }
+                    }
+                    Text {
+                        objectName: "trustHelp"
+                        width: list.width
+                        leftPadding: 4
+                        rightPadding: 4
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        text: view.trustProblem !== "" ? view.trustProblem
+                              : view.trusted ? "Printers, computers and games on " + (view.current?.name ?? "")
+                                               + " can find and reach this computer."
+                              : "Lets printers, computers and games on " + (view.current?.name ?? "")
+                                + " find and reach this computer. Only for a network you know, such as "
+                                + "your own at home."
+                        color: view.trustProblem !== "" ? Theme.danger : Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+            }
+
             Loader {
                 width: parent.width
                 active: entry.asked
@@ -260,6 +358,7 @@ FocusScope {
                         inputName: "wifiPassword"
                         width: list.width - join.width - 8
                         secret: true
+                        showable: true
                         placeholder: "Password"
                         onAccepted: view.connectWith(text)
                         // Enter must not go on to the list, which would ask again.
@@ -281,6 +380,17 @@ FocusScope {
                     }
                 }
             }
+        }
+    }
+
+    FirewallPasswordSheet {
+        id: trustPassword
+
+        onClosed: {
+            if (view.trustRow)
+                view.trustRow.forceActiveFocus()
+            else
+                list.forceActiveFocus()
         }
     }
 }

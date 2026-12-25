@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 
 // A dialog that covers its parent. Esc closes it, and keys do not pass through.
 FocusScope {
@@ -11,6 +12,10 @@ FocusScope {
     // Shows a button in the corner that closes the dialog.
     property bool closable: false
     property alias closeName: closeButton.objectName
+    // Asks for a password: warm paper with the Albatross logo at the top in place of the
+    // title, and hills of Nordic Pine at the bottom. The window grows by the logo's height.
+    property bool paper: false
+    readonly property real paperExtra: paper ? 36 : 0
 
     signal dismissed()
 
@@ -75,15 +80,89 @@ FocusScope {
 
         anchors.centerIn: parent
         width: Math.min(sheet.panelWidth, parent.width - 32)
-        height: Math.min(sheet.panelHeight, parent.height - 32)
-        radius: 16
-        color: Theme.panel
-        border.color: Theme.line
+        height: Math.min(sheet.panelHeight + sheet.paperExtra, parent.height - 32)
+        radius: sheet.paper ? 24 : 16
+        color: sheet.paper ? Theme.paper : Theme.panel
+        border.color: sheet.paper ? Theme.paperEdge : Theme.line
         border.width: 2
 
+        // Two soft hills along the bottom, inside the rounded corners: flat colours, drawn
+        // to the window's size.
+        Shape {
+            anchors.fill: parent
+            visible: sheet.paper
+            preferredRendererType: Shape.CurveRenderer
+
+            ShapePath {
+                strokeWidth: -1
+                fillColor: Qt.rgba(232 / 255, 201 / 255, 168 / 255, 0.35)
+                startX: 1
+                startY: panel.height - 76
+                PathCubic {
+                    x: panel.width * 0.62
+                    y: panel.height - 26
+                    control1X: panel.width * 0.18
+                    control1Y: panel.height - 106
+                    control2X: panel.width * 0.38
+                    control2Y: panel.height - 18
+                }
+                PathCubic {
+                    x: panel.width - 1
+                    y: panel.height - 50
+                    control1X: panel.width * 0.80
+                    control1Y: panel.height - 32
+                    control2X: panel.width * 0.92
+                    control2Y: panel.height - 64
+                }
+                PathLine { x: panel.width - 1; y: panel.height - 1 - panel.radius }
+                PathArc {
+                    x: panel.width - 1 - panel.radius
+                    y: panel.height - 1
+                    radiusX: panel.radius
+                    radiusY: panel.radius
+                }
+                PathLine { x: 1 + panel.radius; y: panel.height - 1 }
+                PathArc {
+                    x: 1
+                    y: panel.height - 1 - panel.radius
+                    radiusX: panel.radius
+                    radiusY: panel.radius
+                }
+            }
+            ShapePath {
+                strokeWidth: -1
+                fillColor: Qt.rgba(232 / 255, 201 / 255, 168 / 255, 0.55)
+                startX: 1
+                startY: panel.height - 36
+                PathCubic {
+                    x: panel.width * 0.55
+                    y: panel.height - 1
+                    control1X: panel.width * 0.20
+                    control1Y: panel.height - 60
+                    control2X: panel.width * 0.36
+                    control2Y: panel.height - 6
+                }
+                PathLine { x: 1 + panel.radius; y: panel.height - 1 }
+                PathArc {
+                    x: 1
+                    y: panel.height - 1 - panel.radius
+                    radiusX: panel.radius
+                    radiusY: panel.radius
+                }
+            }
+        }
+        Image {
+            objectName: "sheetLogo"
+            x: 28
+            y: 24
+            visible: sheet.paper
+            source: "images/logo-light.svg"
+            sourceSize: Qt.size(171, 44)
+        }
         Text {
             id: heading
 
+            visible: !sheet.paper
             textFormat: Text.PlainText
             x: 24
             y: 20
@@ -106,8 +185,8 @@ FocusScope {
             id: body
 
             anchors.fill: parent
-            anchors.margins: 24
-            anchors.topMargin: 64
+            anchors.margins: sheet.paper ? 28 : 24
+            anchors.topMargin: sheet.paper ? 64 + sheet.paperExtra : 64
         }
     }
 }

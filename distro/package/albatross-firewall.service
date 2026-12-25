@@ -1,4 +1,5 @@
-# Albatross: refuses what comes in from the network unasked (firewall.nft).
+# Albatross: refuses what comes in from the network unasked (firewall.nft), with
+# the rules an owner has added (/etc/albatross/firewall).
 [Unit]
 Description=Albatross firewall
 DefaultDependencies=no
@@ -9,7 +10,7 @@ Conflicts=shutdown.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/sbin/nft -f /usr/share/albatross/firewall.nft
+ExecStart=/usr/libexec/albatross/firewall apply
 ExecStop=/usr/sbin/nft delete table inet albatross
 ProtectSystem=full
 ProtectHome=true

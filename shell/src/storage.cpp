@@ -5,13 +5,56 @@
 #include <QStorageInfo>
 #include <QThread>
 
+#include <QFile>
+#include <QFileInfo>
 #include <fts.h>
+#ifdef __linux__
+#include <sys/sysmacros.h>
+#endif
 #include <set>
 #include <sys/stat.h>
 #include <utility>
 
+namespace {
+// Whether a block device was made by cryptsetup ("CRYPT-" begins its device-mapper uuid),
+// or lies on one that was, as LVM does on an encrypted disk.
+bool madeByCryptsetup(const QString &block, int depth)
+{
+    if (depth > 8)
+        return false;
+    QFile uuid(QLatin1String("/sys/block/") + block + QLatin1String("/dm/uuid"));
+    if (uuid.open(QIODevice::ReadOnly) && uuid.readAll().startsWith("CRYPT-"))
+        return true;
+    const QStringList below = QDir(QLatin1String("/sys/block/") + block + QLatin1String("/slaves"))
+                                      .entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &other : below) {
+        if (madeByCryptsetup(other, depth + 1))
+            return true;
+    }
+    return false;
+}
+
+// The device of the root folder, followed in /sys. ALBATROSS_DISK_ENCRYPTED says it for
+// the tests: 1 or 0.
+bool rootEncrypted()
+{
+    const QByteArray told = qgetenv("ALBATROSS_DISK_ENCRYPTED");
+    if (!told.isEmpty())
+        return told == "1";
+    struct stat root;
+    if (stat("/", &root) != 0)
+        return false;
+    const QString device = QFileInfo(QStringLiteral("/sys/dev/block/%1:%2")
+                                             .arg(major(root.st_dev))
+                                             .arg(minor(root.st_dev)))
+                                   .canonicalFilePath();
+    return !device.isEmpty() && madeByCryptsetup(QFileInfo(device).fileName(), 0);
+}
+} // namespace
+
 Storage::Storage(QObject *parent)
     : QObject(parent)
+    , m_encrypted(rootEncrypted())
 {
 }
 

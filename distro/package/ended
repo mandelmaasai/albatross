@@ -1,0 +1,17 @@
+#!/bin/sh
+# earlyoom runs this when it has ended a program to free memory (earlyoom.conf,
+# -N), so that Albatross can tell the one whose program it was. A small file for
+# each, "<uid> <name>", in a folder that only lives until the computer stops;
+# only the newest twenty are kept. Installed as /usr/libexec/albatross/ended.
+folder=${RUNTIME_DIRECTORY:-/run/albatross-earlyoom}
+# The name only as letters, numbers and a few signs: it is shown to the user.
+name=$(printf '%s' "${EARLYOOM_NAME:-}" | tr -cd 'A-Za-z0-9 ._-' | cut -c 1-40)
+uid=$(printf '%s' "${EARLYOOM_UID:-}" | tr -cd '0-9')
+[ -n "$uid" ] || exit 0
+file="$folder/$(date +%s)-$(printf '%s' "${EARLYOOM_PID:-0}" | tr -cd '0-9')"
+# Whole when it is seen.
+printf '%s %s\n' "$uid" "$name" > "$file.new" && mv "$file.new" "$file"
+ls -1t "$folder" 2> /dev/null | tail -n +21 | while IFS= read -r old; do
+    rm -f "$folder/$old"
+done
+exit 0
