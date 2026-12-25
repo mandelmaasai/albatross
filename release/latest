@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.2.6
-note Close from the list of open apps, X and Y in Firefox, own boot menu
-file 286dc0fa6dbe6a0f83576f6fdad87d4776e09e4f083af0e09ecab740cf78ccb4 albatross_0.8.2.6_amd64.deb
-file d4b3b9986952265da8a89633734272c036875d61e1c8850c32053da1d18febc5 albatross_0.8.2.6_arm64.deb
+version 0.8.2.7
+note Security and performace updates. New designs in Settings, Apps etc …
+file 8a276221667385961841030021e929c02055490a96e62443c06b4c2264952b19 albatross_0.8.2.7_amd64.deb
+file 816c7b6575238168750d0893a32eb3eb0571e2a006ca4a50e744c1bc748dd2d9 albatross_0.8.2.7_arm64.deb
