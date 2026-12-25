@@ -1,5 +1,10 @@
 #include "machine.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusObjectPath>
+#include <QDBusReply>
+#include <QDBusVariant>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -16,12 +21,18 @@
 namespace {
 
 #ifndef Q_OS_MACOS
-QString firstLine(const QString &path)
+// The serial number, as systemd-hostnamed gives it to a profile that a polkit
+// rule lets (distro/package/network.rules). Linux lets only root read the file,
+// so that no program, an app from Flathub neither, gets it by itself.
+QString hardwareSerial()
 {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly))
-        return {};
-    return QString::fromUtf8(file.readLine()).trimmed();
+    QDBusMessage ask = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.hostname1"), QStringLiteral("/org/freedesktop/hostname1"),
+            QStringLiteral("org.freedesktop.hostname1"), QStringLiteral("GetHardwareSerial"));
+    // Without asking for a password: the rule says yes, or it is not shown.
+    ask.setInteractiveAuthorizationAllowed(false);
+    const QDBusReply<QString> reply = QDBusConnection::systemBus().call(ask, QDBus::Block, 2000);
+    return reply.isValid() ? reply.value().trimmed() : QString();
 }
 
 // The value after "key:" in a file such as /proc/cpuinfo, or "".
@@ -115,7 +126,7 @@ Machine::Machine(QObject *parent)
     m_memory = field(QStringLiteral("/proc/meminfo"), QStringLiteral("MemTotal"))
                    .section(u' ', 0, 0).toLongLong() * 1024;
     m_processor = tidy(field(QStringLiteral("/proc/cpuinfo"), QStringLiteral("model name")));
-    const QString serial = firstLine(QStringLiteral("/sys/class/dmi/id/product_serial"));
+    const QString serial = hardwareSerial();
     m_serial = placeholder(serial) ? QString() : serial;
 #endif
     // live-boot puts the stick there. ALBATROSS_FROM_STICK is for the tests.
@@ -131,4 +142,28 @@ Machine::Machine(QObject *parent)
     }
     const QStorageInfo disk(QDir::homePath());
     m_disk = disk.isValid() ? disk.bytesTotal() : 0;
+}
+
+QString Machine::firewall()
+{
+    const QString systemd = QStringLiteral("org.freedesktop.systemd1");
+    QDBusMessage unit = QDBusMessage::createMethodCall(systemd, QStringLiteral("/org/freedesktop/systemd1"),
+                                                       QStringLiteral("org.freedesktop.systemd1.Manager"),
+                                                       QStringLiteral("GetUnit"));
+    unit << QStringLiteral("albatross-firewall.service");
+    const QDBusReply<QDBusObjectPath> path = QDBusConnection::systemBus().call(unit, QDBus::Block, 2000);
+    if (!path.isValid()) {
+        // Not loaded, as a unit that is neither running nor wanted.
+        return path.error().name() == QLatin1String("org.freedesktop.systemd1.NoSuchUnit")
+                ? QStringLiteral("off") : QString();
+    }
+    QDBusMessage state = QDBusMessage::createMethodCall(systemd, path.value().path(),
+                                                        QStringLiteral("org.freedesktop.DBus.Properties"),
+                                                        QStringLiteral("Get"));
+    state << QStringLiteral("org.freedesktop.systemd1.Unit") << QStringLiteral("ActiveState");
+    const QDBusReply<QDBusVariant> active = QDBusConnection::systemBus().call(state, QDBus::Block, 2000);
+    if (!active.isValid())
+        return {};
+    return active.value().variant().toString() == QLatin1String("active") ? QStringLiteral("on")
+                                                                         : QStringLiteral("off");
 }

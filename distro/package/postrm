@@ -5,6 +5,8 @@ set -e
 if [ "$1" = remove ]; then
     systemctl stop albatross-keys.socket albatross-keys.service > /dev/null 2>&1 || true
     systemctl disable albatross-keys.socket > /dev/null 2>&1 || true
+    systemctl stop albatross-firewall.service > /dev/null 2>&1 || true
+    systemctl disable albatross-firewall.service > /dev/null 2>&1 || true
     for service in greetd login; do
         file=/etc/pam.d/$service
         if [ -f "$file" ]; then

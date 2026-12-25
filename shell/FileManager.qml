@@ -17,14 +17,13 @@ FocusScope {
     objectName: "files"
 
     property string currentPath: folders.documentsPath
-    property string documentPath: ""
-    property bool documentIsNew: false
-    // Which app the document is open in: "inks" or "cells".
-    property string documentApp: "inks"
-    // Set when Inks or Cells was started from the home screen.
-    property bool fromHome: false
+    // The documents open in Inks and Cells live here, on top of Diggy, where their
+    // folders are. Each is an app of its own in Main's list of open apps, by its
+    // key ("inks:3", "cells:4"); several can be open at once. Main sets the one
+    // that is shown, or none for Diggy itself.
+    property string shownDoc: ""
     property string message: ""
-    readonly property bool editing: writerLoader.active
+    readonly property bool editing: shownDoc !== ""
 
     // The file that has been chosen, and the files marked to handle together.
     property string selected: ""
@@ -76,10 +75,17 @@ FocusScope {
     // Shown as its web page: there is no view of our own, or that one was asked for.
     readonly property bool webDrive: drive !== ""
             && (Cloud.drive(drive) === null || Prefs[drive + "Web"] === true)
-    // The file from a cloud drive that is open, to be sent back when it is closed.
-    property var borrowed: null
+    // The files from a cloud drive that are open, by the key of their document, to
+    // be sent back when they are closed; and those about to be opened, by path.
+    property var borrowed: ({})
+    property var borrowing: ({})
 
     signal homeClicked()
+    // A document is to be opened (Main makes it an app of its own and calls
+    // addDocument). fromFiles: closing it comes back to Diggy.
+    signal documentAsked(string app, string path, bool isNew, bool fromFiles)
+    // A document was closed by itself; toFiles: Diggy is to be shown, else home.
+    signal documentLeft(string key, bool toFiles)
     // The gear in the corner: to Settings, where the cloud drives are added and removed.
     signal settingsClicked()
 
@@ -293,9 +299,7 @@ FocusScope {
         if (!folders.isInside(path) || isNaN(folders.modifiedAt(path).getTime()))
             message = "It has been moved or removed."
         else if (Paths.isSpreadsheet(path) || reader.isDocument(path))
-            startEditor(Paths.isSpreadsheet(path) ? "cells" : "inks", path)
-        else if (!putAway())
-            return
+            documentAsked(Paths.isSpreadsheet(path) ? "cells" : "inks", path, false, false)
         else if (folders.isFolder(path))
             show(path)
         else {
@@ -317,72 +321,153 @@ FocusScope {
         list.forceActiveFocus()
     }
 
-    // Opens a file in Inks or Cells, or a new one if the path is empty.
-    function startEditor(app, path, fresh) {
-        // An app that is open already stays as it is, unless a new document was
-        // asked for. Another document takes the place of the one that is open.
-        if (writerLoader.item && !fresh && app === documentApp
-                && (path === "" || path === documentPath))
-            return
-        if (!putAway())
-            return
-        // The app and the path first: the editor is created as soon as the
-        // path or fromHome is set.
-        documentApp = app
-        documentIsNew = false
-        documentPath = path
-        fromHome = true
-    }
-
+    // A document from Diggy: opened as an app of its own, which comes back here.
     function openDocument(path, isNew) {
-        documentApp = Paths.isSpreadsheet(path) ? "cells" : "inks"
-        documentIsNew = isNew
-        documentPath = path
+        documentAsked(Paths.isSpreadsheet(path) ? "cells" : "inks", path, isNew, true)
     }
 
-    // Writes and closes an open document, to show something else in Diggy. False
-    // if it could not be written, and then it stays open.
-    function putAway() {
-        if (!writerLoader.item)
-            return true
-        if (!flush())
-            return false
-        giveBack()
-        fromHome = false
-        documentPath = ""
-        return true
+    // Opens a document under the key Main gave it, a new one if the path is
+    // empty. fromHome: closing it goes home, not back to Diggy.
+    function addDocument(key, app, path, isNew, fromHome) {
+        if (documentEntry(key))
+            return
+        const slot = documentSlot.createObject(files, { key: key, app: app, path: path, isNew: isNew })
+        documents = documents.concat([{ key: key, fromHome: fromHome, slot: slot }])
+        if (borrowing[path] !== undefined) {
+            borrowed = Object.assign({}, borrowed, { [key]: borrowing[path] })
+            const rest = Object.assign({}, borrowing)
+            delete rest[path]
+            borrowing = rest
+        }
+        if (key === shownDoc)
+            Qt.callLater(focusDocument)
     }
 
-    // Writes an open document. False if that failed.
-    function flush() {
+    function documentEntry(key) {
+        return documents.find(entry => entry.key === key)
+    }
+
+    // The view of a document: Inks's or Cells's, or null.
+    function documentView(key) {
+        const entry = documentEntry(key)
         // qmllint disable missing-property
-        return writerLoader.item ? writerLoader.item.save() : true
+        return entry ? entry.slot.view : null
         // qmllint enable missing-property
     }
 
-    // Closes an open document, which saves it. Without a document there is
-    // nothing to do, and the given function runs at once.
-    function requestLeave(then) {
+    // Where a document is now, and its name, for Main's list of open apps.
+    function pathOf(key) {
+        const view = documentView(key)
         // qmllint disable missing-property
-        if (writerLoader.item)
-            writerLoader.item.requestClose(then)
+        return view ? view.currentPath : ""
+        // qmllint enable missing-property
+    }
+
+    function nameOf(key) {
+        const view = documentView(key)
+        // qmllint disable missing-property
+        return view ? view.documentName : ""
+        // qmllint enable missing-property
+    }
+
+    // Whether a file is there still, as one that was put to sleep.
+    function exists(path) {
+        return path !== "" && !isNaN(folders.modifiedAt(path).getTime())
+    }
+
+    // Writes and closes a document, which is then not open any more. False if it
+    // could not be written; it is closed anyway, as when Albatross closes an app.
+    function closeDocument(key) {
+        const entry = documentEntry(key)
+        if (!entry)
+            return true
+        const written = flushDocument(key)
+        giveBack(key)
+        documents = documents.filter(one => one.key !== key)
+        entry.slot.destroy()
+        return written
+    }
+
+    // Writes one document. False if that failed.
+    function flushDocument(key) {
+        const view = documentView(key)
+        // qmllint disable missing-property
+        return view ? view.save() : true
+        // qmllint enable missing-property
+    }
+
+    // Writes every open document. False if one failed.
+    function flush() {
+        return unwritten() === ""
+    }
+
+    // Writes every open document, and gives the first that could not be written,
+    // or an empty string.
+    function unwritten() {
+        let failed = ""
+        for (const entry of documents) {
+            if (!flushDocument(entry.key) && failed === "")
+                failed = entry.key
+        }
+        return failed
+    }
+
+    // Closes a document, which saves it. Without it there is nothing to do, and
+    // the given function runs at once.
+    function requestLeave(key, then) {
+        const view = documentView(key)
+        // qmllint disable missing-property
+        if (view)
+            view.requestClose(then)
         else
             then()
         // qmllint enable missing-property
     }
 
     // Sends what was changed back to the cloud drive it came from.
-    function giveBack() {
-        if (!borrowed)
+    function giveBack(key) {
+        const file = borrowed[key]
+        if (!file)
             return
-        const file = borrowed
-        borrowed = null
+        const rest = Object.assign({}, borrowed)
+        delete rest[key]
+        borrowed = rest
         file.drive.sync(file.path)
     }
 
     function editCloudFile(cloud, path, isNew) {
-        borrowed = { drive: cloud, path: path }
+        borrowing = Object.assign({}, borrowing, { [path]: { drive: cloud, path: path } })
         openDocument(path, isNew === true)
+    }
+
+    // The keys go to the document shown, or back to Diggy when it went away, if
+    // Diggy is what is seen then, and not home or another app.
+    // Later, once the folders are enabled again: a disabled item takes no keys.
+    property string lastShown: ""
+    onShownDocChanged: {
+        if (shownDoc !== "")
+            Qt.callLater(focusDocument)
+        else if (lastShown !== "")
+            Qt.callLater(focusFolderIfSeen)
+        lastShown = shownDoc
+    }
+
+    function focusFolderIfSeen() {
+        if (visible)
+            focusFolder()
+    }
+
+    function focusDocument() {
+        const view = documentView(shownDoc)
+        if (view)
+            view.forceActiveFocus()
+    }
+
+    function focusFolder() {
+        if (cloudView.visible)
+            cloudView.enter()
+        else
+            list.forceActiveFocus()
     }
 
     // A new document or spreadsheet in the folder shown on a cloud drive. It is
@@ -404,34 +489,28 @@ FocusScope {
         cloudView.show(item)
     }
 
-    Component.onDestruction: giveBack()
-
-    function documentClosed() {
-        giveBack()
-        if (fromHome) {
-            homeClicked()
-            return
-        }
-        documentPath = ""
-        if (cloudView.visible)
-            cloudView.enter()
-        else
-            list.forceActiveFocus()
+    Component.onDestruction: {
+        for (const key of Object.keys(borrowed))
+            giveBack(key)
     }
 
-    // Leaves the document for a folder chosen in its breadcrumb.
-    function leaveFor(path) {
-        const cloud = borrowed !== null
-        giveBack()
-        fromHome = false
-        documentPath = ""
-        // A file from a cloud drive is left for the drive it came from.
-        if (cloud) {
-            cloudView.enter()
-            return
-        }
-        show(path)
-        list.forceActiveFocus()
+    // A document closed itself, saved: back to Diggy if it was opened there, else
+    // home. Main closes it, after its own signal is over.
+    function documentClosed(key) {
+        giveBack(key)
+        const entry = documentEntry(key)
+        const fromHome = !entry || entry.fromHome
+        Qt.callLater(documentLeft, key, !fromHome)
+    }
+
+    // Leaves the document for a folder chosen in its breadcrumb. A file from a
+    // cloud drive is left for the drive it came from.
+    function leaveFor(key, path) {
+        const cloud = borrowed[key] !== undefined
+        giveBack(key)
+        if (!cloud)
+            show(path)
+        Qt.callLater(documentLeft, key, true)
     }
 
     function createSpreadsheet() {
@@ -585,7 +664,7 @@ FocusScope {
     Component.onCompleted: tree.forceActiveFocus()
 
     Keys.onEscapePressed: event => {
-        if (files.documentPath === "" && !event.isAutoRepeat) {
+        if (files.shownDoc === "" && !event.isAutoRepeat) {
             // A short press also leaves nothing chosen.
             if (files.targets.length > 0) {
                 list.forceActiveFocus()
@@ -1151,7 +1230,7 @@ FocusScope {
                 visible: files.openable || files.opener !== undefined
                 text: "Open"
                 picture: files.opener ? files.opener.picture
-                         : sheet ? "images/apps/cells.svg" : "images/apps/inks.svg"
+                         : sheet ? "images/apps/cells.png" : "images/apps/inks.png"
                 primary: true
                 KeyNavigation.tab: openWithButton
                 KeyNavigation.backtab: tree
@@ -2338,39 +2417,65 @@ FocusScope {
         }
     }
 
-    Loader {
-        id: writerLoader
-
-        anchors.fill: parent
-        active: files.documentPath !== "" || files.fromHome
-        sourceComponent: files.documentApp === "cells" ? spreadsheetView : writerView
-    }
+    // The open documents, in the order they were opened: {key, fromHome, slot}.
+    // Each keeps its view while it is open, over Diggy; only the one shown is
+    // seen and takes the keys.
+    property var documents: []
 
     Component {
-        id: writerView
+        id: documentSlot
 
-        Editor {
-            folderModel: folders
-            filePath: files.documentPath
-            newIn: folders.documentsPath
-            isNew: files.documentIsNew
-            focus: true
-            onFolderRequested: path => files.leaveFor(path)
-            onClosed: files.documentClosed()
-        }
-    }
+        FocusScope {
+            id: slot
 
-    Component {
-        id: spreadsheetView
+            // "inks" or "cells", and the file, empty for a new one.
+            required property string key
+            required property string app
+            required property string path
+            required property bool isNew
+            readonly property Item view: loader.item
 
-        Cells {
-            folderModel: folders
-            filePath: files.documentPath
-            newIn: folders.documentsPath
-            isNew: files.documentIsNew
-            focus: true
-            onFolderRequested: path => files.leaveFor(path)
-            onClosed: files.documentClosed()
+            anchors.fill: parent
+            visible: key === files.shownDoc
+
+            Loader {
+                id: loader
+
+                anchors.fill: parent
+                focus: true
+                // Once it has its size: the page is laid out for its width as the
+                // document is read.
+                active: slot.width > 0 && slot.height > 0
+                sourceComponent: slot.app === "cells" ? spreadsheetView : writerView
+            }
+
+            Component {
+                id: writerView
+
+                Editor {
+                    folderModel: folders
+                    filePath: slot.path
+                    newIn: folders.documentsPath
+                    isNew: slot.isNew
+                    focus: true
+                    onFolderRequested: path => files.leaveFor(slot.key, path)
+                    onClosed: files.documentClosed(slot.key)
+                }
+            }
+
+            Component {
+                id: spreadsheetView
+
+                Cells {
+                    folderModel: folders
+                    filePath: slot.path
+                    newIn: folders.documentsPath
+                    isNew: slot.isNew
+                    focus: true
+                    onFolderRequested: path => files.leaveFor(slot.key, path)
+                    onClosed: files.documentClosed(slot.key)
+                }
+            }
         }
     }
 }

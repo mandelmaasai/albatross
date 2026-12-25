@@ -27,6 +27,9 @@ Sheet {
     }
 
     function save() {
+        problem = profiles.check(next.text, profiles.currentId)
+        if (problem !== "")
+            return
         if (next.text !== again.text) {
             problem = "The two new passwords are not the same."
             return
@@ -41,7 +44,7 @@ Sheet {
     objectName: "passwordSheet"
     title: "Change password"
     panelWidth: 480
-    panelHeight: 430
+    panelHeight: 494
     onDismissed: close()
 
     Column {
@@ -68,6 +71,13 @@ Sheet {
             onAccepted: again.forceActiveFocus()
             KeyNavigation.up: present
             KeyNavigation.down: again
+        }
+        PasswordMeter {
+            width: parent.width
+            profiles: sheet.profiles
+            password: next.text
+            who: sheet.profiles.currentId
+            name: "nextPasswordMeter"
         }
         Field {
             id: again

@@ -56,6 +56,19 @@ bool OtherWindows::activateBrowser()
     return false;
 }
 
+bool OtherWindows::activateApp(const QString &appId)
+{
+    const QVariantList windows = list();
+    for (const QVariant &window : windows) {
+        const QVariantMap found = window.toMap();
+        if (found.value(QStringLiteral("appId")).toString().compare(appId, Qt::CaseInsensitive) == 0) {
+            emit activateAsked(found.value(QStringLiteral("id")).toULongLong());
+            return true;
+        }
+    }
+    return false;
+}
+
 QVariantList OtherWindows::list() const
 {
     QList<quint64> ids;

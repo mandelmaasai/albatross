@@ -1,0 +1,32 @@
+#!/usr/sbin/nft -f
+# Albatross: what comes in from the network is refused, unless this computer
+# asked for it (docs/decisions.md, 2026-12-25). Albatross itself waits for
+# nothing, but programs added afterwards may, such as Spotify, Steam and KDE
+# Connect. What goes out is not touched. A table of its own, which nothing else
+# uses, so that other rules on the computer stay as they are.
+
+# Made empty first, so that starting it again does not add the rules twice.
+table inet albatross
+delete table inet albatross
+
+table inet albatross {
+	chain input {
+		type filter hook input priority filter; policy drop;
+
+		ct state invalid drop
+		# Answers to what this computer asked for.
+		ct state established,related accept
+		iif lo accept
+		iif != lo ip daddr 127.0.0.0/8 drop
+		iif != lo ip6 daddr ::1 drop
+		# What the network needs to work: news that something went wrong on the
+		# way, and over IPv6 also finding the router and the neighbours. Not ping,
+		# which only tells others that the computer is there.
+		ip protocol icmp icmp type != echo-request accept
+		meta l4proto ipv6-icmp icmpv6 type != echo-request accept
+		# The address from the router (DHCP), whose answer is not always tied to
+		# the question.
+		udp sport 67 udp dport 68 accept
+		ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+	}
+}

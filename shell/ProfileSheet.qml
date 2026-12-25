@@ -88,9 +88,9 @@ Sheet {
 
     // From the new password to the owner's.
     function toOwner() {
-        problem = newPassword.text.length < 4 ? "The password needs at least 4 characters."
-                : newPassword.text !== newAgain.text ? "The two passwords are not the same."
-                : ""
+        problem = profiles.check(newPassword.text, profileId)
+        if (problem === "" && newPassword.text !== newAgain.text)
+            problem = "The two passwords are not the same."
         if (problem === "")
             ask("reset")
     }
@@ -149,7 +149,7 @@ Sheet {
            : own ? "Your profile" : profileName
     panelWidth: 640
     panelHeight: step === "choose" ? (own ? 290 : 620) : step === "remove" ? 300
-                 : step === "reset" ? (encryption === "on" ? 410 : 330) : 340
+                 : step === "reset" ? (encryption === "on" ? 474 : 394) : 340
     onDismissed: close()
 
     // The choices.
@@ -227,6 +227,13 @@ Sheet {
             placeholder: "New password"
             onAccepted: newAgain.forceActiveFocus()
             KeyNavigation.down: newAgain
+        }
+        PasswordMeter {
+            width: parent.width
+            profiles: sheet.profiles
+            password: newPassword.text
+            who: sheet.profileId
+            name: "resetPasswordMeter"
         }
         Field {
             id: newAgain

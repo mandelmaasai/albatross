@@ -72,12 +72,17 @@ if [ "$1" = configure ]; then
         printf 'WLR_RENDERER=pixman\nQT_QUICK_BACKEND=software\n' > /etc/albatross/environment
     fi
 
-    # The serial number can be read at once, not only after the next start.
-    systemd-tmpfiles --create albatross.conf > /dev/null 2>&1 || true
+    # Earlier versions let every program read the serial number. Closed again at
+    # once, not only after the next start; Settings asks systemd-hostnamed.
+    chmod 0400 /sys/class/dmi/id/product_serial > /dev/null 2>&1 || true
 
     # greetd is not restarted here: that would end the session of whoever is
     # installing. It takes effect at the next start.
     systemctl daemon-reload > /dev/null 2>&1 || true
+    # The swap in compressed memory and earlyoom's settings, at once and not only
+    # after the next start. Nothing happens while the ISO is built.
+    systemctl start dev-zram0.swap > /dev/null 2>&1 || true
+    systemctl try-restart earlyoom.service > /dev/null 2>&1 || true
 
     # A game controller that is connected already gets the usual layout at once
     # (pad.rules), not only when it is connected again.
@@ -85,6 +90,9 @@ if [ "$1" = configure ]; then
     udevadm trigger --subsystem-match=input --property-match=ID_INPUT_JOYSTICK=1 \
         --action=change > /dev/null 2>&1 || true
 
+    # The firewall, at once if systemd runs. What is connected already goes on.
+    systemctl enable albatross-firewall.service
+    systemctl start albatross-firewall.service > /dev/null 2>&1 || true
     systemctl enable greetd.service
     # Esc over other programs. Started now if systemd runs (not while the ISO is
     # built), so that it works without a restart.

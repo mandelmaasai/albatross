@@ -28,6 +28,10 @@ FocusScope {
 
     // There is no save button, as in Inks.
     readonly property bool unwritten: sheet.modified && !sheet.blank
+    // Where the spreadsheet is now, and its name, also after it was renamed: for
+    // the list of open apps.
+    readonly property string currentPath: sheet.path
+    readonly property string documentName: sheet.name
     property string problem: ""
     property bool unreadable: false
     property var lastSaved: null
@@ -398,7 +402,7 @@ FocusScope {
         enabled: !cells.covered
         width: parent.width
         title: "Cells"
-        icon: "images/apps/cells.svg"
+        icon: "images/apps/cells.png"
         homeObjectName: "cellsHomeButton"
         root: cells.folderModel.documentsPath
         folder: sheet.path === "" ? root : cells.folderModel.parentOf(sheet.path)

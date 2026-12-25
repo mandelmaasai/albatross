@@ -138,6 +138,14 @@ void Wifi::list()
     });
 }
 
+void Wifi::setOnlySaved(bool onlySaved)
+{
+    if (m_onlySaved == onlySaved)
+        return;
+    m_onlySaved = onlySaved;
+    emit changed();
+}
+
 void Wifi::connectTo(const QString &name, const QString &password)
 {
     if (m_busy)
@@ -147,6 +155,12 @@ void Wifi::connectTo(const QString &name, const QString &password)
         const QVariantMap network = value.toMap();
         if (network["name"].toString() == name)
             known = network["known"].toBool();
+    }
+    if (!known && m_onlySaved) {
+        m_problem = QStringLiteral("This profile can only use saved networks. "
+                                   "Ask an owner to add this one.");
+        emit changed();
+        return;
     }
     m_busy = true;
     m_problem.clear();

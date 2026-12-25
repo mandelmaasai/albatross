@@ -103,7 +103,8 @@ Column {
         width: parent.width
         wrapMode: Text.Wrap
         text: "No apps installed yet. Find some under Apps on the home screen."
-        color: Theme.muted
+        // The grey of other notes is too faint on the granite card (SettingsView).
+        color: Theme.text
         font.pixelSize: 16
     }
 

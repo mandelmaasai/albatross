@@ -1,10 +1,11 @@
 import QtQuick
 
-// The Updates card in About in Settings. It looks for a newer version of Albatross
-// and for Debian's updates, Firefox among them, and lists what it found in a table
-// of name and description. Install asks for the password in a window of its own,
-// which lists the same. Nothing is fetched until the button is pressed. Below it,
-// whether to look for a new Firefox each time it starts.
+// The Updates card in About in Settings. It looks for a newer version of Albatross,
+// for Debian's updates, Firefox among them, and for new versions of the apps from
+// Flathub, and lists what it found in a table of name and description. Install
+// asks for the password in a window of its own, which lists the same; for Flathub
+// alone no password is needed. Nothing is fetched until the button is pressed.
+// Below it, whether to look for a new Firefox each time it starts.
 Column {
     id: page
 
@@ -15,7 +16,8 @@ Column {
     readonly property string step: Updater.state
     property string lastStep: ""
 
-    // What was found, one row for each: Albatross, Firefox, Linux and the rest.
+    // What was found, one row for each: Albatross, Firefox, Linux, the rest of
+    // Debian, and the apps from Flathub.
     readonly property var rows: {
         const list = []
         if (Updater.version !== "")
@@ -36,6 +38,16 @@ Column {
                         description: others === 1
                                      ? "1 other update that fixes and protects the rest of the system."
                                      : others + " other updates that fix and protect the rest of the system." })
+        if (Updater.flathub > 0) {
+            const apps = Updater.flathubApps
+            const named = apps.length === 0 ? ""
+                        : apps.length === 1 ? apps[0]
+                        : apps.length <= 3 ? apps.slice(0, -1).join(", ") + " and " + apps[apps.length - 1]
+                        : apps.length + " of your apps"
+            list.push({ key: "flathub", name: "Apps from Flathub",
+                        description: named !== "" ? "New versions of " + named + "."
+                                                  : "What your apps from Flathub are built on." })
+        }
         return list
     }
 
@@ -44,9 +56,12 @@ Column {
 
     // What is being done.
     function doing() {
-        const stage = Updater.stage === "" ? (Updater.version !== "" ? "fetch" : "debian") : Updater.stage
+        const stage = Updater.stage !== "" ? Updater.stage
+                    : Updater.version !== "" ? "fetch"
+                    : Updater.needsPassword ? "debian" : "flathub"
         return (stage === "fetch" ? "Getting version " + Updater.version
                 : stage === "albatross" ? "Installing version " + Updater.version
+                : stage === "flathub" ? "Updating the apps from Flathub"
                 : "Installing the updates from Debian")
                + ". Do not turn off the computer."
     }
@@ -219,7 +234,13 @@ Column {
         visible: page.step === "found" && page.allowed
         primary: true
         text: "Install"
-        onClicked: page.installAsked()
+        // The apps from Flathub are the profile's own, and need no password.
+        onClicked: {
+            if (Updater.needsPassword)
+                page.installAsked()
+            else
+                Updater.install("")
+        }
     }
 
     Text {

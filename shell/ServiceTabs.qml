@@ -19,8 +19,8 @@ FocusScope {
     property string emptyText
     // What On Deck calls something from here: "chat" or "mail".
     property string deckKind
-    // Loads all that are on at once, to count what is unread.
-    property bool keepAll: false
+    // Which of those that are on are loaded at once, unseen, to count what is unread.
+    property var keep: key => false
 
     // Set by Main: whether web pages can be shown inside the window.
     property bool embedded: false
@@ -350,9 +350,10 @@ FocusScope {
                     id: view
 
                     anchors.fill: parent
-                    // All of them, when they are to tell about new messages.
+                    // Also unseen, for those that are to tell about new messages.
                     active: tabbed.embedded && service.turnedOn && service.clientFile === ""
-                            && (tabbed.keepAll || tabbed.seen[service.modelData.key] === true)
+                            && (tabbed.keep(service.modelData.key)
+                                || tabbed.seen[service.modelData.key] === true)
                     source: "WebPage.qml"
                     // The type is unknown here, so as not to depend on QtWebView.
                     // qmllint disable missing-property

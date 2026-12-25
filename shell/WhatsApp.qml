@@ -17,6 +17,8 @@ QtObject {
     readonly property bool available: courier.available
     // Set by Main, when WhatsApp is turned on and Albatross's own view is used.
     property bool wanted: false
+    // Kept running by the window in Settings that links it, whatever else is open.
+    property bool held: false
     // "off", "unlinked", "linking", "connecting", "connected" or "offline".
     property string state: "off"
     property string qr

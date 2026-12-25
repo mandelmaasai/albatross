@@ -4,6 +4,7 @@
 
 #include <QJsonArray>
 #include <QObject>
+#include <QProcess>
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
@@ -21,12 +22,14 @@ class Profiles : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    // All of them, as {id, name, owner, role, avatar, code, encryption}, the first made
+    // All of them, as {id, name, owner, role, avatar, code, encryption, quality}, the first made
     // first. The role is "owner", "user" or "restricted" (system/profiles.cpp). The avatar
     // is empty, or {kind: "icon", glyph, tint}, or {kind: "image", image: the address of a
     // round picture}. The code is whether one from the phone is asked for at sign-in.
     // The encryption of its folder is "on", "pending" (done at its next sign-in, when
-    // the password is there to lock it with) or empty.
+    // the password is there to lock it with) or empty. The quality is how Debian's rules
+    // judged the password when it was set: "fair", "strong", or empty when not known
+    // (set before, or by other means). With the system's users only an owner sees it.
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
     // The one that is logged in; empty when nobody is.
     Q_PROPERTY(QString currentId READ currentId CONSTANT)
@@ -96,6 +99,14 @@ public:
     // has not happened yet. For one's own profile, or an owner's for another, with
     // the password of the one asking. Once done it cannot be undone here.
     Q_INVOKABLE QString setEncryption(const QString &id, bool on, const QString &password);
+    // Whether a new password passes Debian's rules for passwords (libpwquality, in
+    // /etc/security/pwquality.conf), which its program pwscore checks. Albatross makes
+    // up no rules of its own: without pwscore only the shortest length counts. The one
+    // it is for is the id of a profile, or the name of a new one. Gives what is wrong,
+    // or nothing.
+    Q_INVOKABLE QString check(const QString &password, const QString &who = {});
+    // The same, for the bar under a new password, without waiting: rated() comes.
+    Q_INVOKABLE void rate(const QString &password, const QString &who = {});
     // For the one logged in. Gives what is wrong, or nothing.
     Q_INVOKABLE QString changePassword(const QString &password, const QString &newPassword);
     // Whether the password of the one logged in is right, to open the locked
@@ -144,8 +155,20 @@ public:
 
 signals:
     void changed();
+    // What rate() found: the quality is "weak" with the problem, "fair", "strong", or
+    // empty when it cannot be known.
+    void rated(const QString &password, const QString &quality, const QString &problem);
 
 private:
+    struct Judgement
+    {
+        QString quality;
+        QString problem;
+    };
+    // pwscore's word on a password, or only the length without it.
+    Judgement judge(const QString &password, const QString &who) const;
+    // The system's user that pwscore compares the password with, or nothing.
+    QString userToJudge(const QString &who) const;
     // The system's users that are profiles, as list() gives them.
     QVariantList users() const;
     // Whether the one logged in is the first profile, which in the stand-in has the
@@ -159,6 +182,8 @@ private:
     QString keepAvatar(const QString &kind, const QString &glyph, const QString &tint,
                        const QByteArray &picture);
 
+    // The rating under way, which a newer one replaces.
+    QProcess *m_rating = nullptr;
     mutable QVariantList m_users;
     mutable bool m_read = false;
     QString m_problem;

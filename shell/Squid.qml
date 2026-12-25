@@ -9,7 +9,8 @@ ServiceTabs {
     icon: "images/apps/squid.png"
     services: Chats.list
     emptyText: "No chats yet. Add one in Settings."
-    keepAll: Prefs.showUnread
+    // A chat with notices on (Settings, Notices) stays connected, to count new messages.
+    keep: key => Notices.allowed(key)
     clientFor: key => key === "whatsapp" && WhatsApp.available && !Prefs.whatsappWeb
                       ? "ChatClient.qml" : ""
     hasClient: key => key === "whatsapp" && WhatsApp.available

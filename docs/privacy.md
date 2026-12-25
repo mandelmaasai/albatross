@@ -22,6 +22,8 @@ Firefox's start page is DuckDuckGo, so the browser connects there when opened.
 
 Turning off telemetry in Firefox does not stop all background connections. Which ones remain must be measured. Mozilla's suggestions in the address bar, its tips and messages, and its AI chat are turned off in `policies.json`.
 
+Connections the other way, from other computers to this one, are refused unless this computer asked first: a firewall of Albatross's own (`albatross-firewall.service`), which Security Center in Settings shows. Albatross itself waits for none; it stops programs added afterwards, such as Spotify, Steam and KDE Connect, from being reached from the network.
+
 Chats, mail and cloud drives are all off until added. A service that is used connects to the company behind it, which can collect data about its users. Albatross does not control that.
 
 ### The time
@@ -50,11 +52,11 @@ Firefox's own updater is not used: Firefox ESR comes from Debian, which sends Mo
 
 ### Apps from Flathub
 
-Off until Flathub is turned on under Settings, App stores. Turning it on contacts nothing, and nor does looking at what is installed, opening an app or removing one. The work is done by `flatpak`, installed for the profile that is logged in. Flathub and those who carry its downloads see the computer's network address and what is fetched.
+Off until Flathub is set up under Settings, Apps, App stores. Setting it up contacts nothing, and nor does looking at what is installed, opening an app or removing one. The work is done by `flatpak`, installed for the profile that is logged in. Flathub and those who carry its downloads see the computer's network address and what is fetched.
 
 | Connects to | When |
 |---|---|
-| dl.flathub.org | The first search or installation: how to reach Flathub and check its signatures. A search, when the catalogue is more than a day old: the catalogue with icons, which is then searched on the computer, so the words are not sent. Install: the app and what it needs |
+| dl.flathub.org | The first search or installation: how to reach Flathub and check its signatures. A search, when the catalogue is more than a day old: the catalogue with icons, which is then searched on the computer, so the words are not sent. Install: the app and what it needs. **Check for updates** under Settings, About, only when the profile has apps from Flathub: which of them have new versions; the list of what Flathub has is fetched and compared on the computer. **Install** there: the new versions |
 | The maker's own download address | Install, for the few apps that Flathub may not hand out itself |
 
 An installed app is made by someone else and makes its own connections, which Albatross does not control. This list has not been checked against the traffic.
@@ -63,7 +65,7 @@ Before an app is installed or opened, Albatross limits what it reaches: of the u
 
 ### Steam
 
-Only on x86. Off until Steam is turned on under Settings, App stores, and OK is pressed in the window that follows. Looking at that window contacts nothing. Steam is then installed from Flathub, as any app from there, and can be used without the Flathub switch being on.
+Only on x86. Off until Steam is pressed under Settings, Apps, App stores, then Next and Install in the window that follows. Looking at that window contacts nothing. Steam is then installed from Flathub, as any app from there, and can be used without Flathub being set up.
 
 | Connects to | When |
 |---|---|
@@ -72,9 +74,20 @@ Only on x86. Off until Steam is turned on under Settings, App stores, and OK is 
 
 Steam is a closed program made by Valve. Valve sees the computer's network address and what is done in Steam, which needs an account with Valve. Albatross does not control what it sends, and the list above has not been checked against the traffic. The limits on apps from Flathub apply to it too.
 
+### Cloud games
+
+Off until set up under Settings, Apps, App stores. Set up, Cloud games is under Apps on the home screen. Albatross itself sends nothing; pressed, it opens Microsoft's page in Firefox, with a profile of its own.
+
+| Connects to | When |
+|---|---|
+| Microsoft (among them `www.xbox.com`, its sign-in at `login.live.com` and its game servers) | Whenever Cloud games is open: the page, signing in, and the games, as video over the internet |
+| Mozilla's update service and Cisco (`ciscobinary.openh264.org`), from Firefox | The video codec, if it could not be copied from the ordinary browser. As in the table above |
+
+Microsoft sees the computer's network address, the Microsoft account and what is played. Albatross does not control what the page sends, and this list has not been checked against the traffic. Microsoft's question about optional cookies is answered with "Reject all" by Firefox itself, so only the cookies the page needs are kept. Signing in is kept only in Cloud games's own profile (`~/.local/share/albatross/cloud-games`), not in the ordinary browser. Turning Cloud games off, in its window under Settings, Apps, removes it.
+
 ### Apps from Debian
 
-Off until Debian packages is turned on under Settings, App stores. Turning it on contacts nothing, and nor does searching (which reads the lists already on the computer), looking at what is installed (also what was installed by hand) or opening an app. The work is done by `apt` as administrator, through `/usr/libexec/albatross/packages`, for a profile that is not restricted, with its password.
+Off until Debian packages is set up under Settings, Apps, App stores. Setting it up contacts nothing, and nor does searching (which reads the lists already on the computer), looking at what is installed (also what was installed by hand) or opening an app. The work is done by `apt` as administrator, through `/usr/libexec/albatross/packages`, for a profile that is not restricted, with its password.
 
 | Connects to | When |
 |---|---|
@@ -82,7 +95,7 @@ Off until Debian packages is turned on under Settings, App stores. Turning it on
 
 With the package `appstream` installed, `apt` also fetches AppStream's data when it updates the lists: a list of the apps (`dep11`) and their icons. They come from the same Debian servers as the lists, so there is no new connection. Albatross only reads them, to show a picture with each search result. This has not been measured on a running system, and `appstream` brings no timer of its own that calls out; that is to be checked.
 
-Debian and those who carry its downloads see the computer's network address and what is fetched. Albatross adds no other source of packages. Somebody who installs by hand may have added one, and some programs add their own when they are installed (Spotify does): **Update lists** and installing then contact that source too, as `apt` does, and it stays when the program is removed with Albatross. An installed Debian app is not shut in and makes its own connections, which Albatross does not control.
+Debian and those who carry its downloads see the computer's network address and what is fetched. Albatross adds no other source of packages. Somebody who installs by hand may have added one, and some programs add their own when they are installed (Spotify does): **Update lists** and installing then contact that source too, as `apt` does, and it stays when the program is removed with Albatross. Such a source cannot put its own version of one of Debian's packages in its place: Debian's own come first (`/etc/apt/preferences.d/albatross.pref`). An installed Debian app is not shut in and makes its own connections, which Albatross does not control.
 
 ### The window for Open and Save
 
@@ -112,7 +125,7 @@ For Gmail, iCloud Mail and Yahoo Mail, a button opens the page where an app pass
 
 Looking for new mail only lists the newest mail in the inbox and the starred or flagged mail, as Emails does when it is opened, and marks nothing as read. The notice it gives is shown only on this computer. Taking a starred or flagged mail off On Deck takes the star or flag away at the service too.
 
-Mail is shown as text only. Pictures and other things that a mail points to are never fetched.
+Mail is shown with its formatting and the pictures that come in it (for Outlook they are fetched from graph.microsoft.com with the mail). Pictures and other things that a mail points to elsewhere on the net are never fetched, so a sender cannot see that a mail was opened. Links in a mail cannot be followed yet.
 
 A file from a cloud drive that is attached to a mail is fetched from the drive when it is chosen, as when it is opened in Files and folders.
 
@@ -175,6 +188,8 @@ The rest of this is about the prototype, where a profile's password keeps others
 | `~/.config/albatross/settings.ini` | Among the settings, the signature for mail |
 
 The keys typed are not kept or sent. To let Esc held close another program, a small helper (`albatross-keys`) reads the keyboards, as the window manager does, and tells Albatross only when Esc is pressed and let go. Every other key is thrown away at once. It runs as a user of its own, without network and without anything it may write to.
+
+What another program copied, text, formatted text or a picture up to 16 MB, is kept by Albatross in memory while it runs, so that it can still be pasted after that program has closed. It is never written to the disk, is replaced by the next thing copied, and is forgotten at sign-out. What a password manager marks as secret is not kept.
 
 An Xbox controller over Bluetooth is passed through a small helper (`albatross-pad`) that gives it the usual layout of a controller. It reads only that controller, keeps nothing and has no network.
 

@@ -145,3 +145,6 @@ private:
     QString m_opened;
     qint64 m_openedAt = 0;
 };
+
+// The browser that comes with Albatross (Firefox), or empty if there is none.
+QString browserProgram();

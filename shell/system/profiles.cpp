@@ -17,7 +17,13 @@
 //   profiles list       prints "user<tab>name<tab>kind<tab>picture<tab>colour<tab>role<tab>code
 //                       <tab>encryption" for each, the first made first. The kind of the
 //                       picture is "icon", "image" or empty; "code" is "code" or empty;
-//                       encryption is "on", "pending" or empty
+//                       encryption is "on", "pending" or empty. Then, for an owner,
+//                       "<tab>quality": how Debian judged the password when it was
+//                       last set, "fair" or "strong", or empty if not known
+//
+// A new password has to pass Debian's own rules for passwords (libpwquality, set
+// in /etc/security/pwquality.conf), which its program pwscore checks; what is
+// wrong is told in its words. Without pwscore, at least 4 characters, as before.
 //   profiles avatar     the picture of the one who ran sudo, for the login screen:
 //                       "icon", a picture and a colour, each on a line; or "image" and
 //                       then a PNG; or "none"
@@ -110,6 +116,10 @@ const char *const codes = "/var/lib/albatross/totp";
 // Which profiles are encrypted ("on"), or are to be at their next sign-in
 // ("pending"). Anybody may read it: the list shows it.
 const char *const encryptedMarks = "/var/lib/albatross/encrypted";
+// How Debian judged each profile's password when it was last set. Only root and
+// the owners (group "sudo") may read it: which password is weak is not for all.
+const char *const qualityMarks = "/var/lib/albatross/password-quality";
+const char *const pwscore = "/usr/bin/pwscore";
 const char *const fscrypt = "/usr/bin/fscrypt";
 
 struct Profile
@@ -294,6 +304,126 @@ bool runFor(const std::vector<std::string> &command, std::string *output)
     return waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
+// Runs one of the system's own tools with what it is to read, and gives all it
+// wrote, also of what went wrong. Tells whether it succeeded.
+bool runWith(const std::vector<std::string> &command, const std::string &input, std::string *output)
+{
+    int in[2];
+    int out[2];
+    if (pipe(in) != 0)
+        return false;
+    if (pipe(out) != 0) {
+        close(in[0]);
+        close(in[1]);
+        return false;
+    }
+    const pid_t child = fork();
+    if (child < 0)
+        return false;
+    if (child == 0) {
+        dup2(in[0], STDIN_FILENO);
+        dup2(out[1], STDOUT_FILENO);
+        dup2(out[1], STDERR_FILENO);
+        close(in[0]);
+        close(in[1]);
+        close(out[0]);
+        close(out[1]);
+        std::vector<char *> arguments;
+        for (const std::string &argument : command)
+            arguments.push_back(const_cast<char *>(argument.c_str()));
+        arguments.push_back(nullptr);
+        char path[] = "PATH=/usr/sbin:/usr/bin:/sbin:/bin";
+        char *environment[] = {path, nullptr};
+        execve(arguments[0], arguments.data(), environment);
+        _exit(127);
+    }
+    close(in[0]);
+    close(out[1]);
+    // Short, so the pipe takes it before anything is read.
+    const bool written = write(in[1], input.data(), input.size()) == static_cast<ssize_t>(input.size());
+    close(in[1]);
+    output->clear();
+    char buffer[4096];
+    for (ssize_t got; (got = read(out[0], buffer, sizeof buffer)) > 0;)
+        output->append(buffer, static_cast<size_t>(got));
+    close(out[0]);
+    int status = 0;
+    return waitpid(child, &status, 0) == child && written && WIFEXITED(status)
+            && WEXITSTATUS(status) == 0;
+}
+
+// Whether Debian's rules let a password be used for a user, and how good it is:
+// "fair" (a score under 50 of 100) or "strong", which pwscore's own manual draws
+// the line at; empty if pwscore is not there. What is wrong goes to problem.
+bool passes(const std::string &password, const std::string &user, std::string *quality,
+            std::string *problem)
+{
+    quality->clear();
+    if (!plain(password)) {
+        *problem = "The password cannot contain such characters.";
+        return false;
+    }
+    if (access(pwscore, X_OK) != 0) {
+        if (password.size() >= shortestPassword)
+            return true;
+        *problem = "The password needs at least 4 characters.";
+        return false;
+    }
+    std::string said;
+    const bool ok = runWith({pwscore, user}, password + "\n", &said);
+    // The last line says it: the score, or what is wrong.
+    std::istringstream lines(said);
+    std::string last;
+    for (std::string line; std::getline(lines, line);) {
+        const size_t start = line.find_first_not_of(" \t");
+        if (start != std::string::npos)
+            last = line.substr(start);
+    }
+    if (!ok) {
+        *problem = last.empty() ? "The password is too weak." : last;
+        if (problem->back() != '.')
+            *problem += '.';
+        return false;
+    }
+    *quality = std::atoi(last.c_str()) < 50 ? "fair" : "strong";
+    return true;
+}
+
+std::string qualityPath(const std::string &user)
+{
+    return std::string(qualityMarks) + "/" + user;
+}
+
+bool keep(const std::string &path, const std::string &content, mode_t mode);
+
+// Kept for the owners only; nothing is kept when it is not known.
+void markQuality(const std::string &user, const std::string &quality)
+{
+    unlink(qualityPath(user).c_str());
+    if (quality.empty())
+        return;
+    const struct group *owners = getgrnam(administrators);
+    if (!owners)
+        return;
+    mkdir("/var/lib/albatross", 0755);
+    mkdir(qualityMarks, 0750);
+    if (chown(qualityMarks, 0, owners->gr_gid) != 0 || chmod(qualityMarks, 0750) != 0)
+        return;
+    if (keep(qualityPath(user), quality + "\n", 0640)
+        && chown(qualityPath(user).c_str(), 0, owners->gr_gid) != 0) {
+        unlink(qualityPath(user).c_str());
+    }
+}
+
+// "fair", "strong", or empty if not known or not to be read by the one who asks.
+std::string qualityOf(const std::string &user)
+{
+    std::ifstream mark(qualityPath(user));
+    std::string quality;
+    std::getline(mark, quality);
+    return quality == "fair" || quality == "strong" ? quality : std::string();
+}
+
 std::string codePath(const std::string &user)
 {
     return std::string(codes) + "/" + user;
@@ -356,8 +486,9 @@ int create()
         || name.find_first_of(":,") != std::string::npos) {
         return fail("That name cannot be used.");
     }
-    if (password.size() < shortestPassword || !plain(password))
-        return fail("The password needs at least 4 characters.");
+    std::string quality, problem;
+    if (!passes(password, user, &quality, &problem))
+        return fail(problem);
 
     const std::vector<Profile> all = profiles();
     if (all.size() >= mostProfiles)
@@ -395,6 +526,7 @@ int create()
     unlink(codePath(user).c_str());
     // Its folder is encrypted when it first signs in, with its password.
     markEncryption(user, encrypt == "encrypt" ? "pending" : "");
+    markQuality(user, quality);
     return 0;
 }
 
@@ -538,8 +670,9 @@ int changePassword()
         return fail("The password could not be saved.");
     if (!passwordIs(user, present))
         return fail("The present password is wrong.");
-    if (next.size() < shortestPassword || !plain(next))
-        return fail("The password needs at least 4 characters.");
+    std::string quality, problem;
+    if (!passes(next, user, &quality, &problem))
+        return fail(problem);
     if (!setPassword(user, next))
         return fail("The password could not be saved.");
     // An encrypted folder is locked with the password, and the two must never
@@ -550,6 +683,7 @@ int changePassword()
         setPassword(user, present);
         return fail("The password could not be saved. Nothing was changed.");
     }
+    markQuality(user, quality);
     return 0;
 }
 
@@ -969,8 +1103,11 @@ int resetPassword()
     std::string wanted, next, asking;
     if (!line(&wanted) || !line(&next))
         return fail("The password could not be saved.");
-    if (next.size() < shortestPassword || !plain(next))
-        return fail("The password needs at least 4 characters.");
+    if (!validUser(wanted))
+        return fail("The password could not be saved.");
+    std::string quality, problem;
+    if (!passes(next, wanted, &quality, &problem))
+        return fail(problem);
     const std::vector<Profile> all = profiles();
     const std::string user = otherProfile(all, wanted, &asking);
     if (user.empty())
@@ -995,7 +1132,10 @@ int resetPassword()
         }
         markEncryption(user, "pending");
     }
-    return setPassword(user, next) ? 0 : fail("The password could not be saved.");
+    if (!setPassword(user, next))
+        return fail("The password could not be saved.");
+    markQuality(user, quality);
+    return 0;
 }
 
 int removeProfile()
@@ -1023,6 +1163,7 @@ int removeProfile()
     unlink(avatarPath(user, ".txt").c_str());
     unlink(codePath(user).c_str());
     markEncryption(user, "");
+    markQuality(user, "");
     return 0;
 }
 
@@ -1042,9 +1183,10 @@ int main(int argc, char *argv[])
                     "unlock, encrypt, at-login, lock, reset, code-start, code-on or code-off.");
     if (command == "list") {
         for (const Profile &profile : profiles())
-            std::printf("%s\t%s\t%s\t%s\t%s\t%s\n", profile.user.c_str(), profile.name.c_str(),
+            std::printf("%s\t%s\t%s\t%s\t%s\t%s\t%s\n", profile.user.c_str(), profile.name.c_str(),
                         avatarOf(profile.user).c_str(), profile.role.c_str(),
-                        codeOn(profile.user) ? "code" : "", encryptionOf(profile.user).c_str());
+                        codeOn(profile.user) ? "code" : "", encryptionOf(profile.user).c_str(),
+                        qualityOf(profile.user).c_str());
         return 0;
     }
     if (command != "create" && command != "password" && command != "confirm" && command != "avatar"

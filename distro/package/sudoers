@@ -34,7 +34,8 @@ _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/update firefox
 # Debian's own packages as apps. The program asks for the profile's password,
 # turns away restricted profiles, and takes only apps from Debian's own archive
-# (decisions.md).
+# (decisions.md). A profile that is not an owner gets only apps with a window,
+# never a service, and cannot remove what an owner installed.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages update
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages install
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages remove

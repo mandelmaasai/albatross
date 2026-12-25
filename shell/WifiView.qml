@@ -19,7 +19,7 @@ FocusScope {
             return
         if (network.active) {
             Wifi.disconnectNow()
-        } else if (!network.secured || network.known) {
+        } else if (!network.secured || network.known || Wifi.onlySaved) {
             asking = ""
             Wifi.connectTo(network.name)
         } else {

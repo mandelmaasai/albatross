@@ -108,7 +108,7 @@ Window {
         if (steam)
             list.push(steam)
         if (Prefs.xcloud)
-            list.push({ name: "Cloud games", soon: true, picture: "images/apps/cloud-gaming.svg" })
+            list.push({ name: "Cloud games", cloudGames: true, picture: "images/apps/cloud-gaming.svg" })
         return list
     }
 
@@ -148,15 +148,22 @@ Window {
     function appCalled(id) {
         if (id.startsWith("firefox"))
             return "Web"
+        if (id === CloudGames.appId)
+            return "Cloud games"
         const found = allApps.find(app => [app.flatpak, app.debian, app.windowId,
                                            app.command && app.command.split(" ")[0]]
                 .some(own => own && own.toLowerCase() === id))
         return found ? found.name : ""
     }
 
-    // The apps that are open, which have a turning ring on the home screen.
+    // The apps that are open. A document of Inks or Cells counts as its app.
     readonly property var openApps: sessions.map(session => session.name)
             .concat(OtherWindows.list.map(found => appCalled(found.appId.toLowerCase())))
+    // Those in the list of open apps, the ones asleep too, which have a turning
+    // ring on the home screen: the same as the list. Only the open ones can play
+    // sound.
+    readonly property var listedApps: openApps.concat(
+            sleepingEntries(sessions.length + OtherWindows.list.length).map(entry => entry.appName))
     // The ones that are playing sound, which send out notes there.
     readonly property var playingApps: Sound.playing.map(appCalled)
     // The home screen is what is seen.
@@ -216,6 +223,14 @@ Window {
     // of other programs. When a new one is opened, the one that has been left
     // alone the longest is closed, as it is when its albatross is held.
     readonly property int mostOpen: 3
+    // The list of open apps shows more than are open, as a phone does: one that
+    // was closed because others were used since is asleep there, and is opened
+    // again when it is chosen. At most this many apps, open and asleep together.
+    readonly property int mostShown: 6
+    // The apps that are asleep, the one used last first. Each has key ("own:" and
+    // the group, or "app:" and what the window belongs to), name, picture, thumb,
+    // used, and app: what open() is given to wake it.
+    property var asleep: []
     // What is shown inside Albatross. The rest opens in a window of its own.
     readonly property var viewsInside: ["web", "mail", "chat", "ondeck", "files", "inks",
                                         "cells", "terminal", "apps", "settings", "wifi"]
@@ -274,12 +289,6 @@ Window {
                 failedSheet.begin(failed)
             return
         }
-        // Not there yet: it only says so.
-        if (app.soon) {
-            Notices.post({ source: "", picture: app.picture, title: app.name,
-                           text: "This is not ready yet. It comes in a later version." })
-            return
-        }
         // Apps from the search, not from its small icons: the first store, or
         // where the stores are turned on.
         if (app.view === "apps" && !app.store) {
@@ -288,6 +297,10 @@ Window {
                 open(first)
             else
                 open({ name: "Settings", view: "settings", topic: "Apps" })
+            return
+        }
+        if (app.cloudGames) {
+            openCloudGames()
             return
         }
         // Another program's window, which has the strip above it.
@@ -301,7 +314,8 @@ Window {
         }
         const view = app.view ?? ""
         const inside = viewsInside.includes(view) && (view !== "web" || embeddedBrowser)
-        const again = inside && hasView(groupOf(view))
+        const group = inside ? groupFor(app, view) : ""
+        const again = inside && hasView(group)
         openedApp = app.name
         openedUrl = app.url ?? ""
         openedTopic = app.topic ?? ""
@@ -331,11 +345,82 @@ Window {
             return
         }
         // Set last: this creates the view, which needs all of the above.
-        shownKey = groupOf(view)
-        keep(app, view)
-        if (again)
-            arrive(shownKey)
+        shownKey = group
+        const filesBefore = filesJustOpened
+        filesJustOpened = group === "files" && !again
+        // Diggy may be there already for a document, and is then told at once.
+        const loaded = group === "files" && filesLoader.item !== null
+        keep(app, view, group)
+        if (isDocument(group))
+            syncDocuments()
+        if (again || loaded)
+            arrive(group)
+        filesJustOpened = filesBefore
         trim()
+    }
+
+    // Cloud games: Microsoft's page in a Firefox of its own (src/cloudgames.h),
+    // brought to the front if it is open already.
+    function openCloudGames() {
+        const picture = "images/apps/cloud-gaming.svg"
+        if (!CloudGames.available) {
+            Notices.post({ source: "", picture: picture, title: "Cloud games",
+                           text: "Cloud games needs Firefox, which is not on this computer." })
+            return
+        }
+        if (OtherWindows.activateApp(CloudGames.appId))
+            return
+        const how = CloudGames.start()
+        if (how === "")
+            Notices.post({ source: "", picture: picture, title: "Cloud games",
+                           text: "Cloud games did not start. Try again." })
+        else if (how === "waiting")
+            Notices.post({ source: "", picture: picture, title: "Cloud games",
+                           text: "Getting ready to play. The first time, wait a minute before you start a game.",
+                           stay: 15000 })
+    }
+
+    // Turning Cloud games off signs out of it: its window is closed, and its
+    // profile removed once Firefox has let go of it.
+    property bool cloudGamesLeaving: false
+
+    function signOutOfCloudGames() {
+        let open = false
+        for (const found of OtherWindows.list) {
+            if (found.appId.toLowerCase() === CloudGames.appId) {
+                OtherWindows.closeWindow(found.id)
+                open = true
+            }
+        }
+        if (open)
+            cloudGamesLeaving = true
+        else
+            CloudGames.forget()
+    }
+
+    Connections {
+        target: OtherWindows
+
+        function onListChanged() {
+            const open = OtherWindows.list.some(found => found.appId.toLowerCase() === CloudGames.appId)
+            if (open)
+                CloudGames.appeared()
+            else if (window.cloudGamesLeaving)
+                cloudGamesGone.restart()
+        }
+    }
+
+    // Firefox writes its profile for a moment after its window has closed.
+    Timer {
+        id: cloudGamesGone
+
+        interval: 3000
+        onTriggered: {
+            if (OtherWindows.list.some(found => found.appId.toLowerCase() === CloudGames.appId))
+                return
+            window.cloudGamesLeaving = false
+            CloudGames.forget()
+        }
     }
 
     // Set while Firefox is opened again after it was updated.
@@ -385,9 +470,36 @@ Window {
         }
     }
 
-    // Diggy, Inks and Cells are one program, which is in Diggy.
-    function groupOf(view) {
-        return view === "inks" || view === "cells" ? "files" : view
+    // Each document of Inks and Cells is an app of its own in the list, by a key
+    // such as "inks:3" (its view lives in Diggy, FileManager.qml). The others go
+    // by their view.
+    function isDocument(group) {
+        return group.startsWith("inks:") || group.startsWith("cells:")
+    }
+
+    property int documentsMade: 0
+
+    // Which app is opened: for a document, the one open with that file already,
+    // or with only the app asked for, the one used last; otherwise a new one.
+    function groupFor(app, view) {
+        if (view !== "inks" && view !== "cells")
+            return view
+        const documents = sessions.filter(session => isDocument(session.group) && session.view === view)
+        const path = app.document
+        let found
+        if (path === undefined || path === null)
+            found = documents[0]
+        else if (path !== "")
+            found = documents.find(session => documentPathOf(session) === path)
+        return found ? found.group : view + ":" + (++documentsMade)
+    }
+
+    // Where a document is now, also after it was renamed.
+    function documentPathOf(session) {
+        // qmllint disable missing-property
+        const now = filesLoader.item ? filesLoader.item.pathOf(session.group) : ""
+        // qmllint enable missing-property
+        return now !== "" ? now : session.document
     }
 
     function hasView(group) {
@@ -395,26 +507,76 @@ Window {
     }
 
     // Puts the app first among those that are open.
-    function keep(app, view) {
-        const group = groupOf(view)
+    function keep(app, view, group) {
         const known = sessions.find(session => session.group === group)
         // A terminal that is to run something else starts again.
         if (known && group === "terminal" && known.command !== (app.command ?? ""))
             sessions = sessions.filter(session => session.group !== group)
         sessions = [{ group: group, view: view, name: app.name, icon: app.icon ?? "",
                       url: app.url ?? "", topic: app.topic ?? "", command: app.command ?? "",
-                      document: app.document ?? "", path: app.path ?? "",
+                      document: known?.document ?? app.document ?? "", path: app.path ?? "",
+                      isNew: known?.isNew ?? app.isNew === true,
+                      fromHome: known?.fromHome ?? app.fromFiles !== true,
                       used: Date.now() }]
                    .concat(sessions.filter(session => session.group !== group))
+        // Open, it is no longer asleep: neither the app, nor a document asleep
+        // with the same file.
+        const path = isDocument(group) ? documentPathOf(sessions[0]) : ""
+        asleep = asleep.filter(card => card.key !== "own:" + group
+                                       && !(path !== "" && card.app.document === path))
+    }
+
+    // Gives Diggy the documents that are open and that it does not have yet.
+    function syncDocuments() {
+        const files = filesLoader.item
+        if (!files)
+            return
+        // qmllint disable missing-property
+        for (const session of sessions) {
+            if (isDocument(session.group))
+                files.addDocument(session.group, session.view, session.document, session.isNew,
+                                  session.fromHome)
+        }
+        // qmllint enable missing-property
+    }
+
+    // Diggy asks for a document: opened as an app of its own.
+    property bool filesJustOpened: false
+
+    function openDocument(app, path, isNew, fromFiles) {
+        const opened = Apps.list.find(one => one.view === app)
+        open(Object.assign({}, opened, { document: path, isNew: isNew, fromFiles: fromFiles }))
+        // Diggy was only the way there, from On Deck or the search: it is not
+        // left open behind it.
+        if (!fromFiles && filesJustOpened)
+            closeApp("files")
+    }
+
+    // A document closed itself, saved: back to Diggy, where it was opened, or
+    // home. Diggy stays open on the way, so that its folder is as it was.
+    function documentLeft(key, toFiles) {
+        if (!hasView(key))
+            return
+        if (!toFiles || shownKey !== key) {
+            leave(key)
+            return
+        }
+        const files = Apps.list.find(one => one.view === "files")
+        keep(files, "files", "files")
+        closeApp(key)
+        openedApp = files.name
+        openedView = "files"
+        openedDocument = ""
+        openedPath = ""
+        shownKey = "files"
+        trim()
     }
 
     // An app that is open already is told what it was opened with this time.
     function arrive(group) {
         // qmllint disable missing-property
         if (group === "files" && filesLoader.item) {
-            if (openedView !== "files")
-                filesLoader.item.startEditor(openedView, openedDocument, openedNew)
-            else if (openedPath !== "")
+            if (openedPath !== "")
                 filesLoader.item.openPath(openedPath)
         } else if (group === "settings" && settingsLoader.item && openedTopic !== "") {
             settingsLoader.item.topic = openedTopic
@@ -429,30 +591,132 @@ Window {
     }
 
     // Closes the app that has been left alone the longest, when more than the
-    // most are open. A window of another program is asked to close.
+    // most are open, and puts it to sleep in the list of open apps. A window of
+    // another program is asked to close.
     function trim() {
         const windows = OtherWindows.list
         asked = asked.filter(id => windows.some(found => found.id === id))
+        // A program that has a window again is no longer asleep.
+        const awake = windows.filter(found => !asked.includes(found.id))
+                             .map(found => windowCard(found)?.key)
+        asleep = asleep.filter(card => !awake.includes(card.key))
         const open = sessions.map(session => ({ group: session.group, used: session.used }))
                 .concat(windows.filter(found => !asked.includes(found.id))
                         .map(found => ({ id: found.id, used: found.used })))
         open.sort((a, b) => a.used - b.used)
         for (let extra = open.length - mostOpen, i = 0; extra > 0; --extra, ++i) {
             if (open[i].group !== undefined) {
-                closeApp(open[i].group)
+                const group = open[i].group
+                // A document is written first, so that it is there to wake.
+                // qmllint disable missing-property
+                if (isDocument(group) && filesLoader.item)
+                    filesLoader.item.flushDocument(group)
+                // qmllint enable missing-property
+                const card = ownCard(sessions.find(found => found.group === group), thumbs[group])
+                closeApp(group)
+                putToSleep(card)
             } else {
+                const found = windows.find(one => one.id === open[i].id)
                 asked = asked.concat([open[i].id])
                 OtherWindows.closeWindow(open[i].id)
+                putToSleep(windowCard(found))
             }
         }
     }
 
-    // Closes an app, which is then not among those that are open. Diggy writes an
-    // open document first.
+    // The card of an app of Albatross's own that goes to sleep. It is opened
+    // again with what it was opened with, and its picture is kept.
+    function ownCard(session, thumb) {
+        const app = { name: session.name, view: session.view }
+        for (const key of ["icon", "url", "topic", "command", "document", "path"]) {
+            if (session[key] !== "")
+                app[key] = session[key]
+        }
+        let name = session.name
+        // A document wakes with its file as it is now, and is known by its name.
+        // One that was never written has nothing to wake.
+        if (isDocument(session.group)) {
+            const files = filesLoader.item
+            // qmllint disable missing-property
+            app.document = documentPathOf(session)
+            if (!files || !files.exists(app.document))
+                return null
+            name = files.nameOf(session.group) || name
+            // qmllint enable missing-property
+        }
+        return { key: "own:" + session.group, name: name, picture: pictureOf(session),
+                 thumb: thumb ?? null, used: session.used, app: app }
+    }
+
+    // The card of a window of another program, or null if Albatross does not know
+    // how to open it again. Firefox opens its tabs again by itself (StartPage in
+    // distro/config/includes.chroot/etc/firefox/policies/policies.json).
+    function windowCard(found) {
+        if (!found)
+            return null
+        const id = found.appId.toLowerCase()
+        let app = null
+        let key = ""
+        let picture = "images/apps/software.svg"
+        if (id.startsWith("firefox")) {
+            app = embeddedBrowser ? null : Apps.list.find(one => one.view === "web")
+            key = "app:web"
+            picture = "images/apps/firefox.png"
+        } else if (id === CloudGames.appId) {
+            app = { name: "Cloud games", cloudGames: true }
+            key = "app:cloudgames"
+            picture = "images/apps/cloud-gaming.svg"
+        } else {
+            app = allApps.find(one => (one.flatpak || one.debian)
+                    && [one.flatpak, one.debian, one.windowId].some(own => own && own.toLowerCase() === id))
+            key = app ? "app:" + (app.flatpak ? "flatpak:" + app.flatpak : "debian:" + app.windowId) : ""
+        }
+        if (!app)
+            return null
+        return { key: key, name: id === CloudGames.appId ? "Cloud games"
+                                : found.title !== "" ? found.title : app.name,
+                 picture: picture, thumb: null, used: found.used, app: app }
+    }
+
+    // Keeps the card first among those asleep, and no more than can be shown.
+    function putToSleep(card) {
+        if (!card)
+            return
+        asleep = [card].concat(asleep.filter(one => one.key !== card.key)).slice(0, mostShown)
+    }
+
+    // The cards that are asleep and to be shown: not those whose app is open
+    // already, and only as many as there is room for beside the open ones.
+    function sleepingEntries(open) {
+        const awake = sessions.map(session => "own:" + session.group)
+                .concat(OtherWindows.list.map(found => windowCard(found)?.key))
+        return asleep.filter(card => !awake.includes(card.key))
+                     .slice(0, Math.max(0, mostShown - open))
+                     .map(card => ({ kind: "asleep", key: card.key, name: card.name,
+                                     picture: card.picture, used: card.used, current: false,
+                                     thumb: card.thumb ? card.thumb.url : "",
+                                     appName: card.app.name ?? "" }))
+    }
+
+    // An app that was asleep is chosen in the list: it is opened again.
+    function wake(key) {
+        const card = asleep.find(one => one.key === key)
+        if (!card)
+            return
+        asleep = asleep.filter(one => one.key !== key)
+        open(card.app)
+        if (key.startsWith("own:")) {
+            OtherWindows.showAlbatross()
+            window.requestActivate()
+        }
+    }
+
+    // Closes an app, which is then not among those that are open. A document is
+    // written first.
     function closeApp(group) {
         // qmllint disable missing-property
-        if (group === "files" && filesLoader.item)
-            filesLoader.item.flush()
+        if (isDocument(group) && filesLoader.item)
+            filesLoader.item.closeDocument(group)
         // qmllint enable missing-property
         sessions = sessions.filter(session => session.group !== group)
         forgetThumb(group)
@@ -476,25 +740,34 @@ Window {
         shownKey = ""
     }
 
-    // What the list of open apps shows: home, then the apps of Albatross's own
-    // and the windows of other programs, the one used last first.
+    // What the list of open apps shows: home, then the apps of Albatross's own,
+    // the windows of other programs and the apps that are asleep, the one used
+    // last first.
     function openEntries() {
         const outside = OtherWindows.inFront
         const thumbOf = key => thumbs[key] ? thumbs[key].url : ""
+        // A document is known by its own name.
+        // qmllint disable missing-property
+        const nameOf = session => isDocument(session.group) && filesLoader.item
+                ? filesLoader.item.nameOf(session.group) || session.name : session.name
+        // qmllint enable missing-property
         const entries = sessions.map(session => ({
-            kind: "own", key: session.group, name: session.name, used: session.used,
+            kind: "own", key: session.group, name: nameOf(session), used: session.used,
             picture: pictureOf(session),
             thumb: thumbOf(session.group),
             current: !outside && session.group === shownKey
         })).concat(OtherWindows.list.map(found => {
-            const web = found.appId.toLowerCase().startsWith("firefox")
+            const id = found.appId.toLowerCase()
+            const web = id.startsWith("firefox")
+            const games = id === CloudGames.appId
             return {
                 kind: "other", id: found.id, used: found.used, current: found.front, thumb: "",
                 // A page is known by its title, as in a browser's own tabs.
-                name: found.title !== "" ? found.title : web ? "Web" : found.appId,
-                picture: "images/apps/" + (web ? "firefox.png" : "software.svg")
+                name: games ? "Cloud games" : found.title !== "" ? found.title : web ? "Web" : found.appId,
+                picture: "images/apps/" + (games ? "cloud-gaming.svg" : web ? "firefox.png" : "software.svg")
             }
         }))
+        entries.push(...sleepingEntries(entries.length))
         entries.sort((a, b) => b.used - a.used)
         // The home screen is shown by its background.
         entries.unshift({ kind: "home", name: "Home", picture: "images/bird.svg",
@@ -573,14 +846,17 @@ Window {
         switcherFrom = 0
     }
 
-    // Close under an app in the list of open apps: closed as when a fourth is
-    // opened (trim), and the list stays, without it. Closing the one it was opened
-    // from leaves the home screen to go back to.
+    // Close under an app in the list of open apps: closed as when its albatross is
+    // held, and the list stays, without it. Closing the one it was opened
+    // from leaves the home screen to go back to. One that is asleep is only taken
+    // out of the list.
     function closeEntry(entry) {
         const same = found => found.kind === entry.kind
-                && (entry.kind === "own" ? found.key === entry.key : found.id === entry.id)
+                && (entry.kind === "other" ? found.id === entry.id : found.key === entry.key)
         const index = switcher.entries.findIndex(same)
-        if (entry.kind === "own") {
+        if (entry.kind === "asleep") {
+            asleep = asleep.filter(card => card.key !== entry.key)
+        } else if (entry.kind === "own") {
             if (shownKey === entry.key)
                 switcherFocus = stage
             closeApp(entry.key)
@@ -604,6 +880,8 @@ Window {
         backToDeck = false
         if (entry.kind === "other") {
             OtherWindows.activate(entry.id)
+        } else if (entry.kind === "asleep") {
+            wake(entry.key)
         } else if (entry.kind === "home") {
             showHome()
             OtherWindows.showAlbatross()
@@ -632,13 +910,13 @@ Window {
         }
     }
 
-    // WhatsApp connects when Albatross starts, to tell about new messages. If
-    // those are not to be shown, only while Squid is open.
+    // WhatsApp connects when Albatross starts, to tell about new messages. With
+    // its notices off (Settings, Notices), only while Squid is open.
     Binding {
         target: WhatsApp
         property: "wanted"
         value: Prefs.whatsapp && !Prefs.whatsappWeb && WhatsApp.available
-               && (Prefs.showUnread || window.hasView("chat"))
+               && (Notices.allowed("whatsapp") || window.hasView("chat") || WhatsApp.held)
     }
 
     function openFromDeck(item) {
@@ -822,8 +1100,8 @@ Window {
     // Goes home, or first closes an open document.
     function requestHome() {
         // qmllint disable missing-property
-        if (shownKey === "files" && filesLoader.item && filesLoader.item.editing)
-            filesLoader.item.requestLeave(() => {})
+        if (isDocument(shownKey) && filesLoader.item)
+            filesLoader.item.requestLeave(shownKey, () => {})
         else
             goHome()
         // qmllint enable missing-property
@@ -865,12 +1143,15 @@ Window {
             showFullScreen()
     }
 
-    // Quitting saves an open document, and waits if that fails.
+    // Quitting saves the open documents, and waits, showing the first one that
+    // could not be written.
     onClosing: close => {
         // qmllint disable missing-property
-        if (filesLoader.item && !filesLoader.item.flush()) {
+        const failed = filesLoader.item ? filesLoader.item.unwritten() : ""
+        if (failed !== "") {
             close.accepted = false
-            filesLoader.item.requestLeave(() => Qt.quit())
+            shownKey = failed
+            filesLoader.item.requestLeave(failed, () => Qt.quit())
         }
         // qmllint enable missing-property
     }
@@ -1423,7 +1704,7 @@ Window {
 
             anchors.fill: parent
             apps: window.apps
-            openApps: window.openApps
+            openApps: window.listedApps
             playingApps: window.playingApps
             awake: window.homeSeen
             backdrop: wallpaper
@@ -1568,6 +1849,22 @@ Window {
             onClosed: stage.forceActiveFocus()
         }
 
+        // On Deck from the keyboard on the screen, for what is chosen in a field.
+        DeckSheet {
+            id: keyboardDeck
+
+            // The field it came from, which gets the keys back.
+            property Item backTo: null
+
+            objectName: "keyboardDeckSheet"
+            inputName: "keyboardDeckInput"
+            onAccepted: text => {
+                Deck.add({ kind: "note", title: text, source: window.openedApp })
+                backTo?.forceActiveFocus()
+            }
+            onCancelled: backTo?.forceActiveFocus()
+        }
+
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 668
@@ -1666,15 +1963,20 @@ Window {
         id: filesLoader
 
         anchors.fill: parent
-        // Inks and Cells live in Diggy too, which is where their files are kept.
-        active: window.hasView("files")
-        visible: window.shownKey === "files"
+        // The documents of Inks and Cells live in Diggy too, which is where their
+        // files are kept: it is there while Diggy or one of them is open.
+        active: window.hasView("files") || window.sessions.some(session => window.isDocument(session.group))
+        visible: window.shownKey === "files" || window.isDocument(window.shownKey)
         Appearing {}
         source: "FileManager.qml"
         // qmllint disable missing-property
         onLoaded: {
             item.embedded = window.embeddedBrowser
             item.openers = Qt.binding(() => window.openers)
+            item.shownDoc = Qt.binding(() => window.isDocument(window.shownKey) ? window.shownKey : "")
+            item.documentAsked.connect(window.openDocument)
+            item.documentLeft.connect(window.documentLeft)
+            window.syncDocuments()
             item.homeClicked.connect(() => window.leave("files"))
             item.settingsClicked.connect(() => {
                 window.goHome()
@@ -1684,8 +1986,11 @@ Window {
             window.arrive("files")
         }
         onVisibleChanged: {
-            if (visible && item)
+            if (visible && item) {
                 item.forceActiveFocus()
+                if (item.shownDoc !== "")
+                    item.focusDocument()
+            }
         }
         // qmllint enable missing-property
     }
@@ -1809,9 +2114,9 @@ Window {
     Loader {
         id: squidLoader
 
-        // With new messages on the home screen, the chats also run unseen.
-        readonly property bool listening: Prefs.showUnread
-                && Chats.list.some(chat => Prefs[chat.key])
+        // The chats that are on with their notices on (Settings, Notices) also run unseen.
+        readonly property bool listening: Chats.list.some(chat => Prefs[chat.key]
+                                                                 && Notices.allowed(chat.key))
 
         anchors.fill: parent
         anchors.bottomMargin: autoTyping.room
@@ -2004,6 +2309,13 @@ Window {
         property Item closedFor: null
         // Auto was turned off on it while it was shown for this field.
         property Item keptFor: null
+        // A field that did not keep what is chosen when it lost the keys, and
+        // now does while the keyboard is shown for it, so that Copy and ⌫ still
+        // have it when the keyboard is walked with the arrows.
+        property Item held: null
+        // Something is chosen in the field that may be copied: not a password.
+        readonly property bool chosen: field !== null && (field.selectedText ?? "") !== ""
+                                       && (field.echoMode ?? TextInput.Normal) === TextInput.Normal
         readonly property bool autoOn: Prefs.autoKeyboard
         onAutoOnChanged: {
             if (!autoOn)
@@ -2043,9 +2355,33 @@ Window {
             }
             const found = item && !item.ownKeyboard && Typing.kindOf(item) !== "" ? item : null
             if (found !== field) {
+                autoTyping.hold(found)
                 field = found
                 closedFor = null
             }
+        }
+
+        // The field that was written in gets back its own way, and the new one
+        // keeps what is chosen while the keyboard has the keys.
+        function hold(next) {
+            if (held) {
+                held.persistentSelection = false
+                if (!held.activeFocus)
+                    held.deselect()
+                held = null
+            }
+            if (next && next.persistentSelection === false && Prefs.screenKeyboard) {
+                next.persistentSelection = true
+                held = next
+            }
+        }
+
+        // On Deck, with what is chosen as the suggestion, as in Inks.
+        function askForDeck() {
+            if (!chosen)
+                return
+            keyboardDeck.backTo = field
+            keyboardDeck.ask(field.selectedText.replace(/\s+/g, " ").trim().substring(0, 200))
         }
 
         // A press beside the keyboard puts it away. Once the press has done what
@@ -2098,6 +2434,13 @@ Window {
                 onTyped: text => Typing.type(autoTyping.field, text)
                 onErased: Typing.erase(autoTyping.field)
                 onEntered: Typing.enter(autoTyping.field)
+                // Copy, Paste and On Deck, for writing that is not only numbers.
+                tools: kind === "letters"
+                canCopy: autoTyping.chosen
+                canPaste: autoTyping.field?.canPaste ?? false
+                onCopyAsked: Typing.copy(autoTyping.field)
+                onPasteAsked: Typing.paste(autoTyping.field)
+                onDeckAsked: autoTyping.askForDeck()
                 onClosed: {
                     // Walked with the arrows, the writing gets the keys back.
                     const field = autoTyping.field
@@ -2110,6 +2453,13 @@ Window {
         }
     }
     onActiveFocusItemChanged: autoTyping.look()
+
+    // A restricted profile may only use the networks that are saved.
+    Binding {
+        target: Wifi
+        property: "onlySaved"
+        value: account.role === "restricted"
+    }
 
     // Other programs ask for the keyboard through the window manager.
     Binding {

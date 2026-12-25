@@ -403,7 +403,7 @@ FocusScope {
                 width: parent.width - 32
                 visible: client.opened
                 clip: true
-                contentHeight: words.height
+                contentHeight: page.visible ? page.height : words.height
                 boundsBehavior: Flickable.StopAtBounds
                 activeFocusOnTab: true
 
@@ -423,10 +423,24 @@ FocusScope {
 
                     objectName: "mailText"
                     width: parent.width
+                    visible: !page.visible
                     wrapMode: Text.Wrap
                     text: box.message.text ?? ""
-                    // Never as a page: nothing may be fetched to show a mail.
                     textFormat: Text.PlainText
+                    color: Theme.text
+                    font.pixelSize: 17
+                }
+                // A mail with formatting. The page has been made safe in MailBox: only
+                // the pictures that come in the mail are left, so nothing is fetched.
+                Text {
+                    id: page
+
+                    objectName: "mailPage"
+                    width: parent.width
+                    visible: (box.message.page ?? "") !== ""
+                    wrapMode: Text.Wrap
+                    text: visible ? box.fitted(box.message.page, width) : ""
+                    textFormat: Text.RichText
                     color: Theme.text
                     font.pixelSize: 17
                 }
@@ -522,13 +536,15 @@ FocusScope {
         }
 
         // Opens the form. A mail that was begun and not sent is still there,
-        // unless this one answers another.
+        // unless this one answers another. With the signature for new mail it
+        // is put in at once, at the end, or in an answer above what is answered.
         function write(to, subject, text, answered) {
             if (to !== "" || (toField.text === "" && textArea.text === "" && files.length === 0)) {
                 forgetFiles()
                 toField.text = to
                 subjectField.text = subject
-                textArea.text = text
+                textArea.text = Prefs.signatureNew && signature !== ""
+                        ? "\n\n" + signature + text : text
                 inReplyTo = answered
             }
             visible = true
@@ -858,8 +874,7 @@ FocusScope {
         Text {
             width: parent.width
             wrapMode: Text.Wrap
-            text: "A signature is what you end your mail with, such as your name and phone number. "
-                  + "You write it in Settings. Your mail stays here."
+            text: "Write your sign-off in Settings. This email stays here."
             color: Theme.text
             font.pixelSize: 17
         }

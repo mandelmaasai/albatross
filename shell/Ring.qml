@@ -788,6 +788,26 @@ Item {
                          && ring.among(ring.openApps, small.modelData.app)
                 size: 76
             }
+            // And the circle of one being started, as Steam under Apps, which
+            // takes a while.
+            Loader {
+                id: smallJob
+
+                readonly property var job: small.modelData.app !== undefined
+                                           ? Jobs.doingWith(small.modelData.app) : null
+
+                anchors.centerIn: parent
+                width: 76
+                height: 76
+                active: job !== null
+
+                sourceComponent: ProgressCircle {
+                    objectName: "progress-" + small.modelData.name
+                    percent: smallJob.job?.percent ?? -1
+                    failed: smallJob.job?.kind === "failed"
+                    moving: ring.awake && ring.visible
+                }
+            }
 
             Text {
                 anchors.centerIn: parent

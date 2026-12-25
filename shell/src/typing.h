@@ -14,6 +14,12 @@
 // for writing, and what kind (waylandtyping.cpp). Albatross is then their input
 // method, which the keyboard on the screen writes through. Only on Linux, and only
 // while "outside" is on; elsewhere the tests tell with setOutsideKind().
+//
+// It also keeps what another program copied, when Albatross sees it: in Wayland
+// it is lost when that program closes, and Albatross closes programs by itself
+// (the three apps that stay open). Then Albatross offers it instead. Only text,
+// formatted text and pictures, only in memory, and never what a password manager
+// marks as secret; it is forgotten when Albatross ends, at sign-out.
 class Typing : public QObject
 {
     Q_OBJECT
@@ -34,6 +40,10 @@ public:
     Q_INVOKABLE void type(QObject *item, const QString &text);
     Q_INVOKABLE void erase(QObject *item);
     Q_INVOKABLE void enter(QObject *item);
+    // Copies what is chosen in a field, or puts what was copied where the writing
+    // is, as Ctrl+C and Ctrl+V do.
+    Q_INVOKABLE void copy(QObject *item);
+    Q_INVOKABLE void paste(QObject *item);
     // Tells, with pressed(), where a window is pressed or touched, before what
     // is there gets it: a press beside the keyboard puts it away.
     Q_INVOKABLE void watch(QObject *window);
@@ -62,7 +72,17 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
-    void send(QObject *item, int key, const QString &text);
+    void send(QObject *item, int key, const QString &text,
+              Qt::KeyboardModifiers modifiers = Qt::NoModifier);
+    // When what is copied changes.
+    void keep();
+    void forget();
+
+    // What another program copied, for when it closes.
+    bool m_kept = false;
+    QString m_keptText;
+    QString m_keptHtml;
+    QByteArray m_keptPicture;
 
     bool m_outside = false;
     QString m_outsideKind;

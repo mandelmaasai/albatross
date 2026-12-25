@@ -113,6 +113,15 @@ FocusScope {
             bluetoothToggle.forceActiveFocus()
     }
 
+    // Back on a chat's switch in Settings, Squid, after a window about it.
+    function focusChat(key) {
+        const toggle = chatToggles.itemAt(Chats.list.findIndex(chat => chat.key === key))
+        if (toggle)
+            toggle.forceActiveFocus()
+        else
+            topicList.forceActiveFocus()
+    }
+
     // Moves the keyboard to the first choice on the page, if there is one.
     function enterPage() {
         const next = topicList.nextItemInFocusChain(true)
@@ -136,7 +145,8 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.page
+        // Security Center stands apart from the other topics.
+        color: settings.topic === "Security Center" ? Theme.security : Theme.page
 
         MouseArea {
             anchors.fill: parent
@@ -226,9 +236,12 @@ FocusScope {
 
                     objectName: "topic-" + modelData
                     width: topicList.width
-                    height: 48
+                    // Lower when all the topics would not fit, as on a small screen.
+                    height: Math.max(36, Math.min(48, (sidebar.height - 12) / settings.topics.length
+                                                      - topicList.spacing))
                     radius: 8
-                    color: current ? Theme.accentSoft : "transparent"
+                    color: current ? Theme.accentSoft
+                         : modelData === "Security Center" ? Theme.security : "transparent"
                     border.color: Theme.focus
                     border.width: current && topicList.activeFocus ? 3 : 0
 
@@ -359,6 +372,17 @@ FocusScope {
                     }
                 }
                 event.accepted = true
+            }
+
+            SecurityCenter {
+                width: parent.width
+                visible: settings.topic === "Security Center"
+                profiles: account
+                onProfileRequested: profile => profileSheet.begin(profile)
+                onUpdatesRequested: {
+                    settings.topic = "About"
+                    settings.showBlock("Updates")
+                }
             }
 
             ProfileSettings {
@@ -1318,8 +1342,7 @@ FocusScope {
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "What you end your email with. Press Signature when you write an "
-                              + "email, and it is put there."
+                        text: "Your sign-off, ready to add to any email."
                         color: Theme.label
                         font.pixelSize: 17
                     }
@@ -1336,7 +1359,7 @@ FocusScope {
                             anchors.margins: 12
                             visible: signature.text === ""
                             wrapMode: Text.Wrap
-                            text: "Your name and phone number, for example"
+                            text: "Name, phone number…"
                             color: Theme.muted
                             font.pixelSize: 17
                         }
@@ -1370,13 +1393,30 @@ FocusScope {
                                 if (event.accepted)
                                     mailButton()
                             }
+                            // Down from the last line goes on to the box below.
+                            Keys.onDownPressed: event => {
+                                event.accepted = cursorRectangle.y + cursorRectangle.height
+                                                 >= contentHeight - 4
+                                if (event.accepted)
+                                    signatureNew.forceActiveFocus()
+                            }
                         }
                     }
                     Text {
                         width: parent.width
-                        text: "It is saved as you write."
+                        text: "Saved automatically."
                         color: Theme.muted
                         font.pixelSize: 15
+                    }
+                    CheckBox {
+                        id: signatureNew
+
+                        objectName: "signatureNew"
+                        width: parent.width
+                        text: "Add to new emails"
+                        about: "Replies too. Signature takes it away again."
+                        checked: Prefs.signatureNew
+                        onToggled: Prefs.signatureNew = !Prefs.signatureNew
                     }
                 }
             }
@@ -1386,38 +1426,14 @@ FocusScope {
                 spacing: 16
                 visible: settings.topic === "Squid"
 
-                // What Squid is: its picture over the aurora, and one line.
+                // What Squid is: the chats' bubbles meeting in the squid, and one line.
                 SettingsBlock {
                     objectName: "squidBlock"
                     width: parent.width
-                    title: "Albatross Squid"
-                    icon: "images/apps/squid.png"
 
-                    Item {
+                    SquidBanner {
+                        objectName: "squidBanner"
                         width: parent.width
-                        height: Math.round(width * 0.32)
-                        clip: true
-
-                        Image {
-                            anchors.fill: parent
-                            source: "images/background-aurora.jpg"
-                            sourceSize.width: 900
-                            fillMode: Image.PreserveAspectCrop
-                            asynchronous: true
-                        }
-                        Rectangle {
-                            anchors.fill: parent
-                            color: "#4d000000"
-                        }
-                        Image {
-                            objectName: "squidPicture"
-                            anchors.centerIn: parent
-                            width: Math.round(parent.height * 0.78)
-                            height: width
-                            source: "images/apps/squid.png"
-                            sourceSize: Qt.size(256, 256)
-                            smooth: true
-                        }
                     }
                     Text {
                         objectName: "squidAbout"
@@ -1433,60 +1449,66 @@ FocusScope {
                     title: "Chats"
                     icon: "images/settings/chats.svg"
 
-                    Repeater {
-                        model: Chats.list
-
-                        delegate: Toggle {
-                            required property var modelData
-
-                            objectName: "toggle-" + modelData.key
-                            width: parent.width
-                            text: modelData.name
-                            icon: modelData.icon
-                            checked: Prefs[modelData.key]
-                            onToggled: Prefs[modelData.key] = !Prefs[modelData.key]
-                        }
-                    }
-                    Toggle {
-                        objectName: "toggle-notices"
+                    // Two columns, so that the chats are seen together.
+                    Grid {
                         width: parent.width
-                        text: "Show new messages on the home screen"
-                        checked: Prefs.showUnread
-                        onToggled: Prefs.showUnread = !Prefs.showUnread
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Each chat belongs to a company that can collect data when you use it. "
-                              + "WhatsApp and Messenger belong to Meta. "
-                              + (Prefs.showUnread
-                                 ? "The chats that are on connect as soon as Albatross starts, and stay "
-                                   + "connected to count new messages. This uses more memory."
-                                 : "A chat is not contacted until Squid is opened.")
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                    // WhatsApp linked in Albatross's own view is unlinked here.
-                    Row {
-                        objectName: "whatsappLinked"
-                        // Known only while it runs, which it does once Squid has been opened.
-                        visible: WhatsApp.available
-                                 && ["connecting", "connected", "offline"].includes(WhatsApp.state)
-                        spacing: 12
+                        columns: 2
+                        spacing: 10
 
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "WhatsApp is linked to this computer."
-                            color: Theme.text
-                            font.pixelSize: 16
-                        }
-                        LinkButton {
-                            id: unlinkWhatsApp
+                        Repeater {
+                            id: chatToggles
 
-                            objectName: "unlinkChat"
-                            danger: true
-                            text: "Unlink"
-                            onClicked: unlinkSheet.ask()
+                            model: Chats.list
+
+                            // On opens a window that leads through turning it on; off for a
+                            // linked WhatsApp asks first, as it unlinks the computer. Left and
+                            // Right go along a row, Up and Down between the rows and out.
+                            delegate: Toggle {
+                                required property var modelData
+                                required property int index
+
+                                function go(to) {
+                                    if (to >= 0 && to < chatToggles.count) {
+                                        chatToggles.itemAt(to).forceActiveFocus()
+                                    } else {
+                                        const edge = chatToggles.itemAt(to < 0 ? 0 : chatToggles.count - 1)
+                                        // Only to a choice on the page.
+                                        const next = edge.nextItemInFocusChain(to >= 0)
+                                        for (let item = next; item; item = item.parent) {
+                                            if (item === pages) {
+                                                next.forceActiveFocus()
+                                                break
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Keys.onLeftPressed: event => {
+                                    // From the left column, out to the topics.
+                                    event.accepted = index % 2 === 1
+                                    if (event.accepted)
+                                        go(index - 1)
+                                }
+                                Keys.onRightPressed: go(index + 1)
+                                Keys.onUpPressed: go(index - 2)
+                                Keys.onDownPressed: go(index + 2)
+
+                                objectName: "toggle-" + modelData.key
+                                width: (parent.width - 10) / 2
+                                text: modelData.name
+                                icon: modelData.icon
+                                checked: Prefs[modelData.key]
+                                onToggled: {
+                                    const key = modelData.key
+                                    if (!Prefs[key])
+                                        chatSheet.begin(key)
+                                    else if (key === "whatsapp" && WhatsApp.available && !Prefs.whatsappWeb
+                                             && WhatsApp.state !== "unlinked")
+                                        unlinkSheet.ask()
+                                    else
+                                        Prefs[key] = false
+                                }
+                            }
                         }
                     }
                 }
@@ -1751,6 +1773,17 @@ FocusScope {
                                 }
                             }
                         }
+                    }
+                    // What a chat's notices cost.
+                    Text {
+                        objectName: "chatNoticesNote"
+                        width: parent.width
+                        visible: Chats.list.some(chat => Prefs[chat.key])
+                        wrapMode: Text.Wrap
+                        text: "A chat with notices on stays connected to count new messages, which "
+                              + "uses more memory. With them off, it connects when Squid is opened."
+                        color: Theme.muted
+                        font.pixelSize: 15
                     }
                 }
             }
@@ -2041,123 +2074,30 @@ FocusScope {
                 spacing: 16
                 visible: settings.topic === "Apps"
 
+                // The stores as four boxes; each opens a window about it (StoreSheet).
                 SettingsBlock {
+                    objectName: "storesBlock"
                     width: parent.width
-                    title: "Flathub"
-                    icon: "images/settings/flathub.svg"
+                    title: "App stores"
+                    icon: "images/apps/apps.png"
 
-                    Toggle {
-                        objectName: "toggle-flathub"
+                    StoreBoxes {
+                        id: storeBoxes
+
+                        objectName: "storeBoxes"
                         width: parent.width
-                        text: "Get apps from Flathub"
-                        checked: Prefs.flathub
-                        onToggled: Prefs.flathub = !Prefs.flathub
+                        page: pages
+                        onChosen: store => storeSheet.begin(store)
                     }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Turning on Flathub adds it under Apps on the home screen. The apps there are made "
-                              + "by others, and only reach your files in Files and folders. Flathub sees your network "
-                              + "address and what you fetch. Nothing is contacted until you search or "
-                              + "install. Apps you have installed stay when it is turned off."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                }
-                SettingsBlock {
-                    width: parent.width
-                    title: "Debian packages"
-                    icon: "images/settings/debian.svg"
-
-                    Toggle {
-                        objectName: "toggle-debian"
-                        width: parent.width
-                        text: "Get apps from Debian"
-                        checked: Prefs.debian
-                        onToggled: Prefs.debian = !Prefs.debian
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "The apps in Debian's own archive. They are checked and signed by Debian, "
-                              + "use the libraries the computer has already, and need less room than "
-                              + "Flathub's. But they are not shut in: an app from here can reach every "
-                              + "file of the profile that runs it, and it is installed for everybody on "
-                              + "the computer. Installing or removing them needs your password. "
-                              + "They are older than Flathub's, since Debian keeps its versions. "
-                              + "Debian's package servers see your network address and what you fetch. "
-                              + "Nothing is contacted until you install or update the lists."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                }
-                // Steam is one app from Flathub, with a switch of its own. It is
-                // on when Steam is on the computer.
-                SettingsBlock {
-                    id: steamBlock
-
-                    readonly property string app: "com.valvesoftware.Steam"
-                    readonly property bool installed: Flathub.installed.some(found => found.id === app)
-                    readonly property bool busy: Flathub.working === app
-                    // Added or removed from here, so that what went wrong is told.
-                    property bool asked: false
-
-                    width: parent.width
-                    visible: Flathub.steamRuns
-                    title: "Steam"
-
-                    // Above the switch, so that it is seen when the switch is in view.
+                    // What went wrong when Steam was installed or removed from here.
                     Text {
                         objectName: "steamNote"
                         width: parent.width
+                        visible: storeSheet.steamTried && Flathub.problem !== "" && Flathub.working === ""
                         wrapMode: Text.Wrap
-                        text: steamBlock.busy
-                              ? (steamBlock.installed ? "Removing…"
-                                 : "Downloading… "
-                                   + (Flathub.percent >= 0 ? Flathub.percent + "%. " : "")
-                                   + "This takes a while. You can go on using the computer.")
-                              : Flathub.working !== "" ? "Wait until the other app is ready."
-                              : steamBlock.asked && Flathub.problem !== ""
-                                ? "That did not work. Check that you are online and that there is "
-                                  + "room on the computer."
-                              : steamBlock.installed ? "Steam is under Apps on the home screen."
-                              : "A shop for games. Nothing is downloaded until you say OK."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                    Toggle {
-                        id: steamToggle
-
-                        objectName: "toggle-steam"
-                        width: parent.width
-                        text: "Get games from Steam"
-                        // Already as it is going to be while the work is done.
-                        checked: steamBlock.installed !== steamBlock.busy
-                        onToggled: {
-                            if (Flathub.working === "")
-                                steamSheet.begin(steamBlock.installed)
-                        }
-                    }
-                }
-                // Not built yet: on, it is under Apps on the home screen and only says so.
-                SettingsBlock {
-                    width: parent.width
-                    title: "Cloud games"
-                    icon: "images/apps/cloud-gaming.svg"
-
-                    Toggle {
-                        objectName: "toggle-xcloud"
-                        width: parent.width
-                        text: "Play Xbox games over the internet"
-                        checked: Prefs.xcloud
-                        onToggled: Prefs.xcloud = !Prefs.xcloud
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Not ready yet. Turned on, Cloud games is shown under Apps on the "
-                              + "home screen, but does nothing."
-                        color: Theme.muted
+                        text: "Steam could not be installed or removed. Check that you are online "
+                              + "and that there is room on the computer."
+                        color: Theme.danger
                         font.pixelSize: 15
                     }
                 }
@@ -2166,7 +2106,8 @@ FocusScope {
                     objectName: "installedBlock"
                     width: parent.width
                     title: "Installed apps"
-                    icon: "images/apps/software.svg"
+                    // Granite, without a picture; the apps keep their white boxes.
+                    color: Theme.granite
 
                     InstalledApps {
                         objectName: "installedApps"
@@ -2408,7 +2349,7 @@ FocusScope {
             }
         }
     }
-    // Unlinking WhatsApp removes what is kept of it on this computer.
+    // Turning WhatsApp off unlinks it, which removes what is kept of it on this computer.
     Sheet {
         id: unlinkSheet
 
@@ -2421,17 +2362,18 @@ FocusScope {
 
         function close() {
             visible = false
-            unlinkWhatsApp.forceActiveFocus()
+            settings.focusChat("whatsapp")
         }
 
-        title: "Unlink WhatsApp?"
+        title: "Turn off WhatsApp?"
         panelHeight: 200
         onDismissed: close()
 
         Text {
             width: parent.width
             wrapMode: Text.Wrap
-            text: "The messages kept on this computer are removed. They stay on your phone."
+            text: "This computer is unlinked, and the messages kept on it are removed. They stay on "
+                  + "your phone."
             color: Theme.text
             font.pixelSize: 16
         }
@@ -2454,31 +2396,41 @@ FocusScope {
 
                 objectName: "confirmUnlink"
                 danger: true
-                text: "Unlink"
+                text: "Turn off"
                 KeyNavigation.tab: keepChat
                 Keys.onLeftPressed: keepChat.forceActiveFocus()
                 onClicked: {
                     WhatsApp.unlink()
-                    unlinkSheet.visible = false
-                    // The link goes away with what it unlinked.
-                    topicList.forceActiveFocus()
+                    Prefs.whatsapp = false
+                    unlinkSheet.close()
                 }
             }
         }
     }
+    // Leads through turning a chat on.
+    ChatSheet {
+        id: chatSheet
+
+        onClosed: settings.focusChat(key)
+    }
 
     // Over the whole of Settings, which the page cannot be.
-    SteamSheet {
-        id: steamSheet
+    StoreSheet {
+        id: storeSheet
 
-        onAccepted: removing => {
-            steamBlock.asked = true
+        readonly property string steamApp: "com.valvesoftware.Steam"
+        // Steam was installed or removed from here, so that what went wrong is told.
+        property bool steamTried: false
+
+        onSteamAsked: removing => {
+            storeSheet.steamTried = true
             if (removing)
-                Flathub.remove(steamBlock.app)
+                Flathub.remove(steamApp)
             else
-                Flathub.install(steamBlock.app)
+                Flathub.install(steamApp)
         }
-        onClosed: steamToggle.forceActiveFocus()
+        onCloudGamesOff: window.signOutOfCloudGames()
+        onClosed: storeBoxes.focusStore(store)
     }
     PasswordSheet {
         id: passwordSheet

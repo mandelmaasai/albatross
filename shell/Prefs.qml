@@ -38,6 +38,8 @@ Settings {
     property int mailMade: 0
     // What mail can be ended with, the same for all the accounts.
     property string signature: ""
+    // It is put in every new mail and answer by itself.
+    property bool signatureNew: false
     // From when there was one account for each service. Mails takes them over.
     property bool gmail: false
     property bool outlook: false
@@ -56,8 +58,8 @@ Settings {
     property bool flathub: false
     // Apps from Debian's own archive, also off until the user turns it on.
     property bool debian: false
-    // Cloud games (Xbox games over the internet) under Apps on the home screen. It
-    // does nothing yet.
+    // Cloud games (Xbox games over the internet) under Apps on the home screen
+    // (src/cloudgames.h).
     property bool xcloud: false
     // Groups of apps on the home screen, as [{name, glyph, tint, members: [names]}].
     property string groups: "[]"
@@ -74,9 +76,6 @@ Settings {
     property bool onedriveWeb: false
     property bool googledriveWeb: false
     property bool dropboxWeb: false
-    // Keeps the chats running to show new messages on the home screen. That
-    // costs memory, so it can be turned off.
-    property bool showUnread: true
     // What may not show a notice in the corner, by the key of an email account or a
     // chat service, or "flathub" and "debian" for apps that are ready, as ["mail1"].
     property string quietNotices: "[]"

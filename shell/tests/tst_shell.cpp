@@ -33,9 +33,11 @@
 #include "terminal.h"
 #include "typing.h"
 
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
@@ -1508,8 +1510,18 @@ private slots:
         clickApp("app-Settings");
         clickItem("topic-Apps");
         screenshot("settings-app-stores");
-        clickItem("toggle-flathub");
+        clickItem("store-flathub");
+        QTRY_VERIFY(visible("storeSheet"));
+        QTest::qWait(250);
+        screenshot("store-flathub");
+        QCOMPARE(text("storeMain"), "Set up");
+        QVERIFY(text("storeExplanation").contains("No account needed."));
+        QCOMPARE(text("storeCollector"), "Flathub collects the following:");
+        clickItem("storeMain");
+        QTRY_VERIFY(!visible("storeSheet"));
         QVERIFY(settingsContain("flathub=true"));
+        QCOMPARE(text("storeState-flathub"), "On");
+        QCOMPARE(focused(), "store-flathub");
         closeWithEscape();
         QTRY_VERIFY(find("app-Apps"));
         QTest::qWait(300);
@@ -1596,7 +1608,11 @@ private slots:
         // Turned off, the icon is gone.
         clickApp("app-Settings");
         clickItem("topic-Apps");
-        clickItem("toggle-flathub");
+        clickItem("store-flathub");
+        QTRY_COMPARE(text("storeMain"), "Turn off");
+        QTest::qWait(250);
+        clickItem("storeMain");
+        QTRY_VERIFY(!visible("storeSheet"));
         closeWithEscape();
         QTRY_VERIFY(!find("app-Apps"));
         QVERIFY(settingsContain("flathub=false"));
@@ -1604,22 +1620,61 @@ private slots:
     }
 
     // Cloud games is a switch under Settings, Apps. On, it is under Apps on the home
-    // screen, and only says that it is not ready yet. Microsoft's name is only in
-    // what it does, and About says that it is theirs.
-    void cloudGamesAreUnderAppsButNotReady()
+    // screen, and opens Microsoft's page in a Firefox of its own: a profile of its
+    // own, and a window name of its own, by which it is told from the browser.
+    // Microsoft's name is only in what it does, and About says that it is theirs.
+    void cloudGamesOpenInAFirefoxOfItsOwn()
     {
         QObject *prefs = singleton("Prefs");
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        const QString home = QDir::homePath();
+        const QString profile = home + "/.local/share/albatross/cloud-games";
+        QDir(profile).removeRecursively();
+        // A stand-in for Firefox, which writes down what it was asked.
+        const QString here = m_home.path() + "/cloud";
+        QVERIFY(QDir().mkpath(here));
+        QFile browser(here + "/browser");
+        QVERIFY(browser.open(QIODevice::WriteOnly));
+        browser.write("#!/bin/sh\necho \"$@\" >> \"$(dirname \"$0\")/browser.log\"\n");
+        browser.close();
+        browser.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("ALBATROSS_BROWSER", browser.fileName().toLocal8Bit());
+        const auto asked = [&here] {
+            QFile file(here + "/browser.log");
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        // The ordinary browser has fetched the video codec already.
+        const QString ordinary = home + "/.mozilla/firefox/abc.default-esr";
+        QVERIFY(QDir().mkpath(ordinary + "/gmp-gmpopenh264/2.3.2"));
+        const auto put = [](const QString &path, const QByteArray &content) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+        };
+        QVERIFY(put(ordinary + "/gmp-gmpopenh264/2.3.2/libgmpopenh264.so", "codec"));
+        QVERIFY(put(ordinary + "/prefs.js",
+                    "user_pref(\"browser.startup.page\", 3);\n"
+                    "user_pref(\"media.gmp-gmpopenh264.version\", \"2.3.2\");\n"
+                    "user_pref(\"media.gmp-gmpopenh264.abi\", \"x86_64-gcc3\");\n"));
+
         QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
         QTest::qWait(300);
         dismissNotices();
         QVERIFY(!find("app-Apps"));
         clickApp("app-Settings");
         clickItem("topic-Apps");
-        QVERIFY(QMetaObject::invokeMethod(find("toggle-xcloud"), "forceActiveFocus"));
-        press(Qt::Key_Return);
+        clickItem("store-xcloud");
+        QTRY_VERIFY(visible("storeSheet"));
+        QTest::qWait(250);
+        screenshot("store-xcloud");
+        QVERIFY(text("storeExplanation").startsWith("A shortcut to Xbox Cloud Gaming."));
+        QVERIFY(text("storeExplanation").contains("not affiliated with, endorsed by, or sponsored by"));
+        QCOMPARE(text("storeCollector"), "Microsoft collects the following:");
+        QVERIFY(visible("storePrivacy"));
+        QCOMPARE(text("storeMain"), "Set up");
+        clickItem("storeMain");
+        QTRY_VERIFY(!visible("storeSheet"));
         QVERIFY(prefs->property("xcloud").toBool());
         QVERIFY(text("trademarks").contains("not made by or connected with Microsoft"));
-        press(Qt::Key_Left);
         closeWithEscape();
         QTRY_VERIFY(find("app-Apps"));
         clickApp("app-Apps");
@@ -1627,10 +1682,105 @@ private slots:
         QTest::qWait(300);
         screenshot("home-apps-xcloud");
         clickApp("member-Cloud games");
-        QTRY_COMPARE(singleton("Notices")->property("shown").toMap().value("text").toString(),
-                     "This is not ready yet. It comes in a later version.");
+        QTRY_VERIFY(asked().contains("xbox.com"));
+        QCOMPARE(asked(), "--name albatross-cloud-games --profile " + profile
+                                  + " https://www.xbox.com/play\n");
         QCOMPARE(opened(), "");
+        // Its profile is made ready: the bars hidden, Microsoft's page at each start,
+        // and the codec of the ordinary browser, with the lines that tell which it is.
+        QFile chrome(profile + "/chrome/userChrome.css");
+        QVERIFY(chrome.open(QIODevice::ReadOnly));
+        QVERIFY(chrome.readAll().contains("#navigator-toolbox"));
+        QFile user(profile + "/user.js");
+        QVERIFY(user.open(QIODevice::ReadOnly));
+        const QByteArray written = user.readAll();
+        QVERIFY(written.contains("\"browser.startup.page\", 1"));
+        // Microsoft's question about cookies is answered with Reject all, by a rule
+        // that Firefox reads as JSON.
+        QVERIFY(written.contains("\"cookiebanners.service.mode\", 1"));
+        const QByteArray start = "\"cookiebanners.listService.testRules\", \"";
+        const qsizetype from = written.indexOf(start) + start.size();
+        QVERIFY(from > start.size());
+        QByteArray rules = written.mid(from, written.indexOf("\");", from) - from);
+        rules.replace("\\\"", "\"");
+        QJsonParseError problem;
+        const QJsonArray parsed = QJsonDocument::fromJson(rules, &problem).array();
+        QCOMPARE(problem.error, QJsonParseError::NoError);
+        const QJsonObject rule = parsed.first().toObject();
+        QCOMPARE(rule.value("domains").toArray().first().toString(), "xbox.com");
+        QCOMPARE(rule.value("click").toObject().value("optOut").toString(),
+                 "#wcpConsentBannerCtrl button + button");
+        QFile codec(profile + "/gmp-gmpopenh264/2.3.2/libgmpopenh264.so");
+        QVERIFY(codec.open(QIODevice::ReadOnly));
+        QCOMPARE(codec.readAll(), QByteArray("codec"));
+        QFile copied(profile + "/prefs.js");
+        QVERIFY(copied.open(QIODevice::ReadOnly));
+        QCOMPARE(copied.readAll(), QByteArray("user_pref(\"media.gmp-gmpopenh264.version\", \"2.3.2\");\n"
+                                              "user_pref(\"media.gmp-gmpopenh264.abi\", \"x86_64-gcc3\");\n"));
+        // Ready at once: nothing to wait for.
+        QVERIFY(!singleton("Notices")->property("shown").toMap().value("text").toString()
+                         .contains("Getting ready"));
+
+        // Its window is Cloud games, not the browser, in the list of open apps too.
+        QSignalSpy closing(others, &OtherWindows::closeAsked);
+        QSignalSpy bringing(others, &OtherWindows::activateAsked);
+        others->update(1, "albatross", "Albatross", false);
+        others->update(7, "albatross-cloud-games", "Xbox Cloud Gaming (Beta) on Xbox.com", true);
+        QVariant called;
+        QVERIFY(QMetaObject::invokeMethod(m_window, "appCalled", Q_RETURN_ARG(QVariant, called),
+                                          Q_ARG(QVariant, QString("albatross-cloud-games"))));
+        QCOMPARE(called.toString(), "Cloud games");
+        QVariant entries;
+        QVERIFY(QMetaObject::invokeMethod(m_window, "openEntries", Q_RETURN_ARG(QVariant, entries)));
+        const QVariantMap games = entries.toList().value(1).toMap();
+        QCOMPARE(games.value("name").toString(), "Cloud games");
+        QCOMPARE(games.value("picture").toString(), "images/apps/cloud-gaming.svg");
+        // The browser is not it: Web does not bring it forward.
+        QVERIFY(!others->activateBrowser());
+        QCOMPARE(bringing.count(), 0);
+        // Pressed again, it is brought forward, and not started again.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "openCloudGames"));
+        QCOMPARE(bringing.count(), 1);
+        QCOMPARE(bringing.at(0).at(0).toULongLong(), 7ULL);
+        QCOMPARE(asked().count("--profile"), 1);
+
+        // Turn off in Settings also signs out: it is closed, and then its profile is gone.
+        others->update(1, "albatross", "Albatross", true);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
         dismissNotices();
+        clickApp("app-Settings");
+        clickItem("topic-Apps");
+        clickItem("store-xcloud");
+        QTRY_COMPARE(text("storeMain"), "Turn off");
+        QVERIFY(!find("storeSignOut"));
+        QTest::qWait(250);
+        clickItem("storeMain");
+        QTRY_VERIFY(!visible("storeSheet"));
+        QVERIFY(!prefs->property("xcloud").toBool());
+        QTRY_COMPARE(closing.count(), 1);
+        QCOMPARE(closing.at(0).at(0).toULongLong(), 7ULL);
+        QVERIFY(QFileInfo::exists(profile));
+        others->remove(7);
+        QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(profile), 6000);
+        QVERIFY(!singleton("CloudGames")->property("signedIn").toBool());
+        QCOMPARE(text("storeState-xcloud"), "Set up");
+        closeWithEscape();
+
+        // Without the codec anywhere, it says to wait the first time.
+        QDir(ordinary).removeRecursively();
+        QFile::remove(here + "/browser.log");
+        dismissNotices();
+        QVERIFY(QMetaObject::invokeMethod(m_window, "openCloudGames"));
+        QTRY_VERIFY(asked().contains("xbox.com"));
+        QTRY_VERIFY(singleton("Notices")->property("shown").toMap().value("text").toString()
+                            .startsWith("Getting ready to play."));
+        QVERIFY(!QFileInfo::exists(profile + "/gmp-gmpopenh264"));
+
+        dismissNotices();
+        QVERIFY(QMetaObject::invokeMethod(singleton("CloudGames"), "forget"));
+        QVERIFY(!QFileInfo::exists(profile));
+        qputenv("ALBATROSS_BROWSER", "none");
         prefs->setProperty("xcloud", false);
         QTRY_VERIFY(!find("app-Apps"));
     }
@@ -1666,38 +1816,65 @@ private slots:
             clickItem("topic-Apps");
         };
 
-        // Steam is only made for x86, and is not offered on another processor.
+        // Steam is only made for x86: on another processor its box is grey, and
+        // pressing it does nothing.
         qputenv("ALBATROSS_ARCH", "arm64");
         toSteam();
-        QVERIFY(find("toggle-flathub"));
-        QVERIFY(!qobject_cast<QQuickItem *>(find("toggle-steam"))->isVisible());
+        QVERIFY(find("store-flathub"));
+        QTRY_COMPARE(text("storeState-steam"), "Not on this computer");
+        clickItem("store-steam");
+        QTest::qWait(250);
+        QVERIFY(!visible("storeSheet"));
 
         qputenv("ALBATROSS_ARCH", "x86_64");
         toSteam();
-        auto *steam = qobject_cast<QQuickItem *>(find("toggle-steam"));
-        QVERIFY(steam && steam->isVisible());
-        steam->forceActiveFocus();
-        QTest::qWait(200);
+        QTRY_COMPARE(text("storeState-steam"), "Set up");
+        // The boxes go two and two with the arrows.
+        QVERIFY(QMetaObject::invokeMethod(find("store-flathub"), "forceActiveFocus"));
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "store-steam");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "store-xcloud");
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "store-steam");
 
-        // It asks first, and nothing is contacted before the answer.
-        press(Qt::Key_Space);
-        QCOMPARE(focused(), "cancelSteam");
-        screenshot("steam-add");
+        // First what Steam is, then how much room it needs, and nothing is
+        // contacted before Install.
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("storeSheet"));
+        QCOMPARE(focused(), "storeCancel");
+        QVERIFY(text("storeExplanation").startsWith("A shop for games from Valve."));
+        QCOMPARE(text("storeCollector"), "Valve collects the following:");
+        QCOMPARE(text("storeMain"), "Next");
+        screenshot("steam-about");
         press(Qt::Key_Escape);
-        QCOMPARE(focused(), "toggle-steam");
-        press(Qt::Key_Space);
-        press(Qt::Key_Return); // Cancel
-        QCOMPARE(focused(), "toggle-steam");
+        QTRY_COMPARE(focused(), "store-steam");
+        press(Qt::Key_Return);
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "storeMain");
+        press(Qt::Key_Return);
+        QCOMPARE(text("storeMain"), "Install");
+        QVERIFY(text("storeExplanation").contains("about 3 GB on the computer"));
+        QVERIFY(!visible("storePrivacy"));
+        QCOMPARE(focused(), "storeCancel");
+        screenshot("steam-install");
+        // Back to what it is, and out.
+        press(Qt::Key_Escape);
+        QCOMPARE(text("storeMain"), "Next");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("storeSheet"));
         QVERIFY(!asked().contains("remote-add"));
         QVERIFY(!asked().contains("install"));
 
-        press(Qt::Key_Space);
-        press(Qt::Key_Right);
-        QCOMPARE(focused(), "confirmSteam");
         press(Qt::Key_Return);
-        QCOMPARE(focused(), "toggle-steam");
-        QTRY_COMPARE(text("steamNote"), "Steam is under Apps on the home screen.");
-        QVERIFY(steam->property("checked").toBool());
+        press(Qt::Key_Right);
+        press(Qt::Key_Return); // Next
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "storeMain");
+        press(Qt::Key_Return); // Install
+        QTRY_VERIFY(!visible("storeSheet"));
+        QCOMPARE(focused(), "store-steam");
+        QTRY_COMPARE(text("storeState-steam"), "Installed");
         QVERIFY(asked().contains("install --user --noninteractive flathub com.valvesoftware.Steam"));
         screenshot("steam-added");
 
@@ -1712,18 +1889,42 @@ private slots:
         QTest::qWait(300);
         screenshot("home-apps-steam");
 
+        // Started, it takes a while: its small icon and Apps go round, and the bird
+        // says so, until its window is there.
+        clickApp("member-Steam");
+        QTRY_VERIFY(asked().contains("run --user com.valvesoftware.Steam"));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        QTRY_VERIFY(find("progress-Apps"));
+        clickApp("app-Apps");
+        QTRY_VERIFY(visible("member-Steam"));
+        QTRY_VERIFY(find("progress-Steam"));
+        QVariant label;
+        const QVariantMap steamApp{{"name", "Steam"}, {"job", "flatpak:com.valvesoftware.Steam"}};
+        const QVariant appsIcon = QVariantMap{{"name", "Apps"}, {"stores", QVariantList{steamApp}}};
+        QVERIFY(QMetaObject::invokeMethod(singleton("Jobs"), "label", Q_RETURN_ARG(QVariant, label),
+                                          Q_ARG(QVariant, appsIcon)));
+        QCOMPARE(label.toString(), "Starting Steam…");
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        others->update(31, "steam", "Steam", false);
+        QTRY_VERIFY(!find("progress-Steam"));
+        others->remove(31);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+
+        // Removing asks once more, and leaves the games.
         toSteam();
-        steam = qobject_cast<QQuickItem *>(find("toggle-steam"));
-        QVERIFY(steam);
-        steam->forceActiveFocus();
-        QTest::qWait(200);
-        press(Qt::Key_Space);
-        QCOMPARE(focused(), "cancelSteam");
+        clickItem("store-steam");
+        QTRY_VERIFY(visible("storeSheet"));
+        QCOMPARE(text("storeMain"), "Remove");
+        QTest::qWait(250);
+        clickItem("storeMain");
+        QCOMPARE(text("storeMain"), "Remove");
+        QVERIFY(text("storeExplanation").startsWith("Games you have downloaded stay"));
         screenshot("steam-remove");
-        press(Qt::Key_Right);
-        press(Qt::Key_Return);
+        clickItem("storeMain");
         QTRY_VERIFY(asked().contains("uninstall --user --noninteractive --unused"));
-        QTRY_VERIFY(!steam->property("checked").toBool());
+        QTRY_COMPARE(text("storeState-steam"), "Set up");
         // The games are left where they are.
         QVERIFY(!asked().contains("--delete-data"));
         closeWithEscape();
@@ -2402,7 +2603,29 @@ private slots:
                  "paint\tDraws\t" + catalog + "/icons/debian-trixie-main/128x128/paint.png\n"
                  "plain\tPlain\t" + catalog + "/icons/debian-trixie-main/64x64/plain.png\n"
                  "bare\tNothing\t\nother\tNo data\t\n");
+        // A profile that is not an owner gets only apps with a window, never a
+        // service such as openssh-server.
+        QVERIFY(QFile::remove(catalog + "/yaml/main.yml.gz"));
+        QProcess zipped;
+        zipped.setStandardOutputFile(catalog + "/yaml/main.yml.gz");
+        zipped.start("/usr/bin/gzip", {"-c"});
+        zipped.write(QByteArray(yaml) + "---\nPackage: openssh-server\nType: service\n"
+                     "---\nType: console-application\nPackage: htop\n");
+        zipped.closeWriteChannel();
+        QVERIFY(zipped.waitForFinished(10000));
+        QProcess windows;
+        windows.start("/bin/sh", {ALBATROSS_SOURCE "/distro/package/packages", "windows"});
+        windows.write("paint\tDraws\nopenssh-server\tSecure shell\nhtop\tTop\nother\tNo data\n");
+        windows.closeWriteChannel();
+        QVERIFY(windows.waitForFinished(30000));
+        QCOMPARE(QString::fromUtf8(windows.readAllStandardOutput()), "paint\tDraws\n");
         qunsetenv("ALBATROSS_CATALOG");
+        // Without AppStream's data, nothing is let through.
+        windows.start("/bin/sh", {ALBATROSS_SOURCE "/distro/package/packages", "windows"});
+        windows.write("paint\tDraws\n");
+        windows.closeWriteChannel();
+        QVERIFY(windows.waitForFinished(30000));
+        QCOMPARE(QString::fromUtf8(windows.readAllStandardOutput()), "");
     }
 
     void theDebianScriptListsWhatWasInstalledByHand()
@@ -2722,7 +2945,7 @@ private slots:
         QVERIFY(!find("app-Apps"));
         clickApp("app-Settings");
         clickItem("topic-Apps");
-        clickItem("toggle-debian");
+        pressStore("debian");
         QVERIFY(settingsContain("debian=true"));
         screenshot("settings-debian");
         closeWithEscape();
@@ -2816,7 +3039,7 @@ private slots:
         // Turned off, the icon of the store is gone.
         clickApp("app-Settings");
         clickItem("topic-Apps");
-        clickItem("toggle-debian");
+        pressStore("debian");
         closeWithEscape();
         QTRY_VERIFY(!find("app-Apps"));
         QVERIFY(settingsContain("debian=false"));
@@ -4107,14 +4330,35 @@ private slots:
     {
         press(Qt::Key_Right);
         QTRY_COMPARE(focused(), "toggle-whatsapp");
+        // On leads through a window: what it is and what the company collects, then ready.
         press(Qt::Key_Return);
+        QTRY_VERIFY(visible("chatSheet"));
+        QCOMPARE(focused(), "chatSheetNext");
+        QVERIFY(!find("toggle-whatsapp")->property("checked").toBool());
+        screenshot("settings-chat-about");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("chatSheetNext"), "OK");
         QVERIFY(find("toggle-whatsapp")->property("checked").toBool());
-        press(Qt::Key_Tab);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("chatSheet"));
+        QCOMPARE(focused(), "toggle-whatsapp");
+        // Two columns: Right goes along the row.
+        press(Qt::Key_Right);
         QCOMPARE(focused(), "toggle-messenger");
         press(Qt::Key_Space);
+        QTRY_VERIFY(visible("chatSheet"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("chatSheetNext"), "OK");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("chatSheet"));
         QVERIFY(settingsContain("whatsapp=true"));
         QVERIFY(settingsContain("messenger=true"));
         screenshot("settings-squid");
+        // Left goes back along the row, and from the first column out to the topics.
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "toggle-whatsapp");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "toggle-telegram");
         press(Qt::Key_Left);
         QCOMPARE(focused(), "topicList");
         closeWithEscape();
@@ -4141,10 +4385,18 @@ private slots:
         QCOMPARE(find("settings")->property("topic").toString(), "Squid");
         QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Chats")));
         clickItem("toggle-telegram");
+        QTRY_VERIFY(visible("chatSheet"));
+        // Not before it is turned on in the window.
+        QVERIFY(!find("toggle-telegram")->property("checked").toBool());
+        QTest::qWait(250);
+        clickItem("chatSheetNext");
         QVERIFY(settingsContain("telegram=true"));
-        // Unlinking WhatsApp is here too, once it is linked in Albatross's own view.
-        QVERIFY(!visible("whatsappLinked"));
+        QTRY_COMPARE(text("chatSheetNext"), "OK");
+        clickItem("chatSheetNext");
+        QTRY_VERIFY(!visible("chatSheet"));
+        // Off at once, without a window.
         clickItem("toggle-telegram");
+        QVERIFY(!visible("chatSheet"));
         QVERIFY(settingsContain("telegram=false"));
         press(Qt::Key_Left);
         closeWithEscape();
@@ -4448,15 +4700,13 @@ private slots:
         closeWithEscape();
         QCOMPARE(find("unreadCount")->property("text").toString(), "1");
 
-        // It can be turned off, which saves memory.
-        switchNotices();
-        QVERIFY(settingsContain("showUnread=false"));
+        // With the chats' notices off they are not kept running, which saves memory.
+        quietChats(true);
         QTRY_VERIFY(!find("squid"));
         QVERIFY(!visible("unreadBadge"));
-        switchNotices();
-        QVERIFY(settingsContain("showUnread=true"));
-        QVERIFY(find("squid"));
-        switchNotices();
+        quietChats(false);
+        QTRY_VERIFY(find("squid"));
+        quietChats(true);
     }
 
     // --- Albatross's own views ---
@@ -4490,6 +4740,60 @@ private slots:
         QCOMPARE(Mime::text(Mime::headers(raw).value("subject")), QString("Lunch on Friday"));
         QCOMPARE(Mime::body("Content-Type: text/html\r\n\r\n<p>One</p><p>Two <b>bold</b></p>"),
                  QString("One\nTwo bold"));
+        // As a page: the formatting and the mail's own pictures, nothing from elsewhere.
+        QVERIFY(Mime::page("Content-Type: text/plain\r\n\r\nOnly text", "image://mail/1/")
+                        .html.isEmpty());
+        QByteArray png;
+        {
+            QImage logo(800, 200, QImage::Format_RGB32);
+            logo.fill(Qt::red);
+            QBuffer buffer(&png);
+            buffer.open(QIODevice::WriteOnly);
+            logo.save(&buffer, "PNG");
+        }
+        const QByteArray designed =
+                "Content-Type: multipart/mixed; boundary=outer\r\n\r\n"
+                "--outer\r\n"
+                "Content-Type: multipart/related; boundary=inner\r\n\r\n"
+                "--inner\r\n"
+                "Content-Type: text/html; charset=utf-8\r\n\r\n"
+                "<html><head><link rel=\"stylesheet\" href=\"https://example.com/s.css\">"
+                "<style>@import url(https://example.com/t.css); p { color: red }</style></head>"
+                "<body background=\"https://example.com/bg.png\">"
+                "<p>Hej <b>bold</b> <a href=\"https://example.com/more\">more</a></p>"
+                "<table style=\"background-image: url('https://example.com/cell.png')\"><tr><td>"
+                "<img src=\"https://tracker.example.com/x.png\" width=\"1\" height=\"1\">"
+                "<img src=\"cid:Logo@Example\"><img src=\"file:///etc/hosts\">"
+                "<img src=\"cid:missing@example\"></td></tr></table></body></html>\r\n"
+                "--inner\r\n"
+                "Content-Type: image/png; name=\"logo.png\"\r\n"
+                "Content-Disposition: inline; filename=\"logo.png\"\r\n"
+                "Content-ID: <logo@example>\r\n"
+                "Content-Transfer-Encoding: base64\r\n\r\n"
+                + png.toBase64() + "\r\n"
+                "--inner--\r\n"
+                "--outer\r\n"
+                "Content-Type: application/pdf\r\n"
+                "Content-Disposition: attachment; filename=\"menu.pdf\"\r\n\r\n"
+                "%PDF\r\n"
+                "--outer--\r\n";
+        const Mime::Page page = Mime::page(designed, "image://mail/7/");
+        QCOMPARE(page.pictures.size(), 1);
+        QCOMPARE(page.pictures.first().content, png);
+        QVERIFY(page.html.contains("font-weight:700") || page.html.contains("font-weight:600"));
+        QVERIFY(page.html.contains("href=\"https://example.com/more\""));
+        QVERIFY(page.html.contains("<img src=\"image://mail/7/0\" width=\"800\" height=\"200\""));
+        QCOMPARE(page.html.count("<img"), 1);
+        QVERIFY(!page.html.contains("tracker"));
+        QVERIFY(!page.html.contains("file:"));
+        QVERIFY(!page.html.contains("bg.png"));
+        QVERIFY(!page.html.contains("cell.png"));
+        QVERIFY(!page.html.contains(".css"));
+        QVERIFY(page.html.contains("Attached: menu.pdf"));
+        QVERIFY(!page.html.contains("logo.png"));
+        QVERIFY(Mime::fitted(page.html, 400)
+                        .contains("<img src=\"image://mail/7/0\" width=\"400\" height=\"100\""));
+        QCOMPARE(Mime::fitted(page.html, 1000), page.html);
         QCOMPARE(Mime::addresses("\"Berg, Bo\" <bo@example.com>; c@example.com"),
                  QStringList({"bo@example.com", "c@example.com"}));
         QVERIFY(Mime::addresses("bo@example.com, nonsense").isEmpty());
@@ -4543,6 +4847,11 @@ private slots:
         QTRY_COMPARE(focused(), "replyMail");
         QCOMPARE(text("mailSubject"), "Lunch on Friday");
         QVERIFY(text("mailText").startsWith("Hej! Ska vi äta lunch?"));
+        // Shown as its page, without the picture from elsewhere.
+        QVERIFY(visible("mailPage"));
+        QVERIFY(!visible("mailText"));
+        QVERIFY(text("mailPage").contains("Hej!"));
+        QVERIFY(!text("mailPage").contains("tracker"));
         QTRY_VERIFY(imap.inbox.at(1).seen);
         screenshot("mail");
 
@@ -4642,7 +4951,16 @@ private slots:
         // Outlook signs in on Microsoft's page, and is then asked through Graph.
         FakeHttp microsoft;
         bool refused = false;
-        microsoft.handle = [&refused](const FakeHttp::Request &request) -> FakeHttp::Reply {
+        QByteArray outlookLogo;
+        {
+            QImage logo(30, 10, QImage::Format_RGB32);
+            logo.fill(Qt::blue);
+            QBuffer buffer(&outlookLogo);
+            buffer.open(QIODevice::WriteOnly);
+            logo.save(&buffer, "PNG");
+        }
+        microsoft.handle = [&refused, outlookLogo](const FakeHttp::Request &request)
+                -> FakeHttp::Reply {
             const QByteArray &to = request.target;
             if (refused)
                 return to.endsWith("/token") ? FakeHttp::Reply{400, "{\"error\":\"invalid_grant\"}", {}}
@@ -4663,16 +4981,24 @@ private slots:
                              "\"receivedDateTime\":\"2026-12-11T10:30:00Z\","
                              "\"from\":{\"emailAddress\":{\"name\":\"Berg, Bo\","
                              "\"address\":\"bo@example.com\"}}}]}", {}};
+            // The logo in the page is fetched, the PDF is only named.
+            if (to.contains("/messages/M1%3D/attachments/L1"))
+                return {200, "{\"contentId\":\"<Logo@Work>\",\"contentBytes\":\""
+                                     + outlookLogo.toBase64() + "\"}", {}};
             if (to.contains("/messages/M1%3D/attachments"))
-                return {200, "{\"value\":[{\"name\":\"logo.png\",\"isInline\":true},"
-                             "{\"name\":\"offer.pdf\",\"isInline\":false}]}", {}};
+                return {200, "{\"value\":[{\"id\":\"L1\",\"name\":\"logo.png\",\"isInline\":true,"
+                             "\"contentType\":\"image/png\",\"size\":300},"
+                             "{\"id\":\"P1\",\"name\":\"offer.pdf\",\"isInline\":false,"
+                             "\"contentType\":\"application/pdf\",\"size\":90000}]}", {}};
             if (to.contains("/messages/M1%3D") && request.method == "GET")
                 return {200, "{\"subject\":\"The offer\",\"isRead\":false,\"hasAttachments\":true,"
                              "\"receivedDateTime\":\"2026-12-11T10:30:00Z\","
                              "\"internetMessageId\":\"<offer@example.com>\","
                              "\"from\":{\"emailAddress\":{\"name\":\"Berg, Bo\","
                              "\"address\":\"bo@example.com\"}},\"replyTo\":[],"
-                             "\"body\":{\"contentType\":\"text\",\"content\":\"Here it is.\\r\\n\"}}", {}};
+                             "\"body\":{\"contentType\":\"html\",\"content\":\"<p>Here it is.</p>"
+                             "<img src='cid:logo@work'><img src='https://tracker.example.com/o.gif'>\"}}",
+                    {}};
             if (to.endsWith("/sendMail"))
                 return {202, {}, {}};
             return {200, "{}", {}};
@@ -4763,6 +5089,13 @@ private slots:
         // Read, and then marked as read there.
         clickItem("mail-The offer");
         QTRY_COMPARE(text("mailText"), "Here it is.\n\nAttached: offer.pdf");
+        QVERIFY(text("mailPage").contains("<img src=\"image://mail/"));
+        QCOMPARE(text("mailPage").count("<img"), 1);
+        QVERIFY(text("mailPage").contains("Attached: offer.pdf"));
+        QVERIFY(!text("mailPage").contains("tracker"));
+        QVERIFY(microsoft.asked("GET", "/attachments/P1").isEmpty());
+        QVERIFY(microsoft.asked("GET", "/messages/M1%3D?").first().headers.value("prefer")
+                        .contains("outlook.body-content-type=\"html\""));
         QTRY_COMPARE(microsoft.asked("PATCH", "/messages/M1%3D").size(), 1);
         QCOMPARE(microsoft.asked("PATCH", "/messages/M1%3D").first().body,
                  QByteArray("{\"isRead\":true}"));
@@ -4922,6 +5255,12 @@ private slots:
         QCOMPARE(focused(), "addMailAccount");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "signatureText");
+        // Down from its last line: the box that puts it in every new mail.
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "signatureText");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "signatureNew");
+        QCOMPARE(text("signatureNew"), "Add to new emails");
         closeWithEscape();
         clickApp("app-Emails");
         QTRY_VERIFY(isShown("mailBody"));
@@ -5053,6 +5392,32 @@ private slots:
         QVERIFY(QFile::remove(area + "large.bin"));
         clickItem("sendMail");
         QVERIFY(text("composeNotice").contains("is not there any more"));
+        clickItem("discardMail");
+
+        // With Add to new emails, a new mail starts with the signature, and an
+        // answer has it above what is answered. Signature still takes it away.
+        prefs->setProperty("signature", "Kind regards\nJo");
+        prefs->setProperty("signatureNew", true);
+        QObject *form = find("compose");
+        QVERIFY(QMetaObject::invokeMethod(form, "clear"));
+        QVERIFY(QMetaObject::invokeMethod(form, "write", Q_ARG(QVariant, QString()), Q_ARG(QVariant, QString()),
+                                          Q_ARG(QVariant, QString()), Q_ARG(QVariant, QString())));
+        QCOMPARE(text("mailBody"), "\n\nKind regards\nJo");
+        QCOMPARE(find("mailBody")->property("cursorPosition").toInt(), 0);
+        QTRY_VERIFY(find("signMail")->property("checked").toBool());
+        clickItem("signMail");
+        QCOMPARE(text("mailBody").trimmed(), "");
+        QVERIFY(QMetaObject::invokeMethod(form, "clear"));
+        QVERIFY(QMetaObject::invokeMethod(form, "write", Q_ARG(QVariant, QString("ann@example.com")),
+                                          Q_ARG(QVariant, QString("Re: Hi")),
+                                          Q_ARG(QVariant, QString("\n\nOn 1 Jan 2027, Ann wrote:\n> Hi")),
+                                          Q_ARG(QVariant, QString("<1@example.com>"))));
+        QCOMPARE(text("mailBody"), "\n\nKind regards\nJo\n\nOn 1 Jan 2027, Ann wrote:\n> Hi");
+        prefs->setProperty("signatureNew", false);
+        QVERIFY(QMetaObject::invokeMethod(form, "clear"));
+        QVERIFY(QMetaObject::invokeMethod(form, "write", Q_ARG(QVariant, QString()), Q_ARG(QVariant, QString()),
+                                          Q_ARG(QVariant, QString()), Q_ARG(QVariant, QString())));
+        QCOMPARE(text("mailBody"), "");
         clickItem("discardMail");
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -5459,9 +5824,9 @@ private slots:
 
         QVERIFY(settingsContain("whatsapp=true"));
         QObject *prefs = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
-        const bool showUnread = prefs->property("showUnread").toBool();
-        // Without new messages on the home screen it connects only for Squid.
-        prefs->setProperty("showUnread", false);
+        const QString quiet = prefs->property("quietNotices").toString();
+        // With its notices off it connects only for Squid.
+        chatNotices(false);
         courier->pretend(true);
         QTest::qWait(100);
         QVERIFY(commands.isEmpty());
@@ -5469,8 +5834,8 @@ private slots:
         QTRY_COMPARE(last().value("cmd").toString(), "start");
         closeWithEscape();
         QTRY_COMPARE(last().value("cmd").toString(), "stop");
-        // With them, from the start.
-        prefs->setProperty("showUnread", true);
+        // With them on, from the start.
+        chatNotices(true);
         QTRY_COMPARE(last().value("cmd").toString(), "start");
         courier->deliver("{\"event\":\"state\",\"state\":\"unlinked\"}");
 
@@ -5542,7 +5907,7 @@ private slots:
         courier->pretend(false);
         QTRY_COMPARE(last().value("cmd").toString(), "stop");
         QVERIFY(!visible("unreadBadge"));
-        prefs->setProperty("showUnread", showUnread);
+        prefs->setProperty("quietNotices", quiet);
     }
 
     // A notice in the corner for a new message, new mail or an app that is ready.
@@ -5555,8 +5920,8 @@ private slots:
         QTRY_VERIFY(!visible("noticeCard"));
 
         // A chat page with more unread than before. A click goes to its tab.
-        const bool showUnread = prefs->property("showUnread").toBool();
-        prefs->setProperty("showUnread", true);
+        const QString quiet = prefs->property("quietNotices").toString();
+        chatNotices(true);
         prefs->setProperty("telegram", true);
         QTRY_VERIFY(find("squid"));
         report("telegram", 2);
@@ -5714,7 +6079,7 @@ private slots:
         QCOMPARE(opened(), "");
         QVERIFY(QMetaObject::invokeMethod(notices, "allow", Q_ARG(QVariant, "flathub"),
                                           Q_ARG(QVariant, true)));
-        prefs->setProperty("showUnread", showUnread);
+        prefs->setProperty("quietNotices", quiet);
     }
 
     // Each profile has a password and a home folder of its own.
@@ -6063,6 +6428,8 @@ private slots:
             auto *ring = qobject_cast<QQuickItem *>(find(name));
             return ring && ring->isVisible();
         };
+        // An app that sleeps is in the list, and has its ring too.
+        m_window->setProperty("asleep", QVariantList());
         QVERIFY(!ringed("open-Web") && !sound->listening());
 
         // The browser's window is open, but not in front.
@@ -6417,6 +6784,22 @@ private slots:
         press(Qt::Key_Return);
         QTRY_VERIFY(log().contains("connection up id Home"));
         QTRY_VERIFY(!wifi->property("busy").toBool());
+
+        // A restricted profile may only use saved networks: a new one is not
+        // asked about, and nmcli is not asked to add it.
+        wifi->setProperty("onlySaved", true);
+        QTRY_VERIFY(inList());
+        press(Qt::Key_Up);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("wifiProblem"),
+                     "This profile can only use saved networks. Ask an owner to add this one.");
+        QVERIFY(focused() != "wifiPassword");
+        QCOMPARE(log().count("connect Cafe:Two"), 2);
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(log().count("connection up id Home"), 2);
+        QTRY_VERIFY(!wifi->property("busy").toBool());
+        wifi->setProperty("onlySaved", false);
 
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -6987,6 +7370,8 @@ private slots:
         auto *strip = m_window->findChild<QQuickWindow *>("strip");
         QVERIFY(others && strip);
         QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        // What earlier tests left asleep in the list.
+        m_window->setProperty("asleep", QVariantList());
         QTest::qWait(200);
         const auto groups = [&] {
             QStringList found;
@@ -7138,6 +7523,225 @@ private slots:
         // The keyboard is on the home screen, whose surface has no name.
         QTRY_VERIFY(m_window->activeFocusItem());
         QCOMPARE(focused(), "");
+    }
+
+    // An app that was closed because others were used since is asleep in the list
+    // of open apps, as on a phone, and is opened again when it is chosen. One that
+    // is closed on purpose is not, and the list shows at most six apps.
+    void appsLeftLongestSleepInTheList()
+    {
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        QVERIFY(others);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        m_window->setProperty("asleep", QVariantList());
+        QTest::qWait(200);
+        const auto groups = [&] {
+            QStringList found;
+            const QVariantList sessions = m_window->property("sessions").toList();
+            for (const QVariant &session : sessions)
+                found << session.toMap().value("group").toString();
+            found.sort();
+            return found;
+        };
+        const auto sleeping = [&] {
+            QStringList found;
+            const QVariantList cards = m_window->property("asleep").toList();
+            for (const QVariant &card : cards)
+                found << card.toMap().value("key").toString();
+            return found;
+        };
+        const auto open = [&](const char *name, const char *view) {
+            const QVariant app = QVariantMap{{"name", name}, {"view", view}};
+            QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, app)));
+            QTest::qWait(100);
+        };
+        const auto entries = [&] {
+            QVariant list;
+            [&] { QVERIFY(QMetaObject::invokeMethod(m_window, "openEntries",
+                                                    Q_RETURN_ARG(QVariant, list))); }();
+            return list.toList();
+        };
+
+        open("Settings", "settings");
+        open("Wi-Fi", "wifi");
+        open("On Deck", "ondeck");
+        open("Files and folders", "files");
+        QTRY_COMPARE(groups(), (QStringList{"files", "ondeck", "wifi"}));
+        QCOMPARE(sleeping(), QStringList{"own:settings"});
+
+        // It is in the list as if it were open, and chosen, it is opened again. The
+        // one left alone the longest goes to sleep instead.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
+        QTRY_VERIFY(visible("switcher"));
+        QVERIFY(find("switch-Settings") && find("switch-Wi-Fi") && find("switch-On Deck"));
+        clickApp("switch-Settings");
+        QTRY_VERIFY(!visible("switcher"));
+        QTRY_COMPARE(opened(), "Settings");
+        QTRY_VERIFY(find("topicList"));
+        QCOMPARE(groups(), (QStringList{"files", "ondeck", "settings"}));
+        QCOMPARE(sleeping(), QStringList{"own:wifi"});
+
+        // Close under one that is asleep only takes it out of the list.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
+        QTRY_VERIFY(visible("switcher"));
+        clickApp("closeApp-Wi-Fi");
+        QTRY_COMPARE(sleeping(), QStringList());
+        QTRY_VERIFY(!find("switch-Wi-Fi"));
+        QCOMPARE(groups(), (QStringList{"files", "ondeck", "settings"}));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("switcher"));
+
+        // Closed on purpose, with the albatross, it does not sleep.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QCOMPARE(groups(), (QStringList{"files", "ondeck"}));
+        QCOMPARE(sleeping(), QStringList());
+
+        // The browser sleeps too, and Firefox opens its tabs again when it is chosen.
+        // A window that Albatross could not open again is only closed.
+        QSignalSpy closing(others, &OtherWindows::closeAsked);
+        others->update(1, "albatross", "Albatross", false);
+        QTest::qWait(10);
+        others->update(2, "firefox-esr", "A page", true);
+        QTest::qWait(10);
+        others->update(3, "org.gnome.TextEditor", "Notes", true);
+        QTRY_COMPARE(groups(), QStringList{"files"});
+        QCOMPARE(sleeping(), QStringList{"own:ondeck"});
+        QTest::qWait(10);
+        others->update(4, "org.gnome.Calculator", "Calculator", true);
+        QTRY_COMPARE(groups(), QStringList());
+        QTest::qWait(10);
+        others->update(5, "org.gnome.Clocks", "Clocks", true);
+        QTRY_COMPARE(closing.count(), 1);
+        QCOMPARE(closing.first().first().toULongLong(), 2u);
+        QCOMPARE(sleeping().value(0), "app:web");
+        // While its window is still there, the card is not shown twice.
+        int pages = 0;
+        for (const QVariant &entry : entries())
+            pages += entry.toMap().value("name").toString() == "A page";
+        QCOMPARE(pages, 1);
+        others->remove(2);
+        QTest::qWait(50);
+        bool found = false;
+        for (const QVariant &entry : entries()) {
+            const QVariantMap map = entry.toMap();
+            if (map.value("key") == "app:web") {
+                found = true;
+                QCOMPARE(map.value("kind").toString(), "asleep");
+                QCOMPARE(map.value("name").toString(), "A page");
+                QCOMPARE(map.value("picture").toString(), "images/apps/firefox.png");
+            }
+        }
+        QVERIFY(found);
+        // Firefox opened in another way is no longer asleep.
+        QTest::qWait(10);
+        others->update(6, "firefox-esr", "Another page", true);
+        QTRY_VERIFY(!sleeping().contains("app:web"));
+
+        for (quint64 id = 1; id <= 6; ++id)
+            others->remove(id);
+        QTest::qWait(300);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        m_window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+
+        // At most six apps in the list, open and asleep together.
+        QVariantList many;
+        for (int i = 0; i < 8; ++i)
+            many << QVariantMap{{"key", QString("own:test%1").arg(i)}, {"name", QString("Test %1").arg(i)},
+                                {"picture", ""}, {"thumb", QVariant()}, {"used", i},
+                                {"app", QVariantMap{{"name", "Wi-Fi"}, {"view", "wifi"}}}};
+        m_window->setProperty("asleep", many);
+        QCOMPARE(entries().size(), 1 + m_window->property("mostShown").toInt());
+        m_window->setProperty("asleep", QVariantList());
+    }
+
+    // Several documents and spreadsheets are open at once, each an app of its own
+    // in the list by its name, and the rings on the home screen go round the same
+    // apps as the list shows, those asleep too.
+    void severalDocumentsAreOpenTogether()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        m_window->setProperty("asleep", QVariantList());
+        QTest::qWait(200);
+        writeFile("First letter.txt", "one");
+        writeFile("Second letter.txt", "two");
+        writeFile("Sums.csv", "1,2\n");
+        const auto groups = [&] {
+            QStringList found;
+            const QVariantList sessions = m_window->property("sessions").toList();
+            for (const QVariant &session : sessions)
+                found << session.toMap().value("group").toString();
+            return found;
+        };
+        const auto documents = [&] {
+            QStringList found;
+            for (const QString &group : groups()) {
+                if (group.startsWith("inks:") || group.startsWith("cells:"))
+                    found << group;
+            }
+            return found;
+        };
+        // What earlier tests left open.
+        for (const QString &group : groups())
+            QVERIFY(QMetaObject::invokeMethod(m_window, "closeApp", Q_ARG(QVariant, group)));
+        const auto names = [&] {
+            QVariant list;
+            [&] { QVERIFY(QMetaObject::invokeMethod(m_window, "openEntries",
+                                                    Q_RETURN_ARG(QVariant, list))); }();
+            QStringList found;
+            for (const QVariant &entry : list.toList())
+                found << entry.toMap().value("name").toString();
+            return found;
+        };
+        const auto openDocument = [&](const char *view, const QString &file) {
+            const QVariant app = QVariantMap{{"name", QString(view) == "cells" ? "Cells" : "Inks"},
+                                             {"view", view}, {"document", m_root + "/" + file}};
+            QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, app)));
+            QTest::qWait(100);
+        };
+        const auto listed = [&] { return m_window->property("listedApps").toStringList(); };
+
+        openDocument("inks", "First letter.txt");
+        QTRY_COMPARE(opened(), "Inks");
+        openDocument("inks", "Second letter.txt");
+        QCOMPARE(documents().size(), 2);
+        QVERIFY(names().contains("First letter") && names().contains("Second letter"));
+        // The same file again is the same app.
+        openDocument("inks", "First letter.txt");
+        QCOMPARE(documents().size(), 2);
+        QCOMPARE(groups().value(0), documents().value(0));
+        openDocument("cells", "Sums.csv");
+        QCOMPARE(documents().size(), 3);
+        QVERIFY(names().contains("Sums"));
+        QVERIFY(listed().contains("Inks") && listed().contains("Cells"));
+
+        // A fourth app: the document left alone the longest sleeps, by its name,
+        // and Inks keeps its ring, for the one that is open and the one asleep.
+        const QVariant settings = QVariantMap{{"name", "Settings"}, {"view", "settings"}};
+        QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, settings)));
+        QTRY_COMPARE(documents().size(), 2);
+        const QVariantList asleep = m_window->property("asleep").toList();
+        QCOMPARE(asleep.size(), 1);
+        QCOMPARE(asleep.first().toMap().value("name").toString(), "Second letter");
+        QVERIFY(names().contains("Second letter"));
+        QVERIFY(listed().contains("Inks") && listed().contains("Settings"));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome")); // Settings is closed.
+        QVERIFY(!listed().contains("Settings"));
+
+        // Chosen, it opens again with its file.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "wake",
+                                          Q_ARG(QVariant, asleep.first().toMap().value("key"))));
+        QTRY_COMPARE(opened(), "Inks");
+        QCOMPARE(documents().size(), 3);
+        QVERIFY(m_window->property("asleep").toList().isEmpty());
+        QVERIFY(names().contains("Second letter"));
+
+        for (const QString &group : documents())
+            QVERIFY(QMetaObject::invokeMethod(m_window, "closeApp", Q_ARG(QVariant, group)));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        m_window->setProperty("asleep", QVariantList());
+        QTRY_VERIFY(documents().isEmpty());
+        QVERIFY(listed().isEmpty() || !listed().contains("Inks"));
     }
 
     // What is put on deck is told in a notice, which cannot be turned off; pressing
@@ -7635,6 +8239,90 @@ private slots:
         screenshot("update-installed");
         closeWithEscape();
         QCOMPARE(opened(), "");
+        qunsetenv("ALBATROSS_UPDATER");
+    }
+
+    // The apps from Flathub are updated from the same button, as the profile and
+    // without a password, and what no app needs any more goes after.
+    void appsFromFlathubAreUpdatedWithTheRest()
+    {
+        const QString base = m_outside + "/flathub-updates";
+        QVERIFY(QDir().mkpath(base));
+        const auto write = [](const QString &path, const QByteArray &body) {
+            QFile file(path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(body);
+            file.close();
+            QVERIFY(file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        };
+        write(base + "/update", "#!/bin/sh\n"
+                                "echo \"$1\" >> \"$(dirname \"$0\")/asked\"\n"
+                                "[ \"$1\" = check ] && echo 'current 0.3'\n"
+                                "exit 0\n");
+        write(base + "/flatpak", "#!/bin/sh\n"
+                                 "here=$(dirname \"$0\")\n"
+                                 "echo \"$*\" >> \"$here/flatpak-asked\"\n"
+                                 "case $1 in\n"
+                                 "remote-ls) [ -f \"$here/updated\" ] && exit 0\n"
+                                 "    printf 'app/org.videolan.VLC/x86_64/stable\\tVLC\\n'\n"
+                                 "    printf 'app/org.kde.krita/x86_64/stable\\tKrita\\n'\n"
+                                 "    printf 'runtime/org.freedesktop.Platform/x86_64/24.08\\tFreedesktop Platform\\n' ;;\n"
+                                 "update) touch \"$here/updated\" ;;\n"
+                                 "esac\n"
+                                 "exit 0\n");
+        qputenv("ALBATROSS_UPDATER", (base + "/update").toLocal8Bit());
+        qputenv("ALBATROSS_FLATPAK", (base + "/flatpak").toLocal8Bit());
+        const auto asked = [&base](const char *name) {
+            QFile file(base + "/" + name);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        QObject *updater = singleton("Updater");
+
+        // Without an app from Flathub, Flathub is not asked.
+        QVERIFY(QMetaObject::invokeMethod(updater, "check"));
+        QTRY_COMPARE(updater->property("state").toString(), "current");
+        QVERIFY(asked("flatpak-asked").isEmpty());
+
+        const QString apps = QDir::homePath() + "/.local/share/flatpak/app";
+        QVERIFY(QDir().mkpath(apps + "/org.videolan.VLC"));
+        clickItem("app-Settings");
+        QCOMPARE(opened(), "Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickItem("topic-About");
+        QTRY_VERIFY(visible("checkUpdates"));
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "checkUpdates");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("updateStatus"), "This can be updated:");
+        QVERIFY(asked("flatpak-asked").contains("remote-ls --user --updates --columns=ref,name"));
+        QVERIFY(visible("updateRow-flathub") && !find("updateRow-debian"));
+        QCOMPARE(updater->property("flathub").toInt(), 3);
+        QCOMPARE(updater->property("flathubApps").toStringList(), QStringList({"VLC", "Krita"}));
+        QVERIFY(!updater->property("needsPassword").toBool());
+        QTest::qWait(200);
+        screenshot("update-flathub");
+
+        // Install asks for no password: the apps are the profile's own.
+        QTRY_COMPARE(focused(), "installUpdate");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(updater->property("state").toString(), "installed");
+        QVERIFY(!visible("updateSheet"));
+        QVERIFY(!asked("asked").contains("install"));
+        const QString flatpakAsked = asked("flatpak-asked");
+        QVERIFY(flatpakAsked.contains("update --user --noninteractive"));
+        QVERIFY(flatpakAsked.indexOf("uninstall --user --unused --noninteractive")
+                > flatpakAsked.indexOf("update --user"));
+        QTRY_COMPARE(text("noticeCardText"), "Your apps from Flathub are updated.");
+        QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "dismiss"));
+        QCOMPARE(text("updateStatus"), "Your apps from Flathub are updated.");
+
+        // Then there is nothing newer.
+        QVERIFY(QMetaObject::invokeMethod(updater, "check"));
+        QTRY_COMPARE(text("updateStatus"), "You have the latest version.");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        QVERIFY(QDir(QDir::homePath() + "/.local/share/flatpak").removeRecursively());
+        qunsetenv("ALBATROSS_FLATPAK");
         qunsetenv("ALBATROSS_UPDATER");
     }
 
@@ -8231,6 +8919,82 @@ private slots:
         qputenv("HOME", home);
     }
 
+    // A new password has to pass Debian's rules, which pwscore checks; Albatross has none of its
+    // own beyond the shortest length where there is no pwscore. A bar under the field shows it.
+    void newPasswordsFollowDebiansRules()
+    {
+        const QString base = m_outside + "/password-rules-test";
+        QVERIFY(QDir().mkpath(base));
+        // As Debian's: a score on its own line, or the broken rule and a bad end.
+        QFile pwscore(base + "/pwscore");
+        QVERIFY(pwscore.open(QIODevice::WriteOnly));
+        pwscore.write("#!/bin/sh\n"
+                      "read -r password\n"
+                      "if [ ${#password} -lt 8 ]; then\n"
+                      "    echo 'Password quality check failed:' >&2\n"
+                      "    echo ' The password is shorter than 8 characters' >&2; exit 1; fi\n"
+                      "case $password in *albatross*) echo 30 ;; *) echo 80 ;; esac\n");
+        pwscore.close();
+        QVERIFY(pwscore.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        qputenv("ALBATROSS_PWSCORE", pwscore.fileName().toLocal8Bit());
+
+        Profiles profiles;
+        QCOMPARE(profiles.check("secret"), "The password is shorter than 8 characters.");
+        QCOMPARE(profiles.create("Ada", "secret"), "The password is shorter than 8 characters.");
+        QCOMPARE(profiles.create("Ada", "albatross1"), QString());
+        QCOMPARE(profiles.list().first().toMap().value("quality").toString(), "fair");
+        const QString ada = profiles.list().first().toMap().value("id").toString();
+        QVERIFY(profiles.logIn(ada, "albatross1"));
+        QCOMPARE(profiles.changePassword("albatross1", "short"),
+                 "The password is shorter than 8 characters.");
+        QCOMPARE(profiles.changePassword("albatross1", "a long river"), QString());
+        QCOMPARE(profiles.list().first().toMap().value("quality").toString(), "strong");
+        QCOMPARE(profiles.create("Ben", "albatross2", "a long river"), QString());
+        const QString ben = profiles.list().last().toMap().value("id").toString();
+        QCOMPARE(profiles.resetPassword(ben, "tin", "a long river"),
+                 "The password needs at least 4 characters.");
+        QCOMPARE(profiles.resetPassword(ben, "pebbles", "a long river"),
+                 "The password is shorter than 8 characters.");
+        QCOMPARE(profiles.resetPassword(ben, "stones and moss", "a long river"), QString());
+        QCOMPARE(profiles.list().last().toMap().value("quality").toString(), "strong");
+
+        // The bar, as it is typed.
+        QQmlComponent component(&m_engine);
+        component.setData("import Albatross\nPasswordMeter { width: 400; profiles: Profiles {} }",
+                          QUrl());
+        std::unique_ptr<QObject> meter(component.create());
+        QVERIFY2(meter, qPrintable(component.errorString()));
+        QObject *word = meter->findChild<QObject *>("passwordMeterWord");
+        QObject *problem = meter->findChild<QObject *>("passwordMeterProblem");
+        QVERIFY(word && problem);
+        meter->setProperty("password", "abc");
+        QTRY_COMPARE(meter->property("quality").toString(), "weak");
+        QCOMPARE(word->property("text").toString(), "Too weak");
+        QCOMPARE(problem->property("text").toString(), "The password needs at least 4 characters.");
+        meter->setProperty("password", "abcdefg");
+        QTRY_COMPARE(problem->property("text").toString(),
+                     "The password is shorter than 8 characters.");
+        meter->setProperty("password", "albatross!");
+        QTRY_COMPARE(meter->property("quality").toString(), "fair");
+        QCOMPARE(word->property("text").toString(), "Fair");
+        QVERIFY(!problem->property("visible").toBool());
+        meter->setProperty("password", "a long river");
+        QTRY_COMPARE(word->property("text").toString(), "Strong");
+        meter->setProperty("password", "");
+        QCOMPARE(meter->property("quality").toString(), QString());
+        meter.reset();
+
+        // Without pwscore only the length counts, and the bar shows nothing.
+        qunsetenv("ALBATROSS_PWSCORE");
+        QCOMPARE(profiles.check("abcdefg"), QString());
+        QCOMPARE(profiles.check("abc"), "The password needs at least 4 characters.");
+        profiles.logOut();
+        qunsetenv("ALBATROSS_BASE_HOME");
+        qputenv("HOME", home);
+    }
+
     // The owner adds profiles in Settings, with their own password, up to five.
     void theOwnerAddsProfilesInSettings()
     {
@@ -8605,6 +9369,71 @@ private slots:
         qputenv("HOME", home);
     }
 
+    // Security Center, last in Settings and only for an owner, shows how safe the profiles and
+    // the computer are, and leads to what can be made safer.
+    void theSecurityCenterIsForOwners()
+    {
+        const QString base = m_outside + "/security-center-test";
+        QVERIFY(QDir().mkpath(base));
+        QFile pwscore(base + "/pwscore");
+        QVERIFY(pwscore.open(QIODevice::WriteOnly));
+        pwscore.write("#!/bin/sh\nread -r password\n"
+                      "case $password in *river*) echo 80 ;; *) echo 20 ;; esac\n");
+        pwscore.close();
+        QVERIFY(pwscore.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const QByteArray home = qgetenv("HOME");
+        qputenv("ALBATROSS_BASE_HOME", base.toLocal8Bit());
+        qputenv("ALBATROSS_PWSCORE", pwscore.fileName().toLocal8Bit());
+        Profiles profiles;
+        QCOMPARE(profiles.create("Ada", "a long river"), QString());
+        QCOMPARE(profiles.create("Ben", "hidden", "a long river", "user", true), QString());
+        const QVariantList list = profiles.list();
+        QVERIFY(profiles.logIn(list.first().toMap().value("id").toString(), "a long river"));
+
+        clickApp("app-Settings");
+        QTRY_VERIFY(find("topic-Security Center"));
+        clickItem("topic-Security Center");
+        QTRY_VERIFY(visible("securitySummary"));
+        QCOMPARE(text("securityPassword-Ada"), "Strong");
+        QCOMPARE(text("securityPassword-Ben"), "Fair");
+        QCOMPARE(text("securityEncryption-Ada"), "Off");
+        QCOMPARE(text("securityEncryption-Ben"), "At next sign-in");
+        QCOMPARE(text("securityCode-Ada"), "Off");
+        // Ada's encryption and code, and Ben's password, encryption and code. Updates are
+        // only for the installed Albatross, and do not count here.
+        QCOMPARE(text("securitySummary"), "5 things could be safer.");
+        QCOMPARE(text("securityUpdatesState"), "Only for the installed Albatross");
+        // The firewall too: systemd is asked, which the Mac does not have.
+        QCOMPARE(text("securityFirewall"), "Only for the installed Albatross");
+        screenshot("security-center");
+
+        // With the keyboard, a profile opens its window.
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "securityProfile-Ada");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "securityProfile-Ben");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("profileSheet"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("profileSheet"));
+        // Updates leads to About.
+        clickItem("securityUpdates");
+        QTRY_VERIFY(visible("computerBlock"));
+        closeWithEscape();
+        profiles.logOut();
+
+        // Not for a user.
+        QVERIFY(profiles.logIn(list.last().toMap().value("id").toString(), "hidden"));
+        clickApp("app-Settings");
+        QTRY_VERIFY(find("topic-Profile"));
+        QVERIFY(!find("topic-Security Center"));
+        closeWithEscape();
+        profiles.logOut();
+        qunsetenv("ALBATROSS_PWSCORE");
+        qunsetenv("ALBATROSS_BASE_HOME");
+        qputenv("HOME", home);
+    }
+
     void picturesAndEmojisInChats()
     {
         QObject *state = m_engine.singletonInstance<QObject *>("Albatross", "WhatsApp");
@@ -8639,11 +9468,12 @@ private slots:
         QObject *prefs = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
         // Whatever the tests before have chosen.
         QVariantMap chosen;
-        for (const auto &[name, value] : {std::pair("whatsapp", true), std::pair("whatsappWeb", false),
-                                          std::pair("showUnread", true)}) {
+        for (const auto &[name, value] : {std::pair("whatsapp", true), std::pair("whatsappWeb", false)}) {
             chosen.insert(name, prefs->property(name));
             prefs->setProperty(name, value);
         }
+        chosen.insert("quietNotices", prefs->property("quietNotices"));
+        chatNotices(true);
         courier->pretend(true);
         courier->deliver("{\"event\":\"state\",\"state\":\"connected\"}");
         courier->deliver("{\"event\":\"chats\",\"chats\":[{\"id\":\"anna\",\"name\":\"Anna\","
@@ -8774,29 +9604,63 @@ private slots:
         QTest::qWait(200);
         QVERIFY(send->mapToScene(QPointF(0, send->height())).y() > m_window->height() - 40);
 
-        // Unlinking is in Settings, Squid, where it is asked about first.
+        // Turning it off in Settings, Squid unlinks it, which is asked about first.
         clickVisible("cornerSettings");
         QTRY_COMPARE(opened(), "Settings");
         QCOMPARE(find("settings")->property("topic").toString(), "Squid");
-        QTRY_VERIFY(visible("whatsappLinked"));
-        // With the keyboard, as the link may be below the edge of the page.
-        QVERIFY(QMetaObject::invokeMethod(find("unlinkChat"), "forceActiveFocus"));
+        QVERIFY(!find("whatsappLinked")); // The switch tells it.
+        // With the keyboard, as the switch may be below the edge of the page.
+        QVERIFY(QMetaObject::invokeMethod(find("toggle-whatsapp"), "forceActiveFocus"));
         press(Qt::Key_Return);
         QTRY_VERIFY(visible("unlinkSheet"));
         QCOMPARE(focused(), "keepChat");
         screenshot("settings-unlink-whatsapp");
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("unlinkSheet"));
-        QCOMPARE(focused(), "unlinkChat");
+        QCOMPARE(focused(), "toggle-whatsapp");
+        QVERIFY(prefs->property("whatsapp").toBool());
         const int sent = commands.size();
         press(Qt::Key_Return);
         QTRY_VERIFY(visible("unlinkSheet"));
         press(Qt::Key_Right);
         QCOMPARE(focused(), "confirmUnlink");
         press(Qt::Key_Return);
-        QTRY_VERIFY(commands.size() > sent);
-        QCOMPARE(last().value("cmd").toString(), "unlink");
-        QCOMPARE(focused(), "topicList");
+        QTRY_VERIFY(!visible("unlinkSheet"));
+        const auto sentSince = [&commands](int from, const QString &cmd) {
+            for (int i = from; i < commands.size(); ++i) {
+                if (commands.at(i).first().toMap().value("cmd").toString() == cmd)
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY(sentSince(sent, "unlink"));
+        QVERIFY(!prefs->property("whatsapp").toBool());
+        QCOMPARE(focused(), "toggle-whatsapp");
+
+        // Turning it on leads through linking, in a window of its own.
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("chatSheet"));
+        QCOMPARE(focused(), "chatSheetNext");
+        QVERIFY(visible("chatPrivacy"));
+        QCOMPARE(text("chatCollector"), "Meta collects the following:");
+        screenshot("settings-whatsapp-about");
+        const int linking = commands.size();
+        press(Qt::Key_Return);
+        QTRY_VERIFY(sentSince(linking, "start"));
+        QCOMPARE(focused(), "chatSheetCancel");
+        courier->deliver("{\"event\":\"state\",\"state\":\"unlinked\"}");
+        QTRY_COMPARE(last().value("cmd").toString(), "link");
+        courier->deliver("{\"event\":\"state\",\"state\":\"linking\",\"qr\":\"https://example.com/x.png\"}");
+        QCOMPARE(visibleItem(m_window->contentItem(), "chatSheet")->findChild<QObject *>("linkCode")
+                         ->property("source").toUrl(), QUrl()); // Nothing from the net.
+        screenshot("settings-whatsapp-link");
+        courier->deliver("{\"event\":\"state\",\"state\":\"connected\"}");
+        QTRY_COMPARE(focused(), "chatSheetNext");
+        QCOMPARE(text("chatSheetNext"), "OK");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("chatSheet"));
+        QVERIFY(prefs->property("whatsapp").toBool());
+        QCOMPARE(focused(), "toggle-whatsapp");
 
         closeWithEscape();
         courier->pretend(false);
@@ -9427,6 +10291,9 @@ private slots:
     // while searching.
     void theKeyboardOnTheScreenWritesInTheSearch()
     {
+        // Nothing copied, so that there is no Paste above the keys.
+        if (QGuiApplication::platformName() == "offscreen")
+            QGuiApplication::clipboard()->clear();
         QTemporaryDir folder;
         qputenv("ALBATROSS_LABWC", folder.path().toLocal8Bit());
         qunsetenv("LABWC_PID");
@@ -9516,6 +10383,20 @@ private slots:
         press(Qt::Key_Up);
         QCOMPARE(focused(), "searchInput");
         QVERIFY(find("result-0")->property("selected").toBool());
+        // With something copied, Paste is above the keys, and up goes there first.
+        if (QGuiApplication::platformName() == "offscreen") {
+            QGuiApplication::clipboard()->setText("files");
+            press(Qt::Key_Down);
+            QTRY_VERIFY(visibleItem(m_window->contentItem(), "keyboardTool-paste"));
+            QVERIFY(QMetaObject::invokeMethod(find("screenKeyboard"), "begin"));
+            press(Qt::Key_Up);
+            QVERIFY(find("keyboardTool-paste")->property("selected").toBool());
+            press(Qt::Key_Return);
+            QCOMPARE(text("searchInput"), "filfiles");
+            press(Qt::Key_Up);
+            QCOMPARE(focused(), "searchInput");
+            QGuiApplication::clipboard()->clear();
+        }
         press(Qt::Key_Escape);
         QVERIFY(!visible("screenKeyboard"));
         QVERIFY(!visible("keyboardButton"));
@@ -9547,6 +10428,9 @@ private slots:
     {
         QObject *prefs = singleton("Prefs");
         auto *typing = m_engine.singletonInstance<Typing *>("Albatross", "Typing");
+        // Nothing copied, so that there is no Paste above the keys.
+        if (QGuiApplication::platformName() == "offscreen")
+            QGuiApplication::clipboard()->clear();
         backHome();
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
@@ -9653,6 +10537,56 @@ private slots:
         clickItem("signatureText");
         QTRY_VERIFY(find("autoKeyboard"));
         find("signatureText")->setProperty("text", "");
+
+        // Above the keys are Copy and On Deck when something is chosen, and Paste
+        // once something has been copied. Only off screen, so that running the
+        // tests never touches the real clipboard.
+        if (QGuiApplication::platformName() == "offscreen") {
+            QGuiApplication::clipboard()->clear();
+            QObject *signature = find("signatureText");
+            signature->setProperty("text", "Lunch at noon");
+            QVERIFY(visibleItem(m_window->contentItem(), "keyboardTools"));
+            QVERIFY(!visibleItem(m_window->contentItem(), "keyboardTool-copy"));
+            QVERIFY(!visibleItem(m_window->contentItem(), "keyboardTool-paste"));
+            QVERIFY(QMetaObject::invokeMethod(signature, "selectAll"));
+            QTRY_VERIFY(visibleItem(m_window->contentItem(), "keyboardTool-copy"));
+            QVERIFY(visibleItem(m_window->contentItem(), "keyboardTool-deck"));
+            // Auto stays among the keys.
+            QVERIFY(!visibleItem(m_window->contentItem(), "keyboardAuto"));
+            QTest::qWait(100);
+            screenshot("keyboard-copy");
+            clickVisible("keyboardTool-copy");
+            QCOMPARE(QGuiApplication::clipboard()->text(), "Lunch at noon");
+            QCOMPARE(focused(), "signatureText");
+            QTRY_VERIFY(visibleItem(m_window->contentItem(), "keyboardTool-paste"));
+            // Walked with the arrows, what is chosen stays: ⌫ takes it away, and
+            // Paste puts it back.
+            QVERIFY(QMetaObject::invokeMethod(find("autoKeyboard"), "begin"));
+            QTRY_COMPARE(focused(), "autoKeyboard");
+            QCOMPARE(signature->property("selectedText").toString(), "Lunch at noon");
+            press(Qt::Key_Up);
+            QCOMPARE(find("autoKeyboard")->property("row").toInt(), -1);
+            clickVisible("key-back");
+            QCOMPARE(text("signatureText"), "");
+            QTRY_VERIFY(!visibleItem(m_window->contentItem(), "keyboardTool-copy"));
+            // Paste is reached with the arrows and Enter too.
+            press(Qt::Key_Up);
+            QCOMPARE(find("autoKeyboard")->property("row").toInt(), -1);
+            press(Qt::Key_Return);
+            QCOMPARE(text("signatureText"), "Lunch at noon");
+            // On Deck asks first, with what is chosen as the suggestion.
+            QVERIFY(QMetaObject::invokeMethod(signature, "forceActiveFocus"));
+            QVERIFY(QMetaObject::invokeMethod(signature, "selectAll"));
+            QTRY_VERIFY(visibleItem(m_window->contentItem(), "keyboardTool-deck"));
+            clickVisible("keyboardTool-deck");
+            QTRY_VERIFY(visible("keyboardDeckSheet"));
+            QCOMPARE(find("keyboardDeckInput")->property("text").toString(), "Lunch at noon");
+            press(Qt::Key_Escape);
+            QTRY_VERIFY(!visible("keyboardDeckSheet"));
+            QTRY_COMPARE(focused(), "signatureText");
+            signature->setProperty("text", "");
+            QGuiApplication::clipboard()->clear();
+        }
 
         // A field for numbers gets a small keyboard with only those.
         QQmlComponent component(&m_engine);
@@ -9789,7 +10723,8 @@ private slots:
             return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
         };
         const QString topics = source("topics.js");
-        const QString pages = source("SettingsView.qml") + source("ProfileSettings.qml");
+        const QString pages = source("SettingsView.qml") + source("ProfileSettings.qml")
+                              + source("SecurityCenter.qml");
         QVERIFY(!topics.isEmpty());
         QVERIFY(!pages.isEmpty());
         const QRegularExpression entry(QStringLiteral("\\{ name: \"([^\"]+)\", topic: \"([^\"]+)\""));
@@ -9802,7 +10737,7 @@ private slots:
         QVERIFY(found >= 20);
     }
 
-    // Also when another document is open, which is then put away.
+    // Each file is a document of its own, open beside the others.
     void aFileIsOpenedFromTheSearch()
     {
         writeFile("walrus.txt", "the walrus");
@@ -9811,30 +10746,33 @@ private slots:
         press(Qt::Key_Space);
         type("walrus.t");
         press(Qt::Key_Return);
-        QTRY_COMPARE(opened(), "Files and folders");
-        QTRY_VERIFY(find("document"));
+        QTRY_COMPARE(opened(), "Inks");
         QTRY_COMPARE(textDocument()->toPlainText(), "the walrus");
 
-        // Home, with Diggy still open behind.
+        // Home, with the walrus still open behind.
         homeKeepingItOpen();
         press(Qt::Key_Space);
         type("narwhal");
         press(Qt::Key_Return);
         QTRY_COMPARE(textDocument()->toPlainText(), "the narwhal");
+        QCOMPARE(documentGroups().size(), 2);
         QCOMPARE(readFile("walrus.txt"), "the walrus");
 
+        // A folder opens in Diggy.
         homeKeepingItOpen();
         press(Qt::Key_Space);
         type("walrus pic");
         press(Qt::Key_Return);
-        QTRY_VERIFY(!find("document"));
+        QTRY_COMPARE(opened(), "Files and folders");
+        QCOMPARE(m_window->property("shownKey").toString(), "files");
         QCOMPARE(find("files")->property("currentPath").toString(), m_root + "/Walrus pictures");
+        closeDocuments();
         backHome();
     }
 
-    // "New" gives an empty document also when another is open. Only choosing the
+    // "New" gives an empty document beside the one that is open. Choosing the
     // app goes back to the one that is open.
-    void aNewDocumentTakesThePlaceOfTheOpenOne()
+    void aNewDocumentOpensBesideTheOpenOne()
     {
         const auto chooseNew = [this] {
             goTo("app-Inks");
@@ -9855,7 +10793,9 @@ private slots:
 
         chooseNew();
         QTRY_COMPARE(textDocument()->toPlainText(), "");
-        // The first one was written before it was put away.
+        QCOMPARE(documentGroups().size(), 2);
+        // Both are written when they are closed.
+        closeDocuments();
         const QStringList made = QDir(m_root).entryList({"Untitled document*.docx"});
         QVERIFY(std::any_of(made.begin(), made.end(), [this](const QString &name) {
             return savedText(name).contains("first words");
@@ -10129,18 +11069,34 @@ private:
         QTest::qWait(50);
     }
 
-    // Turns "new messages on the home screen" on or off, and goes back home.
-    void switchNotices()
+    // Turns the notices of WhatsApp and Messenger off or on in Settings, Notices, and
+    // goes back home.
+    void quietChats(bool quiet)
     {
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Squid");
-        // Below the edge of the page, under the picture of the squid: with the keyboard.
-        QVERIFY(QMetaObject::invokeMethod(find("toggle-notices"), "forceActiveFocus"));
-        press(Qt::Key_Return);
+        clickItem("topic-Notices");
+        for (const char *chat : {"notice-whatsapp", "notice-messenger"}) {
+            QTRY_VERIFY(find(chat));
+            if (find(chat)->property("checked").toBool() == quiet) {
+                // Perhaps below the edge of the page: with the keyboard.
+                QVERIFY(QMetaObject::invokeMethod(find(chat), "forceActiveFocus"));
+                press(Qt::Key_Return);
+            }
+            QCOMPARE(find(chat)->property("checked").toBool(), !quiet);
+        }
         press(Qt::Key_Left);
         closeWithEscape();
         QCOMPARE(opened(), "");
+    }
+
+    // Lets the chats' notices come or not, which keeps them connected or not.
+    void chatNotices(bool on)
+    {
+        for (const char *chat : {"whatsapp", "messenger", "telegram"}) {
+            QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "allow", Q_ARG(QVariant, chat),
+                                              Q_ARG(QVariant, on)));
+        }
     }
 
     // Clicks Inks and waits for the small icons to arrive.
@@ -10206,6 +11162,16 @@ private:
     {
         QVERIFY2(find(objectName), objectName);
         clickApp(objectName);
+    }
+
+    // In Settings, Apps: the box of a store, then its main button (Set up, Turn off).
+    void pressStore(const char *key)
+    {
+        clickItem(QByteArray("store-") + key);
+        QTRY_VERIFY(visible("storeSheet"));
+        QTest::qWait(250);
+        clickItem("storeMain");
+        QTRY_VERIFY(!visible("storeSheet"));
     }
 
     void clickVisible(const char *objectName)
@@ -10315,13 +11281,44 @@ private:
 
     QObject *doc() const { return find("document"); }
 
+    // The editor of the document shown: others may be open, hidden. They are
+    // looked for among what is drawn, as a view made in a Loader is not a child
+    // of the window's content as an object.
+    QObject *editorText() const
+    {
+        if (QQuickItem *shown = visibleItem(m_window->contentItem(), "editorText"))
+            return shown;
+        return find("editorText");
+    }
+
     QTextDocument *textDocument() const
     {
-        auto *wrapper = find("editorText")->property("textDocument").value<QQuickTextDocument *>();
+        auto *wrapper = editorText()->property("textDocument").value<QQuickTextDocument *>();
         return wrapper->textDocument();
     }
 
-    int cursorPosition() const { return find("editorText")->property("cursorPosition").toInt(); }
+    int cursorPosition() const { return editorText()->property("cursorPosition").toInt(); }
+
+    // The documents of Inks and Cells that are open, each an app of its own.
+    QStringList documentGroups() const
+    {
+        QStringList found;
+        const QVariantList sessions = m_window->property("sessions").toList();
+        for (const QVariant &session : sessions) {
+            const QString group = session.toMap().value("group").toString();
+            if (group.startsWith("inks:") || group.startsWith("cells:"))
+                found << group;
+        }
+        return found;
+    }
+
+    // Closes them, which writes them.
+    void closeDocuments()
+    {
+        for (const QString &group : documentGroups())
+            QVERIFY(QMetaObject::invokeMethod(m_window, "closeApp", Q_ARG(QVariant, group)));
+        QTest::qWait(100);
+    }
 
     void writer(const char *method, bool argument)
     {

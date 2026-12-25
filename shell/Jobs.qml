@@ -78,18 +78,21 @@ Item {
         return starting.some(job => job.key === key) ? { kind: "start", percent: -1 } : null
     }
 
-    // The same for an icon of the ring, which can be a group.
+    // The same for an icon of the ring, which can be a group, or Apps with Steam
+    // among its small icons.
     function doingWith(app) {
+        const one = busyOne(app)
+        return one ? doingWithOne(one) : null
+    }
+
+    // The app in it that something is done with, or null.
+    function busyOne(app) {
         if (!app)
             return null
-        if (!app.members)
-            return doingWithOne(app)
-        for (const member of app.members) {
-            const found = doingWithOne(member)
-            if (found)
-                return found
-        }
-        return null
+        const inside = app.members ?? app.stores
+        if (!inside)
+            return doingWithOne(app) ? app : null
+        return inside.find(member => doingWithOne(member) !== null) ?? null
     }
 
     // The browser is Web in the ring, and is updated by itself.
@@ -104,6 +107,8 @@ Item {
         const now = doingWith(app)
         if (!now)
             return ""
+        // Said of the app in a group, or of Steam under Apps.
+        app = busyOne(app)
         const name = now.kind === "update" ? "Firefox"
                      : app.name.length > 18 ? app.name.slice(0, 17) + "…" : app.name
         if (now.kind === "failed")
@@ -202,6 +207,8 @@ Item {
                    + " installed. Restart the computer to use them."
         if (albatross)
             return "Albatross " + Updater.version + " is installed. Log in again to use it."
+        if (!Updater.installedDebian && Updater.installedFlathub)
+            return "Your apps from Flathub are updated."
         return "Debian's updates are installed."
                + (Updater.firefox !== "" ? " Close Firefox and open it again to use the new one." : "")
     }

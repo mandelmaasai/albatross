@@ -44,9 +44,13 @@ QtObject {
     // Lingonberry: a button that takes something away.
     readonly property color danger: "#9e413a"
     readonly property color dangerSoft: "#f6e3e1"
+    // Between: a password that is fair, but could be stronger.
+    readonly property color caution: "#94651f"
     readonly property color ok: forest
     readonly property color okSoft: "#dce5e3"
     readonly property color mark: "#f6e9dc"
+    // Behind Security Center: Snow, a little lighter.
+    readonly property color security: "#e3edf0"
     readonly property color selection: snow
 
     // How high the bar at the top of an app is, and the strip above other

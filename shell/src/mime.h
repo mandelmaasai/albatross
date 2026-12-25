@@ -29,6 +29,35 @@ QString body(const QByteArray &message);
 // Text as it is shown: without needless empty lines, and with the names of the attachments.
 QString shown(QString text, const QStringList &attachments);
 
+// A picture that comes in a mail, such as a logo, by its Content-ID.
+struct Picture
+{
+    QString id;
+    QByteArray content;
+};
+
+// A mail as a page: its formatting and the pictures that come in it. Empty
+// html if the mail is only text.
+struct Page
+{
+    QString html;
+    QList<Picture> pictures;
+};
+
+// The page of a mail, made safe (see safePage). Pictures are shown at
+// `prefix` followed by their place in the list.
+Page page(const QByteArray &message, const QString &prefix);
+
+// A page from a mail made safe to show: only the formatting that Qt draws
+// itself, the mail's own pictures (cid:) at `prefix` and their place in
+// `pictures`, and nothing that would be fetched from the net or the disk.
+// Other pictures are left out. The attachments are named at the end.
+QString safePage(QString html, const QList<Picture> &pictures, const QString &prefix,
+                 const QStringList &attachments);
+
+// The page with every picture made small enough for `width`.
+QString fitted(const QString &page, int width);
+
 // A file that goes with a mail.
 struct Attachment
 {

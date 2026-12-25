@@ -5,7 +5,7 @@
 #include <QtQml/qqmlregistration.h>
 
 // What the computer is, for the table under About in Settings: its name, serial
-// number, memory, processor and disk. Read once, from files on the computer;
+// number, memory, processor and disk. Read once, on the computer;
 // nothing is sent anywhere. What cannot be found is "".
 class Machine : public QObject
 {
@@ -13,7 +13,7 @@ class Machine : public QObject
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString name READ name CONSTANT)
-    // Linux lets only root read it, unless distro/package/serial.conf has opened it.
+    // Asked of systemd-hostnamed, as Linux lets only root read it.
     Q_PROPERTY(QString serial READ serial CONSTANT)
     // In bytes.
     Q_PROPERTY(qint64 memory READ memory CONSTANT)
@@ -34,6 +34,11 @@ public:
     QString processor() const { return m_processor; }
     qint64 disk() const { return m_disk; }
     bool fromStick() const { return m_fromStick; }
+
+    // Whether the firewall (albatross-firewall.service) runs, asked of systemd when
+    // Security Center is shown: "on", "off", or "" where it cannot be known, as on
+    // the Mac.
+    Q_INVOKABLE static QString firewall();
 
     // Processor names as the maker writes them, made shorter: without "(R)",
     // "(TM)", "CPU" and the speed, as "Intel Core i5-4200U".

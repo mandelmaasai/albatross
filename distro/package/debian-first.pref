@@ -1,0 +1,9 @@
+# Albatross: Debian's own packages always come from Debian (docs/decisions.md,
+# 2026-12-25). Another apt source, such as Spotify's, keeps the default 500 and
+# can no longer put its own version of a Debian package in its place, however
+# high its number. What only it has is installed and updated from it as before.
+# "Debian" is the origin of Debian, its security updates and its updates;
+# backports are "Debian Backports" and are not raised by this.
+Package: *
+Pin: release o=Debian
+Pin-Priority: 600

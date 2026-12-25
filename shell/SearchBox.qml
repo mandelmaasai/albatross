@@ -585,6 +585,13 @@ FocusScope {
         onTyped: text => search.write(text)
         onErased: search.erase()
         onEntered: search.choose(search.current)
+        // Copy and Paste, as in the apps. Nothing here goes on deck.
+        tools: true
+        deckChoice: false
+        canCopy: input.selectedText !== ""
+        canPaste: input.canPaste
+        onCopyAsked: Typing.copy(input)
+        onPasteAsked: Typing.paste(input)
         onClosed: search.hideKeyboard()
         onLeftUpwards: input.forceActiveFocus()
     }

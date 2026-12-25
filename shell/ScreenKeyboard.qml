@@ -16,6 +16,12 @@ import "keyboards.js" as Layouts
 // higher than wide the numbers are a row above the letters, and Auto is in the
 // top right corner. "?123" changes the letters for signs. A field for numbers
 // gets a smaller keyboard with only those.
+//
+// For a field in Albatross's own window there is a row above the keys with
+// Copy, Paste and On Deck, as the row of suggestions on a telephone: Paste when
+// something has been copied, the other two when something is chosen. The row is
+// there only when one of them is. Up from the keys reaches them. There is no
+// Cut: ⌫ takes away what is chosen.
 FocusScope {
     id: board
 
@@ -35,8 +41,14 @@ FocusScope {
     property bool shifted: false
     // Signs instead of letters.
     property bool signs: false
-    // The highlighted key, while the keyboard has the focus. Row -1 is Auto in
-    // the corner, where it is.
+    // The row of Copy, Paste and On Deck, and which of them can be used.
+    property bool tools: false
+    property bool canCopy: false
+    property bool canPaste: false
+    // Whether On Deck is among them.
+    property bool deckChoice: true
+    // The highlighted key, while the keyboard has the focus. Row -1 is the row
+    // above the keys: Copy, Paste, On Deck, and Auto in the corner, where they are.
     property int row: 0
     property int column: 0
 
@@ -52,6 +64,9 @@ FocusScope {
     signal closed()
     // Up from the top row.
     signal leftUpwards()
+    signal copyAsked()
+    signal pasteAsked()
+    signal deckAsked()
 
     readonly property var letters: Layouts.find(layout).rows
     // By row, each key as {key, label, units, joins, pad}: how wide it is, in
@@ -108,8 +123,14 @@ FocusScope {
         const pad = [plain("123"), plain("456"), plain("789"), [special("0", "0", 3, 2)]]
         return rows.map((entries, i) => entries.concat(padded(pad[i])))
     }
-    // Above the keys, in the corner: Auto, where it is not among the keys.
-    readonly property var heads: autoChoice && !wide ? ["auto"] : []
+    // Above the keys, from the left: those of Copy, Paste and On Deck that can be
+    // used, and in the corner Auto, where it is not among the keys.
+    readonly property var heads: (tools ? [canCopy ? "copy" : "", canPaste ? "paste" : "",
+                                           canCopy && deckChoice ? "deck" : ""].filter(key => key !== "") : [])
+                                 .concat(autoChoice && !wide ? ["auto"] : [])
+    // The row above the keys is there only when it has something, so that the
+    // keyboard stays low. Once something has been copied, Paste is always there.
+    readonly property bool topRow: heads.length > 0
 
     readonly property int gap: 6
     // Between the letters and the numbers.
@@ -205,6 +226,15 @@ FocusScope {
         return shifted && entry.label.length === 1 ? entry.label.toUpperCase() : entry.label
     }
 
+    function pressHead(key) {
+        switch (key) {
+        case "auto": toggleAuto(); break
+        case "copy": copyAsked(); break
+        case "paste": pasteAsked(); break
+        case "deck": deckAsked(); break
+        }
+    }
+
     function press(entry) {
         switch (entry.key) {
         case "shift": shifted = !shifted; break
@@ -242,7 +272,7 @@ FocusScope {
             row = keys.length - 1
         if (row < 0 && heads.length === 0)
             row = 0
-        column = Math.max(0, Math.min(column, row < 0 ? 0 : keys[row].length - 1))
+        column = Math.max(0, Math.min(column, (row < 0 ? heads.length : keys[row].length) - 1))
     }
 
     onLayoutChanged: {
@@ -259,8 +289,9 @@ FocusScope {
     onHeadsChanged: settle()
 
     implicitWidth: Math.max(lettersWidth + (padWidth > 0 ? apart + padWidth : 0),
-                            corner.visible ? corner.width : 0) + 20
-    implicitHeight: (heads.length > 0 ? keyHeight + gap : 0)
+                            (corner.visible ? corner.width : 0)
+                            + (toolRow.width > 0 ? toolRow.width + gap : 0)) + 20
+    implicitHeight: (topRow ? keyHeight + gap : 0)
                     + keys.length * keyHeight + (keys.length - 1) * gap + 20
 
     Keys.onPressed: event => {
@@ -277,8 +308,9 @@ FocusScope {
             break
         case Qt.Key_Down:
             if (row < 0) {
+                // From Auto in the corner to the right end, else to the left.
+                column = heads[column] === "auto" ? keys[0].length - 1 : 0
                 row = 0
-                column = keys[0].length - 1
             } else {
                 step(1)
             }
@@ -287,7 +319,7 @@ FocusScope {
         case Qt.Key_Enter:
             if (!event.isAutoRepeat) {
                 if (row < 0)
-                    toggleAuto()
+                    pressHead(heads[column])
                 else
                     press(keys[row][column])
             }
@@ -341,9 +373,10 @@ FocusScope {
         id: corner
 
         readonly property bool selected: board.activeFocus && board.row === -1
+                                         && board.heads[board.column] === "auto"
 
         objectName: "keyboardAuto"
-        visible: board.heads.length > 0
+        visible: board.heads.includes("auto")
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: 10
@@ -378,6 +411,56 @@ FocusScope {
             anchors.fill: parent
             hoverEnabled: true
             onClicked: board.toggleAuto()
+        }
+    }
+
+    // Copy, Paste and On Deck, from the top left, as round as Auto.
+    Row {
+        id: toolRow
+
+        objectName: "keyboardTools"
+        visible: board.tools
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.margins: 10
+        spacing: board.gap
+
+        Repeater {
+            model: board.heads.filter(key => key !== "auto")
+
+            delegate: Rectangle {
+                id: tool
+
+                required property string modelData
+                readonly property bool selected: board.activeFocus && board.row === -1
+                                                 && board.heads[board.column] === modelData
+
+                objectName: "keyboardTool-" + modelData
+                width: toolText.implicitWidth + 36
+                height: board.keyHeight
+                radius: height / 2
+                color: toolArea.pressed ? Theme.accentSoft : toolArea.containsMouse ? Theme.hover : Theme.panel
+                border.color: selected ? Theme.focus : Theme.button
+                border.width: selected ? 4 : 2
+
+                Text {
+                    id: toolText
+
+                    anchors.centerIn: parent
+                    text: tool.modelData === "copy" ? "Copy"
+                          : tool.modelData === "paste" ? "Paste" : "On Deck"
+                    color: Theme.button
+                    font.weight: Font.Medium
+                    font.pixelSize: 18
+                }
+                MouseArea {
+                    id: toolArea
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: board.pressHead(tool.modelData)
+                }
+            }
         }
     }
 

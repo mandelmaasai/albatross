@@ -18,6 +18,10 @@ FocusScope {
     // There is no save button: the text is written a moment after it changes,
     // and once more on the way out.
     readonly property bool unwritten: doc.modified && !doc.blank
+    // Where the document is now, and its name, also after it was renamed: for
+    // the list of open apps.
+    readonly property string currentPath: doc.path
+    readonly property string documentName: doc.name
     property string problem: ""
     // A file that could not be read must never be written over.
     property bool unreadable: false
@@ -625,7 +629,7 @@ FocusScope {
 
         width: parent.width
         title: "Inks"
-        icon: "images/apps/inks.svg"
+        icon: "images/apps/inks.png"
         homeObjectName: "writerHomeButton"
         root: writer.folderModel.documentsPath
         folder: doc.path === "" ? root : writer.folderModel.parentOf(doc.path)

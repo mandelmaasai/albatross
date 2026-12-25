@@ -3,16 +3,17 @@ import QtQuick
 // The open apps, as a row of cards over the screen, to go from one to another:
 // the home screen first, then each app, the one used last first. A card shows
 // the app's icon and name and a small picture of how it was left. A window of
-// another program has no picture, since Albatross cannot see inside it. Under
-// each app is a reddish Close, so that any app, the browser and games too, can
-// be closed also with a game controller, which leaves the buttons of another
-// program to it (decisions.md).
+// another program has no picture, since Albatross cannot see inside it. An app
+// that is asleep (Main.qml, trim) looks the same, and is opened again when it is
+// chosen. Under each app is a reddish Close, so that any app, the browser and
+// games too, can be closed also with a game controller, which leaves the buttons
+// of another program to it (decisions.md).
 FocusScope {
     id: switcher
 
-    // Each: kind ("home", "own" or "other"), name, picture (the icon), thumb (how
-    // it looked, or empty), current, and what is needed to go there (key for an
-    // app of Albatross's, id for a window).
+    // Each: kind ("home", "own", "other" or "asleep"), name, picture (the icon),
+    // thumb (how it looked, or empty), current, and what is needed to go there
+    // (key for an app of Albatross's or one asleep, id for a window).
     property var entries: []
     readonly property int count: entries.length
     readonly property real gap: 16

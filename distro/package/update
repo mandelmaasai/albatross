@@ -306,7 +306,18 @@ install_latest() {
             fail "Debian's updates did not work. See journalctl -u albatross-update."
         echo "installed debian $(wc -l < "$folder/debian" | tr -d ' ')"
     fi
+    tidy
     rm -rf "$folder"
+}
+
+# Takes away what nothing needs any more, as old versions of Linux, 300–400 MB
+# each, which would otherwise fill the disk over the years. apt keeps the Linux
+# that runs and the one before it, to fall back on, and never takes what was
+# installed by name. What goes wrong here is only told to the journal: the
+# update itself is done.
+tidy() {
+    apt_unit autoremove --yes --purge > /dev/null ||
+        echo "What nothing needs any more could not be taken away." >&2
 }
 
 case $1 in

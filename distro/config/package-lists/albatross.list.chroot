@@ -36,3 +36,6 @@ appstream
 # answers Open and Save itself, and GTK's part answers the rest.
 xdg-desktop-portal
 xdg-desktop-portal-gtk
+# More room in the memory, and no standstill when it is full.
+systemd-zram-generator
+earlyoom

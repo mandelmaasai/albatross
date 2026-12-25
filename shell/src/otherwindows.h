@@ -58,6 +58,9 @@ public:
     Q_INVOKABLE void showAlbatross();
     // Brings the browser's window to the front, if it has one. False if not.
     Q_INVOKABLE bool activateBrowser();
+    // Brings the window of the program that calls itself appId to the front, if
+    // there is one. False if not.
+    Q_INVOKABLE bool activateApp(const QString &appId);
     // Puts a window along the top of the screen, above other programs' windows,
     // which get the room below it. To be called before it is first shown, and
     // again if its height changes.

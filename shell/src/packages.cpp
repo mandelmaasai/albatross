@@ -28,16 +28,6 @@ QString program()
     return own().isEmpty() ? QStringLiteral("/usr/libexec/albatross/packages") : own();
 }
 
-// The tests name a browser of their own, or "none".
-QString browserProgram()
-{
-    const QString named = qEnvironmentVariable("ALBATROSS_BROWSER");
-    if (!named.isEmpty())
-        return named == u"none" ? QString() : named;
-    const QString esr = QStandardPaths::findExecutable(QStringLiteral("firefox-esr"));
-    return esr.isEmpty() ? QStandardPaths::findExecutable(QStringLiteral("firefox")) : esr;
-}
-
 // Such as gnome-calculator. Anything else is not passed on to a program.
 bool isName(const QString &text)
 {
@@ -575,6 +565,16 @@ void Packages::open(const QString &name, const QString &desktop)
 bool Packages::openFile(const QString &name, const QString &path, const QString &desktop)
 {
     return isName(name) && FolderModel::isUsers(path) && start(name, path, desktop);
+}
+
+// The tests name a browser of their own, or "none".
+QString browserProgram()
+{
+    const QString named = qEnvironmentVariable("ALBATROSS_BROWSER");
+    if (!named.isEmpty())
+        return named == u"none" ? QString() : named;
+    const QString esr = QStandardPaths::findExecutable(QStringLiteral("firefox-esr"));
+    return esr.isEmpty() ? QStandardPaths::findExecutable(QStringLiteral("firefox")) : esr;
 }
 
 bool Packages::hasBrowser() const { return !browserProgram().isEmpty(); }

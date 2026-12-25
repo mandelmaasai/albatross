@@ -6,6 +6,10 @@
 #                          that fit (the icon file is empty if there is none)
 #   packages pictures      as anybody: adds the icon column to "name<tab>summary"
 #                          lines on standard input (search does this itself)
+#   packages windows       as anybody: keeps the "name<tab>..." lines on standard
+#                          input whose package is an app with a window, as AppStream
+#                          says (search does this itself for a profile that is not
+#                          an owner)
 #   packages list          as anybody: one line for each app that was installed from
 #                          here or by hand (see "inventory"):
 #                          "name<tab>version<tab>KiB<tab>source<tab>part:file..."
@@ -23,6 +27,10 @@
 # runs scripts as administrator when it is installed or removed, and the
 # program it brings is not shut in like an app from Flathub. So:
 #   - never a restricted profile, and the profile has to say who it is;
+#   - a profile that is not an owner gets only apps with a window, as AppStream
+#     says, never a service that runs as administrator and listens on the
+#     network, such as openssh-server or samba, and cannot remove what an owner
+#     installed;
 #   - only packages from Debian's own archive, "main", are installed, never from
 #     other sources;
 #   - only what is not part of the computer already, and never something that
@@ -35,11 +43,14 @@ umask 022
 export LC_ALL=C
 
 state=/var/lib/albatross/packages
+# What an owner installed, one name to a line, which only an owner may remove.
+by_owners=/var/lib/albatross/packages-owned
 stamp=/var/lib/albatross/packages-updated
 applications=/usr/share/applications
 # For the tests. Not as administrator, who takes nothing from the outside.
 if [ "$(id -u)" != 0 ]; then
     state=${ALBATROSS_PACKAGES_STATE:-$state}
+    by_owners=${ALBATROSS_PACKAGES_OWNED:-$by_owners}
     applications=${ALBATROSS_APPLICATIONS:-$applications}
 fi
 tab=$(printf '\t')
@@ -75,11 +86,9 @@ only_apps() {
     END { flush() }'
 }
 
-# Adds a third column to "name<tab>summary" lines: the picture that AppStream
-# (the package "appstream", whose data apt fetches with the lists) has for the
-# package, or nothing. Reads only files on the computer.
-add_pictures() {
-    lines=$(cat)
+# Where AppStream's data is (the package "appstream", whose data apt fetches with
+# the lists): sets files, its packed files, and icons, the folders of pictures.
+catalog() {
     yaml="/var/lib/swcatalog/yaml/*.yml.gz /var/lib/app-info/yaml/*.yml.gz"
     icons="/var/lib/swcatalog/icons /var/cache/swcatalog/icons /usr/share/swcatalog/icons /var/lib/app-info/icons /var/cache/app-info/icons /usr/share/app-info/icons"
     # For the tests.
@@ -89,6 +98,50 @@ add_pictures() {
     fi
     # shellcheck disable=SC2086
     files=$(ls $yaml 2> /dev/null) || true
+}
+
+# Whether a profile is an owner of the computer: a member of "sudo", Debian's
+# administrators (see profiles). The tests say it, as anybody.
+owner() {
+    if [ "$(id -u)" != 0 ] && [ -n "$ALBATROSS_OWNER" ]; then
+        [ "$ALBATROSS_OWNER" = 1 ]
+        return
+    fi
+    # Run by the administrator without sudo: that is an owner.
+    [ -n "$1" ] || return 0
+    id -nG "$1" 2> /dev/null | tr ' ' '\n' | grep -qx sudo
+}
+
+# Keeps the "name<tab>..." lines whose package AppStream calls an app with a
+# window ("Type: desktop-application"). Without AppStream's data, none: a
+# service is never let through for want of knowing.
+only_windows() {
+    lines=$(cat)
+    catalog
+    [ -n "$files" ] || return 0
+    # shellcheck disable=SC2086
+    { gzip -dc $files 2> /dev/null | awk '
+        function flush() {
+            if (pkg != "" && type == "desktop-application")
+                print pkg
+            pkg = ""; type = ""
+        }
+        /^---/ { flush(); next }
+        /^Type: / { type = $2; next }
+        /^Package: / { pkg = $2; next }
+        END { flush() }'
+      echo "@@"
+      printf '%s\n' "$lines"
+    } | awk -F '\t' '
+        !listed { if ($0 == "@@") listed = 1; else app[$0] = 1; next }
+        $0 != "" && ($1 in app)'
+}
+
+# Adds a third column to "name<tab>summary" lines: the picture that AppStream
+# has for the package, or nothing. Reads only files on the computer.
+add_pictures() {
+    lines=$(cat)
+    catalog
     if [ -z "$files" ]; then
         printf '%s\n' "$lines" | awk -F '\t' '$0 != "" { print $1 "\t" $2 "\t" }'
         return 0
@@ -142,8 +195,15 @@ search() {
     # shellcheck disable=SC2086
     names=$(apt-cache search $words | cut -d ' ' -f 1 | head -n 300)
     [ -n "$names" ] || exit 0
-    # shellcheck disable=SC2086
-    apt-cache show --no-all-versions $names 2> /dev/null | only_apps | head -n 60 | add_pictures
+    # A profile that is not an owner sees only what it may install.
+    if owner "$(id -un)"; then
+        # shellcheck disable=SC2086
+        apt-cache show --no-all-versions $names 2> /dev/null | only_apps | head -n 60 | add_pictures
+    else
+        # shellcheck disable=SC2086
+        apt-cache show --no-all-versions $names 2> /dev/null | only_apps | only_windows |
+            head -n 60 | add_pictures
+    fi
 }
 
 # Which package each .desktop file belongs to, as dpkg says it: "name: file".
@@ -521,9 +581,20 @@ kept() {
 }
 
 forget() {
-    [ -r "$state" ] || return 0
-    grep -v "^$1 " "$state" > "$state.new" || true
-    mv "$state.new" "$state"
+    if [ -r "$state" ]; then
+        grep -v "^$1 " "$state" > "$state.new" || true
+        mv "$state.new" "$state"
+    fi
+    if [ -r "$by_owners" ]; then
+        grep -v -x -F -- "$1" "$by_owners" > "$by_owners.new" || true
+        mv "$by_owners.new" "$by_owners"
+    fi
+}
+
+# Whether an owner installed it: from here, or by hand in the terminal, which
+# only an owner can open.
+by_an_owner() {
+    { [ -r "$by_owners" ] && grep -q -x -F -- "$1" "$by_owners"; } || ! kept "$1"
 }
 
 # Fetches the lists unless that was done within the last hours.
@@ -559,6 +630,15 @@ install_package() {
     lists
     [ "$(apt-cache show --no-all-versions "$name" 2> /dev/null | only_apps | cut -f 1)" = "$name" ] ||
         fail "That is not an app in Debian's own archive."
+    # Only an owner may install what has no window, such as a service that runs
+    # as administrator and listens on the network.
+    by_owner=
+    if owner "${SUDO_USER:-}"; then
+        by_owner=1
+    else
+        [ "$(printf '%s\t\n' "$name" | only_windows | cut -f 1)" = "$name" ] ||
+            fail "Only an owner of the computer can install that."
+    fi
     from_debian "$name" || fail "That does not come from Debian's own archive."
     if installed "$name" && ! kept "$name"; then
         fail "That is part of this computer already."
@@ -586,6 +666,7 @@ install_package() {
     mkdir -p "$(dirname "$state")"
     forget "$name"
     echo "$name $needs" >> "$state"
+    [ -z "$by_owner" ] || echo "$name" >> "$by_owners"
     echo "installed $name"
 }
 
@@ -604,6 +685,9 @@ remove_package() {
     valid_name "$name" || fail "That is not the name of a package."
     found=$(inventory | awk -F '\t' -v name="$name" '$1 == name')
     [ -n "$found" ] || fail "That is not an app that can be removed here."
+    if ! owner "${SUDO_USER:-}" && by_an_owner "$name"; then
+        fail "Only an owner of the computer can remove that."
+    fi
     # What came with it and nothing else uses.
     with=$(printf '%s\n' "$found" | cut -f 6)
     [ "$with" != - ] || with=
@@ -625,6 +709,7 @@ remove_package() {
 case $1 in
 search) search "$2" ;;
 pictures) add_pictures ;;
+windows) only_windows ;;
 list) list ;;
 update) update_lists ;;
 install) install_package ;;

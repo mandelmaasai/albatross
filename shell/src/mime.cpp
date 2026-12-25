@@ -1,9 +1,14 @@
 #include "mime.h"
 
+#include <QBuffer>
 #include <QDateTime>
+#include <QImageReader>
 #include <QMimeDatabase>
 #include <QRegularExpression>
 #include <QStringDecoder>
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextDocument>
 #include <QTextDocumentFragment>
 #include <QUrl>
 #include <QUuid>
@@ -96,7 +101,27 @@ struct Parts
     QString plain;
     QString page;
     QStringList attachments;
+    QList<Mime::Picture> pictures;
+    // The names of the pictures, which the page may show instead of naming.
+    QStringList pictureNames;
 };
+
+QByteArray decodedContent(const QByteArray &content, const QHash<QByteArray, QByteArray> &header)
+{
+    const QByteArray encoding = header.value("content-transfer-encoding").trimmed().toLower();
+    return encoding == "base64" ? QByteArray::fromBase64(content)
+           : encoding == "quoted-printable" ? fromQuotedPrintable(content, false)
+                                            : content;
+}
+
+// A Content-ID as a page points to it: without <> and in small letters.
+QString pictureId(QString id)
+{
+    id = id.trimmed();
+    if (id.startsWith(QLatin1Char('<')) && id.endsWith(QLatin1Char('>')))
+        id = id.mid(1, id.size() - 2);
+    return id.toLower();
+}
 
 void read(const QByteArray &part, Parts &parts, int depth)
 {
@@ -132,14 +157,16 @@ void read(const QByteArray &part, Parts &parts, int depth)
             || (kind != "text/plain" && kind != "text/html")) {
         if (!name.isEmpty())
             parts.attachments.append(Mime::text(name));
+        const QByteArray id = header.value("content-id");
+        if (kind.startsWith("image/") && !id.isEmpty()) {
+            parts.pictures.append({pictureId(QString::fromUtf8(id)), decodedContent(content, header)});
+            if (!name.isEmpty())
+                parts.pictureNames.append(Mime::text(name));
+        }
         return;
     }
 
-    const QByteArray encoding = header.value("content-transfer-encoding").trimmed().toLower();
-    const QByteArray bytes = encoding == "base64" ? QByteArray::fromBase64(content)
-                             : encoding == "quoted-printable" ? fromQuotedPrintable(content, false)
-                                                              : content;
-    const QString words = decoded(bytes, parameter(type, "charset"));
+    const QString words = decoded(decodedContent(content, header), parameter(type, "charset"));
     QString &into = kind == "text/html" ? parts.page : parts.plain;
     if (!into.isEmpty())
         into += QLatin1Char('\n');
@@ -291,6 +318,145 @@ QString Mime::shown(QString text, const QStringList &attachments)
         text += (text.isEmpty() ? QString() : QStringLiteral("\n\n")) + QStringLiteral("Attached: ")
                 + attachments.join(QStringLiteral(", "));
     return text;
+}
+
+Mime::Page Mime::page(const QByteArray &message, const QString &prefix)
+{
+    Parts parts;
+    read(message, parts, 0);
+    if (parts.page.trimmed().isEmpty())
+        return {};
+    // A picture that is shown in the page is not named as an attachment too.
+    QStringList attachments = parts.attachments;
+    const QString lower = parts.page.toLower();
+    for (qsizetype i = 0; i < parts.pictures.size() && i < parts.pictureNames.size(); ++i) {
+        if (lower.contains(QLatin1String("cid:") + parts.pictures.at(i).id))
+            attachments.removeOne(parts.pictureNames.at(i));
+    }
+    return {safePage(parts.page, parts.pictures, prefix, attachments), parts.pictures};
+}
+
+QString Mime::safePage(QString html, const QList<Picture> &pictures, const QString &prefix,
+                       const QStringList &attachments)
+{
+    // Backgrounds, style sheets and fonts from elsewhere are taken out before
+    // Qt reads the page, so that it never looks for them, not even on the disk.
+    static const QRegularExpression elsewhere(
+            QStringLiteral("<link\\b[^>]*>|@import[^;]*;?|\\bbackground\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]*)"
+                           "|url\\s*\\([^)]*\\)"),
+            QRegularExpression::CaseInsensitiveOption);
+    html.replace(elsewhere, QString());
+
+    QHash<QString, qsizetype> places;
+    for (qsizetype i = 0; i < pictures.size(); ++i)
+        places.insert(pictureId(pictures.at(i).id), i);
+
+    QTextDocument document;
+    document.setHtml(html);
+
+    // Every picture: the mail's own get their address and size, the others
+    // are left out.
+    struct Change
+    {
+        int start;
+        int length;
+        QTextImageFormat format;
+        bool keep;
+    };
+    QList<Change> changes;
+    for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            if (!fragment.charFormat().isImageFormat())
+                continue;
+            QTextImageFormat format = fragment.charFormat().toImageFormat();
+            const QUrl source(format.name());
+            const qsizetype place = source.scheme().compare(QLatin1String("cid"), Qt::CaseInsensitive)
+                            ? -1 : places.value(pictureId(source.path(QUrl::FullyDecoded)), -1);
+            QSize natural;
+            if (place >= 0) {
+                QByteArray content = pictures.at(place).content;
+                QBuffer buffer(&content);
+                natural = QImageReader(&buffer).size();
+            }
+            const bool keep = natural.isValid() && !natural.isEmpty();
+            if (keep) {
+                // The size the page asks for, or else its own, in the same shape.
+                const qreal wide = format.width(), high = format.height();
+                const qreal width = wide > 0 ? wide
+                                    : high > 0 ? natural.width() * high / natural.height()
+                                               : natural.width();
+                format.setWidth(width);
+                format.setHeight(high > 0 ? high : natural.height() * width / natural.width());
+                format.setName(prefix + QString::number(place));
+            }
+            changes.append({fragment.position(), fragment.length(), format, keep});
+        }
+    }
+    for (auto change = changes.crbegin(); change != changes.crend(); ++change) {
+        QTextCursor cursor(&document);
+        cursor.setPosition(change->start);
+        cursor.setPosition(change->start + change->length, QTextCursor::KeepAnchor);
+        if (change->keep)
+            cursor.setCharFormat(change->format);
+        else
+            cursor.removeSelectedText();
+    }
+
+    if (!attachments.isEmpty()) {
+        QTextCursor cursor(&document);
+        cursor.movePosition(QTextCursor::End);
+        cursor.insertBlock(QTextBlockFormat(), QTextCharFormat());
+        cursor.insertBlock();
+        cursor.insertText(QStringLiteral("Attached: ") + attachments.join(QStringLiteral(", ")));
+    }
+
+    QString result = document.toHtml();
+    // The page takes the letters of Emails, not those of the document.
+    static const QRegularExpression body(QStringLiteral("<body\\b[^>]*>"));
+    result.replace(body, QStringLiteral("<body>"));
+    // Whatever Qt may still point to that is not the mail's own picture.
+    static const QRegularExpression leftover(
+            QStringLiteral("\\bbackground(-image)?\\s*[=:]\\s*(\"[^\"]*\"|'[^']*'|[^\\s;>]*)"),
+            QRegularExpression::CaseInsensitiveOption);
+    result.replace(leftover, QString());
+    result.replace(elsewhere, QString());
+    const QRegularExpression foreign(QStringLiteral("<img\\b(?![^>]*\\bsrc=\"%1)[^>]*>")
+                                             .arg(QRegularExpression::escape(prefix)),
+                                     QRegularExpression::CaseInsensitiveOption);
+    result.replace(foreign, QString());
+    return result;
+}
+
+QString Mime::fitted(const QString &page, int width)
+{
+    if (width <= 0)
+        return page;
+    static const QRegularExpression picture(QStringLiteral("<img\\b[^>]*>"));
+    static const QRegularExpression wide(QStringLiteral("\\bwidth=\"([0-9.]+)\""));
+    static const QRegularExpression high(QStringLiteral("\\bheight=\"([0-9.]+)\""));
+    QString result;
+    qsizetype at = 0;
+    auto found = picture.globalMatch(page);
+    while (found.hasNext()) {
+        const auto match = found.next();
+        QString tag = match.captured();
+        const auto w = wide.match(tag);
+        const auto h = high.match(tag);
+        const qreal shown = w.captured(1).toDouble();
+        if (shown > width) {
+            tag.replace(w.capturedStart(1), w.capturedLength(1), QString::number(width));
+            const auto h2 = high.match(tag);
+            if (h2.hasMatch())
+                tag.replace(h2.capturedStart(1), h2.capturedLength(1),
+                            QString::number(qRound(h.captured(1).toDouble() * width / shown)));
+        }
+        result += page.mid(at, match.capturedStart() - at) + tag;
+        at = match.capturedEnd();
+    }
+    if (at == 0)
+        return page;
+    return result + page.mid(at);
 }
 
 QString Mime::kind(const QString &name)

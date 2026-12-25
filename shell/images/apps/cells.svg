@@ -1,8 +1,31 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<!-- A table, one cell filled. Moss. -->
-<circle cx="32" cy="32" r="32" fill="#5b7536"/>
-<g transform="translate(3.2 3.2) scale(0.9)">
-<rect x="30" y="36" width="19" height="13" fill="#e8c9a8"/>
-<g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="15" y="15" width="34" height="34" rx="4"/><path d="M15 25H49M15 36H49M30 25V49"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 256 256">
+<!-- A spreadsheet: Cells's picture (cells.png) without its .xls mark, for files. -->
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#5ccaa2"/><stop offset="0.45" stop-color="#157560"/><stop offset="1" stop-color="#0b4a52"/>
+</linearGradient>
+<linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#5fd0a8" stop-opacity="0.55"/><stop offset="0.6" stop-color="#3f9a8a" stop-opacity="0.35"/><stop offset="1" stop-color="#f1e2c6" stop-opacity="0.7"/>
+</linearGradient>
+<linearGradient id="page" x1="0" y1="0" x2="0.6" y2="1">
+<stop offset="0" stop-color="#f4faf8"/><stop offset="0.7" stop-color="#d9ece8"/><stop offset="1" stop-color="#eeebe0"/>
+</linearGradient>
+<linearGradient id="cell" gradientUnits="userSpaceOnUse" x1="0" y1="92" x2="0" y2="190">
+<stop offset="0" stop-color="#3f9a82"/><stop offset="1" stop-color="#a9d6cc"/>
+</linearGradient>
+</defs>
+<rect x="16" y="18" width="224" height="222" rx="52" fill="url(#bg)"/>
+<path d="M16 196C70 168 120 206 176 186C204 176 224 170 240 172V188C240 216 218 240 188 240H68C38 240 16 216 16 188Z" fill="url(#wave)"/>
+<rect x="44" y="70" width="98" height="138" rx="14" fill="#6ccbac" opacity="0.85" transform="rotate(-9 93 139)"/>
+<path d="M88 46H166L204 84V196C204 204 198 210 190 210H88C80 210 74 204 74 196V60C74 52 80 46 88 46Z" fill="url(#page)"/>
+<path d="M166 46V72C166 79 171 84 178 84H204Z" fill="#ffffff"/>
+<path d="M166 72C166 79 171 84 178 84H204L196 88H176C168 88 164 82 164 76Z" fill="#9fcfc4" opacity="0.6"/>
+<rect x="88" y="70" width="76" height="18" rx="3" fill="#1f7a52"/>
+<g fill="url(#cell)">
+<rect x="88" y="92" width="23" height="17"/><rect x="114" y="92" width="23" height="17"/><rect x="140" y="92" width="23" height="17"/><rect x="166" y="92" width="24" height="17"/>
+<rect x="88" y="112" width="23" height="17"/><rect x="114" y="112" width="23" height="17"/><rect x="140" y="112" width="23" height="17"/><rect x="166" y="112" width="24" height="17"/>
+<rect x="88" y="132" width="23" height="17"/><rect x="114" y="132" width="23" height="17"/><rect x="140" y="132" width="23" height="17"/><rect x="166" y="132" width="24" height="17"/>
+<rect x="88" y="152" width="23" height="17"/><rect x="114" y="152" width="23" height="17"/><rect x="140" y="152" width="23" height="17"/><rect x="166" y="152" width="24" height="17"/>
+<rect x="88" y="172" width="23" height="17"/><rect x="114" y="172" width="23" height="17"/><rect x="140" y="172" width="23" height="17"/><rect x="166" y="172" width="24" height="17"/>
 </g>
 </svg>

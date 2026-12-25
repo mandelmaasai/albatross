@@ -25,10 +25,18 @@ install(FILES ${files}/../../shell/fonts/OFL.txt
 set(includes ${files}/../config/includes.chroot_before_packages/etc)
 install(FILES ${includes}/apt/apt.conf.d/90albatross DESTINATION /etc/apt/apt.conf.d)
 install(FILES ${includes}/dpkg/dpkg.cfg.d/albatross DESTINATION /etc/dpkg/dpkg.cfg.d)
+# Debian's own packages always come from Debian, not from another apt source.
+install(FILES ${files}/debian-first.pref DESTINATION /etc/apt/preferences.d RENAME albatross.pref)
+# What comes in from the network unasked is refused.
+install(FILES ${files}/firewall.nft DESTINATION share/albatross)
+install(FILES ${files}/albatross-firewall.service DESTINATION lib/systemd/system)
 # A log that stays small.
 install(FILES ${files}/journal.conf DESTINATION lib/systemd/journald.conf.d RENAME albatross.conf)
+# Swap in compressed memory, and a program ended before the memory runs out
+# (decisions.md, 2026-12-25).
+install(FILES ${files}/zram.conf DESTINATION lib/systemd/zram-generator.conf.d RENAME albatross.conf)
+install(FILES ${files}/earlyoom.conf DESTINATION lib/systemd/system/earlyoom.service.d RENAME albatross.conf)
 # The serial number under About in Settings, which else only root can read.
-install(FILES ${files}/serial.conf DESTINATION lib/tmpfiles.d RENAME albatross.conf)
 install(FILES ${files}/network.rules DESTINATION share/polkit-1/rules.d RENAME 50-albatross.rules)
 # The usual layout for an Xbox controller over Bluetooth (shell/system/pad.c).
 install(FILES ${files}/albatross-pad@.service DESTINATION lib/systemd/system)
@@ -74,6 +82,11 @@ set(needs
     passwd adduser perl sudo polkitd systemd dbus-user-session libpam-systemd
     # The code from the phone at sign-in.
     libpam-google-authenticator
+    # The firewall: only the program nft, nothing that keeps running.
+    nftables
+    # New passwords are judged by Debian's rules for passwords (pwquality.conf):
+    # pwscore, with its list of common words.
+    libpwquality-tools cracklib-runtime
     # The wireless networks, sound and Bluetooth.
     network-manager wpasupplicant pipewire pipewire-pulse pipewire-alsa wireplumber
     bluez
@@ -99,6 +112,8 @@ set(needs
     fscrypt libpam-fscrypt
     # Ending what a profile left running, so that its folder can be locked.
     procps
+    # More room in the memory, and no standstill when it is full.
+    systemd-zram-generator earlyoom
     # The right Wi-Fi channels for the country, and Debian's usual protection.
     wireless-regdb apparmor
     # Video is decoded by the graphics card, which spares an old processor.

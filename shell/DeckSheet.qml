@@ -4,6 +4,9 @@ import QtQuick
 Sheet {
     id: sheet
 
+    // What a test finds the field by, where there is more than one.
+    property alias inputName: input.objectName
+
     signal accepted(string text)
     signal cancelled()
 

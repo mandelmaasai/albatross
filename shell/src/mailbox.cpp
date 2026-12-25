@@ -1,14 +1,20 @@
 #include "mailbox.h"
 
+#include <QBuffer>
 #include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QImageReader>
 #include <QLocale>
+#include <QMutex>
 #include <QNetworkReply>
 #include <QPointer>
+#include <QQmlEngine>
+#include <QQuickImageProvider>
 #include <QRegularExpression>
+#include <QTextDocumentFragment>
 #include <QTimer>
 
 namespace {
@@ -26,6 +32,39 @@ constexpr qsizetype piece = 3 * 1024 * 1024;
 
 quint16 testImap = 0;
 quint16 testSmtp = 0;
+
+// The pictures that come in the open mails, shown at "image://mail/": by a number for
+// each mail that is opened, and their place in it.
+QMutex picturesLock;
+QHash<QString, QByteArray> openPictures;
+int pictureSets = 0;
+
+class Pictures : public QQuickImageProvider
+{
+public:
+    Pictures() : QQuickImageProvider(QQuickImageProvider::Image) {}
+
+    QImage requestImage(const QString &id, QSize *size, const QSize &wanted) override
+    {
+        QByteArray content;
+        {
+            QMutexLocker lock(&picturesLock);
+            content = openPictures.value(id);
+        }
+        QBuffer buffer(&content);
+        QImageReader reader(&buffer);
+        // Never larger than it can be shown: a large photo would take tens of megabytes.
+        const QSize largest = wanted.isEmpty() ? QSize(1600, 4000) : wanted;
+        const QSize natural = reader.size();
+        if (natural.isValid()
+                && (natural.width() > largest.width() || natural.height() > largest.height()))
+            reader.setScaledSize(natural.scaled(largest, Qt::KeepAspectRatio));
+        const QImage picture = reader.read();
+        if (size)
+            *size = picture.size();
+        return picture;
+    }
+};
 
 struct Server
 {
@@ -389,6 +428,43 @@ MailBox::MailBox(QObject *parent)
 {
 }
 
+MailBox::~MailBox()
+{
+    dropPictures();
+}
+
+QString MailBox::newPictures()
+{
+    dropPictures();
+    QQmlEngine *engine = qmlEngine(this);
+    if (engine && !engine->imageProvider(QStringLiteral("mail")))
+        engine->addImageProvider(QStringLiteral("mail"), new Pictures);
+    QMutexLocker lock(&picturesLock);
+    m_pictures = QString::number(++pictureSets) + QLatin1Char('/');
+    return QLatin1String("image://mail/") + m_pictures;
+}
+
+void MailBox::keepPictures(const QList<Mime::Picture> &pictures)
+{
+    QMutexLocker lock(&picturesLock);
+    for (qsizetype i = 0; i < pictures.size(); ++i)
+        openPictures.insert(m_pictures + QString::number(i), pictures.at(i).content);
+}
+
+void MailBox::dropPictures()
+{
+    if (m_pictures.isEmpty())
+        return;
+    QMutexLocker lock(&picturesLock);
+    openPictures.removeIf([this](const auto &entry) { return entry.key().startsWith(m_pictures); });
+    m_pictures.clear();
+}
+
+QString MailBox::fitted(const QString &page, int width) const
+{
+    return Mime::fitted(page, width);
+}
+
 void MailBox::setProvider(const QString &provider)
 {
     if (provider == m_provider || !m_provider.isEmpty())
@@ -570,9 +646,10 @@ void MailBox::ask(const QByteArray &verb, const QString &path, const QByteArray 
         }
         QNetworkRequest request = Net::request(
                 Net::url(QLatin1String("https://graph.microsoft.com/v1.0/me/") + path), token);
-        // An ID that stays when the mail is moved, for On Deck, and text rather than pages.
+        // An ID that stays when the mail is moved, for On Deck, and the mail as a page,
+        // which is made safe before it is shown.
         request.setRawHeader("Prefer",
-                             "IdType=\"ImmutableId\", outlook.body-content-type=\"text\"");
+                             "IdType=\"ImmutableId\", outlook.body-content-type=\"html\"");
         if (!body.isEmpty())
             // A mail that is sent goes as it is written, the rest is JSON.
             request.setHeader(QNetworkRequest::ContentTypeHeader,
@@ -658,29 +735,71 @@ void MailBox::openOutlook(const QString &ref)
             setBusy(false);
             return;
         }
-        if (!mail.value(QLatin1String("hasAttachments")).toBool()) {
-            showOutlook(ref, mail, {});
+        // Pictures that come in a mail are not counted as attachments.
+        const bool pictures = mail.value(QLatin1String("body")).toObject()
+                                      .value(QLatin1String("content")).toString()
+                                      .contains(QLatin1String("cid:"), Qt::CaseInsensitive);
+        if (!mail.value(QLatin1String("hasAttachments")).toBool() && !pictures) {
+            showOutlook(ref, mail, {}, {});
             return;
         }
-        // Only what they are called: they are not fetched.
-        ask("GET", mailPath(ref) + QLatin1String("/attachments?$select=name,isInline"), {},
-            QString(), [this, ref, mail](const QJsonObject &answer, const QString &) {
+        // What they are called and how large. Only the pictures in the page are fetched.
+        ask("GET", mailPath(ref) + QLatin1String("/attachments?$select=name,isInline,contentType,size"),
+            {}, QString(), [this, ref, mail](const QJsonObject &answer, const QString &) {
             QStringList names;
+            QStringList wanted;
+            qint64 total = 0;
             for (const QJsonValue &value : answer.value(QLatin1String("value")).toArray()) {
                 const QJsonObject attachment = value.toObject();
-                if (!attachment.value(QLatin1String("isInline")).toBool())
+                const qint64 size = attachment.value(QLatin1String("size")).toInteger();
+                if (!attachment.value(QLatin1String("isInline")).toBool()) {
                     names.append(attachment.value(QLatin1String("name")).toString());
+                } else if (attachment.value(QLatin1String("contentType")).toString()
+                                   .startsWith(QLatin1String("image/"))
+                           && total + size <= largestMail) {
+                    // No more than a mail from the others is fetched with.
+                    wanted.append(attachment.value(QLatin1String("id")).toString());
+                    total += size;
+                }
             }
-            showOutlook(ref, mail, names);
+            outlookPictures(ref, mail, names, wanted, {});
         });
     });
 }
 
+void MailBox::outlookPictures(const QString &ref, const QJsonObject &mail,
+                              const QStringList &attachments, QStringList wanted,
+                              QList<Mime::Picture> pictures)
+{
+    if (wanted.isEmpty()) {
+        showOutlook(ref, mail, attachments, pictures);
+        return;
+    }
+    const QString id = wanted.takeFirst();
+    ask("GET", mailPath(ref) + QLatin1String("/attachments/")
+                       + QString::fromLatin1(QUrl::toPercentEncoding(id)),
+        {}, QString(),
+        [this, ref, mail, attachments, wanted, pictures](const QJsonObject &picture,
+                                                         const QString &error) mutable {
+        if (error.isEmpty())
+            pictures.append({picture.value(QLatin1String("contentId")).toString(),
+                             QByteArray::fromBase64(picture.value(QLatin1String("contentBytes"))
+                                                            .toString().toLatin1())});
+        outlookPictures(ref, mail, attachments, wanted, pictures);
+    });
+}
+
 void MailBox::showOutlook(const QString &ref, const QJsonObject &mail,
-                          const QStringList &attachments)
+                          const QStringList &attachments, const QList<Mime::Picture> &pictures)
 {
     const QString from = person(mail.value(QLatin1String("from")));
     const QString replyTo = people(mail.value(QLatin1String("replyTo")));
+    const QJsonObject body = mail.value(QLatin1String("body")).toObject();
+    const QString content = body.value(QLatin1String("content")).toString();
+    const bool page = body.value(QLatin1String("contentType")).toString()
+                      == QLatin1String("html");
+    const QString prefix = newPictures();
+    keepPictures(pictures);
     m_message = {
         {QStringLiteral("ref"), ref},
         {QStringLiteral("from"), from},
@@ -690,9 +809,11 @@ void MailBox::showOutlook(const QString &ref, const QJsonObject &mail,
         {QStringLiteral("date"), graphDate(mail)},
         {QStringLiteral("messageId"), mail.value(QLatin1String("internetMessageId")).toString()},
         {QStringLiteral("flagged"), graphFlagged(mail)},
-        {QStringLiteral("text"), Mime::shown(mail.value(QLatin1String("body")).toObject()
-                                                     .value(QLatin1String("content")).toString(),
-                                             attachments)}};
+        {QStringLiteral("text"),
+         Mime::shown(page ? QTextDocumentFragment::fromHtml(content).toPlainText() : content,
+                     attachments)},
+        {QStringLiteral("page"),
+         page ? Mime::safePage(content, pictures, prefix, attachments) : QString()}};
     emit messageChanged();
     if (mail.value(QLatin1String("isRead")).toBool()) {
         setBusy(false);
@@ -1049,6 +1170,8 @@ void MailBox::open(const QString &ref)
             const auto header = Mime::headers(raw);
             const QString from = Mime::text(header.value("from"));
             const QString replyTo = Mime::text(header.value("reply-to"));
+            const Mime::Page page = Mime::page(raw, newPictures());
+            keepPictures(page.pictures);
             m_message = {
                 {QStringLiteral("ref"), ref},
                 {QStringLiteral("from"), from},
@@ -1058,7 +1181,8 @@ void MailBox::open(const QString &ref)
                 {QStringLiteral("date"), mailDate(header.value("date"))},
                 {QStringLiteral("messageId"), QString::fromUtf8(header.value("message-id"))},
                 {QStringLiteral("flagged"), isFlagged(ref)},
-                {QStringLiteral("text"), Mime::body(raw)}};
+                {QStringLiteral("text"), Mime::body(raw)},
+                {QStringLiteral("page"), page.html}};
             emit messageChanged();
             // It has been read.
             imap->command("UID STORE " + id + " +FLAGS.SILENT (\\Seen)", gone,
@@ -1077,6 +1201,7 @@ void MailBox::forgetMail(const QString &ref)
     });
     emit messagesChanged();
     if (m_message.value(QStringLiteral("ref")).toString() == ref) {
+        dropPictures();
         m_message.clear();
         emit messageChanged();
     }
@@ -1168,6 +1293,7 @@ void MailBox::close()
 {
     if (m_message.isEmpty())
         return;
+    dropPictures();
     m_message.clear();
     emit messageChanged();
 }

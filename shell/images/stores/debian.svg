@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="405" viewBox="0 0 720 405">
+<!-- Albatross's own placeholder for this store's box in Settings, Apps. -->
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e9dc"/><stop offset="1" stop-color="#c98a7a"/></linearGradient></defs>
+<rect width="720" height="405" fill="url(#g)"/>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="390" y="302" width="55" height="44" rx="6"/><path d="M390 318H445M417 302V318"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="616" y="359" width="47" height="37" rx="6"/><path d="M616 373H663M639 359V373"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="382" y="307" width="72" height="57" rx="6"/><path d="M382 328H454M418 307V328"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="657" y="106" width="59" height="47" rx="6"/><path d="M657 123H716M686 106V123"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="379" y="290" width="40" height="32" rx="6"/><path d="M379 302H419M399 290V302"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="618" y="40" width="75" height="60" rx="6"/><path d="M618 62H693M655 40V62"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="435" y="264" width="79" height="63" rx="6"/><path d="M435 287H514M474 264V287"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="602" y="228" width="56" height="44" rx="6"/><path d="M602 244H658M630 228V244"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="568" y="309" width="65" height="52" rx="6"/><path d="M568 328H633M600 309V328"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="515" y="163" width="51" height="40" rx="6"/><path d="M515 178H566M540 163V178"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="422" y="134" width="41" height="32" rx="6"/><path d="M422 146H463M442 134V146"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="624" y="163" width="69" height="55" rx="6"/><path d="M624 183H693M658 163V183"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="583" y="185" width="64" height="51" rx="6"/><path d="M583 204H647M615 185V204"/></g>
+<g opacity="0.45" fill="none" stroke="#ffffff" stroke-width="5"><rect x="477" y="321" width="40" height="32" rx="6"/><path d="M477 333H517M497 321V333"/></g>
+</svg>

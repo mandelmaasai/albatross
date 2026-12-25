@@ -91,13 +91,18 @@ QByteArray hashOf(const QString &password, const QByteArray &salt)
                                               rounds, 32);
 }
 
-void setPassword(QJsonObject &profile, const QString &password)
+// With how Debian's rules judged it, when that is known.
+void setPassword(QJsonObject &profile, const QString &password, const QString &quality)
 {
     quint32 random[4];
     QRandomGenerator::system()->fillRange(random);
     const QByteArray salt(reinterpret_cast<const char *>(random), sizeof random);
     profile[u"salt"] = QString::fromLatin1(salt.toBase64());
     profile[u"hash"] = QString::fromLatin1(hashOf(password, salt).toBase64());
+    if (quality.isEmpty())
+        profile.remove(u"quality");
+    else
+        profile[u"quality"] = quality;
 }
 
 bool matches(const QJsonObject &profile, const QString &password)
@@ -141,6 +146,42 @@ QString linkName(const QString &id) { return QLatin1String("albatross-") + id.le
 QString tooShort()
 {
     return QStringLiteral("The password needs at least %1 characters.").arg(Profiles::shortestPassword);
+}
+
+// Debian's program that judges a password by its rules (libpwquality-tools), or
+// nothing where there is none. ALBATROSS_PWSCORE is a stand-in for the tests.
+QString pwscoreProgram()
+{
+    const QString own = qEnvironmentVariable("ALBATROSS_PWSCORE");
+    if (!own.isEmpty())
+        return own;
+    const QString debian = QStringLiteral("/usr/bin/pwscore");
+    return Profiles::system() && QFileInfo::exists(debian) ? debian : QString();
+}
+
+// Only the two that a password that was let through can have.
+QString qualityOf(const QString &word)
+{
+    return word == QLatin1String("fair") || word == QLatin1String("strong") ? word : QString();
+}
+
+// pwscore prints a score from 0 to 100 and ends well, or ends badly with the rule that was
+// broken last. Under 50 its manual calls the password moderate, above it fairly strong.
+void readScore(QProcess &process, QString *quality, QString *problem)
+{
+    const QStringList lines = QString::fromUtf8(process.readAll())
+                                      .split(u'\n', Qt::SkipEmptyParts);
+    const QString last = lines.isEmpty() ? QString() : lines.last().trimmed();
+    if (process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0) {
+        bool number = false;
+        const int score = last.toInt(&number);
+        *quality = !number ? QString() : score < 50 ? QStringLiteral("fair") : QStringLiteral("strong");
+        problem->clear();
+        return;
+    }
+    *quality = QStringLiteral("weak");
+    *problem = last.isEmpty() ? QStringLiteral("The password is too weak.")
+                              : last.endsWith(u'.') ? last : last + u'.';
 }
 
 QString tooMany()
@@ -263,6 +304,86 @@ Answer ask(const QString &command, const QStringList &lines = {}, bool asAdminis
 
 bool Profiles::system() { return qEnvironmentVariableIntValue("ALBATROSS_SYSTEM") == 1; }
 
+QString Profiles::userToJudge(const QString &who) const
+{
+    if (!system() || who.isEmpty())
+        return {};
+    for (const QVariant &profile : users()) {
+        if (profile.toMap().value(QStringLiteral("id")).toString() == who)
+            return who;
+    }
+    return userFor(who);
+}
+
+Profiles::Judgement Profiles::judge(const QString &password, const QString &who) const
+{
+    if (password.size() < shortestPassword)
+        return {QStringLiteral("weak"), tooShort()};
+    const QString program = pwscoreProgram();
+    if (program.isEmpty())
+        return {};
+    QProcess process;
+    process.setProcessChannelMode(QProcess::MergedChannels);
+    const QString user = userToJudge(who);
+    process.start(program, user.isEmpty() ? QStringList() : QStringList{user});
+    if (!process.waitForStarted())
+        return {};
+    process.write(password.toUtf8() + '\n');
+    process.closeWriteChannel();
+    if (!process.waitForFinished(5000)) {
+        process.kill();
+        process.waitForFinished();
+        return {};
+    }
+    Judgement judgement;
+    readScore(process, &judgement.quality, &judgement.problem);
+    return judgement;
+}
+
+QString Profiles::check(const QString &password, const QString &who)
+{
+    return judge(password, who).problem;
+}
+
+void Profiles::rate(const QString &password, const QString &who)
+{
+    if (m_rating) {
+        m_rating->disconnect(this);
+        m_rating->kill();
+        m_rating->deleteLater();
+        m_rating = nullptr;
+    }
+    const QString program = pwscoreProgram();
+    if (password.size() < shortestPassword || program.isEmpty()) {
+        const Judgement judgement = judge(password, who);
+        emit rated(password, judgement.quality, judgement.problem);
+        return;
+    }
+    auto *process = new QProcess(this);
+    m_rating = process;
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    connect(process, &QProcess::finished, this, [this, process, password] {
+        QString quality, problem;
+        readScore(*process, &quality, &problem);
+        if (m_rating == process)
+            m_rating = nullptr;
+        process->deleteLater();
+        emit rated(password, quality, problem);
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process, password](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        if (m_rating == process)
+            m_rating = nullptr;
+        process->deleteLater();
+        emit rated(password, {}, {});
+    });
+    const QString user = userToJudge(who);
+    process->start(program, user.isEmpty() ? QStringList() : QStringList{user});
+    process->write(password.toUtf8() + '\n');
+    process->closeWriteChannel();
+}
+
 QVariantList Profiles::users() const
 {
     if (m_read)
@@ -289,6 +410,7 @@ QVariantList Profiles::users() const
                                        {QStringLiteral("role"), role},
                                        {QStringLiteral("code"),
                                         parts.value(6) == QLatin1String("code")},
+                                       {QStringLiteral("quality"), qualityOf(parts.value(8))},
                                        {QStringLiteral("avatar"),
                                         avatarOf(parts.at(0), parts.value(2), parts.value(3), parts.value(4))}});
         }
@@ -337,6 +459,7 @@ QVariantList Profiles::list() const
                                   {QStringLiteral("owner"), role == QLatin1String("owner")},
                                   {QStringLiteral("role"), role},
                                   {QStringLiteral("code"), !profile[u"code"].toString().isEmpty()},
+                                  {QStringLiteral("quality"), qualityOf(profile[u"quality"].toString())},
                                   {QStringLiteral("avatar"),
                                    avatarOf(profile[u"id"].toString(), avatar[u"kind"].toString(),
                                             avatar[u"glyph"].toString(), avatar[u"tint"].toString())}});
@@ -506,8 +629,9 @@ QString Profiles::create(const QString &name, const QString &password, const QSt
         if (value.toObject()[u"name"].toString().compare(wanted, Qt::CaseInsensitive) == 0)
             return QStringLiteral("There is already a profile with that name.");
     }
-    if (password.size() < shortestPassword)
-        return tooShort();
+    const Judgement judgement = judge(password, wanted);
+    if (!judgement.problem.isEmpty())
+        return judgement.problem;
     if (!profiles.isEmpty()) {
         // The owner who is logged in; with nobody logged in, the first one.
         int at = indexOf(profiles, currentId());
@@ -530,7 +654,7 @@ QString Profiles::create(const QString &name, const QString &password, const QSt
                                                                     : role}};
     if (encrypt)
         profile[u"encryption"] = QStringLiteral("pending");
-    setPassword(profile, password);
+    setPassword(profile, password, judgement.quality);
     profiles.append(profile);
     if (!write(profiles))
         return QStringLiteral("The profile could not be saved.");
@@ -631,6 +755,9 @@ QString Profiles::resetPassword(const QString &id, const QString &newPassword,
         return tooShort();
     if (system())
         return askForOther(QStringLiteral("reset"), {id, newPassword, password}, failed);
+    const Judgement judgement = judge(newPassword, id);
+    if (!judgement.problem.isEmpty())
+        return judgement.problem;
     QJsonArray profiles;
     if (!read(&profiles))
         return QStringLiteral("The list of profiles cannot be read.");
@@ -648,7 +775,7 @@ QString Profiles::resetPassword(const QString &id, const QString &newPassword,
         }
         profile[u"encryption"] = QStringLiteral("pending");
     }
-    setPassword(profile, newPassword);
+    setPassword(profile, newPassword, judgement.quality);
     profiles[at] = profile;
     if (!write(profiles))
         return failed;
@@ -697,8 +824,12 @@ QString Profiles::changePassword(const QString &password, const QString &newPass
         if (newPassword.size() < shortestPassword)
             return tooShort();
         const Answer answer = ask(QStringLiteral("password"), {password, newPassword}, true);
-        if (answer.ok)
+        if (answer.ok) {
+            // How strong the new one is, in the list.
+            m_read = false;
+            emit changed();
             return {};
+        }
         const QString problem = answer.text.trimmed();
         return problem.isEmpty() ? QStringLiteral("The password could not be saved.") : problem;
     }
@@ -710,11 +841,15 @@ QString Profiles::changePassword(const QString &password, const QString &newPass
     QJsonObject profile = profiles[at].toObject();
     if (!matches(profile, password))
         return QStringLiteral("The present password is wrong.");
-    if (newPassword.size() < shortestPassword)
-        return tooShort();
-    setPassword(profile, newPassword);
+    const Judgement judgement = judge(newPassword, currentId());
+    if (!judgement.problem.isEmpty())
+        return judgement.problem;
+    setPassword(profile, newPassword, judgement.quality);
     profiles[at] = profile;
-    return write(profiles) ? QString() : QStringLiteral("The password could not be saved.");
+    if (!write(profiles))
+        return QStringLiteral("The password could not be saved.");
+    emit changed();
+    return {};
 }
 
 QString Profiles::unlock(const QString &password)

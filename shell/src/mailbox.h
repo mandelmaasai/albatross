@@ -39,6 +39,7 @@ class MailBox : public QObject
 
 public:
     explicit MailBox(QObject *parent = nullptr);
+    ~MailBox() override;
 
     // Only for the tests: unencrypted servers on this computer.
     static void setTestServer(quint16 imapPort, quint16 smtpPort);
@@ -79,6 +80,8 @@ public:
                           const QString &inReplyTo, const QStringList &files = {});
     // How large a file to send is, or -1 if it cannot be read.
     Q_INVOKABLE qint64 fileSize(const QString &path) const;
+    // The page of the open mail (message.page) with its pictures no wider than `width`.
+    Q_INVOKABLE QString fitted(const QString &page, int width) const;
 
 signals:
     // The button to go back to Albatross was pressed, after signing in in the browser.
@@ -114,7 +117,12 @@ private:
              const QString &failure, Answer done);
     void listOutlook();
     void openOutlook(const QString &ref);
-    void showOutlook(const QString &ref, const QJsonObject &mail, const QStringList &attachments);
+    // The pictures that come in it are fetched one by one, by their IDs at Microsoft.
+    void outlookPictures(const QString &ref, const QJsonObject &mail,
+                         const QStringList &attachments, QStringList wanted,
+                         QList<Mime::Picture> pictures);
+    void showOutlook(const QString &ref, const QJsonObject &mail, const QStringList &attachments,
+                     const QList<Mime::Picture> &pictures);
     void sendOutlook(const QByteArray &message);
     // A mail too large to send in one piece: it is made as a draft, gets its files one by
     // one, and is then sent.
@@ -126,6 +134,11 @@ private:
     void markRead(const QString &ref);
     // It is gone from the inbox.
     void forgetMail(const QString &ref);
+    // The pictures of the mail that is opened take the place of those before:
+    // the address they are shown at, then the pictures themselves.
+    QString newPictures();
+    void keepPictures(const QList<Mime::Picture> &pictures);
+    void dropPictures();
 
     QNetworkAccessManager m_network;
     OAuth *m_auth = nullptr; // Outlook only.
@@ -136,6 +149,7 @@ private:
     QString m_notice;
     QVariantList m_messages;
     QVariantMap m_message;
+    QString m_pictures; // Where the open mail's pictures are kept.
     QVariantList m_flagged;
     bool m_waiting = false;
     int m_busy = 0;

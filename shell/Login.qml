@@ -159,6 +159,9 @@ Window {
     }
 
     function create() {
+        problem = profiles.check(newPassword.text, newName.text)
+        if (problem !== "")
+            return
         if (newPassword.text !== repeated.text) {
             problem = "The two passwords are not the same."
             return
@@ -697,6 +700,14 @@ Window {
                     onAccepted: repeated.forceActiveFocus()
                     KeyNavigation.up: newName
                     KeyNavigation.down: repeated
+                }
+                PasswordMeter {
+                    visible: window.step === "new"
+                    width: parent.width
+                    profiles: profiles
+                    password: newPassword.text
+                    who: newName.text
+                    name: "loginPasswordMeter"
                 }
                 Field {
                     id: repeated

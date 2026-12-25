@@ -435,7 +435,7 @@ FocusScope {
                 primary: true
                 readonly property bool sheet: view.openable
                                               && Paths.isSpreadsheet(view.selected.fileName)
-                picture: sheet ? "images/apps/cells.svg" : "images/apps/inks.svg"
+                picture: sheet ? "images/apps/cells.png" : "images/apps/inks.png"
                 text: "Open"
                 onClicked: view.drive.openFile(view.selected)
             }

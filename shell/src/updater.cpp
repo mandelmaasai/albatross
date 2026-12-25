@@ -3,12 +3,21 @@
 #include "profiles.h"
 #include "progress.h"
 
+#include <QDir>
 #include <QProcess>
+#include <QStandardPaths>
 
 namespace {
 
 // The tests name a program of their own.
 QString own() { return qEnvironmentVariable("ALBATROSS_UPDATER"); }
+
+// flatpak, which the tests also stand in for.
+QString flatpak()
+{
+    const QString own = qEnvironmentVariable("ALBATROSS_FLATPAK");
+    return own.isEmpty() ? QStandardPaths::findExecutable(QStringLiteral("flatpak")) : own;
+}
 
 }
 
@@ -18,6 +27,12 @@ void Updater::setState(const QString &state)
 {
     m_state = state;
     emit changed();
+}
+
+// Albatross and Debian are the first part of the whole, and Flathub the rest.
+void Updater::reach(int percent)
+{
+    setPercent(qMax(m_percent, percent * m_share / 100));
 }
 
 void Updater::setPercent(int percent)
@@ -45,7 +60,7 @@ void Updater::follow(const QByteArray &line)
         m_stage = QString::fromUtf8(fields.value(3));
         m_parts = true;
         emit changed();
-        setPercent(qMax(m_percent, m_from));
+        reach(m_from);
         return;
     }
     const int fetched = progress::own(line);
@@ -62,7 +77,7 @@ void Updater::follow(const QByteArray &line)
     }
     const int step = fetched >= 0 ? fetched : installed;
     if (step >= 0)
-        setPercent(qMax(m_percent, m_from + step * (m_to - m_from) / 100));
+        reach(m_from + step * (m_to - m_from) / 100);
 }
 
 void Updater::check()
@@ -76,8 +91,19 @@ void Updater::check()
     m_firefox.clear();
     m_linux.clear();
     m_others = 0;
+    m_flathub = 0;
+    m_flathubApps.clear();
     setState(QStringLiteral("checking"));
     run(QStringLiteral("check"));
+}
+
+// Only an app that is installed sends Albatross to Flathub to look.
+bool Updater::hasFlathubApps() const
+{
+    if (flatpak().isEmpty())
+        return false;
+    const QDir apps(QDir::homePath() + QStringLiteral("/.local/share/flatpak/app"));
+    return !apps.entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty();
 }
 
 void Updater::install(const QString &password)
@@ -88,10 +114,28 @@ void Updater::install(const QString &password)
     m_begun = false;
     m_installedAlbatross = false;
     m_installedDebian = false;
+    m_installedFlathub = false;
     m_stage.clear();
     setPercent(-1);
+    m_share = !needsPassword() ? 0 : m_flathub > 0 ? 80 : 100;
     setState(QStringLiteral("installing"));
-    run(QStringLiteral("install"), password);
+    if (needsPassword())
+        run(QStringLiteral("install"), password);
+    else
+        installFlathub();
+}
+
+// As the profile, after Albatross and Debian if they had updates too. Then what
+// no app needs any more is taken away.
+void Updater::installFlathub()
+{
+    m_stage = QStringLiteral("flathub");
+    m_begun = true;
+    emit changed();
+    if (m_share > 0)
+        setPercent(m_share);
+    runFlatpak(QStringLiteral("flathub-update"),
+               {QStringLiteral("update"), QStringLiteral("--user"), QStringLiteral("--noninteractive")});
 }
 
 void Updater::checkFirefox()
@@ -111,6 +155,7 @@ void Updater::installFirefox()
     m_begun = false;
     m_stage.clear();
     setPercent(-1);
+    m_share = 100;
     m_firefoxState = QStringLiteral("installing");
     emit changed();
     run(QStringLiteral("firefox"));
@@ -126,6 +171,19 @@ void Updater::run(const QString &command, const QString &password)
         arguments.prepend(QStringLiteral("-n"));
         program = QStringLiteral("sudo");
     }
+    start(command, program, arguments, password);
+}
+
+void Updater::runFlatpak(const QString &command, const QStringList &arguments)
+{
+    start(command, flatpak(), arguments, {});
+}
+
+void Updater::start(const QString &command, const QString &program, const QStringList &arguments,
+                    const QString &password)
+{
+    // What flatpak says of how far it has come cannot be read.
+    const bool followed = !command.startsWith(u"flathub");
     m_from = 0;
     m_to = 40;
     m_parts = false;
@@ -134,20 +192,24 @@ void Updater::run(const QString &command, const QString &password)
     m_process->setProcessChannelMode(QProcess::ForwardedErrorChannel);
     m_written.clear();
     m_line.clear();
-    connect(m_process, &QProcess::readyReadStandardOutput, this, [this] {
+    connect(m_process, &QProcess::readyReadStandardOutput, this, [this, followed] {
         const QByteArray more = m_process->readAllStandardOutput();
         m_written += more;
         const QList<QByteArray> lines = progress::lines(m_line, more);
-        for (const QByteArray &line : lines)
-            follow(line);
+        for (const QByteArray &line : lines) {
+            if (followed)
+                follow(line);
+        }
     });
     connect(m_process, &QProcess::finished, this,
-            [this, command](int code, QProcess::ExitStatus status) {
+            [this, command, followed](int code, QProcess::ExitStatus status) {
                 // What was written just before it ended.
                 const QByteArray last = m_process->readAllStandardOutput();
                 const QList<QByteArray> lines = progress::lines(m_line, last);
-                for (const QByteArray &line : lines)
-                    follow(line);
+                for (const QByteArray &line : lines) {
+                    if (followed)
+                        follow(line);
+                }
                 const QString output = QString::fromUtf8(m_written + last);
                 m_process->deleteLater();
                 m_process = nullptr;
@@ -199,6 +261,48 @@ void Updater::finished(const QString &command, bool ok, const QString &output)
         return;
     }
 
+    if (command == u"flathub-check") {
+        for (const QString &line : lines) {
+            const QStringList fields = line.split(u'\t');
+            const QString ref = fields.first().trimmed();
+            const bool app = ref.startsWith(u"app/");
+            if (!app && !ref.startsWith(u"runtime/"))
+                continue;
+            ++m_flathub;
+            const QString name = fields.value(1).trimmed();
+            const QString shown = name.isEmpty() ? ref.section(u'/', 1, 1) : name;
+            if (app && !m_flathubApps.contains(shown))
+                m_flathubApps.append(shown);
+        }
+        if (!ok) {
+            m_flathub = 0;
+            m_flathubApps.clear();
+            m_problem = QStringLiteral("Flathub could not be reached.");
+        }
+        setState(m_version.isEmpty() && m_debian == 0 && m_flathub == 0 ? QStringLiteral("current")
+                                                                         : QStringLiteral("found"));
+        return;
+    }
+    if (command == u"flathub-update") {
+        m_begun = begun;
+        if (ok) {
+            m_installedFlathub = true;
+            runFlatpak(QStringLiteral("flathub-unused"),
+                       {QStringLiteral("uninstall"), QStringLiteral("--user"), QStringLiteral("--unused"),
+                        QStringLiteral("--noninteractive")});
+            return;
+        }
+        m_problem = QStringLiteral("The apps from Flathub could not be updated.");
+        done(m_installedAlbatross || m_installedDebian);
+        return;
+    }
+    if (command == u"flathub-unused") {
+        // What is left behind takes room, but harms nothing.
+        m_begun = begun;
+        done(true);
+        return;
+    }
+
     if (command == u"install") {
         for (const QString &line : lines) {
             if (line.startsWith(u"installed debian"))
@@ -219,13 +323,11 @@ void Updater::finished(const QString &command, bool ok, const QString &output)
         return;
     }
     if (command == u"install") {
-        m_stage.clear();
-        // A newer Firefox is in place now.
-        if (m_installedDebian && !m_firefox.isEmpty())
-            m_firefoxState.clear();
-        setState(QStringLiteral("installed"));
-        if (begun)
-            emit finishedInstalling(true);
+        m_begun = begun;
+        if (m_flathub > 0)
+            installFlathub();
+        else
+            done(true);
         return;
     }
     for (const QString &line : lines) {
@@ -242,6 +344,31 @@ void Updater::finished(const QString &command, bool ok, const QString &output)
         else if (line.startsWith(u"others "))
             m_others = line.mid(7).toInt();
     }
+    // Then Flathub, for the apps the profile has from there.
+    if (hasFlathubApps()) {
+        runFlatpak(QStringLiteral("flathub-check"),
+                   {QStringLiteral("remote-ls"), QStringLiteral("--user"), QStringLiteral("--updates"),
+                    QStringLiteral("--columns=ref,name")});
+        return;
+    }
     setState(m_version.isEmpty() && m_debian == 0 ? QStringLiteral("current")
                                                    : QStringLiteral("found"));
+}
+
+void Updater::done(bool ok)
+{
+    const bool begun = m_begun;
+    m_begun = false;
+    m_stage.clear();
+    setPercent(-1);
+    if (ok) {
+        // A newer Firefox is in place now.
+        if (m_installedDebian && !m_firefox.isEmpty())
+            m_firefoxState.clear();
+        setState(QStringLiteral("installed"));
+    } else {
+        setState(QStringLiteral("found"));
+    }
+    if (begun)
+        emit finishedInstalling(ok);
 }

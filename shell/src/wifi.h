@@ -24,6 +24,9 @@ class Wifi : public QObject
     // Whether the computer has something to connect with; so until looked.
     Q_PROPERTY(bool present READ present NOTIFY changed)
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
+    // A restricted profile may only use networks that are saved: NetworkManager
+    // does not let it add one (distro/package/network.rules).
+    Q_PROPERTY(bool onlySaved READ onlySaved WRITE setOnlySaved NOTIFY changed)
 
 public:
     using QObject::QObject;
@@ -32,6 +35,8 @@ public:
     bool busy() const { return m_busy; }
     bool present() const { return m_present; }
     QString problem() const { return m_problem; }
+    bool onlySaved() const { return m_onlySaved; }
+    void setOnlySaved(bool onlySaved);
 
     Q_INVOKABLE void scan();
     // Without a password for a network that is open or already known.
@@ -51,4 +56,5 @@ private:
     QString m_problem;
     bool m_busy = false;
     bool m_present = true;
+    bool m_onlySaved = false;
 };

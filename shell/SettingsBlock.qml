@@ -26,10 +26,14 @@ Rectangle {
         width: parent.width - 32
         spacing: 16
 
+        // A card without heading or picture starts with what lies on it.
         Row {
+            visible: heading.text !== "" || block.icon.toString() !== ""
             spacing: 12
 
+            // A card without a picture has the heading at the edge.
             Image {
+                visible: block.icon.toString() !== ""
                 source: block.icon
                 sourceSize: Qt.size(48, 48)
             }

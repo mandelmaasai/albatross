@@ -56,9 +56,9 @@ Sheet {
 
     // From the password to the owner's.
     function toOwner() {
-        problem = newPassword.text.length < 4 ? "The password needs at least 4 characters."
-                : newPassword.text !== repeated.text ? "The two passwords are not the same."
-                : ""
+        problem = profiles.check(newPassword.text, wanted)
+        if (problem === "" && newPassword.text !== repeated.text)
+            problem = "The two passwords are not the same."
         if (problem !== "")
             return
         step = "owner"
@@ -93,7 +93,7 @@ Sheet {
            : step === "secret" ? wanted + "'s password"
            : "Your password"
     panelWidth: 640
-    panelHeight: step === "who" ? 590 : step === "secret" ? 560 : 340
+    panelHeight: step === "who" ? 590 : step === "secret" ? 624 : 340
     onDismissed: close()
 
     // The name, and what the profile may do.
@@ -155,6 +155,13 @@ Sheet {
             placeholder: "Password"
             onAccepted: repeated.forceActiveFocus()
             KeyNavigation.down: repeated
+        }
+        PasswordMeter {
+            width: parent.width
+            profiles: sheet.profiles
+            password: newPassword.text
+            who: sheet.wanted
+            name: "newPasswordMeter"
         }
         Field {
             id: repeated

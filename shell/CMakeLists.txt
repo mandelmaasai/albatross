@@ -58,6 +58,7 @@ qt_add_qml_module(albatross_ui
         Login.qml
         ProfileSettings.qml
         SettingsBlock.qml
+        SecurityCenter.qml
         Ring.qml
         SearchBox.qml
         topics.js
@@ -90,8 +91,10 @@ qt_add_qml_module(albatross_ui
         IconChooser.qml
         Avatar.qml
         AvatarSheet.qml
+        PasswordMeter.qml
         PasswordSheet.qml
-        SteamSheet.qml
+        StoreSheet.qml
+        StoreBoxes.qml
         TimeZoneSheet.qml
         TimeSetSheet.qml
         FirefoxSheet.qml
@@ -129,6 +132,8 @@ qt_add_qml_module(albatross_ui
         Toggle.qml
         Options.qml
         Squid.qml
+        SquidBanner.qml
+        ChatSheet.qml
         ServiceTabs.qml
         Emails.qml
         Deck.qml
@@ -255,6 +260,8 @@ qt_add_qml_module(albatross_ui
         src/escapekey.cpp
         src/firefoxlook.h
         src/firefoxlook.cpp
+        src/cloudgames.h
+        src/cloudgames.cpp
         src/keyboard.h
         src/keyboard.cpp
         src/timezones.h
@@ -390,6 +397,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Gives an Xbox controller over Bluetooth the usual layout of a controller.
     add_executable(albatross-pad system/pad.c)
     set_target_properties(albatross-pad PROPERTIES AUTOMOC OFF)
+    # Those that run as administrator or read every keyboard get the protections
+    # Debian builds its own packages with (dpkg-buildflags), which cpack does not
+    # add: checked buffers, a guard on the stack, and the program's tables made
+    # read-only once it has started.
+    foreach(guarded albatross-profiles albatross-keys albatross-pad)
+        target_compile_options(${guarded} PRIVATE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=3
+                               -fstack-protector-strong -fstack-clash-protection)
+        target_link_options(${guarded} PRIVATE -Wl,-z,relro -Wl,-z,now)
+    endforeach()
     install(TARGETS albatross albatross-profiles albatross-keys albatross-pad
             RUNTIME DESTINATION libexec/albatross)
     if(TARGET albatross-flatpak)
