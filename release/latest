@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.2.8
-note Security Control updated, firewall experience and Settings menu.
-file 8e19bac7456885f023d5cb84905360ade5f170ce89b96e484c9069e86a6c458d albatross_0.8.2.8_amd64.deb
-file bc2e6a9bb65577a2de4446041944e4956b6c74aab20c07643962be3f5f1d3c25 albatross_0.8.2.8_arm64.deb
+version 0.8.2.9
+note Screen keyboard over other programs: no session crash, Enter, Copy an….
+file 0d11206d7101a021d45edb073be548ba20533e62cf5f7ba321d6eb678d162184 albatross_0.8.2.9_amd64.deb
+file c43de12c38444fe625dc6517aede02a7d6d942502945c312be79c9c67f627e17 albatross_0.8.2.9_arm64.deb
