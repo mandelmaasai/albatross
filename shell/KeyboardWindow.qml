@@ -5,9 +5,14 @@ import QtQuick.Window
 // where Albatross cannot draw in its own window. With Auto on, it comes by itself
 // when that program waits for writing (Typing), and the program gets the room
 // above it. It takes no keys, so what is written stays where it is written; it
-// is pressed with a finger or the mouse. Above the keys are Copy and Paste. A press in the program beside the field
-// makes the program stop waiting for writing, and the keyboard goes. Only on
-// Linux, where there are such windows.
+// is pressed with a finger or the mouse. Above the keys are Copy and Paste. A
+// press in the program beside the field makes the program stop waiting for
+// writing, and the keyboard goes. Only on Linux, where there are such windows.
+//
+// The window never changes height while it is shown or on its way: one that does
+// so before the window manager has placed it breaks the layer shell's rules, and
+// the window manager then ends Albatross, and with it the session. So it is
+// hidden, given the keyboard's height, and shown again once it has it.
 Window {
     id: shelf
 
@@ -17,12 +22,17 @@ Window {
     // Never over the lock, which has a keyboard of its own.
     readonly property bool wanted: Typing.outsideKind !== "" && OtherWindows.inFront
                                    && !OtherWindows.locked
+    // The keyboard's height, kept when it goes so that the window keeps its size.
+    // At first as high as it is with letters and the row of Copy and Paste.
+    property real keysHeight: 284
+    readonly property int wantedHeight: Math.round((keysHeight + 16) * unit)
+    // The window has the keyboard's height: only then is it shown.
+    property bool sized: false
 
     objectName: "keyboardWindow"
     title: "Albatross"
     width: Screen.width
-    // Before the keyboard is made, as high as it is with letters.
-    height: Math.round(((loader.item?.implicitHeight ?? 230) + 16) * unit)
+    height: wantedHeight
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     transientParent: null
     color: Theme.line
@@ -32,12 +42,45 @@ Window {
     Component.onCompleted: {
         OtherWindows.placeKeyboard(shelf)
         placed = true
-        // Only once the keyboard is made, so that its height is known.
-        visible = Qt.binding(() => shelf.wanted && loader.status === Loader.Ready)
+        // Only once the keyboard is made and the window has its height.
+        visible = Qt.binding(() => shelf.wanted && shelf.sized && loader.status === Loader.Ready)
     }
     onHeightChanged: {
         if (placed)
             OtherWindows.placeKeyboard(shelf)
+        settle()
+    }
+    // Measured anew the next time.
+    onWantedChanged: {
+        if (!wanted)
+            sized = false
+    }
+
+    // Shown at once when the height is right; else hidden first, then given the
+    // height, and shown once the window really has it, which the system tells
+    // after a moment (onHeightChanged).
+    function measure() {
+        if (!loader.item)
+            return
+        const now = loader.item.implicitHeight
+        if (now !== keysHeight) {
+            sized = false
+            keysHeight = now
+        }
+        settle()
+    }
+
+    function settle() {
+        sized = loader.item !== null && loader.item.implicitHeight === keysHeight
+                && height === wantedHeight
+    }
+
+    Connections {
+        target: loader.item
+
+        function onImplicitHeightChanged() {
+            shelf.measure()
+        }
     }
 
     // Made only while it is wanted.
@@ -45,6 +88,7 @@ Window {
         id: loader
 
         active: shelf.wanted
+        onLoaded: shelf.measure()
         x: (shelf.width - width) / 2
         y: 8 * shelf.unit
         scale: shelf.unit

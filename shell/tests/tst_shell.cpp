@@ -11356,9 +11356,16 @@ private slots:
         others->update(951, "browser", "Browser", true);
         QTRY_VERIFY(others->inFront());
         QVERIFY(!shelf->property("visible").toBool());
+        // Its window never changes height while shown: under labwc that before it is
+        // placed ends Albatross, and the session (layer_surface has never been configured).
+        auto *keysWindow = qobject_cast<QQuickWindow *>(shelf);
         typing->setOutsideKind("letters");
         QTRY_VERIFY(shelf->property("visible").toBool());
         QObject *outside = find("keyboardOutside");
+        // As high as the keys, Copy and Paste with them.
+        QCOMPARE(keysWindow->height(),
+                 qRound((outside->property("implicitHeight").toReal() + 16)
+                        * shelf->property("unit").toReal()));
         screenshot("keyboard-outside", qobject_cast<QQuickWindow *>(shelf));
         QSignalSpy typed(typing, &Typing::typedOutside);
         QSignalSpy erased(typing, &Typing::erasedOutside);
@@ -11392,6 +11399,17 @@ private slots:
             QGuiApplication::clipboard()->clear();
             QTRY_VERIFY(!typing->copied());
         }
+        // The keyboard gets lower while shown, here without the row of Copy and
+        // Paste: the window is hidden, made lower, and shown again.
+        const int withTools = keysWindow->height();
+        QSignalSpy shownOrHidden(keysWindow, &QWindow::visibleChanged);
+        outside->setProperty("tools", false);
+        QTRY_COMPARE(shownOrHidden.size(), 2);
+        QVERIFY(keysWindow->isVisible());
+        QVERIFY(keysWindow->height() < withTools);
+        QCOMPARE(keysWindow->height(),
+                 qRound((outside->property("implicitHeight").toReal() + 16)
+                        * shelf->property("unit").toReal()));
         typing->setOutsideKind("phone");
         QCOMPARE(outside->property("kind").toString(), "phone");
         // A press in the program beside the field: it waits no longer.

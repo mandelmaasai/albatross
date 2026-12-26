@@ -190,13 +190,19 @@ void Method::bind(wl_registry *registry, uint32_t name, const char *interface, u
         start();
 }
 
+// Called as each of the window manager's parts is found, in the order it tells
+// them: the input method and the keyboard are each made once their parts are
+// there, whichever comes first. Without the keyboard, Erase still works another
+// way, but Enter, Copy and Paste do not.
 void Method::start()
 {
-    if (!m_methods || !m_seat || m_method)
+    if (!m_seat)
         return;
-    m_method = zwp_input_method_manager_v2_get_input_method(m_methods, m_seat);
-    zwp_input_method_v2_add_listener(m_method, &methodListener, this);
-    m_serial = 0;
+    if (m_methods && !m_method) {
+        m_method = zwp_input_method_manager_v2_get_input_method(m_methods, m_seat);
+        zwp_input_method_v2_add_listener(m_method, &methodListener, this);
+        m_serial = 0;
+    }
     if (m_keyboards && !m_keyboard) {
         m_keyboard = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(m_keyboards, m_seat);
         const int fd = memfd_create("albatross-keymap", MFD_CLOEXEC);

@@ -536,7 +536,7 @@ FocusScope {
                         // Where this block's keys start in the row.
                         readonly property int first: block.modelData ? board.lettersOf(modelData).length : 0
 
-                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
                         spacing: board.gap
 
                         Repeater {

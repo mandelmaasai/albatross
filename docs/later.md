@@ -31,6 +31,24 @@ The ring's animation and the other timers are fine: they stop when nothing is sh
 
 Nothing heavy in Albatross itself: QML is loaded when needed, and the pictures are small.
 
+## 2026-12-26: Faults found on the test computer
+
+30. **Enter on the keyboard on the screen does nothing in other programs.** In Firefox's address bar Enter does not go to the page. In drawio (from Flathub), Enter while writing text in a diagram makes drawio crash, and the session ends, so the user is signed out. Enter is pressed on Albatross's own small keyboard (`virtual-keyboard`, `src/waylandtyping.cpp`, `Method::enter`), whose keymap has only a few keys. When it is used, the window manager gives the program that keymap instead of the real one. Suggestion: first look at the logs after the crash (`journalctl -b -1`, labwc and Xwayland: drawio likely runs under Xwayland), then try a keymap that is the user's whole layout, or Enter sent as text (`commit_string("\n")`) where the field takes it. Copy and Paste over other programs (2026-12-25) use the same small keyboard, so try them at the same time.
+
+    Found later on 2026-12-26, fixed but not yet tried on Linux: the session ending was Albatross, not drawio. The keyboard's window over other programs changed height as it was shown (the row of Copy and Paste made it 284 high, not 230), which labwc does not allow (`layer_surface has never been configured`), and it ended Albatross and the session; the window now hides before a new height (`KeyboardWindow.qml`). Enter, Copy and Paste: Erase worked but not they, because the small keyboard was never made: `Method::start` stopped once the input method was made, and labwc probably tells the input method before the virtual keyboard (not checked). Erase has a way without it (`delete_surrounding_text`); Enter became a line break as text, which a field of one line drops, and Copy and Paste have none. On the stick: Enter in Firefox's address bar and in drawio, Copy and Paste over Firefox.
+
+31. **Installing a second app from Flathub while one is downloading does nothing.** `Flathub::install` returns at once while another is being installed (`m_working`), and nothing is said. Suggestion: a queue. The second shows **Queued** on its button and as a placeholder on the home screen, and starts by itself when the one before has been installed (or has failed). It can be taken out of the queue before it starts. The same for Debian's store, where the password is asked once for the whole queue.
+
+32. **Bluetooth is sometimes missing after start.** Seen twice on the test computer (Intel Bluetooth, Cannon Lake); a restart brought it back. Settings then says there is no Bluetooth, as `bluetoothctl show` lists no controller. `dmesg` shows that the chip does not answer when the driver starts: `hci0: Reading Intel version command failed (-110)` and `command 0xfc05 tx timeout`. Firmware is there (`firmware-iwlwifi`). Loading the driver again (`modprobe -r btusb && modprobe btusb`) gives the same error, so that does not help. Next time, before restarting, try a USB reset of the chip:
+
+    ```sh
+    d=$(dirname $(grep -l 8087 /sys/bus/usb/devices/*/idVendor | head -1))
+    echo 0 | sudo tee $d/authorized; sleep 2; echo 1 | sudo tee $d/authorized
+    sleep 3; bluetoothctl show
+    ```
+
+    Note also whether a restart or turning the computer off and on fixes it. Suggestion: if the reset works, a root helper does it by itself when the chip fails at start. If not, Settings tells the difference between no Bluetooth and Bluetooth that did not start (the chip shows in `lsusb` but no controller), and says "Bluetooth didn't start. Turn the computer off and on again." `rfkill` is not on the stick; it is not needed for this.
+
 ### Suggested order
 
 - Security: try the Bluetooth codes and Trust this network on the test computer (decisions.md, "Not tried on Linux").
