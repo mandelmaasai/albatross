@@ -30,23 +30,13 @@ FocusScope {
                                                       : "Plugged in")
             : "Power"
 
-    // With the button for the keyboard on the screen among them (SearchBox), just
-    // right of straight above the half circle, the others move aside for it.
-    property bool keyboardShown: false
-    readonly property point keyboardAt: Qt.point(hub.x + 34, hub.y - 154)
-    property real aside: keyboardShown ? 1 : 0
-    Behavior on aside { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-
     // Evenly spread a little apart from the half circle, with the network
     // straight above its middle.
-    function between(x, y, asideX, asideY) {
-        return Qt.point(hub.x + x + (asideX - x) * aside, hub.y + y + (asideY - y) * aside)
-    }
-    readonly property point volumeAt: between(-132, -76, -140, -73)
-    readonly property point settingsAt: between(-76, -132, -96, -125)
-    readonly property point networkAt: between(0, -152, -34, -154)
-    readonly property point batteryAt: between(76, -132, 96, -125)
-    readonly property point powerAt: between(132, -76, 140, -73)
+    readonly property point volumeAt: Qt.point(hub.x - 132, hub.y - 76)
+    readonly property point settingsAt: Qt.point(hub.x - 76, hub.y - 132)
+    readonly property point networkAt: Qt.point(hub.x, hub.y - 152)
+    readonly property point batteryAt: Qt.point(hub.x + 76, hub.y - 132)
+    readonly property point powerAt: Qt.point(hub.x + 132, hub.y - 76)
     readonly property real ringRadius: 29
 
     // What the volume button brings out, and where, from the middle of it. Plus

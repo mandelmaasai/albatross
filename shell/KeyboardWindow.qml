@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Window
 
 // The keyboard on the screen over another program's window, such as Firefox,
-// where Albatross cannot draw in its own window. With Auto on, it comes by itself
+// where Albatross cannot draw in its own window. With Touch keyboard on, it comes by itself
 // when that program waits for writing (Typing), and the program gets the room
 // above it. It takes no keys, so what is written stays where it is written; it
 // is pressed with a finger or the mouse. Above the keys are Copy and Paste. A

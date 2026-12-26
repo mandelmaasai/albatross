@@ -47,7 +47,7 @@ Grid {
     // A line more under it, where there is something to add.
     function moreOf(key) {
         if (key === "keyboard")
-            return Prefs.screenKeyboard ? "Also on the screen" : ""
+            return Prefs.screenKeyboard ? "Touch keyboard on" : ""
         if (key === "screen")
             return Prefs.screenSleep === 0 ? "" : "Then it is locked"
         return ""

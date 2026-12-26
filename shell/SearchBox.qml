@@ -23,17 +23,17 @@ FocusScope {
     property bool expanded: false
     // Whether the internet is searched too.
     property bool web: false
-    // Whether a keyboard can be shown on the screen, which layout it has, where
-    // its button is, and what that button blurs behind itself.
+    // Whether the touch keyboard is on, which comes up as soon as the box opens or
+    // the box is pressed, and which layout it has.
     property bool screenKeyboard: false
-    // It is shown as soon as the box opens.
-    property bool autoKeyboard: false
     property string layout: "us"
-    property point keyboardSpot
-    property Image backdrop: null
     // Whether the keyboard is shown.
     property bool typingOnScreen: false
-    readonly property bool buttonShown: expanded && screenKeyboard
+    // Turned off on the keyboard itself, it goes.
+    onScreenKeyboardChanged: {
+        if (!screenKeyboard && typingOnScreen)
+            hideKeyboard()
+    }
     // The highlighted result.
     property int current: 0
     // What is on this computer, then what the internet suggests, at most five of each.
@@ -77,7 +77,7 @@ FocusScope {
         expanded = true
         current = 0
         input.forceActiveFocus()
-        if (screenKeyboard && autoKeyboard)
+        if (screenKeyboard)
             showKeyboard()
     }
 
@@ -97,14 +97,12 @@ FocusScope {
         input.forceActiveFocus()
     }
 
-    // Down past the last result lie the keyboard and its button.
+    // Down past the last result lies the keyboard.
     function downFromResults() {
         if (current < results.length - 1)
             ++current
         else if (typingOnScreen)
             board.begin()
-        else if (buttonShown)
-            keyboardButton.forceActiveFocus()
     }
 
     // What is written by the keyboard on the screen goes where the writing is.
@@ -498,75 +496,6 @@ FocusScope {
                 }
             }
         }
-        }
-    }
-
-    // The button for the keyboard on the screen, above the half circle.
-    FocusScope {
-        id: keyboardButton
-
-        objectName: "keyboardButton"
-        visible: search.buttonShown
-        x: search.keyboardSpot.x - 29
-        y: search.keyboardSpot.y - 29
-        width: 58
-        height: 58
-
-        function toggle() {
-            if (search.typingOnScreen) {
-                search.hideKeyboard()
-            } else {
-                search.showKeyboard()
-                board.begin()
-            }
-        }
-
-        Keys.onPressed: event => {
-            switch (event.key) {
-            case Qt.Key_Return:
-            case Qt.Key_Enter:
-            case Qt.Key_Space:
-                if (!event.isAutoRepeat)
-                    toggle()
-                break
-            case Qt.Key_Right:
-            case Qt.Key_Down:
-                if (search.typingOnScreen)
-                    board.begin()
-                break
-            case Qt.Key_Up:
-            case Qt.Key_Backtab:
-            case Qt.Key_Escape:
-                if (!event.isAutoRepeat)
-                    input.forceActiveFocus()
-                break
-            default: return
-            }
-            event.accepted = true
-        }
-
-        Glass {
-            picture: search.backdrop
-            center: Qt.point(29, 29)
-            radius: 29
-            highlighted: keyboardButton.activeFocus
-        }
-        Image {
-            anchors.centerIn: parent
-            source: "images/keyboard.svg"
-            sourceSize: Qt.size(31 * Pixels.stage, 31 * Pixels.stage)
-            width: 31
-            height: 31
-        }
-        // Clicked or touched, the writing keeps the focus.
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {
-                if (search.typingOnScreen)
-                    search.hideKeyboard()
-                else
-                    search.showKeyboard()
-            }
         }
     }
 

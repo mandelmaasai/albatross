@@ -40,6 +40,8 @@ class Flathub : public QObject
     Q_PROPERTY(bool removing READ removing NOTIFY workingChanged)
     // How far installing it has come, or -1 if that is not known.
     Q_PROPERTY(int percent READ percent NOTIFY percentChanged)
+    // Apps waiting to be installed after it, in turn, each as {id, name, icon}.
+    Q_PROPERTY(QVariantList queued READ queued NOTIFY queuedChanged)
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
 
 public:
@@ -56,13 +58,18 @@ public:
     QString workingIcon() const { return m_workingIcon; }
     bool removing() const { return m_removing; }
     int percent() const { return m_percent; }
+    QVariantList queued() const { return m_queued; }
     QString problem() const { return m_problem; }
 
     // Looks up what is installed. Nothing is contacted.
     Q_INVOKABLE void refresh();
     // These two connect to Flathub.
     Q_INVOKABLE void search(const QString &text);
+    // While another is being installed or removed, the app is queued, and installed by
+    // itself when its turn comes.
     Q_INVOKABLE void install(const QString &id);
+    // Takes an app out of the queue before it has begun.
+    Q_INVOKABLE void unqueue(const QString &id);
     Q_INVOKABLE void remove(const QString &id);
     // Starts an installed app, in a window of its own.
     Q_INVOKABLE void open(const QString &id);
@@ -75,6 +82,7 @@ signals:
     void searchingChanged();
     void workingChanged();
     void percentChanged();
+    void queuedChanged();
     void problemChanged();
     // An installation or a removal has ended.
     void finished(const QString &id, const QString &name, const QString &icon, bool removed, bool ok);
@@ -88,6 +96,11 @@ private:
     void run(const QStringList &arguments, const Done &done, const QString &with = {});
     void installWithFlatpak(const QString &id);
     void begin(const QString &id, bool removing);
+    // The app's name and picture, as {id, name, icon}.
+    QVariantMap describe(const QString &id) const;
+    bool isQueued(const QString &id) const;
+    // Installs the first of the queue, when nothing else is being done.
+    void next();
     // Reads anew what is installed, and then says that the work has ended.
     void end(bool ok);
     void setPercent(int percent);
@@ -109,6 +122,7 @@ private:
     QString m_workingIcon;
     bool m_removing = false;
     int m_percent = -1;
+    QVariantList m_queued;
     QString m_problem;
     bool m_searching = false;
     bool m_connected = false;

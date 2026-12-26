@@ -1266,3 +1266,38 @@ Tried on the test computer by the developer: copied in Inks, pasted in Firefox a
 | **The list of open apps shows a downloaded app's own picture**, as the ring does, not the old Apps picture. A window is known by its app's id, a part of it (`steam`, `drawio`) or the app's name | drawio showed the Apps picture |
 
 Not tried on Linux: the words on the real home screen, and drawio's window in the list of open apps.
+
+## 2026-12-26: The firewall's switch by its heading, and connecting to Wi-Fi as a picture
+
+| Decision | Reason |
+|---|---|
+| **The firewall is turned on and off by a switch beside its heading** in Security Control (`OnOffSwitch.qml`, the green or red `OnOff` that can be chosen on its own). Off asks first and needs the password, on does not, as before. **Off greys out the picture and the rules**, which cannot be chosen then | The developer's wish: the switch is where the firewall is, and greyed out it is clear at a glance that the rules do nothing while it is off |
+| **The firewall's row in Security overview only tells how it is** ("On: what comes in unasked is stopped", "Off: everything that comes in is let in") with **Firewall ›**, which goes down to the switch, as the other rows lead to their place. The box that turned it off there is gone | The overview is a list of what to do, each row leading to where it is done |
+| **Wi-Fi asks for a password in a window** over the list, with Cancel and Connect, and then **shows connecting on a page of its own** (`WifiPicture.qml`): this computer on the left, as in the firewall's picture (`ComputerPicture.qml`, shared), the network as a disc with the waves of Wi-Fi on the right, and dots running between them while the waves light up one after another. Connected, the line turns green with a tick; failed, a red cross and why, with **Back** and **Try again**, which asks for the password again | The developer's wish, in the manner of the firewall's picture: one sees that something is happening, and what came of it |
+| **Connected, an owner can trust the network on that page**, with the same switch and words as under the network in use in the list, and goes back with **OK**. The switch shows once the network is saved and in use. `Wifi.joined(name, ok)` tells the page how the try went | Trusting is decided when one has just connected, not looked for afterwards; the list still has the switch, to change it later |
+
+Not tried on Linux: the page with a real `nmcli`, how long it shows connecting, and that the network is known in use soon enough for the switch to show.
+
+## 2026-12-26: A queue for apps being added, and faults from the test computer done
+
+| Decision | Reason |
+|---|---|
+| **An app chosen while another is being added waits in a queue** (later.md 31), one for Flathub (`Flathub.queued`) and one for Debian's store (`Packages.queued`), and is added by itself when the one before is ready or has failed. Its button in the store says **Queued**; under the pointer or the keyboard it becomes a reddish **Cancel**, which takes it out of the queue. On the home screen it is a faint icon without a circle, and by the bird it says "Queued: Paint". Steam in Settings says Queued too | Before, the second app did nothing and nothing was said |
+| **Debian's queue is installed with the password already given**: one chosen while something of Debian's is being done is queued without asking. The password is kept in Albatross's memory only until the queue is empty, and written over then. If it was not taken (nothing had begun), the queue is given up, and each app in it is told as not added | Asked for once, as the developer suggested. Kept no longer than the queue needs it |
+| Removing is not queued: it still waits until nothing is being added | Removing is done in Settings, one at a time, and is short |
+| **Enter, Copy and Paste on the keyboard over other programs** (later.md 30, done in 0.8.2.9) tried by the developer on the test computer: they work, and the session no longer ends | |
+| **Bluetooth after start** (later.md 32) works on the test computer, by the developer; nothing was changed in Albatross for it | |
+
+Not tried on Linux: the queue with real `flatpak` and Debian's `packages` program.
+
+
+## 2026-12-26: Touch keyboard, one switch
+
+| Decision | Reason |
+|---|---|
+| **Touch keyboard is one switch** (`TouchKeyboardToggle.qml`): a tile of light wood with a finger on it, a line, "Touch keyboard" and a switch, green with the knob to the right when on, red when off, without words. It takes the place of "Keyboard on the screen" and of **Auto**: on, the keyboard comes by itself where there is something to write, in the search, in Albatross's fields and over other programs | The developer's design. Two switches for one thing were one too many |
+| **It is turned on only in Settings, Devices, Keyboard**, and the same switch, small, is on the keyboard where Auto was (beside Space, or in the top right corner on a screen higher than wide). There it turns the keyboard off, and a notice says where it is turned on again: "Turned off. Turn it on again in Settings, Devices, Keyboard." The sign-in and lock screens have no such switch, as before | One way to turn it on. Off where one sees that it is not wanted |
+| **The button for the keyboard by the albatross while searching is gone**, and the buttons by the bird no longer move aside for it. With Touch keyboard on, the search has the keyboard at once, and a press on the search box brings it back after Esc | It came by itself anyway |
+| In the window of the keyboard in Settings, Touch keyboard comes first with what it does, then **a clear line**, then the keyboard's language | The two have nothing to do with each other |
+
+This replaces the earlier rows about Auto (beside Space, in the corner, its notice) and about the button above the half circle.

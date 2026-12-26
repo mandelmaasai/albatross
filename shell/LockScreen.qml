@@ -216,7 +216,7 @@ FocusScope {
             id: board
 
             objectName: "lockKeyboard"
-            autoChoice: false
+            touchChoice: false
             visible: lock.typingOnScreen
             layout: Keyboards.computer
             room: 1000

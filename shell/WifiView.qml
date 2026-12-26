@@ -2,9 +2,10 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// The wireless networks within reach. Choosing one connects to it, and asks for
-// the password if it needs one that is not known. An owner can trust the network
-// in use, so that devices on it can reach this computer past the firewall.
+// The wireless networks within reach. Choosing one asks for its password in a window, if it
+// needs one that is not known, and then shows connecting to it on a page of its own, as a
+// picture. Once connected, an owner can trust it there, so that devices on it can reach this
+// computer past the firewall; the network in use can be trusted from the list too.
 FocusScope {
     id: view
 
@@ -12,6 +13,10 @@ FocusScope {
 
     // The network whose password is being asked for.
     property string asking: ""
+    // The network being connected to on the page, and how far: "connecting", "connected" or
+    // "failed"; "" while the list is shown.
+    property string joining: ""
+    property string stage: ""
     // The profile is an owner, who may change the firewall.
     property bool owner: false
     // The network in use, if it is saved, which can be trusted.
@@ -31,12 +36,24 @@ FocusScope {
             return
         if (network.active) {
             Wifi.disconnectNow()
-        } else if (!network.secured || network.known || Wifi.onlySaved) {
-            asking = ""
+        } else if (Wifi.onlySaved && !network.known) {
+            // Not allowed: said above the list.
             Wifi.connectTo(network.name)
-        } else {
+        } else if (network.secured && !network.known) {
             asking = network.name
+            passwordSheet.open()
+        } else {
+            view.join(network.name, "")
         }
+    }
+
+    // On the page, which shows how it goes.
+    function join(name, password) {
+        joining = name
+        stage = "connecting"
+        trustProblem = ""
+        page.forceActiveFocus()
+        Wifi.connectTo(name, password)
     }
 
     function connectWith(password) {
@@ -44,13 +61,31 @@ FocusScope {
             return
         const name = asking
         asking = ""
-        list.forceActiveFocus()
-        Wifi.connectTo(name, password)
+        passwordSheet.visible = false
+        view.join(name, password)
     }
 
     function stopAsking() {
         asking = ""
+        passwordSheet.visible = false
         list.forceActiveFocus()
+    }
+
+    // Back to the list, on the network that was connected to.
+    function leavePage() {
+        list.chosen = joining
+        joining = ""
+        stage = ""
+        list.stayPut()
+        list.forceActiveFocus()
+    }
+
+    // After a failed try: the password is asked for again, if it needs one.
+    function tryAgain() {
+        const network = Wifi.networks.find(entry => entry.name === joining)
+        leavePage()
+        if (network)
+            choose(network)
     }
 
     // Trusting needs the password, in a window of its own; not trusting does not.
@@ -90,8 +125,8 @@ FocusScope {
     Keys.onEscapePressed: event => {
         if (event.isAutoRepeat)
             return
-        if (asking !== "")
-            stopAsking()
+        if (stage === "connected" || stage === "failed")
+            leavePage()
         else
             topBar.homeButton.startClosing()
     }
@@ -105,6 +140,12 @@ FocusScope {
             // Once the list has taken in the new networks.
             Qt.callLater(list.stayPut)
             Status.refresh()
+        }
+        function onJoined(name, ok) {
+            if (name !== view.joining || view.stage !== "connecting")
+                return
+            view.stage = ok ? "connected" : "failed"
+            Qt.callLater(() => (ok ? done : retry).forceActiveFocus())
         }
     }
 
@@ -125,14 +166,16 @@ FocusScope {
         title: "Wi-Fi"
         icon: "images/network/wifi-3.svg"
         homeObjectName: "homeButton"
-        following: again
-        previous: list
+        following: view.stage === "" ? again : view.stage === "connected" ? done
+                 : view.stage === "failed" ? retry : null
+        previous: view.stage === "" ? list : null
         onHomeClicked: view.homeClicked()
 
         BarButton {
             id: again
 
             objectName: "scanAgain"
+            visible: view.stage === ""
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: Wifi.busy ? "Looking…" : "Look again"
@@ -145,6 +188,7 @@ FocusScope {
     Column {
         id: notes
 
+        visible: view.stage === ""
         anchors.top: topBar.bottom
         anchors.topMargin: 12
         anchors.horizontalCenter: parent.horizontalCenter
@@ -189,6 +233,7 @@ FocusScope {
         }
 
         objectName: "networks"
+        visible: view.stage === ""
         anchors.top: notes.bottom
         anchors.topMargin: 8
         anchors.bottom: parent.bottom
@@ -228,7 +273,6 @@ FocusScope {
 
             required property int index
             readonly property var network: list.rows[index] ?? ({})
-            readonly property bool asked: view.asking === network.name
 
             width: list.width
             spacing: 6
@@ -341,44 +385,199 @@ FocusScope {
                     }
                 }
             }
+        }
+    }
 
-            Loader {
+    // Connecting to a network, as a picture, and what came of it. Connected, an owner can trust
+    // the network here before going back with OK; failed, the password can be tried again.
+    FocusScope {
+        id: page
+
+        // The network once the list knows it is in use, saved and so able to be trusted.
+        readonly property bool trustable: view.stage === "connected" && view.canTrust
+                                          && view.current.name === view.joining
+
+        objectName: "wifiJoin"
+        visible: view.stage !== ""
+        anchors.top: topBar.bottom
+        anchors.topMargin: 24
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(640, parent.width - 32)
+        height: pageColumn.height
+
+        Column {
+            id: pageColumn
+
+            width: parent.width
+            spacing: 20
+
+            Text {
+                objectName: "wifiJoinState"
                 width: parent.width
-                active: entry.asked
-                visible: active
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                // A name is what somebody else has made up.
+                textFormat: Text.PlainText
+                text: view.stage === "connecting" ? "Connecting to " + view.joining + "…"
+                    : view.stage === "connected" ? "Connected to " + view.joining
+                    : "Could not connect to " + view.joining
+                color: view.stage === "failed" ? Theme.danger : Theme.text
+                font.pixelSize: 24
+                font.weight: Font.Medium
+            }
+            WifiPicture {
+                objectName: "wifiPicture"
+                x: 24
+                width: parent.width - 48
+                name: view.joining
+                stage: view.stage === "" ? "connecting" : view.stage
+            }
+            Text {
+                objectName: "wifiJoinProblem"
+                visible: view.stage === "failed" && text !== ""
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: Wifi.problem
+                color: Theme.danger
+                font.pixelSize: 17
+            }
+            Column {
+                visible: page.trustable
+                width: parent.width
+                spacing: 6
 
-                sourceComponent: Row {
-                    spacing: 8
+                Toggle {
+                    id: joinTrust
 
-                    Component.onCompleted: password.forceActiveFocus()
-
-                    Field {
-                        id: password
-
-                        inputName: "wifiPassword"
-                        width: list.width - join.width - 8
-                        secret: true
-                        showable: true
-                        placeholder: "Password"
-                        onAccepted: view.connectWith(text)
-                        // Enter must not go on to the list, which would ask again.
-                        Keys.onReturnPressed: {}
-                        Keys.onEnterPressed: {}
-                        KeyNavigation.right: join
-                        Keys.onUpPressed: view.stopAsking()
-                        Keys.onDownPressed: join.forceActiveFocus()
-                    }
-                    BarButton {
-                        id: join
-
-                        objectName: "wifiConnect"
-                        checked: true
-                        text: "Connect"
-                        onClicked: view.connectWith(password.text)
-                        Keys.onUpPressed: password.forceActiveFocus()
-                        Keys.onLeftPressed: password.forceActiveFocus()
-                    }
+                    objectName: "joinTrust"
+                    width: parent.width
+                    text: "Trust this network"
+                    checked: view.trusted
+                    onToggled: view.toggleTrust()
+                    KeyNavigation.down: done
                 }
+                Text {
+                    objectName: "joinTrustHelp"
+                    width: parent.width
+                    leftPadding: 4
+                    rightPadding: 4
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    text: view.trustProblem !== "" ? view.trustProblem
+                          : view.trusted ? "Printers, computers and games on " + view.joining
+                                           + " can find and reach this computer."
+                          : "Lets printers, computers and games on " + view.joining
+                            + " find and reach this computer. Only for a network you know, such as "
+                            + "your own at home."
+                    color: view.trustProblem !== "" ? Theme.danger : Theme.muted
+                    font.pixelSize: 15
+                }
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: 8
+
+                BarButton {
+                    id: back
+
+                    objectName: "wifiJoinBack"
+                    visible: view.stage === "failed"
+                    text: "Back"
+                    KeyNavigation.right: retry
+                    onClicked: view.leavePage()
+                }
+                BarButton {
+                    id: retry
+
+                    objectName: "wifiTryAgain"
+                    visible: view.stage === "failed"
+                    primary: true
+                    text: "Try again"
+                    KeyNavigation.left: back
+                    onClicked: view.tryAgain()
+                }
+                BarButton {
+                    id: done
+
+                    objectName: "wifiJoinOk"
+                    visible: view.stage === "connected"
+                    primary: true
+                    text: "OK"
+                    Keys.onUpPressed: {
+                        if (page.trustable)
+                            joinTrust.forceActiveFocus()
+                    }
+                    onClicked: view.leavePage()
+                }
+            }
+        }
+    }
+
+    // The password of a network that needs one, in a window of its own.
+    Sheet {
+        id: passwordSheet
+
+        function open() {
+            password.text = ""
+            visible = true
+            password.forceActiveFocus()
+        }
+
+        objectName: "wifiPasswordSheet"
+        title: view.asking
+        panelHeight: 270
+        onDismissed: view.stopAsking()
+
+        Column {
+            width: parent.width
+            spacing: 12
+
+            Text {
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: "Enter the network's password."
+                color: Theme.label
+                font.pixelSize: 16
+            }
+            Field {
+                id: password
+
+                inputName: "wifiPassword"
+                width: parent.width
+                height: 56
+                secret: true
+                showable: true
+                placeholder: "Password"
+                onAccepted: view.connectWith(text)
+                KeyNavigation.down: connectButton
+            }
+        }
+        Row {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            spacing: 8
+
+            BarButton {
+                id: cancel
+
+                objectName: "wifiPasswordCancel"
+                text: "Cancel"
+                KeyNavigation.right: connectButton
+                Keys.onUpPressed: password.forceActiveFocus()
+                onClicked: view.stopAsking()
+            }
+            BarButton {
+                id: connectButton
+
+                objectName: "wifiConnect"
+                enabled: password.text !== ""
+                primary: true
+                text: "Connect"
+                KeyNavigation.left: cancel
+                Keys.onUpPressed: password.forceActiveFocus()
+                onClicked: view.connectWith(password.text)
             }
         }
     }
@@ -387,7 +586,9 @@ FocusScope {
         id: trustPassword
 
         onClosed: {
-            if (view.trustRow)
+            if (view.stage === "connected")
+                joinTrust.forceActiveFocus()
+            else if (view.trustRow)
                 view.trustRow.forceActiveFocus()
             else
                 list.forceActiveFocus()

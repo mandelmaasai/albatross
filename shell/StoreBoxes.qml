@@ -22,6 +22,7 @@ Grid {
     readonly property string steamId: "com.valvesoftware.Steam"
     readonly property bool steamInstalled: Flathub.installed.some(app => app.id === steamId)
     readonly property bool steamBusy: Flathub.working === steamId
+    readonly property bool steamQueued: Flathub.queued.some(app => app.id === steamId)
 
     // What does not change, so that the boxes are not made anew (and the
     // highlight lost) when one is set up.
@@ -58,6 +59,8 @@ Grid {
         if (steamBusy)
             return steamInstalled ? "Removing…"
                    : "Downloading…" + (Flathub.percent >= 0 ? " " + Flathub.percent + "%" : "")
+        if (steamQueued)
+            return "Queued"
         return steamInstalled ? "Installed" : ""
     }
 

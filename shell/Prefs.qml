@@ -20,10 +20,9 @@ Settings {
     // The language of the keyboard, such as "se"; empty while the one that the
     // computer was set up with is used.
     property string keyboard: ""
-    // A keyboard can be shown on the screen, for touch screens.
+    // Touch keyboard: a keyboard on the screen, for touch screens, which comes by itself
+    // where there is something to write, in other programs too.
     property bool screenKeyboard: false
-    // It comes by itself where there is something to write, in other programs too.
-    property bool autoKeyboard: false
     // Chat services are off until the user turns them on.
     property bool whatsapp: false
     property bool messenger: false

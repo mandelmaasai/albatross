@@ -174,6 +174,7 @@ void Wifi::connectTo(const QString &name, const QString &password)
     const auto done = [this, name, known, password](bool ok, const QString &) {
         m_busy = false;
         if (ok) {
+            emit joined(name, true);
             scan();
             return;
         }
@@ -192,6 +193,7 @@ void Wifi::connectTo(const QString &name, const QString &password)
         if (!known)
             run({"connection", "delete", "id", name}, [](bool, const QString &) {});
         emit changed();
+        emit joined(name, false);
     };
 
     if (known && password.isEmpty())

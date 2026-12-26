@@ -97,24 +97,39 @@ Sheet {
             font.pixelSize: 15
         }
 
-        // The keyboard.
-        Toggle {
+        // The keyboard: first the touch keyboard, then, apart from it, the language.
+        TouchKeyboardToggle {
             objectName: "toggle-screenKeyboard"
             visible: sheet.device === "keyboard"
             width: parent.width
-            text: "Keyboard on the screen, for touch screens"
             checked: Prefs.screenKeyboard
             onToggled: Prefs.screenKeyboard = !Prefs.screenKeyboard
         }
         Text {
+            objectName: "touchKeyboardHelp"
             visible: sheet.device === "keyboard"
             width: parent.width
             wrapMode: Text.Wrap
-            text: "A button for it shows by the albatross when you search. Turn on Auto "
-                  + "on the keyboard, and it comes up by itself when there is something "
-                  + "to write, in the browser too."
+            text: "A keyboard on the screen, for a touch screen. It comes up by itself when "
+                  + "there is something to write, in the browser too. Turn it off here or on "
+                  + "the keyboard itself."
             color: Theme.muted
             font.pixelSize: 15
+        }
+        // A clear line between the touch keyboard and the keyboard's language.
+        Item {
+            objectName: "keyboardDivider"
+            visible: sheet.device === "keyboard"
+            width: parent.width
+            height: 28
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width
+                height: 2
+                radius: 1
+                color: Theme.line
+            }
         }
         Options {
             visible: sheet.device === "keyboard"

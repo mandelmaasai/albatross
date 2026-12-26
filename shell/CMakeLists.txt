@@ -63,6 +63,7 @@ qt_add_qml_module(albatross_ui
         SettingsBlock.qml
         SecurityControl.qml
         FirewallPicture.qml
+        ComputerPicture.qml
         Globe.qml
         FirewallSheet.qml
         FirewallPasswordSheet.qml
@@ -146,6 +147,8 @@ qt_add_qml_module(albatross_ui
         SettingsView.qml
         Toggle.qml
         OnOff.qml
+        OnOffSwitch.qml
+        TouchKeyboardToggle.qml
         Options.qml
         Squid.qml
         SquidBanner.qml
@@ -180,6 +183,7 @@ qt_add_qml_module(albatross_ui
         RoleChoice.qml
         DiskSheet.qml
         WifiView.qml
+        WifiPicture.qml
         BluetoothSheet.qml
         GamepadPicture.qml
         DebianSheet.qml

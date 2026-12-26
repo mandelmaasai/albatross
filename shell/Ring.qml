@@ -625,7 +625,8 @@ Item {
                 anchors.centerIn: parent
                 width: 86
                 height: 86
-                active: bubble.job !== null
+                // A queued app is only faint, as one not there yet.
+                active: bubble.job !== null && bubble.job.kind !== "queued"
 
                 sourceComponent: ProgressCircle {
                     objectName: "progress-" + bubble.modelData.name
@@ -836,7 +837,7 @@ Item {
                 anchors.centerIn: parent
                 width: 76
                 height: 76
-                active: job !== null
+                active: job !== null && job.kind !== "queued"
 
                 sourceComponent: ProgressCircle {
                     objectName: "progress-" + small.modelData.name

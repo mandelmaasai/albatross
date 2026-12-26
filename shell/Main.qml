@@ -1262,9 +1262,8 @@ Window {
         if (job.source === "debian") {
             Jobs.forget(job.key)
             open({ name: "Debian packages", view: "apps", store: "debian" })
-        } else if (Flathub.working !== "") {
-            say("Wait until the other app is ready.")
         } else {
+            // Queued if another is being added.
             Flathub.install(job.id)
         }
     }
@@ -1867,10 +1866,7 @@ Window {
             blocks: Topics.blocks(account.currentId !== "", account.role)
             web: Prefs.webSearch
             screenKeyboard: Prefs.screenKeyboard
-            autoKeyboard: Prefs.autoKeyboard
             layout: Prefs.keyboard || Keyboards.computer
-            keyboardSpot: buttons.keyboardAt
-            backdrop: wallpaper
             onExpandedChanged: {
                 if (expanded) {
                     ring.closeFan()
@@ -1935,7 +1931,6 @@ Window {
             anchors.fill: parent
             hub: ring.hubCentre
             backdrop: wallpaper
-            keyboardShown: search.buttonShown
             onHandedBack: stage.forceActiveFocus()
             onSettingsWanted: window.open({ name: "Settings", view: "settings" })
             onNetworkWanted: window.open({ name: "Wi-Fi", view: "wifi" })
@@ -2430,7 +2425,7 @@ Window {
         }
     }
 
-    // With Auto on it, the keyboard on the screen comes by itself when a field
+    // With Touch keyboard on, the keyboard on the screen comes by itself when a field
     // in Albatross's own window gets the keys, as on a telephone, and goes again
     // at a press beside it. The search has one of its own. It lies along the bottom, or along the top when the place
     // being written would be under it, as the apps keep their size.
@@ -2442,8 +2437,6 @@ Window {
         // Put away for this field by a press beside it, or Esc: it comes again
         // for the next, or when the field itself is pressed.
         property Item closedFor: null
-        // Auto was turned off on it while it was shown for this field.
-        property Item keptFor: null
         // A field that did not keep what is chosen when it lost the keys, and
         // now does while the keyboard is shown for it, so that Copy and ⌫ still
         // have it when the keyboard is walked with the arrows.
@@ -2451,13 +2444,7 @@ Window {
         // Something is chosen in the field that may be copied: not a password.
         readonly property bool chosen: field !== null && (field.selectedText ?? "") !== ""
                                        && (field.echoMode ?? TextInput.Normal) === TextInput.Normal
-        readonly property bool autoOn: Prefs.autoKeyboard
-        onAutoOnChanged: {
-            if (!autoOn)
-                keptFor = field
-        }
         readonly property bool wanted: Prefs.screenKeyboard && field !== null && field !== closedFor
-                                       && (autoOn || field === keptFor)
         // How far down the window the line being written ends. Looked at again
         // when the cursor or the field moves.
         readonly property real written: {
@@ -2625,7 +2612,7 @@ Window {
     Binding {
         target: Typing
         property: "outside"
-        value: Prefs.screenKeyboard && Prefs.autoKeyboard
+        value: Prefs.screenKeyboard
     }
     KeyboardWindow {}
 

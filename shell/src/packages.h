@@ -51,6 +51,10 @@ class Packages : public QObject
     Q_PROPERTY(bool begun READ begun NOTIFY workingChanged)
     // How far installing it has come, or -1 if that is not known.
     Q_PROPERTY(int percent READ percent NOTIFY percentChanged)
+    // Apps waiting to be installed after it, in turn, each as {id, name, icon}. They are
+    // installed with the password given for what is being done, which is kept only until
+    // the queue is empty.
+    Q_PROPERTY(QVariantList queued READ queued NOTIFY queuedChanged)
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
 
 public:
@@ -68,6 +72,7 @@ public:
     bool removing() const { return m_removing; }
     bool begun() const { return m_begun; }
     int percent() const { return m_percent; }
+    QVariantList queued() const { return m_queued; }
     QString problem() const { return m_problem; }
 
     // Looks up what is installed. Nothing is contacted. It is also done by itself
@@ -80,6 +85,11 @@ public:
     Q_INVOKABLE void install(const QString &name, const QString &password);
     Q_INVOKABLE void remove(const QString &name, const QString &password);
     Q_INVOKABLE void updateLists(const QString &password);
+    // While something is being done, puts an app in the queue, to be installed with the
+    // same password when its turn comes; if that password was wrong, it is not.
+    Q_INVOKABLE void enqueue(const QString &name);
+    // Takes an app out of the queue before it has begun.
+    Q_INVOKABLE void unqueue(const QString &name);
     // Starts an installed app, in a window of its own. desktop says which of
     // its parts, for a package that has more than one.
     Q_INVOKABLE void open(const QString &name, const QString &desktop = QString());
@@ -100,6 +110,7 @@ signals:
     void searchingChanged();
     void workingChanged();
     void percentChanged();
+    void queuedChanged();
     void problemChanged();
     // An installation or a removal that had begun has ended.
     void finished(const QString &id, const QString &name, const QString &icon, bool removed, bool ok);
@@ -114,6 +125,13 @@ private:
     void run(const QStringList &arguments, const QByteArray &input, bool asAdministrator,
              const Done &done, bool followed = false);
     void change(const QString &command, const QString &name, const QString &password);
+    // The app's name and picture, as {id, name, icon}.
+    QVariantMap describe(const QString &name) const;
+    bool isQueued(const QString &name) const;
+    // After something has been done: the first of the queue, or else the password forgotten.
+    // When the password was not taken, the queue is given up.
+    void next(bool passwordTaken);
+    void forgetPassword();
     bool start(const QString &name, const QString &file, const QString &desktop);
     // Looks for changes in the folders where dpkg and the menu keep theirs.
     void watch();
@@ -139,6 +157,9 @@ private:
     bool m_removing = false;
     bool m_begun = false;
     int m_percent = -1;
+    QVariantList m_queued;
+    // The password of what is being done, for the queue.
+    QByteArray m_password;
     QString m_problem;
     bool m_searching = false;
     int m_search = 0;

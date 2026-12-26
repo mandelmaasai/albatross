@@ -23,6 +23,12 @@ Item {
                           source: "debian", removing: Packages.removing })
         return result
     }
+    // Apps waiting for their turn to be added, after what is being done in their store:
+    // {key, id, name, picture, source}.
+    readonly property var queued: Flathub.queued.map(app => ({
+            key: "flatpak:" + app.id, id: app.id, name: app.name, picture: app.icon, source: "flathub" }))
+        .concat(Packages.queued.map(app => ({
+            key: "debian:" + app.id, id: app.id, name: app.name, picture: app.icon, source: "debian" })))
     // Those that could not be added, kept until tried again or taken away.
     property var failed: []
     // Those that were started and have no window yet: {key, name, windows, since, told}.
@@ -35,6 +41,7 @@ Item {
     // The icons of the home screen for apps that are not there yet.
     readonly property var placeholders: working
             .filter(job => !job.removing)
+            .concat(queued)
             .concat(failed)
             .filter(job => !installed(job.key))
             .map(job => ({ name: job.name, job: job.key, pending: true, icon: "software.svg",
@@ -65,7 +72,7 @@ Item {
     }
 
     // What is being done with the app: {kind, percent}, where kind is "install",
-    // "remove", "start" or "failed". Null if nothing is.
+    // "remove", "queued", "start" or "failed". Null if nothing is.
     function doing(key) {
         if (!key)
             return null
@@ -73,6 +80,8 @@ Item {
         if (work)
             return { kind: work.removing ? "remove" : "install",
                      percent: work.source === "flathub" ? Flathub.percent : Packages.percent }
+        if (queued.some(job => job.key === key))
+            return { kind: "queued", percent: -1 }
         if (failedJob(key))
             return { kind: "failed", percent: -1 }
         return starting.some(job => job.key === key) ? { kind: "start", percent: -1 } : null
@@ -113,6 +122,8 @@ Item {
                      : app.name.length > 18 ? app.name.slice(0, 17) + "…" : app.name
         if (now.kind === "failed")
             return name + " was not added"
+        if (now.kind === "queued")
+            return "Queued: " + name
         const verb = now.kind === "install" ? "Adding " : now.kind === "remove" ? "Removing "
                      : now.kind === "update" ? "Updating " : "Starting "
         return verb + name + (now.percent >= 0 ? " · " + now.percent + "%" : "…")
@@ -153,6 +164,13 @@ Item {
             since: Date.now(), told: false }])
     }
 
+    // What is queued anew is no longer what failed.
+    onQueuedChanged: {
+        for (const job of queued) {
+            if (failedJob(job.key))
+                forget(job.key)
+        }
+    }
     // What is being worked on anew is no longer what failed.
     onWorkingChanged: {
         for (const job of working) {

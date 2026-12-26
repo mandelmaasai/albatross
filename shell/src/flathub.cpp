@@ -120,12 +120,12 @@ void Flathub::setPercent(int percent)
     emit percentChanged();
 }
 
-void Flathub::begin(const QString &id, bool removing)
+QVariantMap Flathub::describe(const QString &id) const
 {
     // As it is called where it was chosen from, or else the last part of its id.
     QString name = id.section(u'.', -1);
     QString icon = iconOf(id);
-    for (const QVariantList &list : {m_results, m_installed}) {
+    for (const QVariantList &list : {m_results, m_installed, m_queued}) {
         for (const QVariant &found : list) {
             const QVariantMap app = found.toMap();
             if (app.value(QStringLiteral("id")).toString() != id)
@@ -134,9 +134,24 @@ void Flathub::begin(const QString &id, bool removing)
             icon = app.value(QStringLiteral("icon")).toString();
         }
     }
+    return {{QStringLiteral("id"), id}, {QStringLiteral("name"), name}, {QStringLiteral("icon"), icon}};
+}
+
+bool Flathub::isQueued(const QString &id) const
+{
+    for (const QVariant &app : m_queued) {
+        if (app.toMap().value(QStringLiteral("id")).toString() == id)
+            return true;
+    }
+    return false;
+}
+
+void Flathub::begin(const QString &id, bool removing)
+{
+    const QVariantMap app = describe(id);
     m_working = id;
-    m_workingName = name;
-    m_workingIcon = icon;
+    m_workingName = app.value(QStringLiteral("name")).toString();
+    m_workingIcon = app.value(QStringLiteral("icon")).toString();
     m_removing = removing;
     setPercent(-1);
     emit workingChanged();
@@ -155,7 +170,29 @@ void Flathub::end(bool ok)
         setPercent(-1);
         emit workingChanged();
         emit finished(id, name, icon, removed, ok);
+        // Whether it worked or not, the next one's turn.
+        next();
     });
+}
+
+void Flathub::next()
+{
+    if (!m_working.isEmpty() || m_queued.isEmpty())
+        return;
+    const QString id = m_queued.takeFirst().toMap().value(QStringLiteral("id")).toString();
+    emit queuedChanged();
+    install(id);
+}
+
+void Flathub::unqueue(const QString &id)
+{
+    for (qsizetype i = 0; i < m_queued.size(); ++i) {
+        if (m_queued.at(i).toMap().value(QStringLiteral("id")).toString() == id) {
+            m_queued.removeAt(i);
+            emit queuedChanged();
+            return;
+        }
+    }
 }
 
 void Flathub::setSearching(bool searching)
@@ -339,8 +376,15 @@ void Flathub::search(const QString &text)
 
 void Flathub::install(const QString &id)
 {
-    if (!m_working.isEmpty() || !isId(id) || !available())
+    if (!isId(id) || !available() || id == m_working || isQueued(id))
         return;
+    if (!m_working.isEmpty()) {
+        if (!isInstalled(id)) {
+            m_queued.append(describe(id));
+            emit queuedChanged();
+        }
+        return;
+    }
     setProblem({});
     begin(id, false);
     connectFirst([this, id] {

@@ -11,11 +11,11 @@ import "keyboards.js" as Layouts
 // beside it puts it away, which whoever shows it sees to; Esc does too.
 //
 // On a screen wider than high it is low: three rows of letters and a row with
-// Space and Auto, which makes it come by itself where there is something to
-// write, and the numbers in a block of their own to the right. On a screen
-// higher than wide the numbers are a row above the letters, and Auto is in the
-// top right corner. "?123" changes the letters for signs. A field for numbers
-// gets a smaller keyboard with only those.
+// Space and Touch keyboard, which turns the keyboard off (it is turned on in
+// Settings, Devices), and the numbers in a block of their own to the right. On a
+// screen higher than wide the numbers are a row above the letters, and Touch
+// keyboard is in the top right corner. "?123" changes the letters for signs. A
+// field for numbers gets a smaller keyboard with only those.
 //
 // For a field in Albatross's own window there is a row above the keys with
 // Copy, Paste and On Deck, as the row of suggestions on a telephone: Paste when
@@ -36,9 +36,9 @@ FocusScope {
     property real room: 800
     // The screen is higher than it is wide.
     property bool upright: Window.height > Window.width
-    // Whether Auto is offered. Not on the sign-in screen, which keeps nobody's
-    // settings.
-    property bool autoChoice: true
+    // Whether Touch keyboard is offered, to turn it off. Not on the sign-in screen,
+    // which keeps nobody's settings.
+    property bool touchChoice: true
     // The next letter is a capital.
     property bool shifted: false
     // Signs instead of letters.
@@ -53,12 +53,11 @@ FocusScope {
     property bool canChoose: false
     property bool choosing: false
     // The highlighted key, while the keyboard has the focus. Row -1 is the row
-    // above the keys: Copy, Paste, On Deck, and Auto in the corner, where they are.
+    // above the keys: Copy, Paste, On Deck, and Touch keyboard in the corner, where they are.
     property int row: 0
     property int column: 0
 
     readonly property bool numbers: kind !== "" && kind !== "letters"
-    readonly property bool auto: autoChoice && Prefs.autoKeyboard
     // Low, with the numbers to the right.
     readonly property bool wide: !upright && !numbers
 
@@ -114,8 +113,8 @@ FocusScope {
         }
         // The letters of the row of numbers, such as ß, go after the top row.
         const extra = letters[0].replace(/[0-9]/g, "")
-        const bottom = [change, special("space", "Space", 6)]
-                .concat(autoChoice ? [special("auto", "Auto", 2.4)] : [])
+        const bottom = [change, special("space", "Space", touchChoice ? 5 : 6)]
+                .concat(touchChoice ? [special("touch", "Touch keyboard", 4.6)] : [])
         const rows = signs ? [
             plain("@#$€£%&*()").concat([special("back", "⌫", 1.6)]),
             plain("-_+=/\\:;\"'").concat([special("enter", "Enter", 1.8)]),
@@ -131,11 +130,11 @@ FocusScope {
         return rows.map((entries, i) => entries.concat(padded(pad[i])))
     }
     // Above the keys, from the left: those of Copy, Paste, On Deck and Select that
-    // can be used, and in the corner Auto, where it is not among the keys.
+    // can be used, and in the corner Touch keyboard, where it is not among the keys.
     readonly property var heads: (tools ? [canCopy ? "copy" : "", canPaste ? "paste" : "",
                                            canCopy && deckChoice ? "deck" : "",
                                            canChoose || choosing ? "select" : ""].filter(key => key !== "") : [])
-                                 .concat(autoChoice && !wide ? ["auto"] : [])
+                                 .concat(touchChoice && !wide ? ["touch"] : [])
     // The row above the keys is there only when it has something, so that the
     // keyboard stays low. Once something has been copied, Paste is always there.
     readonly property bool topRow: heads.length > 0
@@ -205,7 +204,7 @@ FocusScope {
     }
 
     // To the key in the row above or below that lies closest. Above the top row
-    // is Auto, when it is in the corner.
+    // is Touch keyboard, when it is in the corner.
     function step(direction) {
         const next = row + direction
         if (next >= keys.length)
@@ -236,7 +235,7 @@ FocusScope {
 
     function pressHead(key) {
         switch (key) {
-        case "auto": toggleAuto(); break
+        case "touch": turnOff(); break
         case "copy": choosing = false; copyAsked(); break
         case "paste": pasteAsked(); break
         case "deck": deckAsked(); break
@@ -257,7 +256,7 @@ FocusScope {
         case "shift": shifted = !shifted; break
         case "signs": signs = true; shifted = false; break
         case "letters": signs = false; break
-        case "auto": toggleAuto(); break
+        case "touch": turnOff(); break
         case "back": erased(); break
         case "enter": entered(); break
         case "space": typed(" "); break
@@ -267,13 +266,11 @@ FocusScope {
         }
     }
 
-    // Saying so when it is turned on, as nothing is seen to happen then.
-    function toggleAuto() {
-        Prefs.autoKeyboard = !Prefs.autoKeyboard
-        if (Prefs.autoKeyboard) {
-            Notices.post({ source: "", title: "Keyboard",
-                           text: "It will now come up by itself when there is something to write." })
-        }
+    // The keyboard goes away, and is turned on again only in Settings, which is said.
+    function turnOff() {
+        Prefs.screenKeyboard = false
+        Notices.post({ source: "", title: "Touch keyboard",
+                       text: "Turned off. Turn it on again in Settings, Devices, Keyboard." })
     }
 
     // Starts at the first letter, or at 1.
@@ -346,8 +343,8 @@ FocusScope {
             break
         case Qt.Key_Down:
             if (row < 0) {
-                // From Auto in the corner to the right end, else to the left.
-                column = heads[column] === "auto" ? keys[0].length - 1 : 0
+                // From Touch keyboard in the corner to the right end, else to the left.
+                column = heads[column] === "touch" ? keys[0].length - 1 : 0
                 row = 0
             } else {
                 step(1)
@@ -387,72 +384,24 @@ FocusScope {
         anchors.fill: parent
     }
 
-    // The same switch as in Settings, small.
-    component Switch: Rectangle {
-        property bool on: false
-
-        width: 46
-        height: 26
-        radius: 13
-        color: on ? Theme.accent : Theme.edge
-
-        Rectangle {
-            x: parent.on ? parent.width - width - 3 : 3
-            y: 3
-            width: 20
-            height: 20
-            radius: 10
-            color: Theme.panel
-        }
-    }
-
-    // Auto in the top right corner, on a screen higher than wide.
-    Rectangle {
+    // Touch keyboard in the top right corner, on a screen higher than wide.
+    TouchKeyboardToggle {
         id: corner
 
-        readonly property bool selected: board.activeFocus && board.row === -1
-                                         && board.heads[board.column] === "auto"
-
-        objectName: "keyboardAuto"
-        visible: board.heads.includes("auto")
+        objectName: "keyboardTouch"
+        visible: board.heads.includes("touch")
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: 10
-        width: autoRow.implicitWidth + 36
+        width: implicitWidth
         height: board.keyHeight
-        radius: height / 2
-        color: autoArea.containsMouse ? Theme.hover : Theme.panel
-        border.color: selected ? Theme.focus : Theme.button
-        border.width: selected ? 4 : 2
-
-        Row {
-            id: autoRow
-
-            anchors.centerIn: parent
-            spacing: 10
-
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: "Auto"
-                color: Theme.button
-                font.weight: Font.Medium
-                font.pixelSize: 18
-            }
-            Switch {
-                anchors.verticalCenter: parent.verticalCenter
-                on: board.auto
-            }
-        }
-        MouseArea {
-            id: autoArea
-
-            anchors.fill: parent
-            hoverEnabled: true
-            onClicked: board.toggleAuto()
-        }
+        compact: true
+        checked: Prefs.screenKeyboard
+        selected: board.activeFocus && board.row === -1 && board.heads[board.column] === "touch"
+        onToggled: board.turnOff()
     }
 
-    // Copy, Paste, On Deck and Select, from the top left, as round as Auto.
+    // Copy, Paste, On Deck and Select, from the top left.
     Row {
         id: toolRow
 
@@ -464,7 +413,7 @@ FocusScope {
         spacing: board.gap
 
         Repeater {
-            model: board.heads.filter(key => key !== "auto")
+            model: board.heads.filter(key => key !== "touch")
 
             delegate: Rectangle {
                 id: tool
@@ -553,31 +502,37 @@ FocusScope {
                                                                  && board.row === line.index
                                                                  && board.column === at
                                 readonly property bool held: modelData.key === "shift" && board.shifted
+                                // Touch keyboard draws its own key.
+                                readonly property bool touch: modelData.key === "touch"
 
                                 objectName: "key-" + modelData.key
                                 width: board.widthOfKey(modelData)
                                 height: board.keyHeight
                                 radius: 8
-                                color: area.pressed || held ? Theme.accentSoft : Theme.panel
+                                color: touch ? "transparent"
+                                       : area.pressed || held ? Theme.accentSoft : Theme.panel
                                 border.color: selected ? Theme.focus : held ? Theme.accent : Theme.edge
-                                border.width: selected ? 4 : held ? 2 : 1
+                                border.width: touch ? 0 : selected ? 4 : held ? 2 : 1
 
-                                Row {
+                                Text {
                                     anchors.centerIn: parent
-                                    spacing: 10
+                                    visible: !cap.touch
+                                    textFormat: Text.PlainText
+                                    text: board.shown(cap.modelData)
+                                    color: Theme.text
+                                    font.pixelSize: cap.modelData.label.length === 1
+                                                    ? (board.numbers ? 24 : 20) : 16
+                                }
+                                // Pressed through the key, as the others.
+                                Loader {
+                                    anchors.fill: parent
+                                    active: cap.touch
 
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        textFormat: Text.PlainText
-                                        text: board.shown(cap.modelData)
-                                        color: Theme.text
-                                        font.pixelSize: cap.modelData.label.length === 1
-                                                        ? (board.numbers ? 24 : 20) : 16
-                                    }
-                                    Switch {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        visible: cap.modelData.key === "auto"
-                                        on: board.auto
+                                    sourceComponent: TouchKeyboardToggle {
+                                        enabled: false
+                                        compact: true
+                                        checked: Prefs.screenKeyboard
+                                        selected: cap.selected
                                     }
                                 }
                                 MouseArea {

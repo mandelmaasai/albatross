@@ -70,13 +70,24 @@ FocusScope {
         }
     }
 
+    // Whether the app waits in its store's queue.
+    function isQueued(app) {
+        return (tab === "debian" ? Packages.queued : Flathub.queued).some(found => found.id === app.id)
+    }
+
     // Installing is done here. What is installed already is removed under
-    // Settings, Apps; opening an app is done from the home screen.
+    // Settings, Apps; opening an app is done from the home screen. While another is
+    // being installed, the app is queued, and chosen again it is taken out of the queue.
+    // One of Debian's queued is installed with the password already given.
     function act(app) {
-        if (busy)
+        if (Flathub.working === app.id || Packages.working === app.id)
             return
         if (app.installed)
             settingsClicked()
+        else if (isQueued(app))
+            (tab === "debian" ? Packages : Flathub).unqueue(app.id)
+        else if (tab === "debian" && Packages.working !== "")
+            allowed ? Packages.enqueue(app.id) : debianSheet.ask("install", app)
         else if (tab === "debian")
             debianSheet.ask("install", app)
         else
@@ -257,6 +268,7 @@ FocusScope {
                                          && (Flathub.working === app.id || Packages.working === app.id)
             readonly property int percent: Flathub.working === app.id ? Flathub.percent
                                                                       : Packages.percent
+            readonly property bool queued: app.id !== undefined && view.isQueued(app)
 
             function take() {
                 mainButton.forceActiveFocus()
@@ -315,12 +327,18 @@ FocusScope {
                     id: mainButton
 
                     objectName: "act-" + entry.app.id
+                    // Under the pointer or the keyboard, a queued one offers to be taken out.
+                    readonly property bool cancels: entry.queued && (pointedAt || activeFocus)
+
                     // Installed: pressed, it goes to Settings, Apps, where it is removed.
                     text: entry.busy ? (entry.installed ? "Removing…"
                                         : entry.percent >= 0 ? "Installing… " + entry.percent + "%"
                                                              : "Installing…")
+                          : cancels ? "Cancel"
+                          : entry.queued ? "Queued"
                           : entry.installed ? "Installed" : "Install"
                     checked: entry.installed && !entry.busy
+                    danger: cancels
                     onActiveFocusChanged: {
                         if (activeFocus)
                             view.row = entry.index

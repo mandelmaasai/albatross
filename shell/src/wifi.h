@@ -45,6 +45,8 @@ public:
 
 signals:
     void changed();
+    // A try to connect to the network of that name is over; problem says why it failed.
+    void joined(const QString &name, bool ok);
 
 private:
     using Done = std::function<void(bool ok, const QString &output)>;

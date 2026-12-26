@@ -2160,6 +2160,154 @@ private slots:
         qunsetenv("ALBATROSS_FLATPAK");
     }
 
+    // An app chosen while another is being added waits for its turn, and can be taken out
+    // of the queue before it begins.
+    void aSecondAppIsQueued()
+    {
+        const QString here = m_home.path() + "/queue";
+        QVERIFY(QDir().mkpath(here));
+        const auto program = [&here](const QString &name, const QByteArray &body) {
+            QFile file(here + "/" + name);
+            if (!file.open(QIODevice::WriteOnly))
+                return QByteArray();
+            file.write("#!/bin/sh\nhere=$(dirname \"$0\")\n" + body);
+            file.close();
+            file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            return file.fileName().toLocal8Bit();
+        };
+        const auto touch = [&here](const QString &name) {
+            QFile file(here + "/" + name);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        };
+        const auto read = [&here](const char *name) {
+            QFile file(here + "/" + name);
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        // Waits until the test lets it go on.
+        const QByteArray wait = "wait_for() { i=0; while [ ! -f \"$here/$1\" ] && [ $i -lt 400 ]; "
+                                "do sleep 0.05; i=$((i + 1)); done; rm -f \"$here/$1\"; }\n";
+        qputenv("ALBATROSS_FLATPAK", program("flatpak",
+                "case $1 in\n"
+                "list) for app in Game Paint; do [ -f \"$here/has-$app\" ] && "
+                "printf 'org.example.%s\\t%s\\t1.0\\t5 MB\\n' \"$app\" \"$app\"; done ;;\n"
+                "search) printf 'org.example.Game\\tGame\\tPlay\\norg.example.Paint\\tPaint\\tDraw\\n' ;;\n"
+                "esac\nexit 0\n"));
+        qputenv("ALBATROSS_FLATPAK_INSTALL", program("installer", wait +
+                "name=${1##*.}\necho \"$1\" >> \"$here/order\"\nwait_for \"go-$name\"\n"
+                "touch \"$here/has-$name\"\n"));
+        QObject *flathub = singleton("Flathub");
+        const auto queued = [flathub] { return flathub->property("queued").toList().size(); };
+
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        dismissNotices();
+        const QVariant store = QVariantMap{{"name", "Flathub"}, {"view", "apps"}, {"store", "flathub"}};
+        QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, store)));
+        QTRY_COMPARE(focused(), "storeSearch");
+        type("a");
+        press(Qt::Key_Return);
+        // Both, not only what an earlier search left.
+        QTRY_VERIFY(find("act-org.example.Game") && find("act-org.example.Paint"));
+
+        // The second is queued while the first is being added.
+        clickItem("act-org.example.Game");
+        QTRY_COMPARE(text("act-org.example.Game"), "Installing…");
+        clickItem("act-org.example.Paint");
+        QTRY_COMPARE(queued(), 1);
+        QMetaObject::invokeMethod(find("storeSearch"), "forceActiveFocus");
+        QTest::mouseMove(m_window, QPoint(5, m_window->height() - 5));
+        QTRY_COMPARE(text("act-org.example.Paint"), "Queued");
+        QVERIFY(!find("act-org.example.Paint")->property("danger").toBool());
+        // With the keyboard on it, it offers to be taken out of the queue.
+        QMetaObject::invokeMethod(find("act-org.example.Paint"), "forceActiveFocus");
+        QTRY_COMPARE(text("act-org.example.Paint"), "Cancel");
+        QVERIFY(find("act-org.example.Paint")->property("danger").toBool());
+        QTest::qWait(200);
+        screenshot("store-queued");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(queued(), 0);
+        QCOMPARE(text("act-org.example.Paint"), "Install");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(queued(), 1);
+
+        // On the home screen it waits, faint and without a circle.
+        closeWithEscape();
+        QTRY_VERIFY(find("app-Paint"));
+        QTest::qWait(300);
+        clickApp("app-Paint");
+        QCOMPARE(opened(), "");
+        QCOMPARE(text("appName"), "Queued: Paint");
+        QVERIFY(!find("progress-Paint"));
+        QVERIFY(find("progress-Game"));
+        screenshot("home-queued");
+
+        // Its turn comes by itself when the one before is ready.
+        touch("go-Game");
+        QTRY_COMPARE(text("noticeCardText"), "Game is ready.");
+        QTRY_COMPARE(flathub->property("working").toString(), "org.example.Paint");
+        QCOMPARE(queued(), 0);
+        QTRY_VERIFY(find("progress-Paint"));
+        touch("go-Paint");
+        QTRY_COMPARE(text("noticeCardText"), "Paint is ready.");
+        QCOMPARE(read("order"), "org.example.Game\norg.example.Paint\n");
+        for (const char *name : {"has-Game", "has-Paint", "order"})
+            QFile::remove(here + "/" + name);
+        QVERIFY(QMetaObject::invokeMethod(flathub, "refresh"));
+        QTRY_VERIFY(!find("app-Paint") && !find("app-Game"));
+        dismissNotices();
+
+        // Debian's queue is installed with the password already given.
+        qputenv("ALBATROSS_PACKAGES", program("packages", wait +
+                "case $1 in\n"
+                "list) for name in sketch inkdrop; do [ -f \"$here/has-$name\" ] && "
+                "printf '%s\\t2.0\\t\\n' \"$name\"; done ;;\n"
+                "install) read -r password; read -r name\n"
+                "    [ -f \"$here/slow\" ] && wait_for check\n"
+                "    [ \"$password\" = secret ] || { echo 'Wrong password.'; exit 1; }\n"
+                "    echo begun; echo \"$name\" >> \"$here/order\"\n"
+                "    wait_for \"go-$name\"; touch \"$here/has-$name\" ;;\n"
+                "esac\nexit 0\n"));
+        QObject *packages = singleton("Packages");
+        const auto debianQueued = [packages] { return packages->property("queued").toList().size(); };
+        QVERIFY(QMetaObject::invokeMethod(packages, "install", Q_ARG(QString, "sketch"),
+                                          Q_ARG(QString, "secret")));
+        QTRY_VERIFY(packages->property("begun").toBool());
+        QVERIFY(QMetaObject::invokeMethod(packages, "enqueue", Q_ARG(QString, "inkdrop")));
+        QCOMPARE(debianQueued(), 1);
+        QTRY_VERIFY(find("app-inkdrop"));
+        touch("go-sketch");
+        QTRY_COMPARE(text("noticeCardText"), "sketch is ready.");
+        QTRY_COMPARE(packages->property("working").toString(), "inkdrop");
+        QCOMPARE(debianQueued(), 0);
+        touch("go-inkdrop");
+        QTRY_COMPARE(text("noticeCardText"), "inkdrop is ready.");
+        QCOMPARE(read("order"), "sketch\ninkdrop\n");
+        dismissNotices();
+
+        // A wrong password would not do for the queue either: it is given up, and told.
+        touch("slow");
+        QVERIFY(QMetaObject::invokeMethod(packages, "install", Q_ARG(QString, "notes"),
+                                          Q_ARG(QString, "wrong")));
+        QVERIFY(QMetaObject::invokeMethod(packages, "enqueue", Q_ARG(QString, "pad")));
+        QCOMPARE(debianQueued(), 1);
+        QFile::remove(here + "/slow");
+        touch("check");
+        QTRY_COMPARE(text("noticeCardText"), "pad could not be added.");
+        QCOMPARE(debianQueued(), 0);
+        QCOMPARE(packages->property("problem").toString(), "Wrong password.");
+        QCOMPARE(read("order"), "sketch\ninkdrop\n");
+        QVERIFY(QMetaObject::invokeMethod(singleton("Jobs"), "forget", Q_ARG(QVariant, "debian:pad")));
+
+        for (const char *name : {"has-sketch", "has-inkdrop", "order"})
+            QFile::remove(here + "/" + name);
+        QVERIFY(QMetaObject::invokeMethod(packages, "refresh"));
+        QTRY_VERIFY(packages->property("installed").toList().isEmpty());
+        dismissNotices();
+        qunsetenv("ALBATROSS_PACKAGES");
+        qunsetenv("ALBATROSS_FLATPAK_INSTALL");
+        qunsetenv("ALBATROSS_FLATPAK");
+    }
+
     // Icons that others have made are of every shape, and are made round.
     void theIconsOfOtherAppsAreMadeRound()
     {
@@ -6811,6 +6959,8 @@ private slots:
                      "    printf '%s\\n' ' :40:WPA2:Home' ' :90:WPA2:Cafe\\:Two' "
                      "' :55::Open' \"$home:70:WPA2:Home\" ' :80:WPA2:' ;;\n"
                      "'--ask '*) read -r word; echo \"given $word\" >> \"$log\"; test \"$word\" = right ;;\n"
+                     // Slow enough to be seen connecting.
+                     "*'connection up'*) sleep 1 ;;\n"
                      "esac\n");
         script.close();
         QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
@@ -6840,30 +6990,58 @@ private slots:
         QTRY_VERIFY(find("network-Cafe:Two"));
         screenshot("wifi");
 
-        // A password is asked for, and goes to nmcli unseen by others.
+        // A password is asked for in a window, and goes to nmcli unseen by others.
         press(Qt::Key_Return);
+        QTRY_VERIFY(visible("wifiPasswordSheet"));
         QTRY_COMPARE(focused(), "wifiPassword");
         type("wrong");
         screenshot("wifi-password");
         press(Qt::Key_Return);
-        QTRY_VERIFY(text("wifiProblem").contains("Check the password"));
+        // Connecting is shown on a page of its own, and then what came of it.
+        QTRY_VERIFY(visible("wifiJoin"));
+        QVERIFY(!visible("wifiPasswordSheet"));
+        QVERIFY(!visible("networks"));
+        QTRY_COMPARE(text("wifiJoinState"), "Could not connect to Cafe:Two");
+        QVERIFY(text("wifiJoinProblem").contains("Check the password"));
+        QTRY_COMPARE(focused(), "wifiTryAgain");
         QTRY_VERIFY(log().contains("connection delete id Cafe:Two"));
         QVERIFY(log().contains("--ask device wifi connect Cafe:Two\ngiven wrong"));
         QCOMPARE(log().count("wrong"), 1);
-        QTRY_VERIFY(inList());
+        screenshot("wifi-failed");
+        // Try again asks for the password again.
         press(Qt::Key_Return);
+        QTRY_VERIFY(visible("wifiPasswordSheet"));
         QTRY_COMPARE(focused(), "wifiPassword");
         type("right");
         press(Qt::Key_Return);
-        QTRY_VERIFY(log().contains("given right"));
+        QTRY_COMPARE(text("wifiJoinState"), "Connected to Cafe:Two");
+        QVERIFY(log().contains("given right"));
+        QTRY_COMPARE(focused(), "wifiJoinOk");
+        // Not an owner: nothing to trust.
+        QVERIFY(!visible("joinTrust"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("wifiJoin"));
         QTRY_VERIFY(!wifi->property("busy").toBool());
         QCOMPARE(wifi->property("problem").toString(), "");
 
-        // A known network needs none.
+        // A known network needs none. Cancel in the password's window goes back to the list.
+        QTRY_VERIFY(inList());
+        QCOMPARE(find("networks")->property("currentIndex").toInt(), 0);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("wifiPasswordSheet"));
+        clickItem("wifiPasswordCancel");
+        QTRY_VERIFY(!visible("wifiPasswordSheet"));
         QTRY_VERIFY(inList());
         press(Qt::Key_Down);
         press(Qt::Key_Return);
+        QTRY_COMPARE(text("wifiJoinState"), "Connecting to Home…");
+        QVERIFY(find("wifiRunning"));
+        screenshot("wifi-connecting");
         QTRY_VERIFY(log().contains("connection up id Home"));
+        QTRY_COMPARE(text("wifiJoinState"), "Connected to Home");
+        QTRY_COMPARE(focused(), "wifiJoinOk");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("wifiJoin"));
         QTRY_VERIFY(!wifi->property("busy").toBool());
 
         // A restricted profile may only use saved networks: a new one is not
@@ -6875,10 +7053,14 @@ private slots:
         QTRY_COMPARE(text("wifiProblem"),
                      "This profile can only use saved networks. Ask an owner to add this one.");
         QVERIFY(focused() != "wifiPassword");
+        QVERIFY(!visible("wifiPasswordSheet"));
+        QVERIFY(!visible("wifiJoin"));
         QCOMPARE(log().count("connect Cafe:Two"), 2);
         press(Qt::Key_Down);
         press(Qt::Key_Return);
         QTRY_COMPARE(log().count("connection up id Home"), 2);
+        QTRY_COMPARE(focused(), "wifiJoinOk");
+        press(Qt::Key_Return);
         QTRY_VERIFY(!wifi->property("busy").toBool());
         wifi->setProperty("onlySaved", false);
 
@@ -6953,6 +7135,41 @@ private slots:
         QCOMPARE(trusted(), "");
         press(Qt::Key_Down);
         QTRY_VERIFY(inList());
+
+        // Connected to a saved network, an owner can trust it on the page that shows it.
+        QFile::remove(base + "/active");
+        QVERIFY(QMetaObject::invokeMethod(wifi, "scan"));
+        QTRY_VERIFY(!visible("trustNetwork"));
+        QTRY_VERIFY(!wifi->property("busy").toBool());
+        QTRY_VERIFY(inList());
+        find("networks")->setProperty("currentIndex", 1);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("wifiJoinState"), "Connecting to Home…");
+        QFile(base + "/active").open(QIODevice::WriteOnly);
+        QTRY_COMPARE(text("wifiJoinState"), "Connected to Home");
+        QTRY_VERIFY(visible("joinTrust"));
+        QVERIFY(!find("joinTrust")->property("checked").toBool());
+        QTRY_COMPARE(focused(), "wifiJoinOk");
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "joinTrust");
+        screenshot("wifi-connected");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("firewallPasswordSheet"));
+        QCOMPARE(focused(), "firewallPassword");
+        type("secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("firewallPasswordSheet"));
+        QTRY_VERIFY(find("joinTrust")->property("checked").toBool());
+        QCOMPARE(focused(), "joinTrust");
+        QCOMPARE(trusted(), "1b4e28ba-2fa1-11d2-883f-0016d3cca427 Home\n");
+        QCOMPARE(text("joinTrustHelp"), "Printers, computers and games on Home can find and reach this computer.");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "wifiJoinOk");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("wifiJoin"));
+        QTRY_VERIFY(inList());
+        QVERIFY(find("trustNetwork")->property("checked").toBool());
+        QFile::remove(base + "/trusted");
         QFile::remove(base + "/active");
         qunsetenv("ALBATROSS_FIREWALL");
         qunsetenv("ALBATROSS_FIREWALL_TRUSTED");
@@ -9727,6 +9944,10 @@ private slots:
         QCOMPARE(text("firewallArrow-out"), "All let out");
         QCOMPARE(find("firewallToggle")->property("checked").toBool(), true);
         QVERIFY(visible("firewallNoRules"));
+        QCOMPARE(text("actionState-firewall"), "On: what comes in unasked is stopped");
+        // Firewall in the overview leads down to the switch beside the firewall's heading.
+        choose("action-firewall");
+        QTRY_COMPARE(focused(), "firewallToggle");
 
         // Incoming lets a port in. A known port gets its name and protocol.
         choose("firewallIncoming");
@@ -9913,6 +10134,11 @@ private slots:
         QVERIFY(!QFile::exists(wall + "/active"));
         QVERIFY(QFile::exists(wall + "/off"));
         QCOMPARE(find("firewallToggle")->property("checked").toBool(), false);
+        QCOMPARE(text("actionState-firewall"), "Off: everything that comes in is let in");
+        // Off, the picture and the rules are greyed out and cannot be chosen.
+        QVERIFY(!find("firewallIncoming")->property("enabled").toBool());
+        QVERIFY(!find("firewallRow-0")->property("enabled").toBool());
+        QTest::qWait(250);
         screenshot("security-control-firewall-off");
         // On again, without asking or a password.
         press(Qt::Key_Return);
@@ -10222,10 +10448,8 @@ private slots:
 
         // With the keyboard on the screen, Squid is pressed together above it, so that
         // what is written is seen, and the keyboard stays at the foot.
-        for (const char *name : {"screenKeyboard", "autoKeyboard"}) {
-            chosen.insert(name, prefs->property(name));
-            prefs->setProperty(name, true);
-        }
+        chosen.insert("screenKeyboard", prefs->property("screenKeyboard"));
+        prefs->setProperty("screenKeyboard", true);
         QVERIFY(QMetaObject::invokeMethod(find("chatInput"), "forceActiveFocus"));
         QTRY_VERIFY(find("autoKeyboard"));
         QTest::qWait(300);
@@ -10235,7 +10459,6 @@ private slots:
         QVERIFY(send->mapToScene(QPointF(0, send->height())).y()
                 <= board->mapToScene(QPointF(0, 0)).y());
         screenshot("chat-keyboard");
-        prefs->setProperty("autoKeyboard", false);
         prefs->setProperty("screenKeyboard", false);
         QTRY_VERIFY(!find("autoKeyboard"));
         QTest::qWait(200);
@@ -11029,35 +11252,37 @@ private slots:
         };
         backHome();
         press(Qt::Key_Space);
-        QVERIFY(!visible("keyboardButton")); // Off until it is turned on.
+        QVERIFY(!visible("screenKeyboard")); // Off until it is turned on.
+        QVERIFY(!find("keyboardButton")); // Only Settings turns it on.
         press(Qt::Key_Escape);
         const QPoint settingsBefore = centreOf("app-Settings");
 
+        // Touch keyboard first, then a clear line, then the keyboard's language.
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         openDevice("keyboard");
+        QVERIFY(centreOf("toggle-screenKeyboard").y() < centreOf("keyboardDivider").y());
+        QVERIFY(centreOf("keyboardDivider").y() < centreOf("choice-se").y());
+        QVERIFY(!find("toggle-screenKeyboard")->property("checked").toBool());
         clickItem("toggle-screenKeyboard");
+        QVERIFY(find("toggle-screenKeyboard")->property("checked").toBool());
         QCOMPARE(environment(), QByteArray()); // No keyboard has been chosen.
         clickItem("choice-se");
         QCOMPARE(environment(), QByteArray("XKB_DEFAULT_LAYOUT=se\nXKB_DEFAULT_VARIANT=\n"));
+        QTest::qWait(250);
         screenshot("keyboard-settings");
         closeDevice();
         closeWithEscape();
         backHome();
 
-        // The button appears above the half circle, and the others move aside.
+        // The search has it at once, and the buttons by the bird stay where they are.
         press(Qt::Key_Space);
-        QVERIFY(visible("keyboardButton"));
-        QTest::qWait(300);
-        QVERIFY(centreOf("app-Settings").y() > settingsBefore.y());
-        QVERIFY(centreOf("keyboardButton").y() < centreOf("app-Settings").y());
-        QVERIFY(!visible("screenKeyboard"));
-        screenshot("keyboard-button");
-
-        // With the mouse or a finger. The writing keeps the focus.
-        clickItem("keyboardButton");
         QVERIFY(visible("screenKeyboard"));
         QCOMPARE(focused(), "searchInput");
+        QTest::qWait(300);
+        QCOMPARE(centreOf("app-Settings"), settingsBefore);
+
+        // With the mouse or a finger. The writing keeps the focus.
         // In the middle of the screen.
         QVERIFY(qAbs(centreOf("screenKeyboard").x() - m_window->width() / 2) <= 1);
         clickItem("key-shift");
@@ -11079,12 +11304,10 @@ private slots:
         QVERIFY(!visible("screenKeyboard"));
         QVERIFY(!visible("searchInput"));
 
-        // With the arrows or a gamepad: down past the results to the button.
+        // With the arrows or a gamepad: down past the results to the keyboard.
         press(Qt::Key_Space);
-        press(Qt::Key_Down);
-        QCOMPARE(focused(), "keyboardButton");
-        press(Qt::Key_Return);
         QVERIFY(visible("screenKeyboard"));
+        press(Qt::Key_Down);
         QVERIFY(find("key-q")->property("selected").toBool());
         press(Qt::Key_Right);
         press(Qt::Key_Right);
@@ -11126,17 +11349,15 @@ private slots:
         }
         press(Qt::Key_Escape);
         QVERIFY(!visible("screenKeyboard"));
-        QVERIFY(!visible("keyboardButton"));
 
         // Enter on the screen chooses as Enter does.
         press(Qt::Key_Space);
         type("appear");
-        clickItem("keyboardButton");
         clickItem("key-enter");
         QCOMPARE(opened(), "Settings");
         QCOMPARE(find("settings")->property("topic").toString(), "Appearance");
 
-        // Off again, and the buttons are back where they were.
+        // Off again, and the search has no keyboard.
         openDevice("keyboard");
         clickItem("toggle-screenKeyboard");
         clickItem("choice-us");
@@ -11144,15 +11365,16 @@ private slots:
         closeDevice();
         closeWithEscape();
         backHome();
-        QTest::qWait(300);
-        QCOMPARE(centreOf("app-Settings"), settingsBefore);
+        press(Qt::Key_Space);
+        QVERIFY(!visible("screenKeyboard"));
+        press(Qt::Key_Escape);
         qunsetenv("ALBATROSS_LABWC");
     }
 
-    // Auto on the keyboard on the screen makes it come by itself where there is
-    // something to write, also in other programs. Close is in the corner, signs
-    // are behind "?123", and a field for numbers gets only those.
-    void theKeyboardComesByItselfWithAuto()
+    // With Touch keyboard on, the keyboard on the screen comes by itself where there is
+    // something to write, also in other programs, and is turned off on the keyboard
+    // itself. Signs are behind "?123", and a field for numbers gets only those.
+    void theKeyboardComesByItselfWithTouchKeyboard()
     {
         QObject *prefs = singleton("Prefs");
         auto *typing = m_engine.singletonInstance<Typing *>("Albatross", "Typing");
@@ -11169,17 +11391,17 @@ private slots:
         backHome();
         dismissNotices();
 
-        // Three rows of letters, and a row with Space and Auto. The numbers are
-        // to the right. Nothing closes it but a press beside it.
+        // Three rows of letters, and a row with Space and Touch keyboard. The numbers
+        // are to the right. Nothing closes it but a press beside it.
+        QVERIFY(typing->outside());
         press(Qt::Key_Space);
-        clickItem("keyboardButton");
         QVERIFY(visible("screenKeyboard"));
         QObject *board = find("screenKeyboard");
         QVERIFY(board->property("height").toReal() < 260);
         QVERIFY(!find("key-close"));
-        QVERIFY(!visible("keyboardAuto"));
-        QCOMPARE(centreOf("key-auto").y(), centreOf("key-space").y());
-        QVERIFY(centreOf("key-auto").x() > centreOf("key-space").x());
+        QVERIFY(!visible("keyboardTouch"));
+        QCOMPARE(centreOf("key-touch").y(), centreOf("key-space").y());
+        QVERIFY(centreOf("key-touch").x() > centreOf("key-space").x());
         QVERIFY(centreOf("key-a").y() > centreOf("key-q").y());
         QVERIFY(centreOf("key-shift").y() > centreOf("key-a").y());
         QVERIFY(centreOf("key-space").y() > centreOf("key-shift").y());
@@ -11193,17 +11415,17 @@ private slots:
         clickItem("key-back");
 
         // On a screen higher than wide, the numbers are a row above the letters,
-        // and Auto is in the corner.
+        // and Touch keyboard is in the corner.
         board->setProperty("upright", true);
         QTest::qWait(100); // The rows are laid out again.
-        QVERIFY(visible("keyboardAuto"));
-        QVERIFY(!find("key-auto"));
+        QVERIFY(visible("keyboardTouch"));
+        QVERIFY(!find("key-touch"));
         QVERIFY(centreOf("key-1").y() < centreOf("key-q").y());
-        QVERIFY(centreOf("keyboardAuto").y() < centreOf("key-1").y());
+        QVERIFY(centreOf("keyboardTouch").y() < centreOf("key-1").y());
         screenshot("keyboard-upright");
         board->setProperty("upright", false);
         QTest::qWait(100); // The rows are laid out again.
-        QVERIFY(find("key-auto"));
+        QVERIFY(find("key-touch"));
 
         // Signs, and back to the letters.
         clickItem("key-signs");
@@ -11215,17 +11437,7 @@ private slots:
         QCOMPARE(text("searchInput"), "@?a");
         QCOMPARE(focused(), "searchInput");
 
-        // Auto says what it does.
-        QVERIFY(!prefs->property("autoKeyboard").toBool());
-        QVERIFY(!typing->outside());
-        clickItem("key-auto");
-        QVERIFY(prefs->property("autoKeyboard").toBool());
-        QVERIFY(typing->outside());
-        QTRY_VERIFY(text("noticeCardText").contains("by itself"));
-        screenshot("keyboard-auto");
-        dismissNotices();
-
-        // Now the search has it at once.
+        // The search has it at once.
         press(Qt::Key_Escape);
         QVERIFY(!visible("screenKeyboard"));
         press(Qt::Key_Space);
@@ -11280,8 +11492,8 @@ private slots:
             QVERIFY(QMetaObject::invokeMethod(signature, "selectAll"));
             QTRY_VERIFY(visibleItem(m_window->contentItem(), "keyboardTool-copy"));
             QVERIFY(visibleItem(m_window->contentItem(), "keyboardTool-deck"));
-            // Auto stays among the keys.
-            QVERIFY(!visibleItem(m_window->contentItem(), "keyboardAuto"));
+            // Touch keyboard stays among the keys.
+            QVERIFY(!visibleItem(m_window->contentItem(), "keyboardTouch"));
             QTest::qWait(100);
             screenshot("keyboard-copy");
             clickVisible("keyboardTool-copy");
@@ -11334,7 +11546,7 @@ private slots:
         QCOMPARE(pad->property("kind").toString(), "digits");
         QVERIFY(pad->property("width").toReal() < 400);
         QVERIFY(!visibleItem(m_window->contentItem(), "key-a"));
-        QVERIFY(visibleItem(m_window->contentItem(), "keyboardAuto"));
+        QVERIFY(visibleItem(m_window->contentItem(), "keyboardTouch"));
         clickVisible("key-4");
         clickVisible("key-2");
         clickVisible("key-0");
@@ -11418,17 +11630,22 @@ private slots:
         others->remove(951);
         QTRY_VERIFY(!others->inFront());
 
-        // Auto off, and the keyboard on the screen off. The one over the other
-        // program is gone with it.
+        // Turned off on the keyboard itself: it goes, also over other programs, and it is
+        // said where it is turned on again.
         QVERIFY(!find("keyboardOutside"));
-        QVERIFY(QMetaObject::invokeMethod(find("screenKeyboard"), "toggleAuto"));
-        QVERIFY(!prefs->property("autoKeyboard").toBool());
-        QVERIFY(!typing->outside());
-        openDevice("keyboard");
-        clickItem("toggle-screenKeyboard");
-        closeDevice();
         closeWithEscape();
         backHome();
+        dismissNotices();
+        press(Qt::Key_Space);
+        QVERIFY(visible("screenKeyboard"));
+        clickItem("key-touch");
+        QVERIFY(!prefs->property("screenKeyboard").toBool());
+        QVERIFY(!typing->outside());
+        QTRY_VERIFY(!visible("screenKeyboard"));
+        QTRY_COMPARE(text("noticeCardText"),
+                     "Turned off. Turn it on again in Settings, Devices, Keyboard.");
+        press(Qt::Key_Escape);
+        dismissNotices();
     }
 
     // Writing is chosen with a controller by Select on the keyboard on the screen, which makes
@@ -11444,7 +11661,6 @@ private slots:
         backHome();
         dismissNotices();
         prefs->setProperty("screenKeyboard", true);
-        prefs->setProperty("autoKeyboard", true);
         QQmlComponent component(&m_engine);
         component.setData("import QtQuick\n"
                           "TextInput { objectName: \"choiceField\"; x: 60; y: 140; width: 600;"
@@ -11454,7 +11670,6 @@ private slots:
         // Taken away again, also when the test fails.
         const auto cleanup = qScopeGuard([field, prefs] {
             delete field;
-            prefs->setProperty("autoKeyboard", false);
             prefs->setProperty("screenKeyboard", false);
         });
         field->setParentItem(m_window->contentItem());
@@ -11506,7 +11721,6 @@ private slots:
         QVERIFY(find("autoKeyboard"));
 
         // With a finger, without the keyboard on the screen: a double tap chooses the word.
-        prefs->setProperty("autoKeyboard", false);
         prefs->setProperty("screenKeyboard", false);
         QTRY_VERIFY(!find("autoKeyboard"));
         field->forceActiveFocus();

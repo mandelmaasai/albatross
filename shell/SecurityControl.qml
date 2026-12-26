@@ -26,8 +26,10 @@ Column {
     signal screenRequested()
     // An arrow of the firewall was chosen, to add a rule for that way: "in" or "out".
     signal ruleRequested(string direction)
-    // The firewall's box was unticked, which asks first.
+    // The firewall's switch was turned off, which asks first.
     signal firewallOffRequested()
+    // Firewall was chosen in the overview, to go to the firewall's block.
+    signal firewallRequested()
     // Change was chosen on a rule, at its place among the firewall's rules.
     signal changeRequested(int index, var rule)
 
@@ -41,8 +43,21 @@ Column {
         if (row)
             row.forceActiveFocus()
     }
+    // On the firewall's switch, after turning it off or on.
     function focusFirewall() {
-        focusAction("firewall")
+        firewallSwitch.forceActiveFocus()
+    }
+    // The switch beside the firewall's heading: off asks first, on needs no password.
+    function toggleFirewall() {
+        if (!Firewall.available || Firewall.busy)
+            return
+        firewallProblem = ""
+        if (firewall === "on") {
+            firewallOffRequested()
+        } else {
+            turningOn = true
+            Firewall.turn(true)
+        }
     }
     // Back on a rule's row after its window, or on its arrow when the rule is gone.
     function focusRule(index, direction) {
@@ -162,7 +177,7 @@ Column {
     }
 
     // The list of what to do, each as {key, title, state, level, link (the words of the way
-    // to it) or check (a box to tick), counted (false for what cannot be done yet)}.
+    // to it), counted (false for what cannot be done yet)}.
     readonly property var actions: {
         const list = profiles.list
         const total = list.length
@@ -181,8 +196,8 @@ Column {
             { key: "code", title: "Code from the phone", link: "Profiles",
               state: share(coded, total, "profile", "protected by one"),
               level: coded === total ? "good" : "caution" },
-            { key: "firewall", title: "Firewall", check: true,
-              state: firewall === "on" ? "What comes in unasked is stopped"
+            { key: "firewall", title: "Firewall", link: "Firewall",
+              state: firewall === "on" ? "On: what comes in unasked is stopped"
                    : firewall === "off" ? "Off: everything that comes in is let in"
                    : "Only for the installed Albatross",
               level: firewall === "on" ? "good" : firewall === "off" ? "bad" : "unknown" }
@@ -284,12 +299,11 @@ Column {
     }
 
     // A row of what to do, which can be chosen by pointer, touch, keyboard and gamepad: a mark
-    // in the colour of how it is, what it is and how, and the way to it or a box to tick.
+    // in the colour of how it is, what it is and how, and the way to it.
     component ActionRow: Rectangle {
         id: row
 
         required property var modelData
-        readonly property bool checked: modelData.check === true && center.firewall === "on"
 
         function choose() {
             switch (modelData.key) {
@@ -299,15 +313,7 @@ Column {
                 center.profilesRequested()
                 break
             case "firewall":
-                if (!Firewall.available || Firewall.busy)
-                    return
-                center.firewallProblem = ""
-                if (center.firewall === "on") {
-                    center.firewallOffRequested()
-                } else {
-                    center.turningOn = true
-                    Firewall.turn(true)
-                }
+                center.firewallRequested()
                 break
             case "updates":
                 center.updatesRequested(modelData.link)
@@ -322,7 +328,7 @@ Column {
             }
         }
 
-        objectName: modelData.key === "firewall" ? "firewallToggle" : "action-" + modelData.key
+        objectName: "action-" + modelData.key
         width: parent.width
         height: 72
         radius: 12
@@ -390,43 +396,18 @@ Column {
                 font.pixelSize: 15
             }
         }
-        // The way to it, or the box of the firewall with "Enabled".
-        Row {
+        // The way to it.
+        Text {
             id: end
 
             anchors.right: parent.right
             anchors.rightMargin: 18
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 10
-
-            Rectangle {
-                visible: row.modelData.check === true
-                anchors.verticalCenter: parent.verticalCenter
-                width: 26
-                height: 26
-                radius: 6
-                color: row.checked ? Theme.accent : Theme.panel
-                border.color: row.checked ? Theme.accent : Theme.button
-                border.width: 2
-
-                Text {
-                    anchors.centerIn: parent
-                    visible: row.checked
-                    text: "✓"
-                    color: Theme.onDark
-                    font.pixelSize: 17
-                    font.bold: true
-                }
-            }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: text !== ""
-                text: row.modelData.check === true ? "Enabled"
-                    : row.modelData.link ? row.modelData.link + "  ›" : ""
-                color: row.modelData.check === true ? Theme.text : Theme.accent
-                font.pixelSize: 16
-                font.weight: Font.Medium
-            }
+            visible: text !== ""
+            text: row.modelData.link ? row.modelData.link + "  ›" : ""
+            color: Theme.accent
+            font.pixelSize: 16
+            font.weight: Font.Medium
         }
     }
 
@@ -459,16 +440,6 @@ Column {
             }
         }
         Text {
-            objectName: "firewallProblem"
-            visible: text !== ""
-            width: parent.width
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            text: center.firewallProblem
-            color: Theme.danger
-            font.pixelSize: 15
-        }
-        Text {
             width: parent.width
             wrapMode: Text.Wrap
             text: "Only owners see this page. Passwords are judged by Debian's rules when they are "
@@ -483,11 +454,34 @@ Column {
         title: "Firewall"
         icon: "images/settings/firewall.svg"
         width: parent.width
+        // On or off. Off greys out the picture and the rules, which do nothing then.
+        beside: OnOffSwitch {
+            id: firewallSwitch
 
+            objectName: "firewallToggle"
+            anchors.verticalCenter: parent?.verticalCenter
+            name: "Firewall"
+            enabled: Firewall.available
+            checked: center.firewall === "on"
+            onToggled: center.toggleFirewall()
+        }
+
+        Text {
+            objectName: "firewallProblem"
+            visible: text !== ""
+            width: parent.width
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: center.firewallProblem
+            color: Theme.danger
+            font.pixelSize: 15
+        }
         FirewallPicture {
             id: firewallPicture
 
             objectName: "firewallPicture"
+            enabled: center.firewall === "on"
+            opacity: enabled ? 1 : 0.35
             width: parent.width
             firewallState: center.firewall
             letIn: Firewall.rules.filter(rule => rule.direction === "in").length
@@ -500,7 +494,7 @@ Column {
         }
         Text {
             objectName: "firewallNoRules"
-            visible: Firewall.rules.length === 0
+            visible: Firewall.rules.length === 0 && center.firewall === "on"
             width: parent.width
             wrapMode: Text.Wrap
             text: "Choose Incoming to let a port in, or Outgoing to stop one."
@@ -518,6 +512,8 @@ Column {
 
             width: parent.width
             visible: Firewall.rules.length > 0
+            enabled: center.firewall === "on"
+            opacity: enabled ? 1 : 0.35
 
             // The headings, each a choice that sorts by it.
             Row {
@@ -705,10 +701,12 @@ Column {
             }
         }
         Text {
+            objectName: "firewallAbout"
             width: parent.width
             wrapMode: Text.Wrap
             text: (center.firewall === "off"
-                   ? "Other computers can reach anything on this computer that waits for them. "
+                   ? "The firewall is off. Other computers can reach anything on this computer that "
+                     + "waits for them. "
                    : "Other computers cannot reach this one unless it asked first, except on the "
                      + "ports let in above. ")
                   + "A program that waits for others, such as Steam streaming games to this "

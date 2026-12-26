@@ -834,7 +834,7 @@ Window {
             id: board
 
             objectName: "loginKeyboard"
-            autoChoice: false
+            touchChoice: false
             visible: window.typingOnScreen
             layout: Keyboards.computer
             // Left of the card.

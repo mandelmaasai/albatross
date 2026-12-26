@@ -14,6 +14,8 @@ Sheet {
     property string step: "about"
     readonly property bool steamInstalled: Flathub.installed.some(app => app.id === steamId)
     readonly property bool steamBusy: Flathub.working === steamId
+    // Waiting for another app from Flathub to be ready.
+    readonly property bool steamQueued: Flathub.queued.some(app => app.id === steamId)
     readonly property string steamId: "com.valvesoftware.Steam"
     // Whether it is set up now.
     readonly property bool on: store === "flathub" ? Prefs.flathub
@@ -87,6 +89,8 @@ Sheet {
                            + "for everyone on this computer. Installing needs your password. No "
                            + "account needed."
                 if (sheet.store === "steam") {
+                    if (sheet.steamQueued)
+                        return "Steam is queued. It downloads when the app before it is ready."
                     if (sheet.steamBusy)
                         return sheet.steamInstalled ? "Steam is being removed."
                                : "Steam is downloading"
@@ -155,7 +159,8 @@ Sheet {
             id: first
 
             objectName: "storeCancel"
-            text: sheet.step !== "about" ? "Back" : !sheet.on && !sheet.steamBusy ? "Cancel" : "Close"
+            text: sheet.step !== "about" ? "Back"
+                  : !sheet.on && !sheet.steamBusy && !sheet.steamQueued ? "Cancel" : "Close"
             KeyNavigation.right: main.visible ? main : null
             onClicked: sheet.step === "about" ? sheet.close() : sheet.go("about")
         }
@@ -163,7 +168,7 @@ Sheet {
             id: main
 
             objectName: "storeMain"
-            visible: !(sheet.store === "steam" && sheet.steamBusy)
+            visible: !(sheet.store === "steam" && (sheet.steamBusy || sheet.steamQueued))
             text: sheet.step === "install" ? "Install"
                   : sheet.step === "remove" ? "Remove"
                   : sheet.store === "steam" ? (sheet.on ? "Remove" : "Next")

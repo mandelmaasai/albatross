@@ -20,6 +20,8 @@ Rectangle {
     // The dark colour of its outline, and of its fill when it is primary or under the pointer:
     // Spruce Forest in the windows that ask for a password.
     property color strong: Theme.button
+    // The pointer is over it.
+    readonly property bool pointedAt: area.containsMouse
 
     signal clicked()
 

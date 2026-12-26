@@ -762,6 +762,11 @@ FocusScope {
                 }
                 onRuleRequested: direction => firewallSheet.begin(direction)
                 onFirewallOffRequested: firewallOffSheet.ask()
+                // Down to the firewall's block, on its switch.
+                onFirewallRequested: {
+                    settings.showBlock("Firewall")
+                    securityControl.focusFirewall()
+                }
                 onChangeRequested: (index, rule) => firewallSheet.beginChange(index, rule)
             }
 

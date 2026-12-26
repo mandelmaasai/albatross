@@ -504,23 +504,16 @@ void Packages::change(const QString &command, const QString &name, const QString
         return;
     setProblem({});
     const bool lists = command == u"update";
-    // As it is called where it was chosen from.
-    m_workingName = name;
-    m_workingIcon.clear();
-    for (const QVariantList &list : {m_results, m_installed}) {
-        for (const QVariant &found : list) {
-            const QVariantMap app = found.toMap();
-            if (app.value(QStringLiteral("id")).toString() != name)
-                continue;
-            m_workingName = app.value(QStringLiteral("name")).toString();
-            m_workingIcon = app.value(QStringLiteral("icon")).toString();
-        }
-    }
+    const QVariantMap app = describe(name);
+    m_workingName = app.value(QStringLiteral("name")).toString();
+    m_workingIcon = app.value(QStringLiteral("icon")).toString();
     m_removing = command == u"remove";
     m_begun = false;
     setPercent(-1);
     setWorking(lists ? QStringLiteral("lists") : name);
-    QByteArray input = password.toUtf8() + '\n';
+    forgetPassword();
+    m_password = password.toUtf8();
+    QByteArray input = m_password + '\n';
     if (!lists)
         input += name.toUtf8() + '\n';
     run({command}, input, true, [this](bool ok, const QString &output) {
@@ -537,8 +530,92 @@ void Packages::change(const QString &command, const QString &name, const QString
             setWorking({});
             if (begun)
                 emit finished(id, m_workingName, m_workingIcon, m_removing, ok);
+            // Installing and removing say when the password has been taken; the lists
+            // only by having been updated.
+            next(begun || ok);
         });
     }, !lists);
+    input.fill('\0');
+}
+
+QVariantMap Packages::describe(const QString &name) const
+{
+    // As it is called where it was chosen from.
+    QString shown = name;
+    QString icon;
+    for (const QVariantList &list : {m_results, m_installed, m_queued}) {
+        for (const QVariant &found : list) {
+            const QVariantMap app = found.toMap();
+            if (app.value(QStringLiteral("id")).toString() != name)
+                continue;
+            shown = app.value(QStringLiteral("name")).toString();
+            icon = app.value(QStringLiteral("icon")).toString();
+        }
+    }
+    return {{QStringLiteral("id"), name}, {QStringLiteral("name"), shown}, {QStringLiteral("icon"), icon}};
+}
+
+bool Packages::isQueued(const QString &name) const
+{
+    for (const QVariant &app : m_queued) {
+        if (app.toMap().value(QStringLiteral("id")).toString() == name)
+            return true;
+    }
+    return false;
+}
+
+void Packages::forgetPassword()
+{
+    m_password.fill('\0');
+    m_password.clear();
+}
+
+void Packages::next(bool passwordTaken)
+{
+    if (m_queued.isEmpty()) {
+        forgetPassword();
+        return;
+    }
+    if (!passwordTaken) {
+        // The same password would not do for the rest either: each is told it was not added.
+        const QVariantList given = m_queued;
+        m_queued.clear();
+        forgetPassword();
+        emit queuedChanged();
+        for (const QVariant &found : given) {
+            const QVariantMap app = found.toMap();
+            emit finished(app.value(QStringLiteral("id")).toString(),
+                          app.value(QStringLiteral("name")).toString(),
+                          app.value(QStringLiteral("icon")).toString(), false, false);
+        }
+        return;
+    }
+    const QString name = m_queued.takeFirst().toMap().value(QStringLiteral("id")).toString();
+    emit queuedChanged();
+    const QString password = QString::fromUtf8(m_password);
+    change(QStringLiteral("install"), name, password);
+}
+
+void Packages::enqueue(const QString &name)
+{
+    if (m_working.isEmpty() || !isName(name) || name == m_working || isQueued(name)
+            || isInstalled(name))
+        return;
+    m_queued.append(describe(name));
+    emit queuedChanged();
+}
+
+void Packages::unqueue(const QString &name)
+{
+    for (qsizetype i = 0; i < m_queued.size(); ++i) {
+        if (m_queued.at(i).toMap().value(QStringLiteral("id")).toString() == name) {
+            m_queued.removeAt(i);
+            emit queuedChanged();
+            if (m_queued.isEmpty() && m_working.isEmpty())
+                forgetPassword();
+            return;
+        }
+    }
 }
 
 void Packages::install(const QString &name, const QString &password)
