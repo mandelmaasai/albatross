@@ -324,6 +324,8 @@ FocusScope {
 
     // Security Control is darker, under its banner.
     Rectangle {
+        id: ground
+
         anchors.fill: parent
         color: settings.topic === "Security Control" ? Theme.controlPage : Theme.page
 
@@ -466,11 +468,27 @@ FocusScope {
                             width: topicList.width
                             // Lower when all the topics would not fit, as on a small screen.
                             height: sidebar.topicHeight
-                            radius: 8
-                            color: topicEntry.current ? Theme.accentSoft : "transparent"
-                            border.color: Theme.focus
-                            border.width: topicEntry.current && topicList.activeFocus
-                                          && settings.sideRow < 0 ? 3 : 0
+                            // The chosen topic is filled in Spruce Forest, round at the ends.
+                            radius: height / 2
+                            color: topicEntry.current ? Theme.accent : "transparent"
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: Theme.quick
+                                }
+                            }
+
+                            // The ring of the keyboard lies around it, where it is seen.
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                radius: height / 2
+                                color: "transparent"
+                                border.color: Theme.focus
+                                border.width: 3
+                                visible: topicEntry.current && topicList.activeFocus
+                                         && settings.sideRow < 0
+                            }
 
                             // Profile has the picture of the one who is logged in.
                             Image {
@@ -495,8 +513,9 @@ FocusScope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 elide: Text.ElideRight
                                 text: topicEntry.modelData
-                                color: topicEntry.current ? Theme.accent : Theme.label
+                                color: topicEntry.current ? Theme.onDark : Theme.label
                                 font.pixelSize: 18
+                                font.weight: topicEntry.current ? Font.Medium : Font.Normal
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -609,7 +628,7 @@ FocusScope {
 
         objectName: "settingsPage"
 
-        // The room around the page, which the banner of About goes over.
+        // The room around the page, and around the banners of About and Security Control.
         readonly property int padding: 24
 
         anchors.top: topBar.bottom
@@ -628,15 +647,18 @@ FocusScope {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
-        // About begins with the aurora, from edge to edge, with the bird and the name
-        // on it. It moves with the page.
+        // About begins with the aurora, a card as wide as the page, with the bird and
+        // the name on it. It moves with the page.
         Item {
             id: aboutBanner
 
             objectName: "aboutBanner"
             visible: settings.topic === "About"
-            width: page.width
-            height: Math.round(Math.max(170, Math.min(260, width * 0.24)))
+            x: page.padding
+            y: page.padding
+            // As wide as the cards under it.
+            width: Math.min(1000, page.width - 2 * page.padding)
+            height: Math.round(Math.max(150, Math.min(240, width * 0.24)))
             clip: true
 
             Image {
@@ -661,17 +683,22 @@ FocusScope {
                 fillMode: Image.PreserveAspectFit
                 smooth: true
             }
+            CornerCaps {
+                color: ground.color
+            }
         }
 
-        // Security Control begins with the albatross over the sea, from edge to edge, as About
+        // Security Control begins with the albatross over the sea, a card as About has
         // with the aurora, and its name in the colour of Pine.
         Item {
             id: securityBanner
 
             objectName: "securityBanner"
             visible: settings.topic === "Security Control"
-            width: page.width
-            height: Math.round(Math.max(170, Math.min(260, width * 0.24)))
+            x: page.padding
+            y: page.padding
+            width: page.width - 2 * page.padding
+            height: Math.round(Math.max(150, Math.min(240, width * 0.24)))
             clip: true
 
             Image {
@@ -695,7 +722,7 @@ FocusScope {
             }
             Text {
                 objectName: "securityTitle"
-                x: page.padding + 16
+                x: 32
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Security Control"
                 color: Theme.pine
@@ -704,14 +731,18 @@ FocusScope {
                 style: Text.Raised
                 styleColor: "#66000000"
             }
+            CornerCaps {
+                color: ground.color
+            }
         }
 
         Item {
             id: pages
 
             x: page.padding
-            y: settings.topic === "About" ? aboutBanner.height + page.padding
-             : settings.topic === "Security Control" ? securityBanner.height + page.padding
+            y: settings.topic === "About" ? aboutBanner.y + aboutBanner.height + page.padding
+             : settings.topic === "Security Control"
+               ? securityBanner.y + securityBanner.height + page.padding
              : page.padding
             // About has two cards side by side, and room for them.
             // Security Control fills the width, as its banner does.

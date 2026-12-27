@@ -140,7 +140,7 @@ FocusScope {
                 anchors.top: parent.top
                 anchors.right: parent.right
                 anchors.margins: 10
-                text: "Primary"
+                text: arrangement.primary ? Screens.roleOf(arrangement.primary) : ""
                 color: Theme.onDark
                 font.pixelSize: 16
                 font.weight: Font.Medium

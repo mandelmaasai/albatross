@@ -110,13 +110,14 @@ FocusScope {
             }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 10
+                spacing: 16
 
                 Field {
                     id: password
 
                     inputName: "lockPassword"
-                    width: 320
+                    width: 400
+                    height: 56
                     secret: true
                     placeholder: "Password"
                     onAccepted: lock.tryOpen()
@@ -125,13 +126,11 @@ FocusScope {
                     Keys.onLeftPressed: keyboardButton.forceActiveFocus()
                     Keys.onDownPressed: keyboardButton.forceActiveFocus()
                 }
-                BarButton {
+                ArrowButton {
                     id: go
 
                     objectName: "unlock"
-                    implicitWidth: 56
-                    primary: true
-                    text: "→"
+                    onPicture: true
                     KeyNavigation.tab: keyboardButton
                     KeyNavigation.left: password
                     onClicked: lock.tryOpen()

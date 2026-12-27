@@ -2,6 +2,7 @@
 #include "firefoxlook.h"
 
 #include <QDateTime>
+#include <QDebug>
 #include <QStringList>
 #include <algorithm>
 
@@ -130,6 +131,8 @@ void OtherWindows::setScreen(quint64 id, const QString &screen)
     if (found == m_windows.end() || found->screen == screen)
         return;
     found->screen = screen;
+    // In the journal, to see how windows go between screens: which program, not what it shows.
+    qInfo().noquote() << "Screens: window" << id << found->appId << "is on" << (screen.isEmpty() ? "no screen" : screen);
     emit listChanged();
 }
 

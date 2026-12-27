@@ -17,6 +17,8 @@ Window {
 
     // It has to be put in its place before it is first shown.
     Component.onCompleted: {
+        // In the journal, to see how windows go between screens.
+        console.info("Screens: background on", screen.name)
         OtherWindows.placeBackdrop(backdrop)
         visible = true
     }

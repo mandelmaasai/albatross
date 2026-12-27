@@ -38,6 +38,10 @@ FocusScope {
     readonly property point batteryAt: Qt.point(hub.x + 76, hub.y - 132)
     readonly property point powerAt: Qt.point(hub.x + 132, hub.y - 76)
     readonly property real ringRadius: 29
+    // The buttons are of dark glass with a white rim and white signs, as in the design:
+    // the picture is seen through it, and the white is seen on every picture.
+    readonly property color glassTint: "#6606283b"
+    readonly property color glassRim: "#b3ffffff"
 
     // What the volume button brings out, and where, from the middle of it. Plus
     // and minus stand on the line, one at each end.
@@ -242,7 +246,8 @@ FocusScope {
                 center: Qt.point(corner.volumeAt.x + modelData.at.x,
                                  corner.volumeAt.y + modelData.at.y)
                 radius: 24
-                tint: turnsOff && Sound.silent ? Theme.danger : "#d9f5f5f4"
+                tint: turnsOff && Sound.silent ? Theme.danger : corner.glassTint
+                rim: corner.glassRim
                 highlighted: selected
 
                 function take() {
@@ -273,9 +278,9 @@ FocusScope {
 
                     Image {
                         anchors.centerIn: parent
-                        source: volumeChoice.modelData.key === "louder" ? "images/plus.svg"
-                                : volumeChoice.modelData.key === "quieter" ? "images/minus.svg"
-                                : Sound.silent ? "images/muted-light.svg" : "images/muted.svg"
+                        source: volumeChoice.modelData.key === "louder" ? "images/plus-light.svg"
+                                : volumeChoice.modelData.key === "quieter" ? "images/minus-light.svg"
+                                : "images/muted-light.svg"
                         sourceSize: Qt.size(26 * Pixels.stage, 26 * Pixels.stage)
                         width: 26
                         height: 26
@@ -286,19 +291,22 @@ FocusScope {
     }
 
     // Red with a crossed out loudspeaker while the sound is off, so that it is
-    // seen at once.
+    // seen at once. Spruce Forest while plus, minus and the line are out.
     Glass {
         objectName: "volumeGlass"
         picture: corner.backdrop
         center: corner.volumeAt
         radius: corner.ringRadius
-        tint: Sound.silent ? Theme.danger : "#d9f5f5f4"
+        tint: Sound.silent ? Theme.danger : corner.volumeOpen ? "#d9174f43" : corner.glassTint
+        rim: corner.glassRim
         highlighted: volume.activeFocus
     }
 
     Glass {
         objectName: "settingsGlass"
         picture: corner.backdrop
+        tint: corner.glassTint
+        rim: corner.glassRim
         center: corner.settingsAt
         radius: corner.ringRadius
         highlighted: settings.activeFocus
@@ -307,6 +315,8 @@ FocusScope {
     Glass {
         objectName: "networkGlass"
         picture: corner.backdrop
+        tint: corner.glassTint
+        rim: corner.glassRim
         center: corner.networkAt
         radius: corner.ringRadius
         highlighted: network.activeFocus
@@ -315,6 +325,8 @@ FocusScope {
     Glass {
         objectName: "batteryGlass"
         picture: corner.backdrop
+        tint: corner.glassTint
+        rim: corner.glassRim
         center: corner.batteryAt
         radius: corner.ringRadius
         highlighted: battery.activeFocus
@@ -323,6 +335,8 @@ FocusScope {
     Glass {
         objectName: "powerGlass"
         picture: corner.backdrop
+        tint: corner.glassTint
+        rim: corner.glassRim
         center: corner.powerAt
         radius: corner.ringRadius
         highlighted: button.activeFocus
@@ -385,8 +399,7 @@ FocusScope {
         Image {
             objectName: "volumeIcon"
             anchors.centerIn: parent
-            source: Sound.level < 0 ? "images/muted.svg"
-                    : Sound.silent ? "images/muted-light.svg" : "images/volume.svg"
+            source: Sound.level < 0 || Sound.silent ? "images/muted-light.svg" : "images/volume-light.svg"
             sourceSize: Qt.size(31 * Pixels.stage, 31 * Pixels.stage)
             width: 31
             height: 31
@@ -403,7 +416,7 @@ FocusScope {
 
         Image {
             anchors.centerIn: parent
-            source: "images/gear.svg"
+            source: "images/light/gear.svg"
             sourceSize: Qt.size(31 * Pixels.stage, 31 * Pixels.stage)
             width: 31
             height: 31
@@ -435,7 +448,7 @@ FocusScope {
         Image {
             objectName: "networkIcon"
             anchors.centerIn: parent
-            source: "images/network/" + (!Status.online ? "none" : !Status.wireless ? "cable"
+            source: "images/light/network/" + (!Status.online ? "none" : !Status.wireless ? "cable"
                                          : "wifi-" + Status.strength) + ".svg"
             sourceSize: Qt.size(31 * Pixels.stage, 31 * Pixels.stage)
             width: 31
@@ -453,7 +466,7 @@ FocusScope {
 
         Image {
             anchors.centerIn: parent
-            source: "images/power/shutdown.svg"
+            source: "images/light/power/shutdown.svg"
             sourceSize: Qt.size(29 * Pixels.stage, 29 * Pixels.stage)
             width: 29
             height: 29
@@ -471,7 +484,7 @@ FocusScope {
             objectName: "plugIcon"
             anchors.centerIn: parent
             visible: Status.pluggedIn
-            source: "images/power/plug.svg"
+            source: "images/light/power/plug.svg"
             sourceSize: Qt.size(31 * Pixels.stage, 31 * Pixels.stage)
             width: 31
             height: 31
@@ -494,7 +507,7 @@ FocusScope {
                     height: parent.height
                     radius: 4
                     color: "transparent"
-                    border.color: Theme.button
+                    border.color: Theme.onDark
                     border.width: 2
 
                     Rectangle {
@@ -503,7 +516,7 @@ FocusScope {
                         width: Math.max(1, (parent.width - 8) * Status.charge / 100)
                         height: parent.height - 8
                         radius: 1
-                        color: Status.charge <= 15 ? Theme.danger : Theme.button
+                        color: Status.charge <= 15 ? Theme.danger : Theme.onDark
                     }
                 }
                 Rectangle {
@@ -512,14 +525,14 @@ FocusScope {
                     width: 3
                     height: 7
                     radius: 1
-                    color: Theme.button
+                    color: Theme.onDark
                 }
             }
             Text {
                 objectName: "charge"
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: Status.charge + "%"
-                color: Theme.text
+                color: Theme.onDark
                 font.pixelSize: 14
                 font.bold: true
             }

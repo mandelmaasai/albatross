@@ -7223,7 +7223,7 @@ private slots:
         };
         const auto out = [this] { return find("volume-off")->property("enabled").toBool(); };
 
-        QCOMPARE(picture(), "volume.svg");
+        QCOMPARE(picture(), "volume-light.svg");
         QVERIFY(!out() && !visible("volume-off") && !visible("volumeSlider"));
         clickItem("volumeButton");
         QTRY_VERIFY(out() && visible("volume-off") && visible("volumeSlider"));
@@ -7290,7 +7290,7 @@ private slots:
         QVERIFY(QFile::exists(base + "muted"));
         sound->louder();
         QTRY_VERIFY(!QFile::exists(base + "muted"));
-        QCOMPARE(picture(), "volume.svg");
+        QCOMPARE(picture(), "volume-light.svg");
 
         // With the keyboard, out of the pointer's way.
         QTest::mouseMove(m_window, QPoint(m_window->width() - 5, 5));
@@ -7337,7 +7337,7 @@ private slots:
         sound->look();
         // Nothing to play sound with is not the same as turned off.
         QTRY_COMPARE(sound->level(), -1);
-        QCOMPARE(picture(), "muted.svg");
+        QCOMPARE(picture(), "muted-light.svg");
         goTo("app-Web");
     }
 
@@ -7964,7 +7964,7 @@ private slots:
         QTRY_COMPARE(find("settings")->property("topic").toString(), "Display");
         QTRY_VERIFY(visible("displayModes"));
         QVERIFY(!visible("displayOne"));
-        QCOMPARE(text("displayScreens"), "Primary: Built-in screen, 1920 × 1080\nExternal: Dell U2415, 1920 × 1200");
+        QCOMPARE(text("displayScreens"), "Built-in screen, 1920 × 1080\nExternal: Dell U2415, 1920 × 1200");
         QVERIFY(find("choice-mirror")->property("checked").toBool());
         QVERIFY(!visible("screenArrangement"));
         screenshot("display-mirror");

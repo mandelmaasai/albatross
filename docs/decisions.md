@@ -1316,7 +1316,11 @@ This replaces the earlier rows about Auto (beside Space, in the corner, its noti
 | **Extended, each screen has its own strip** over the window on top there (`WindowStrip.output`, `OtherWindows.frontOn`), and the screen Albatross is not on has the background picture (`BackdropWindow.qml`), drawn at the size of that screen | Without the strip a program on the other screen could not be closed with the albatross. Without the background it is black |
 | **The strip, the keyboard on the screen and the notices over other programs are on the screen Albatross is on**, and made anew when it moves | A screen that is turned off takes its panels with it |
 
-Not tried on Linux: any of it. On the test computer with a screen on HDMI: the mirror when it is connected and when Albatross starts with it, the four choices, the lid, the names in the corners, Switch screen with Firefox and with Albatross, and the strip on the other screen.
+| **The screen in the computer is called Built-in**, not Primary: "Only built-in screen", and "Built-in" or "External" in the corners and in the list of open apps. A computer with no built-in screen calls its first one **Main** (`Screens.roleOf`) | The developer's wish (2026-12-27): it says which screen it is, where "primary" says nothing to most |
+
+Tried on the test computer (2026-12-27): the mirror when connected, Extend with the arrangement, Only built-in and Only external work. Two faults: Firefox moved to the external screen lost its strip, and Settings moved there left the built-in screen black. Lines beginning "Screens:" in the journal now tell which screen each window, strip and background is on.
+
+Not tried on Linux before that: any of it. On the test computer with a screen on HDMI: the mirror when it is connected and when Albatross starts with it, the four choices, the lid, the names in the corners, Switch screen with Firefox and with Albatross, and the strip on the other screen.
 
 ## 2026-12-27: A softer look, as the developer's design "Nordic Frost"
 
@@ -1328,4 +1332,14 @@ Not tried on Linux: any of it. On the test computer with a screen on HDMI: the m
 | **The one thing to do in a dialog (`primary`) is filled in Spruce Forest**, not dark grey; it is darker under the pointer. Colours change in 200 ms (`Theme.quick`) | As "Next" and "Check for updates" in the design |
 | **The colours, the glass on the home screen and the windows stay as they are.** The design's colours are close to the six of Albatross and are not taken over; its glass at 30 % and the minimize, maximize and close buttons are left out | The colours' contrasts are measured in `design/brand/README.md`. Dark writing cannot be read on glass that thin on every picture, and the albatross button is the one way back, in windows that fill the screen |
 
-Still to do, after the work on screens is in: Settings (the list at the side and the card at the top), the login and lock screens, the strip over other programs and the volume on the home screen.
+Step 2, the same day:
+
+| Decision | Reason |
+|---|---|
+| **The chosen topic in Settings is filled in Spruce Forest**, round at the ends, with white writing; the keyboard's ring lies around it | The developer's design. The ring outside, because Aurora Green on Spruce Forest cannot be seen |
+| **The pictures at the top of About and Security Control are cards** with corners of 18, as wide as the cards under them. The corners are covered with the colour behind them (`CornerCaps.qml`), not cut with an effect | A picture cannot be cut round without an effect, which costs a copy in memory and does nothing without a graphics card |
+| **The boxes of Add a profile have a round picture each, in a colour of its own**: a crown in Spruce Forest (Owner), a person in Granite (User), a shield in Pine Bark (Restricted user), a screen in grey (Kiosk). The window is 700 wide instead of 640 | The developer's design. One sees at once which is which |
+| **The arrow beside a password is a round button** (`ArrowButton.qml`): Spruce Forest on the white card of the login screen, light glass with a white rim on the lock screen, where the field is also larger | The developer's design |
+| **The volume button on the home screen is Spruce Forest with a white loudspeaker while plus, minus and the line are out**; the circle on the line is Winter Night. The strip over other programs has the loudspeaker between minus and the line | The developer's design. It shows what the plus and minus belong to |
+| **The buttons in the arc over the half circle (the volume, Settings, the network, the battery, power) and plus, minus and Off are of dark glass**: Winter Night at 40 % over the frosted picture, a white rim and white signs (`images/light/`). This replaces "the glass on the home screen stays as it is" above for these buttons; the icons of the ring are as before | The developer's wish (2026-12-27), after seeing the light grey glass in the virtual machine: "as in the pictures". The glass darkens what is behind it, so white can be read on every picture, also on snow |
+| **Settings has no search field yet**, though the design has one | It is a function of its own, not a look; it is decided separately |

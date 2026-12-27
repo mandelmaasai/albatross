@@ -148,8 +148,9 @@ Sheet {
            : step === "password" ? "Your password"
            : own ? "Your profile" : profileName
     paper: step === "reset" || step === "password"
-    panelWidth: 640
-    panelHeight: step === "choose" ? (own ? 290 : 620) : step === "remove" ? 300
+    // As wide as Add a profile, for the same boxes.
+    panelWidth: 700
+    panelHeight: step === "choose" ? (own ? 290 : 636) : step === "remove" ? 300
                  : step === "reset" ? (encryption === "on" ? 554 : 474) : 380
     onDismissed: close()
 

@@ -41,12 +41,12 @@ Item {
         objectName: "volumeHandle"
         x: (track.upright ? track.width / 2 : track.along) - width / 2
         y: (track.upright ? track.height - track.along : track.height / 2) - height / 2
-        width: 22
-        height: 22
-        radius: 11
-        color: Sound.muted ? Theme.muted : Theme.button
+        width: 24
+        height: 24
+        radius: 12
+        color: Sound.muted ? Theme.muted : Theme.night
         border.color: Theme.panel
-        border.width: 2
+        border.width: 3
         scale: area.pressed ? 1.2 : 1
         Behavior on scale { NumberAnimation { duration: 90 } }
     }

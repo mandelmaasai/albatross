@@ -85,6 +85,8 @@ qt_add_qml_module(albatross_ui
         CornerButtons.qml
         Glass.qml
         Shadow.qml
+        CornerCaps.qml
+        ArrowButton.qml
         RecentDocuments.qml
         Browser.qml
         FileManager.qml

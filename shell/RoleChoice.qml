@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "roles.js" as Roles
 
-// What a profile may do, as four large boxes, two and two, each with its name and
-// what it means. One that is coming later is greyed and cannot be chosen. The
+// What a profile may do, as four large boxes, two and two, each with a round picture
+// in its own colour, its name and what it means. One that is coming later is greyed and cannot be chosen. The
 // arrows go between the boxes; up from the top row and down from the bottom one
 // go to the items named.
 Grid {
@@ -58,7 +58,7 @@ Grid {
 
             objectName: "role-" + modelData.key
             width: (grid.width - grid.spacing) / 2
-            height: 132
+            height: 140
             radius: 14
             color: later ? Theme.page : picked ? Theme.accentSoft
                                                : area.containsMouse ? Theme.hover : Theme.panel
@@ -79,10 +79,25 @@ Grid {
                 }
             }
 
+            Rectangle {
+                x: 14
+                y: 16
+                width: 44
+                height: 44
+                radius: 22
+                color: box.modelData.colour
+                opacity: box.later ? 0.5 : 1
+
+                Image {
+                    anchors.centerIn: parent
+                    source: "images/role-" + box.modelData.key + ".svg"
+                    sourceSize: Qt.size(26, 26)
+                }
+            }
             Column {
-                x: 16
+                x: 70
                 y: 14
-                width: parent.width - 32
+                width: parent.width - x - 14
                 spacing: 4
                 opacity: box.later ? 0.5 : 1
 
@@ -97,7 +112,7 @@ Grid {
                 Text {
                     width: parent.width
                     wrapMode: Text.Wrap
-                    maximumLineCount: 4
+                    maximumLineCount: 5
                     elide: Text.ElideRight
                     text: box.modelData.about
                     color: Theme.label

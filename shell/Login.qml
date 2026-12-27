@@ -593,7 +593,7 @@ Window {
                                 id: pw
 
                                 inputName: "loginPassword"
-                                width: parent.width - 66
+                                width: parent.width - 58
                                 secret: true
                                 placeholder: "Password"
                                 // Accepted, it is left as it is.
@@ -609,14 +609,14 @@ Window {
                                         window.move(1)
                                 }
                             }
-                            BarButton {
+                            ArrowButton {
                                 id: go
 
                                 objectName: "logIn"
                                 visible: !tile.verified
-                                implicitWidth: 56
-                                primary: true
-                                text: "→"
+                                // As high as the field.
+                                implicitWidth: 48
+                                implicitHeight: 48
                                 KeyNavigation.tab: pw
                                 onClicked: tile.enter()
                             }
@@ -624,7 +624,7 @@ Window {
                             Rectangle {
                                 objectName: "passwordRight"
                                 visible: tile.verified
-                                width: 56
+                                width: 48
                                 height: 48
                                 radius: 24
                                 color: Theme.ok
@@ -650,7 +650,7 @@ Window {
                                 id: phoneCode
 
                                 inputName: "loginCode"
-                                width: parent.width - 66
+                                width: parent.width - 58
                                 placeholder: "Code from your phone"
                                 onAccepted: tile.enter()
                                 KeyNavigation.tab: goCode
@@ -658,13 +658,12 @@ Window {
                                 Keys.onUpPressed: window.move(-1)
                                 Keys.onDownPressed: window.move(1)
                             }
-                            BarButton {
+                            ArrowButton {
                                 id: goCode
 
                                 objectName: "logInCode"
-                                implicitWidth: 56
-                                primary: true
-                                text: "→"
+                                implicitWidth: 48
+                                implicitHeight: 48
                                 KeyNavigation.tab: phoneCode
                                 onClicked: tile.enter()
                             }

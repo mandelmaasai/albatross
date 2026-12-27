@@ -877,12 +877,12 @@ Window {
         return entries
     }
 
-    // "Primary" or "External" for a screen by its name, with the screens extended.
+    // "Built-in" or "External" for a screen by its name, with the screens extended.
     function screenPlace(name) {
         if (!Screens.extended)
             return ""
         const found = Screens.list.find(screen => screen.name === name)
-        return found ? (found.primary ? "Primary" : "External") : ""
+        return found ? Screens.roleOf(found) : ""
     }
 
     // Switch screen in the list of open apps: the app goes to the other screen and
@@ -1159,7 +1159,7 @@ Window {
             required property var modelData
 
             screen: modelData
-            text: Screens.list.find(found => found.name === modelData.name)?.primary ? "Primary" : "External"
+            text: Screens.roleOf(Screens.list.find(found => found.name === modelData.name))
         }
     }
 
@@ -1322,6 +1322,9 @@ Window {
 
     // Quitting saves the open documents, and waits, showing the first one that
     // could not be written.
+    // In the journal, to see how Albatross goes between screens.
+    onScreenChanged: console.info("Screens: Albatross is on", screen ? screen.name : "no screen")
+
     onClosing: close => {
         // qmllint disable missing-property
         const failed = filesLoader.item ? filesLoader.item.unwritten() : ""

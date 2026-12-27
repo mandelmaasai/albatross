@@ -1,15 +1,15 @@
 import QtQuick
 
 // Settings, Display: the screens that are connected, and what they show. A screen
-// that is connected shows the same as the primary one at first (Screens).
+// that is connected shows the same as the built-in one at first (Screens).
 Column {
     id: display
 
     readonly property bool lid: Screens.lidClosed
     readonly property var help: ({
         mirror: "Both screens show the same. The external one is scaled to fit.",
-        external: "Only the external screen is used. The primary one is off.",
-        primary: "Only the primary screen is used. The external one is off.",
+        external: "Only the external screen is used. The built-in one is off.",
+        primary: "Only the built-in screen is used. The external one is off.",
         extend: "The screens make one large desktop. Drag the external screen to the side "
                 + "where it stands, or choose it, press Enter and use the arrows. Switch screen, "
                 + "in the list of open apps, moves an app to the other screen."
@@ -23,7 +23,7 @@ Column {
         wrapMode: Text.Wrap
         visible: Screens.list.length > 0
         textFormat: Text.PlainText
-        text: Screens.list.map(screen => (screen.primary ? "Primary: " : "External: ") + screen.label
+        text: Screens.list.map(screen => (screen.internal ? "" : Screens.roleOf(screen) + ": ") + screen.label
                                          + ", " + screen.width + " × " + screen.height).join("\n")
         color: Theme.text
         font.pixelSize: 16
@@ -46,7 +46,7 @@ Column {
         value: Screens.mode
         choices: [{ label: "Mirror screens", value: "mirror" },
                   { label: "Only external screen", value: "external" },
-                  { label: "Only primary screen", value: "primary" },
+                  { label: "Only built-in screen", value: "primary" },
                   { label: "Extend", value: "extend" }]
         onChosen: value => Screens.mode = value
     }

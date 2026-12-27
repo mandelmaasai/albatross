@@ -42,6 +42,9 @@ Window {
     color: Theme.panel
     visible: false
 
+    // In the journal, to see how windows go between screens.
+    onVisibleChanged: console.info("Screens: strip on", output || screen.name, visible ? "shown" : "hidden")
+
     // It has to be put in its place before it is first shown.
     Component.onCompleted: {
         OtherWindows.placeStrip(strip)

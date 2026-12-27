@@ -287,8 +287,8 @@ FocusScope {
                             Image {
                                 anchors.fill: parent
                                 anchors.margins: 1
-                                visible: card.modelData.thumb !== ""
-                                source: card.modelData.thumb
+                                visible: !!card.modelData.thumb
+                                source: card.modelData.thumb ?? ""
                                 // The background is a large picture, which is not to be held whole.
                                 sourceSize.width: 640
                                 fillMode: Image.PreserveAspectCrop
@@ -297,7 +297,7 @@ FocusScope {
                             }
                             Image {
                                 anchors.centerIn: parent
-                                visible: card.modelData.thumb === ""
+                                visible: !card.modelData.thumb
                                 source: card.modelData.picture
                                 sourceSize: Qt.size(96, 96)
                                 width: Math.min(64, parent.height - 16)

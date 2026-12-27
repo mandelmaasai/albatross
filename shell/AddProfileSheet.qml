@@ -93,8 +93,9 @@ Sheet {
            : step === "secret" ? wanted + "'s password"
            : "Your password"
     paper: step === "owner"
-    panelWidth: 640
-    panelHeight: step === "who" ? 590 : step === "secret" ? 624 : 360
+    // Wide enough for the round pictures beside what each role means.
+    panelWidth: 700
+    panelHeight: step === "who" ? 606 : step === "secret" ? 624 : 360
     onDismissed: close()
 
     // The name, and what the profile may do.

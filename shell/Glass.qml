@@ -10,6 +10,8 @@ Frost {
     property real radius
     property bool highlighted: false
     property color tint: "#d9f5f5f4"
+    // The thin rim, where it is not highlighted.
+    property color rim: Theme.edge
 
     x: center.x - radius
     y: center.y - radius
@@ -23,7 +25,7 @@ Frost {
         anchors.fill: parent
         radius: width / 2
         color: glass.tint
-        border.color: glass.highlighted ? Theme.focus : Theme.edge
+        border.color: glass.highlighted ? Theme.focus : glass.rim
         border.width: glass.highlighted ? 4 : 2
     }
 }

@@ -95,6 +95,16 @@ QList<Screens::Head> Screens::ordered() const
     return heads;
 }
 
+QString Screens::roleOf(const QVariantMap &screen) const
+{
+    if (screen.isEmpty())
+        return {};
+    if (screen.value(QStringLiteral("internal")).toBool())
+        return QStringLiteral("Built-in");
+    return screen.value(QStringLiteral("primary")).toBool() ? QStringLiteral("Main")
+                                                            : QStringLiteral("External");
+}
+
 QString Screens::labelOf(const QString &screen) const
 {
     if (isInternal(screen))
