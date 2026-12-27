@@ -10031,16 +10031,8 @@ private slots:
 
         clickApp("app-Settings");
         QTRY_VERIFY(find("topic-Security Control"));
-        // The last topic, below the edge of a small window: the list at the side is
-        // moved to its end first, as with the wheel.
-        for (QQuickItem *up = qobject_cast<QQuickItem *>(find("topic-Security Control")); up; up = up->parentItem()) {
-            if (up->inherits("QQuickFlickable")) {
-                up->setProperty("contentY", std::max(0.0, up->property("contentHeight").toReal() - up->height()));
-                break;
-            }
-        }
-        QTest::qWait(100);
-        clickItem("topic-Security Control");
+        // The last topic, below the edge of a small window.
+        clickTopic("topic-Security Control");
         QTRY_VERIFY(visible("securitySummary"));
         // A list of what to do: Ada's and Ben's encryption, Ben's password and both codes.
         // The firewall and updates are only for the installed Albatross, and do not count, nor
@@ -10099,7 +10091,7 @@ private slots:
         QCOMPARE(focused(), "action-passwords");
         press(Qt::Key_Return);
         QTRY_VERIFY(find("topic-Profile")->property("current").toBool());
-        clickItem("topic-Security Control");
+        clickTopic("topic-Security Control");
 
         // The firewall, with its program from the source and stand-ins for nft and systemd.
         const QString wall = base + "/firewall";
@@ -10149,8 +10141,8 @@ private slots:
             type(password);
             press(Qt::Key_Return);
         };
-        clickItem("topic-About");
-        clickItem("topic-Security Control");
+        clickTopic("topic-About");
+        clickTopic("topic-Security Control");
         QTRY_COMPARE(text("firewallArrow-in"), "All stopped");
         QCOMPARE(text("firewallArrow-out"), "All let out");
         QCOMPARE(find("firewallToggle")->property("checked").toBool(), true);
@@ -12577,6 +12569,36 @@ private:
     {
         QVERIFY2(find(objectName), objectName);
         clickApp(objectName);
+    }
+
+    // A topic in Settings, after the list at the side is moved so that it is seen,
+    // as with the wheel: on a small window the last ones are below the edge. The list
+    // grows for a moment as the chosen topic's blocks are laid out under it, so it is
+    // moved until the topic stays in view.
+    void clickTopic(const char *objectName)
+    {
+        auto *row = qobject_cast<QQuickItem *>(find(objectName));
+        QVERIFY2(row, objectName);
+        QQuickItem *list = row->parentItem();
+        while (list && !list->inherits("QQuickFlickable"))
+            list = list->parentItem();
+        QVERIFY(list);
+        auto *content = list->property("contentItem").value<QQuickItem *>();
+        QVERIFY(content);
+        bool seen = false;
+        for (int i = 0; i < 20 && !seen; ++i) {
+            const qreal top = row->mapToItem(content, QPointF(0, 0)).y();
+            const qreal y = list->property("contentY").toReal();
+            if (top < y)
+                list->setProperty("contentY", top);
+            else if (top + row->height() > y + list->height())
+                list->setProperty("contentY", top + row->height() - list->height());
+            QTest::qWait(50);
+            const qreal shown = row->mapToItem(list, QPointF(0, 0)).y();
+            seen = shown >= 0 && shown + row->height() <= list->height();
+        }
+        QVERIFY2(seen, objectName);
+        clickItem(objectName);
     }
 
     // In Settings, Apps: the box of a store, then its main button (Set up, Turn off).
