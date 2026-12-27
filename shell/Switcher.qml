@@ -7,7 +7,9 @@ import QtQuick
 // that is asleep (Main.qml, trim) looks the same, and is opened again when it is
 // chosen. Under each app is a reddish Close, so that any app, the browser and
 // games too, can be closed also with a game controller, which leaves the buttons
-// of another program to it (decisions.md).
+// of another program to it (decisions.md). With the screens extended (Settings,
+// Display), Switch screen beside it moves the app to the other screen: an app of
+// Albatross's own takes Albatross with it, which is one window.
 FocusScope {
     id: switcher
 
@@ -21,13 +23,18 @@ FocusScope {
             (width - 64 - (count - 1) * gap) / Math.max(1, count)))
     readonly property real thumbHeight: Math.round(cardWidth * 0.625)
     readonly property real cardHeight: 52 + thumbHeight + 8
-    // The Close under a card.
-    readonly property real closeHeight: 56
+    // Switch screen is there under each card, below Close, and each card tells
+    // which screen the app is on.
+    property bool canMove: false
+    // The Close under a card, and Switch screen.
+    readonly property real closeHeight: canMove ? 112 : 56
 
     signal picked(var entry)
     signal dismissed()
     // Close was pressed under an app.
     signal closeAsked(var entry)
+    // Switch screen was pressed under an app.
+    signal moveAsked(var entry)
 
     // Shows the cards, with the keyboard on the one most likely to be wanted:
     // the one used before this.
@@ -49,6 +56,8 @@ FocusScope {
             return
         if (item.canClose)
             item.closer.forceActiveFocus()
+        else if (switcher.canMove)
+            item.mover.forceActiveFocus()
         else
             item.card.forceActiveFocus()
     }
@@ -151,6 +160,7 @@ FocusScope {
                     readonly property bool canClose: modelData.kind !== "home"
                     property alias card: card
                     property alias closer: closer
+                    property alias mover: mover
 
                     width: switcher.cardWidth
                     height: switcher.cardHeight + switcher.closeHeight
@@ -184,6 +194,8 @@ FocusScope {
                             } else if (key === Qt.Key_Down) {
                                 if (slot.canClose)
                                     closer.forceActiveFocus()
+                                else if (switcher.canMove)
+                                    mover.forceActiveFocus()
                                 else
                                     backButton.forceActiveFocus()
                             } else if (key !== Qt.Key_Tab && key !== Qt.Key_Backtab) {
@@ -220,11 +232,35 @@ FocusScope {
                                 sourceSize: Qt.size(20, 20)
                             }
                         }
+                        // Which screen the app is on, with the screens extended.
+                        Rectangle {
+                            id: screenTag
+
+                            objectName: "screenOf-" + card.modelData.name
+                            anchors.right: parent.right
+                            anchors.rightMargin: 12
+                            y: 14
+                            visible: switcher.canMove && (card.modelData.place ?? "") !== ""
+                            width: tagText.implicitWidth + 16
+                            height: 24
+                            radius: 12
+                            color: Theme.accentSoft
+
+                            Text {
+                                id: tagText
+
+                                anchors.centerIn: parent
+                                text: card.modelData.place ?? ""
+                                color: Theme.forest
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                            }
+                        }
                         Text {
                             anchors.left: icon.right
                             anchors.leftMargin: 10
-                            anchors.right: parent.right
-                            anchors.rightMargin: 14
+                            anchors.right: screenTag.visible ? screenTag.left : parent.right
+                            anchors.rightMargin: screenTag.visible ? 8 : 14
                             y: 10
                             height: 32
                             verticalAlignment: Text.AlignVCenter
@@ -288,30 +324,59 @@ FocusScope {
                         }
                     }
 
-                    // Closes the app, as when its albatross is held: Diggy writes an
-                    // open document first, and another program is asked to close.
-                    BarButton {
-                        id: closer
-
-                        objectName: "closeApp-" + slot.modelData.name
+                    Column {
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
-                        visible: slot.canClose
-                        danger: true
-                        text: "Close"
-                        onClicked: switcher.closeAsked(slot.modelData)
-                        Keys.onUpPressed: card.forceActiveFocus()
-                        Keys.onDownPressed: backButton.forceActiveFocus()
-                        Keys.onLeftPressed: slot.beside(-1)
-                        Keys.onRightPressed: slot.beside(1)
+                        spacing: 8
+
+                        // Closes the app, as when its albatross is held: Diggy writes an
+                        // open document first, and another program is asked to close.
+                        BarButton {
+                            id: closer
+
+                            objectName: "closeApp-" + slot.modelData.name
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            visible: slot.canClose
+                            danger: true
+                            text: "Close"
+                            onClicked: switcher.closeAsked(slot.modelData)
+                            Keys.onUpPressed: card.forceActiveFocus()
+                            Keys.onDownPressed: (mover.visible ? mover : backButton).forceActiveFocus()
+                            Keys.onLeftPressed: slot.beside(-1, "closer")
+                            Keys.onRightPressed: slot.beside(1, "closer")
+                        }
+                        // Home has no Close, so its Switch screen is as low as the others'.
+                        Item {
+                            visible: !slot.canClose && mover.visible
+                            width: 1
+                            height: 48
+                        }
+                        BarButton {
+                            id: mover
+
+                            objectName: "moveApp-" + slot.modelData.name
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            visible: switcher.canMove
+                            text: "Switch screen"
+                            onClicked: switcher.moveAsked(slot.modelData)
+                            Keys.onUpPressed: (closer.visible ? closer : card).forceActiveFocus()
+                            Keys.onDownPressed: backButton.forceActiveFocus()
+                            Keys.onLeftPressed: slot.beside(-1, "mover")
+                            Keys.onRightPressed: slot.beside(1, "mover")
+                        }
                     }
 
-                    // Along the row of Close: to the one beside, or its card if it
-                    // has none (Home).
-                    function beside(step) {
+                    // Along the row of Close, or of Switch screen: to the one beside, or
+                    // its card if it has none (Home has no Close).
+                    function beside(step, row) {
                         const next = cards.itemAt(slot.index + step)
-                        if (next)
-                            (next.canClose ? next.closer : next.card).forceActiveFocus()
+                        if (!next)
+                            return
+                        const button = row === "closer" ? next.closer : next.mover
+                        if (button.visible)
+                            button.forceActiveFocus()
+                        else
+                            next.card.forceActiveFocus()
                     }
                 }
             }

@@ -17,10 +17,12 @@ Rectangle {
 
     // A card beside another may be made as tall as that one.
     implicitHeight: column.height + 32
-    radius: 6
+    radius: Theme.cardRadius
     color: Theme.panel
     border.color: Theme.line
-    border.width: 2
+    border.width: 1
+
+    Shadow {}
 
     Column {
         id: column

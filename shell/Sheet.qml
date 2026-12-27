@@ -81,10 +81,12 @@ FocusScope {
         anchors.centerIn: parent
         width: Math.min(sheet.panelWidth, parent.width - 32)
         height: Math.min(sheet.panelHeight + sheet.paperExtra, parent.height - 32)
-        radius: sheet.paper ? 24 : 16
+        radius: sheet.paper ? 24 : Theme.cardRadius
         color: sheet.paper ? Theme.paper : Theme.panel
         border.color: sheet.paper ? Theme.paperEdge : Theme.line
         border.width: 2
+
+        Shadow {}
 
         // Two soft hills along the bottom, inside the rounded corners: flat colours, drawn
         // to the window's size.

@@ -62,6 +62,13 @@ QtObject {
     // programs' windows: room for the albatross and the button beside it.
     readonly property int barHeight: 61
 
+    // The corners of a box to write in, and of a card or a dialog, which also
+    // has a soft shadow under it (Shadow.qml). Buttons are wholly round at the ends.
+    readonly property int fieldRadius: 14
+    readonly property int cardRadius: 18
+    // How long something takes to change, such as a colour under the pointer.
+    readonly property int quick: 200
+
     // Behind a dialog, over the app.
     readonly property color scrim: "#80222222"
 }

@@ -2,6 +2,7 @@
 #include "firefoxlook.h"
 
 #include <QDateTime>
+#include <QStringList>
 #include <algorithm>
 
 #ifdef ALBATROSS_WAYLAND
@@ -86,9 +87,50 @@ QVariantList OtherWindows::list() const
                                   {QStringLiteral("appId"), entry.appId},
                                   {QStringLiteral("title"), entry.title},
                                   {QStringLiteral("used"), entry.used},
-                                  {QStringLiteral("front"), m_inFront && id == m_front}});
+                                  {QStringLiteral("front"), m_inFront && id == m_front},
+                                  {QStringLiteral("screen"), entry.screen}});
     }
     return result;
+}
+
+QVariantMap OtherWindows::frontOn(const QString &screen) const
+{
+    // The one used last on that screen is the one on top there.
+    quint64 top = 0;
+    qint64 used = -1;
+    for (auto it = m_windows.cbegin(); it != m_windows.cend(); ++it) {
+        if (!it->child && it->screen == screen && it->used > used) {
+            top = it.key();
+            used = it->used;
+        }
+    }
+    if (top == 0 || !m_windows.value(top).other)
+        return {};
+    const Entry &entry = m_windows.value(top);
+    return QVariantMap{{QStringLiteral("id"), top},
+                       {QStringLiteral("appId"), entry.appId},
+                       {QStringLiteral("title"), entry.title},
+                       {QStringLiteral("used"), entry.used},
+                       {QStringLiteral("front"), m_inFront && top == m_front},
+                       {QStringLiteral("screen"), entry.screen}};
+}
+
+void OtherWindows::moveToScreen(quint64 id, const QString &direction)
+{
+    static const QStringList ways{QStringLiteral("left"), QStringLiteral("right"),
+                                  QStringLiteral("up"), QStringLiteral("down")};
+    if (!ways.contains(direction) || (id != 0 && !m_windows.value(id).other))
+        return;
+    emit moveAsked(id, direction);
+}
+
+void OtherWindows::setScreen(quint64 id, const QString &screen)
+{
+    auto found = m_windows.find(id);
+    if (found == m_windows.end() || found->screen == screen)
+        return;
+    found->screen = screen;
+    emit listChanged();
 }
 
 void OtherWindows::setLocked(bool locked)
@@ -179,6 +221,48 @@ void OtherWindows::placeNotice(QQuickWindow *notice, int margin)
 #endif
 }
 
+void OtherWindows::placeBackdrop(QQuickWindow *backdrop)
+{
+#ifdef ALBATROSS_WAYLAND
+    if (!backdrop || !canCover())
+        return;
+    LayerShellQt::Window *layer = LayerShellQt::Window::get(backdrop);
+    LayerShellQt::Window::Anchors edges{LayerShellQt::Window::AnchorTop};
+    edges.setFlag(LayerShellQt::Window::AnchorBottom);
+    edges.setFlag(LayerShellQt::Window::AnchorLeft);
+    edges.setFlag(LayerShellQt::Window::AnchorRight);
+    layer->setScope(QStringLiteral("albatross-backdrop"));
+    layer->setLayer(LayerShellQt::Window::LayerBackground);
+    layer->setAnchors(edges);
+    // The whole screen, whatever lies along its edges.
+    layer->setExclusiveZone(-1);
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+#else
+    Q_UNUSED(backdrop)
+#endif
+}
+
+void OtherWindows::placeCorner(QQuickWindow *corner, int margin)
+{
+#ifdef ALBATROSS_WAYLAND
+    if (!corner || !canCover())
+        return;
+    LayerShellQt::Window *layer = LayerShellQt::Window::get(corner);
+    LayerShellQt::Window::Anchors edges{LayerShellQt::Window::AnchorTop};
+    edges.setFlag(LayerShellQt::Window::AnchorRight);
+    layer->setScope(QStringLiteral("albatross-corner"));
+    // Above Albatross's own window too, which fills its screen.
+    layer->setLayer(LayerShellQt::Window::LayerOverlay);
+    layer->setAnchors(edges);
+    layer->setMargins(QMargins(0, margin, margin, 0));
+    layer->setExclusiveZone(0);
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+#else
+    Q_UNUSED(corner)
+    Q_UNUSED(margin)
+#endif
+}
+
 void OtherWindows::placeKeyboard(QQuickWindow *keyboard)
 {
 #ifdef ALBATROSS_WAYLAND
@@ -212,7 +296,8 @@ void OtherWindows::update(quint64 id, const QString &appId, const QString &title
         FirefoxLook::apply();
 #endif
     Entry entry{appId != QLatin1String(own), child, appId, title,
-                known ? m_windows.value(id).used : QDateTime::currentMSecsSinceEpoch()};
+                known ? m_windows.value(id).used : QDateTime::currentMSecsSinceEpoch(),
+                m_windows.value(id).screen};
     if (activated) {
         if (m_front != id)
             entry.used = QDateTime::currentMSecsSinceEpoch();

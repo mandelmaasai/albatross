@@ -48,7 +48,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        radius: 8
+        radius: Theme.fieldRadius
         color: Theme.panel
         border.color: input.activeFocus ? Theme.focus : Theme.edge
         border.width: input.activeFocus ? 3 : 2

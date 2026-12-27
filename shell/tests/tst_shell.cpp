@@ -28,6 +28,7 @@
 #include "machine.h"
 #include "profiles.h"
 #include "roundicons.h"
+#include "screens.h"
 #include "sound.h"
 #include "spreadsheet.h"
 #include "terminal.h"
@@ -7904,6 +7905,207 @@ private slots:
         QCOMPARE(focused(), "");
     }
 
+    // A screen that is connected shows the same as the built-in one, and a notice
+    // says so. Settings, Display chooses only one of them or one desktop over both,
+    // where the external screen is put beside the primary one, and Switch screen in
+    // the list of open apps moves an app over. A closed lid turns its screen off.
+    void screensAreMirroredOrExtended()
+    {
+        auto *screens = m_engine.singletonInstance<Screens *>("Albatross", "Screens");
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        QVERIFY(screens && others);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        m_window->setProperty("asleep", QVariantList());
+        QTest::qWait(200);
+        const QString lid = m_home.path() + "/lid-state";
+        const auto writeLid = [&](const char *state) {
+            QFile file(lid);
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(QByteArray("state:      ") + state + "\n");
+        };
+        writeLid("open");
+        screens->setLidPath(lid);
+        // What the window manager would be asked, as "name x,y scale" or "name off".
+        const auto asked = [&] {
+            QStringList found;
+            const QList<Screens::Want> wants = screens->applied();
+            for (const Screens::Want &want : wants)
+                found << (want.enabled ? QStringLiteral("%1 %2,%3 %4").arg(want.name).arg(want.x).arg(want.y)
+                                                 .arg(want.scale, 0, 'f', 3)
+                                       : want.name + " off");
+            return found;
+        };
+        // labwc puts a new screen to the right of the others.
+        const Screens::Head laptop{"eDP-1", "", "", true, 0, 0, 1, 1920, 1080};
+        const Screens::Head monitor{"HDMI-A-1", "Dell", "U2415", true, 1920, 0, 1, 1920, 1200};
+        QSignalSpy found(screens, &Screens::found);
+
+        screens->setHeads({laptop});
+        QVERIFY(!screens->external());
+        QCOMPARE(found.count(), 0);
+
+        screens->setHeads({monitor, laptop});
+        QCOMPARE(found.count(), 1);
+        QCOMPARE(found.first().first().toString(), "Dell U2415");
+        QCOMPARE(screens->mode(), "mirror");
+        QVERIFY(!screens->extended());
+        // Mirrored: the taller one lies over the built-in one, in the middle of it.
+        QCOMPARE(asked(), (QStringList{"eDP-1 0,60 1.000", "HDMI-A-1 0,0 1.000"}));
+        QTRY_COMPARE(singleton("Notices")->property("shown").toMap().value("title").toString(),
+                     "New external screen");
+        QTRY_VERIFY(visible("noticeCard"));
+        QCOMPARE(text("noticeCardText"), "Dell U2415. It shows the same as this screen. Press here for other choices.");
+        QTest::qWait(500);
+        screenshot("screen-notice");
+
+        // The notice leads to Settings, Display.
+        clickItem("noticeCard");
+        QTRY_COMPARE(opened(), "Settings");
+        QTRY_COMPARE(find("settings")->property("topic").toString(), "Display");
+        QTRY_VERIFY(visible("displayModes"));
+        QVERIFY(!visible("displayOne"));
+        QCOMPARE(text("displayScreens"), "Primary: Built-in screen, 1920 × 1080\nExternal: Dell U2415, 1920 × 1200");
+        QVERIFY(find("choice-mirror")->property("checked").toBool());
+        QVERIFY(!visible("screenArrangement"));
+        screenshot("display-mirror");
+
+        clickItem("choice-external");
+        QCOMPARE(screens->mode(), "external");
+        QCOMPARE(asked(), (QStringList{"eDP-1 off", "HDMI-A-1 0,0 1.000"}));
+        QVERIFY(text("displayHelp").startsWith("Only the external screen"));
+        clickItem("choice-primary");
+        QCOMPARE(asked(), (QStringList{"eDP-1 0,0 1.000", "HDMI-A-1 off"}));
+
+        // Extended: beside it on the right at first, in the middle of its side.
+        clickItem("choice-extend");
+        QVERIFY(screens->extended());
+        QCOMPARE(asked(), (QStringList{"eDP-1 0,60 1.000", "HDMI-A-1 1920,0 1.000"}));
+        QTRY_VERIFY(visible("screenArrangement"));
+        QVERIFY(!screens->arranging());
+        auto *arrangement = qobject_cast<QQuickItem *>(find("screenArrangement"));
+        auto *external = qobject_cast<QQuickItem *>(find("arrangeExternal"));
+        auto *primary = qobject_cast<QQuickItem *>(find("arrangePrimary"));
+        QVERIFY(arrangement && external && primary);
+        QTRY_VERIFY(external->x() > primary->x() + primary->width() - 1);
+        // With keys: Enter takes it, an arrow moves it, Enter puts it down. Meanwhile
+        // each screen shows its name.
+        QVERIFY(QMetaObject::invokeMethod(arrangement, "forceActiveFocus"));
+        QVERIFY(screens->arranging());
+        press(Qt::Key_Return);
+        QVERIFY(arrangement->property("held").toBool());
+        screenshot("display-extend");
+        press(Qt::Key_Left);
+        QCOMPARE(screens->place(), "left");
+        QCOMPARE(singleton("Prefs")->property("screenPlace").toString(), "left");
+        QCOMPARE(asked(), (QStringList{"eDP-1 1920,60 1.000", "HDMI-A-1 0,0 1.000"}));
+        QTRY_VERIFY(external->x() + external->width() < primary->x() + 1);
+        press(Qt::Key_Return);
+        QVERIFY(!arrangement->property("held").toBool());
+        // Not taken, the arrows go on through the page.
+        press(Qt::Key_Up);
+        QCOMPARE(screens->place(), "left");
+        QCOMPARE(focused(), "choice-extend");
+        QVERIFY(!screens->arranging());
+
+        // Dragged below the primary one, it lands there.
+        QVERIFY(QMetaObject::invokeMethod(arrangement, "forceActiveFocus"));
+        const QPoint from = external->mapToScene(QPointF(external->width() / 2, external->height() / 2)).toPoint();
+        const QPoint to = primary->mapToScene(QPointF(primary->width() / 2, primary->height() * 1.4)).toPoint();
+        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, from);
+        for (int step = 1; step <= 10; ++step) {
+            QTest::mouseMove(m_window, from + (to - from) * step / 10);
+            QTest::qWait(16);
+        }
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, to);
+        QTRY_COMPARE(screens->place(), "below");
+        QCOMPARE(asked(), (QStringList{"eDP-1 0,0 1.000", "HDMI-A-1 0,1080 1.000"}));
+        QTRY_VERIFY(external->y() > primary->y() + primary->height() - 1);
+        screenshot("display-below");
+
+        // The lid closed: only the external screen, whatever was chosen.
+        writeLid("closed");
+        QTRY_VERIFY(screens->lidClosed());
+        QCOMPARE(asked(), (QStringList{"eDP-1 off", "HDMI-A-1 0,0 1.000"}));
+        QVERIFY(!screens->extended());
+        QTRY_COMPARE(text("displayHelp"), "The lid is closed, so only the external screen is used.");
+        QVERIFY(!visible("screenArrangement"));
+        writeLid("open");
+        QTRY_VERIFY(!screens->lidClosed());
+        QVERIFY(screens->extended());
+
+        // Which way a window goes to come to the other screen, as they stand now.
+        screens->setHeads({{"eDP-1", "", "", true, 0, 0, 1, 1920, 1080},
+                           {"HDMI-A-1", "Dell", "U2415", true, 0, 1080, 1, 1920, 1200}});
+        QCOMPARE(screens->directionFrom("eDP-1"), "down");
+        QCOMPARE(screens->directionFrom("HDMI-A-1"), "up");
+
+        // Each strip is over the window on top on its own screen, above Albatross there.
+        others->update(1, "albatross", "Albatross", true);
+        others->setScreen(1, "eDP-1");
+        QTest::qWait(10);
+        others->update(2, "firefox-esr", "A page", true);
+        others->setScreen(2, "HDMI-A-1");
+        others->update(1, "albatross", "Albatross", true);
+        QCOMPARE(others->frontOn("HDMI-A-1").value("id").toULongLong(), 2u);
+        QVERIFY(others->frontOn("eDP-1").isEmpty());
+        QVERIFY(!others->frontOn("HDMI-A-1").value("front").toBool());
+
+        // In the list of open apps, Switch screen under Close, and which screen each is on.
+        QSignalSpy moving(others, &OtherWindows::moveAsked);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
+        QTRY_VERIFY(visible("switcher"));
+        QVERIFY(visible("moveApp-A page") && visible("moveApp-Home") && visible("moveApp-Settings"));
+        QCOMPARE(find("moveApp-A page")->property("text").toString(), "Switch screen");
+        QVERIFY(visible("screenOf-A page"));
+        QCOMPARE(find("screenOf-A page")->property("visible").toBool(), true);
+        // Without a real screen, the strip that came and went took the window's keys.
+        m_window->requestActivate();
+        QTRY_VERIFY(m_window->isActive());
+        QVERIFY(QMetaObject::invokeMethod(find("switch-A page"), "forceActiveFocus"));
+        QCOMPARE(focused(), "switch-A page");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "closeApp-A page");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "moveApp-A page");
+        screenshot("switcher-screens");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(moving.count(), 1);
+        QCOMPARE(moving.last().at(0).toULongLong(), 2u);
+        QCOMPARE(moving.last().at(1).toString(), "up");
+        QTRY_VERIFY(!visible("switcher"));
+        // An app of Albatross's own takes Albatross with it.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
+        QTRY_VERIFY(visible("switcher"));
+        clickApp("moveApp-Settings");
+        QTRY_COMPARE(moving.count(), 2);
+        QCOMPARE(moving.last().at(0).toULongLong(), 0u);
+        QTRY_VERIFY(!visible("switcher"));
+        QTRY_COMPARE(opened(), "Settings");
+        others->remove(1);
+        others->remove(2);
+
+        // Taken away again, the built-in screen is turned on, also when it was off.
+        clickItem("choice-external");
+        screens->setHeads({{"eDP-1", "", "", false, 0, 0, 1, 1920, 1080}});
+        QCOMPARE(asked(), QStringList{"eDP-1 0,0 1.000"});
+        QVERIFY(!screens->external());
+        QTRY_VERIFY(visible("displayOne"));
+        QVERIFY(!visible("displayModes"));
+        // Connected again, it is mirrored again. A smaller built-in screen is shown
+        // whole on it, scaled.
+        screens->setHeads({{"eDP-1", "", "", true, 0, 0, 1, 1366, 768}, monitor});
+        QCOMPARE(found.count(), 2);
+        QCOMPARE(screens->mode(), "mirror");
+        QCOMPARE(asked(), (QStringList{"eDP-1 3,45 1.000", "HDMI-A-1 0,0 1.400"}));
+
+        screens->setLidPath({});
+        screens->setHeads({});
+        screens->setPlace("right");
+        singleton("Prefs")->setProperty("screenPlace", "right");
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+    }
+
     // An app that was closed because others were used since is asleep in the list
     // of open apps, as on a phone, and is opened again when it is chosen. One that
     // is closed on purpose is not, and the list shows at most six apps.
@@ -9829,6 +10031,15 @@ private slots:
 
         clickApp("app-Settings");
         QTRY_VERIFY(find("topic-Security Control"));
+        // The last topic, below the edge of a small window: the list at the side is
+        // moved to its end first, as with the wheel.
+        for (QQuickItem *up = qobject_cast<QQuickItem *>(find("topic-Security Control")); up; up = up->parentItem()) {
+            if (up->inherits("QQuickFlickable")) {
+                up->setProperty("contentY", std::max(0.0, up->property("contentHeight").toReal() - up->height()));
+                break;
+            }
+        }
+        QTest::qWait(100);
         clickItem("topic-Security Control");
         QTRY_VERIFY(visible("securitySummary"));
         // A list of what to do: Ada's and Ben's encryption, Ben's password and both codes.
@@ -10768,9 +10979,10 @@ private slots:
 
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        // After Devices.
+        // After Devices and Display.
         const QStringList topics = find("settings")->property("topics").toStringList();
-        QCOMPARE(topics.indexOf("Bluetooth"), topics.indexOf("Devices") + 1);
+        QCOMPARE(topics.indexOf("Display"), topics.indexOf("Devices") + 1);
+        QCOMPARE(topics.indexOf("Bluetooth"), topics.indexOf("Display") + 1);
         clickItem("topic-Bluetooth");
         QTRY_VERIFY(bluetooth->property("watching").toBool());
         QTRY_VERIFY(visible("toggle-bluetooth"));

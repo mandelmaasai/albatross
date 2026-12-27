@@ -37,6 +37,12 @@ Done on 2026-12-26 (decisions.md): Enter, Copy and Paste on the keyboard over ot
 
 34. **YouTube stops after about 47 seconds on the test computer.** From the USB stick, over Wi-Fi, every film stopped with YouTube's own "Something went wrong", a little sooner or later each time; SVT Play played, and in the virtual machine on the Mac, whose network goes through the Mac, YouTube always did. Not uBlock Origin (a private window), not the video decoding (`media.hardware-video-decoding.enabled` off), not the memory (`/run/albatross-earlyoom` empty) and not the firewall (stopped). With `network.http.http3.enable` off in `about:config` the films played: HTTP/3, over UDP, dies on the way after a while, in the computer's Wi-Fi or the network. Suggestion: try the stick on another network, or by cable, to tell which. If it follows the computer, look at the Wi-Fi driver (`iwlwifi`); if it is common, turn HTTP/3 off in `policies.json` (as a default, so it can be turned on again).
 
+## 2026-12-27: Two screens
+
+35. **The keyboard on the screen and the notices are on the screen Albatross is on**, also when one writes in a program on the other (decisions.md, "An external screen"). Suggestion: put the keyboard's window on the screen of the window in front (`OtherWindows.frontOn` knows it).
+36. **The list of open apps comes on the screen Albatross is on**, also when it is asked for from the strip on the other. Suggestion: move Albatross there first, or show the list in a window of its own on that screen.
+37. **What was chosen in Display is not kept**: a screen connected again is mirrored, as the developer wished. If the family uses the same screen every day, Extend could be remembered for that screen (by its make, model and serial number).
+
 ### Suggested order
 
 - Security: try the Bluetooth codes and Trust this network on the test computer (decisions.md, "Not tried on Linux").

@@ -23,6 +23,9 @@ Settings {
     // Touch keyboard: a keyboard on the screen, for touch screens, which comes by itself
     // where there is something to write, in other programs too.
     property bool screenKeyboard: false
+    // With the screens extended, the side of the primary screen that the external
+    // one stands on: "left", "right", "above" or "below" (Settings, Display).
+    property string screenPlace: "right"
     // Chat services are off until the user turns them on.
     property bool whatsapp: false
     property bool messenger: false

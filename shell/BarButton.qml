@@ -30,15 +30,21 @@ Rectangle {
     implicitHeight: 48
     radius: 24
     // A dark outline says that it can be pressed. It fills under the pointer,
-    // turns blue when it is the chosen one, and gets a thick blue ring when
-    // the keyboard or gamepad is on it.
-    color: area.containsMouse || primary ? (danger ? Theme.danger : button.strong)
+    // turns green when it is the chosen one, and gets a thick green ring when
+    // the keyboard or gamepad is on it. The one thing to do is filled in Spruce Forest.
+    color: danger && (area.containsMouse || primary) ? Theme.danger
+           : primary ? (area.containsMouse ? Qt.darker(Theme.accent, 1.4) : Theme.accent)
+           : area.containsMouse ? button.strong
            : checked ? Theme.accentSoft : danger ? Theme.dangerSoft : Theme.panel
     border.color: activeFocus || highlighted ? Theme.focus
-                  : checked ? Theme.accent : danger ? Theme.danger : button.strong
+                  : checked || primary ? Theme.accent : danger ? Theme.danger : button.strong
     border.width: activeFocus || highlighted ? 4 : 2
     opacity: enabled ? 1 : 0.4
     activeFocusOnTab: true
+
+    Behavior on color {
+        ColorAnimation { duration: Theme.quick }
+    }
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter

@@ -110,7 +110,7 @@ Every icon drawn for Albatross follows one pattern, and stays simple:
 - **One colour behind, one in front.** The background is one of the colours on this page, and the symbol is white, or Winter Night on a light background (Nordic Pine, Granite Blue). At most one small part has a third colour, mostly Nordic Pine: the drop of ink, the sun, the filled cell.
 - **Simple, filled shapes.** No shadows, shine or fades, and no faces, except for the two apps that are animals: the squid in Squid and the mole in Diggy.
 - **Apps** are round (`shell/images/apps/`), since they lie in the round bubbles of the home screen: a circle filling the 64-pixel picture, with the symbol in the middle nine tenths.
-- **Topics in Settings** are squares with round corners (`shell/images/settings/`): 56 pixels on a 64-pixel picture, corners of 14.
+- **Topics in Settings** are round in the same way (`shell/images/settings/`).
 - **Small symbols** in bars and lists (`editor/`, `glyphs/`, `network/`, `power/`) are dark grey (`#4b4b4b`) or white, with no background.
 - Icons beside each other have different colours, so that they can be told apart. Programs that are downloaded, and services such as Google, keep their own icons.
 
@@ -133,6 +133,16 @@ Every icon drawn for Albatross follows one pattern, and stays simple:
 **Open apps** have a ring of three arcs that turns slowly: Nordic Pine, with a thin Winter Night edge so that it is seen on any picture (`shell/images/open-ring.svg`). It is warm where the ring around what the keyboard or gamepad is on is green, so the two are not taken for each other.
 
 Folders are in the colours of pine wood: `#dcb58c` in front and the darker `#a67f58` behind.
+
+## Shapes
+
+Soft and light, with nothing that costs more to draw:
+
+- **Cards and dialogs** have corners of 18 and a soft shadow, a little below them: Winter Night at 12 %, blurred 16 pixels. The shadow is one picture, `shell/images/shadow.png`, made by `shadow.py`, stretched under each card.
+- **Boxes to write in** have corners of 14.
+- **Buttons** are wholly round at the ends. The one thing to do is filled in Spruce Forest; the others have a dark grey outline.
+- **Colours change** in 200 milliseconds, such as under the pointer.
+- **Glass** is the background picture blurred once, never live.
 
 ## Pictures
 
@@ -167,3 +177,7 @@ Chosen (dark green fill) and highlighted (a thick ring in a lighter green) are t
 The pictures here, and the logo in `shell/images` (`bird.svg`, `logo.svg`, `watermark.svg`), are made by `make.py` from the shapes and colours written in it, and from `shell/fonts/Poppins-Regular.ttf`. It needs fontTools (`pip install fonttools`):
 
     python3 design/brand/make.py
+
+The shadow needs only Python:
+
+    python3 design/brand/shadow.py

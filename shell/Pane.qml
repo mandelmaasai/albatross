@@ -10,10 +10,12 @@ Rectangle {
     property url icon
     default property alias content: body.data
 
-    radius: 6
+    radius: Theme.cardRadius
     color: Theme.panel
     border.color: Theme.line
-    border.width: 2
+    border.width: 1
+
+    Shadow {}
 
     Row {
         visible: pane.title !== ""

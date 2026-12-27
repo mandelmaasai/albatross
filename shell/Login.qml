@@ -178,6 +178,8 @@ Window {
 
     Component.onCompleted: {
         Typing.watch(window)
+        // Another screen that is connected shows the same as this one, also here.
+        Screens.mode = "mirror"
         // Installed, it is all there is on the screen.
         if (profiles.system)
             showFullScreen()

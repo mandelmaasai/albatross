@@ -25,8 +25,9 @@ class OtherWindows : public QObject
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     // The windows of other programs, the one used last first. Each is an id, the
     // program's name for itself (appId), its title, when it was last used (in
-    // milliseconds) and whether it is the one in front. Dialogs that belong to
-    // another window are not in it.
+    // milliseconds), whether it is the one in front and the screen it is on (its
+    // name, such as "HDMI-A-1", or empty where that is not known). Dialogs that
+    // belong to another window are not in it.
     Q_PROPERTY(QVariantList list READ list NOTIFY listChanged)
     // The screen is locked: nothing of the other programs, nor any notice or
     // keyboard over them, is to be seen or reached until the password is given.
@@ -61,6 +62,12 @@ public:
     // Brings the window of the program that calls itself appId to the front, if
     // there is one. False if not.
     Q_INVOKABLE bool activateApp(const QString &appId);
+    // The window of another program that is in front on this screen, above
+    // Albatross if it is there too, as in the list; empty if there is none.
+    Q_INVOKABLE QVariantMap frontOn(const QString &screen) const;
+    // Moves a window to the next screen, the way given ("left", "right", "up" or
+    // "down"), and brings it to the front there. The id 0 is Albatross's own window.
+    Q_INVOKABLE void moveToScreen(quint64 id, const QString &direction);
     // Puts a window along the top of the screen, above other programs' windows,
     // which get the room below it. To be called before it is first shown, and
     // again if its height changes.
@@ -73,6 +80,12 @@ public:
     // For the keyboard on the screen (KeyboardWindow.qml). Again if its height
     // changes.
     Q_INVOKABLE void placeKeyboard(QQuickWindow *keyboard);
+    // Puts a window under every other on its screen, over all of it, for the
+    // background of a screen that Albatross is not on (BackdropWindow.qml).
+    Q_INVOKABLE void placeBackdrop(QQuickWindow *backdrop);
+    // Puts a small window in the upper right corner of its screen, above every
+    // other window, without taking the keys or any room (ScreenNameWindow.qml).
+    Q_INVOKABLE void placeCorner(QQuickWindow *corner, int margin);
     // Puts a window over the whole screen, above every other window and panel,
     // for the lock (LockWindow.qml). With takesKeys, every key goes to it and to
     // nothing else while it is there. To be called before it is first shown.
@@ -83,6 +96,8 @@ public:
     void update(quint64 id, const QString &appId, const QString &title, bool activated,
                 bool child = false);
     void remove(quint64 id);
+    // The screen a window is on, by its name.
+    void setScreen(quint64 id, const QString &screen);
 
 signals:
     void inFrontChanged();
@@ -92,6 +107,7 @@ signals:
     void closeAsked(quint64 id);
     void activateAsked(quint64 id);
     void albatrossAsked();
+    void moveAsked(quint64 id, const QString &direction);
 
 private:
     struct Entry {
@@ -101,6 +117,7 @@ private:
         QString title;
         // When it was last in front, in milliseconds.
         qint64 used = 0;
+        QString screen;
     };
 
     bool otherInFront() const { return m_windows.value(m_front).other; }

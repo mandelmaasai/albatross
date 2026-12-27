@@ -6,7 +6,7 @@
 // "Security Control" comes last, only for an owner who has logged in.
 function list(loggedIn, role) {
     return ["About"].concat(loggedIn ? ["Profile"] : [])
-            .concat(["Appearance", "Devices", "Bluetooth", "Time and Date", "Files and folders", "Emails", "Squid", "Apps",
+            .concat(["Appearance", "Devices", "Display", "Bluetooth", "Time and Date", "Files and folders", "Emails", "Squid", "Apps",
                      "Notices", "Search"])
             .filter(topic => !["Apps", "Time and Date"].includes(topic) || role !== "restricted")
             .concat(loggedIn && role === "owner" ? ["Security Control"] : [])
@@ -41,6 +41,10 @@ const inside = [
     { name: "Screen", topic: "Devices",
       also: ["display", "monitor", "screen off", "turn off screen", "sleep", "screen saver",
              "lock screen", "lock", "power saving", "idle"] },
+    { name: "External screen", topic: "Display",
+      also: ["screens", "second screen", "two screens", "dual screen", "monitor", "external monitor",
+             "hdmi", "tv", "projector", "mirror", "mirroring", "extend", "extended desktop",
+             "duplicate", "arrange screens", "switch screen"] },
     { name: "Paired devices", topic: "Bluetooth",
       also: ["pair", "pairing", "wireless", "connect", "headphones", "headset", "earbuds", "airpods", "speaker"] },
     { name: "Time zone", topic: "Time and Date",

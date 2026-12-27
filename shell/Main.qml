@@ -846,17 +846,21 @@ Window {
         const nameOf = session => isDocument(session.group) && filesLoader.item
                 ? filesLoader.item.nameOf(session.group) || session.name : session.name
         // qmllint enable missing-property
+        // With the screens extended, each tells which screen it is on.
+        const own = window.screen ? window.screen.name : ""
         const entries = sessions.map(session => ({
             kind: "own", key: session.group, name: nameOf(session), used: session.used,
             picture: pictureOf(session),
             thumb: thumbOf(session.group),
-            current: !outside && session.group === shownKey
+            current: !outside && session.group === shownKey,
+            screen: own, place: screenPlace(own)
         })).concat(OtherWindows.list.map(found => {
             const id = found.appId.toLowerCase()
             const web = id.startsWith("firefox")
             const games = id === CloudGames.appId
             return {
                 kind: "other", id: found.id, used: found.used, current: found.front, thumb: "",
+                screen: found.screen, place: screenPlace(found.screen),
                 // A page is known by its title, as in a browser's own tabs.
                 name: games ? "Cloud games" : found.title !== "" ? found.title : web ? "Web" : found.appId,
                 // A downloaded app has its own icon, as in the ring.
@@ -868,8 +872,28 @@ Window {
         entries.sort((a, b) => b.used - a.used)
         // The home screen is shown by its background.
         entries.unshift({ kind: "home", name: "Home", picture: "images/bird.svg",
-                          thumb: Qt.resolvedUrl(wallpaper.source), current: !outside && shownKey === "" })
+                          thumb: Qt.resolvedUrl(wallpaper.source), current: !outside && shownKey === "",
+                          screen: own, place: screenPlace(own) })
         return entries
+    }
+
+    // "Primary" or "External" for a screen by its name, with the screens extended.
+    function screenPlace(name) {
+        if (!Screens.extended)
+            return ""
+        const found = Screens.list.find(screen => screen.name === name)
+        return found ? (found.primary ? "Primary" : "External") : ""
+    }
+
+    // Switch screen in the list of open apps: the app goes to the other screen and
+    // is shown there. An app of Albatross's own takes Albatross with it.
+    function moveEntry(entry) {
+        const other = entry.kind === "other"
+        const way = Screens.directionFrom(other ? entry.screen : (window.screen ? window.screen.name : ""))
+        if (way === "")
+            return
+        OtherWindows.moveToScreen(other ? entry.id : 0, way)
+        goTo(entry)
     }
 
     // The icon of an app that is open. A few are opened from buttons, which have none of their own.
@@ -1090,10 +1114,65 @@ Window {
         backToDeck = false
     }
 
-    // Other programs have no albatross button, so a strip with one lies above them.
-    WindowStrip {
-        playing: window.frontPlays
-        onSwitchAsked: window.showSwitcher()
+    // Other programs have no albatross button, so a strip with one lies above them:
+    // on the screen Albatross is on, or on each screen when they are extended. Made
+    // anew when the screens change, since a screen that is turned off takes its
+    // panels with it.
+    readonly property bool screensApart: OtherWindows.canCover && Screens.extended
+
+    Instantiator {
+        model: window.screensApart ? Qt.application.screens : window.screen ? [window.screen] : []
+
+        delegate: WindowStrip {
+            required property var modelData
+            required property int index
+
+            objectName: index === 0 ? "strip" : "strip" + index
+            screen: modelData
+            output: window.screensApart ? modelData.name : ""
+            playing: window.frontPlays
+            onSwitchAsked: window.showSwitcher()
+        }
+    }
+
+    // The background on the screens that Albatross is not on, with them extended.
+    Instantiator {
+        model: window.screensApart
+               ? Qt.application.screens.filter(screen => !window.screen || screen.name !== window.screen.name)
+               : []
+
+        delegate: BackdropWindow {
+            required property var modelData
+
+            screen: modelData
+            width: modelData.width
+            height: modelData.height
+            source: wallpaper.source
+        }
+    }
+
+    // While the screens are arranged in Settings, each shows its name in a corner.
+    Instantiator {
+        model: OtherWindows.canCover && Screens.arranging ? Qt.application.screens : []
+
+        delegate: ScreenNameWindow {
+            required property var modelData
+
+            screen: modelData
+            text: Screens.list.find(found => found.name === modelData.name)?.primary ? "Primary" : "External"
+        }
+    }
+
+    // A screen that is connected shows the same as this one, and that is told.
+    Connections {
+        target: Screens
+
+        function onFound(label) {
+            Notices.post({ source: "", picture: "images/settings/display.svg", title: "New external screen",
+                           text: (label !== "External screen" ? label + ". " : "")
+                                 + "It shows the same as this screen. Press here for other choices.",
+                           target: { kind: "settings", topic: "Display" } })
+        }
     }
 
     // The button beside the albatross in an app.
@@ -1236,6 +1315,7 @@ Window {
         // Asks only the computer, which apps there are.
         Flathub.refresh()
         Packages.refresh()
+        Screens.place = Prefs.screenPlace
         if (account.system)
             showFullScreen()
     }
@@ -2354,9 +2434,11 @@ Window {
     Switcher {
         id: switcher
 
+        canMove: Screens.extended
         onDismissed: window.closeSwitcher()
         onPicked: entry => window.goTo(entry)
         onCloseAsked: entry => window.closeEntry(entry)
+        onMoveAsked: entry => window.moveEntry(entry)
     }
 
     PowerMenu {
@@ -2614,7 +2696,16 @@ Window {
         property: "outside"
         value: Prefs.screenKeyboard
     }
-    KeyboardWindow {}
+    // On the screen Albatross is on, made anew when it moves (see the strip).
+    Instantiator {
+        model: window.screen ? [window.screen] : []
+
+        delegate: KeyboardWindow {
+            required property var modelData
+
+            screen: modelData
+        }
+    }
 
     // Above all of Albatross's own, so that it is seen also inside an app. Over
     // another program's window it is in a window of its own.
@@ -2627,7 +2718,15 @@ Window {
         transformOrigin: Item.BottomRight
     }
 
-    NoticeWindow {}
+    Instantiator {
+        model: window.screen ? [window.screen] : []
+
+        delegate: NoticeWindow {
+            required property var modelData
+
+            screen: modelData
+        }
+    }
 
     // A notice is never highlighted, so that what one is doing keeps the keys.
     // Ctrl+Enter goes to what it is about.

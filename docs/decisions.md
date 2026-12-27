@@ -1301,3 +1301,31 @@ Not tried on Linux: the queue with real `flatpak` and Debian's `packages` progra
 | In the window of the keyboard in Settings, Touch keyboard comes first with what it does, then **a clear line**, then the keyboard's language | The two have nothing to do with each other |
 
 This replaces the earlier rows about Auto (beside Space, in the corner, its notice) and about the button above the half circle.
+
+## 2026-12-27: An external screen: mirrored at first, or one, or extended
+
+| Decision | Reason |
+|---|---|
+| **A screen that is connected shows the same as the built-in one**, at once, also on the login screen, and **a notice says so**: "New external screen", with the screen's name and "Press here for other choices", which opens Settings, Display. Connected again later, it is mirrored again | labwc put it beside the other, black, with only the pointer on it (tried on the test computer). The developer's wish |
+| **Settings has a topic of its own, Display**, after Devices, with what is connected and four choices: **Mirror screens**, **Only external screen**, **Only primary screen** and **Extend**. As the buttons of a choice elsewhere in Settings (`Options`), not a drop-down list | Albatross has no drop-down list; one design for choosing one of several |
+| **The primary screen is the built-in one** (`eDP`, `LVDS`, `DSI`), else the first by name. Mirrored, the external one lies over it, scaled so that all of it is seen, in the middle; with another shape there is a dark edge | labwc does not mirror. Laying them over each other costs nothing, where copying the picture (as `wl-mirror`) would cost all the time |
+| **Albatross sets the screens up itself**, through the protocol `wlr-output-management` (`src/screens.cpp`, `src/waylandscreens.cpp`), which labwc has | No new package: `wlr-randr` would do the same from outside, and nothing would tell Albatross when a screen comes |
+| **With the lid closed the built-in screen is off** while another is connected, whatever was chosen. Read from `/proc/acpi/button/lid` every 2 seconds, only while another screen is connected | Debian lets the computer stay awake with the lid closed when a screen is connected, but labwc would keep drawing on the closed one, maybe with Albatross on it |
+| **Extended, the external screen is put beside the primary one in a picture of the two**, on one of four sides, in the middle of it: dragged with the mouse or a finger it lands on the nearest side; with keys or a controller, Enter takes it, the arrows move it and Enter puts it down. **While it has the keys, each real screen shows "Primary" or "External" in its upper right corner** (`ScreenNameWindow.qml`) | The developer's design. Four sides rather than any place, so that keys and a controller can do all of it |
+| **Switch screen, under Close in the list of open apps**, moves the app to the other screen and shows it there; each card says which screen it is on. Another program's window is moved by labwc's `MoveToOutput`, through F21 to F24 in `rc.xml`, pressed on Albatross's own small keyboard (`virtual-keyboard`): the protocol for taskbars can say which screen a window is to fill, but labwc 0.8.3 does not heed it. **An app of Albatross's own takes Albatross with it**: its apps are one window, so two of them cannot be on two screens; Albatross and another program can | A window per app of Albatross's own would cost memory and much rebuilding |
+| **Extended, each screen has its own strip** over the window on top there (`WindowStrip.output`, `OtherWindows.frontOn`), and the screen Albatross is not on has the background picture (`BackdropWindow.qml`), drawn at the size of that screen | Without the strip a program on the other screen could not be closed with the albatross. Without the background it is black |
+| **The strip, the keyboard on the screen and the notices over other programs are on the screen Albatross is on**, and made anew when it moves | A screen that is turned off takes its panels with it |
+
+Not tried on Linux: any of it. On the test computer with a screen on HDMI: the mirror when it is connected and when Albatross starts with it, the four choices, the lid, the names in the corners, Switch screen with Firefox and with Albatross, and the strip on the other screen.
+
+## 2026-12-27: A softer look, as the developer's design "Nordic Frost"
+
+| Decision | Reason |
+|---|---|
+| **Cards and dialogs have corners of 18 and a soft shadow** (`Theme.cardRadius`, `Shadow.qml`), boxes to write in corners of 14 (`Theme.fieldRadius`). Buttons stay wholly round at the ends | The developer's design: rounder and lighter, in the same colours |
+| **The shadow is one small picture**, 112 × 112 pixels and about 50 KB once shown, stretched under every card (`BorderImage`, made by `design/brand/shadow.py`), **on every computer**. Not a graphics effect | It looks the same, also without a graphics card. A shadow drawn by an effect keeps a copy of each card in memory, and Settings has some ten cards |
+| **No live blur.** The glass in the design lies over the still background picture, and `Frost` already makes that once, on every computer | Live blur works only with a graphics card and costs all the time; over a still picture it shows nothing more |
+| **The one thing to do in a dialog (`primary`) is filled in Spruce Forest**, not dark grey; it is darker under the pointer. Colours change in 200 ms (`Theme.quick`) | As "Next" and "Check for updates" in the design |
+| **The colours, the glass on the home screen and the windows stay as they are.** The design's colours are close to the six of Albatross and are not taken over; its glass at 30 % and the minimize, maximize and close buttons are left out | The colours' contrasts are measured in `design/brand/README.md`. Dark writing cannot be read on glass that thin on every picture, and the albatross button is the one way back, in windows that fill the screen |
+
+Still to do, after the work on screens is in: Settings (the list at the side and the card at the top), the login and lock screens, the strip over other programs and the volume on the home screen.

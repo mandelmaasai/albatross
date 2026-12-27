@@ -84,6 +84,7 @@ qt_add_qml_module(albatross_ui
         ArcText.qml
         CornerButtons.qml
         Glass.qml
+        Shadow.qml
         RecentDocuments.qml
         Browser.qml
         FileManager.qml
@@ -102,6 +103,10 @@ qt_add_qml_module(albatross_ui
         LockScreen.qml
         LockWindow.qml
         WindowStrip.qml
+        BackdropWindow.qml
+        ScreenNameWindow.qml
+        ScreenArrangement.qml
+        DisplaySettings.qml
         Software.qml
         IconChooser.qml
         Avatar.qml
@@ -248,6 +253,8 @@ qt_add_qml_module(albatross_ui
         src/updater.cpp
         src/screensleep.h
         src/screensleep.cpp
+        src/screens.h
+        src/screens.cpp
         src/firewall.h
         src/firewall.cpp
         src/ended.h
@@ -330,15 +337,16 @@ endif()
 
 # The strip over other programs' windows, on Linux: the layer shell puts it
 # there, and a Wayland protocol tells which windows there are. Two more make
-# the keyboard on the screen the input method of other programs, and one keeps
-# what is copied.
+# the keyboard on the screen the input method of other programs, one keeps
+# what is copied, and one sets up the screens.
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     enable_language(C)
     find_package(LayerShellQt REQUIRED)
     find_library(WAYLAND_CLIENT_LIBRARY wayland-client REQUIRED)
     find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
     foreach(protocol wlr-foreign-toplevel-management-unstable-v1 input-method-unstable-v2
-                     virtual-keyboard-unstable-v1 wlr-data-control-unstable-v1)
+                     virtual-keyboard-unstable-v1 wlr-data-control-unstable-v1
+                     wlr-output-management-unstable-v1)
         set(protocol_xml ${CMAKE_CURRENT_SOURCE_DIR}/protocols/${protocol}.xml)
         set(protocol_header ${CMAKE_CURRENT_BINARY_DIR}/${protocol}-client-protocol.h)
         set(protocol_code ${CMAKE_CURRENT_BINARY_DIR}/${protocol}-protocol.c)
@@ -351,7 +359,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_sources(albatross_ui PRIVATE ${protocol_header} ${protocol_code})
     endforeach()
     target_sources(albatross_ui PRIVATE src/waylandwindows.cpp src/waylandtyping.cpp
-                                        src/waylandclipboard.cpp)
+                                        src/waylandclipboard.cpp src/waylandscreens.cpp)
     target_include_directories(albatross_ui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
     target_link_libraries(albatross_ui PRIVATE LayerShellQt::Interface ${WAYLAND_CLIENT_LIBRARY})
     target_compile_definitions(albatross_ui PRIVATE ALBATROSS_WAYLAND)

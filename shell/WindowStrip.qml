@@ -4,12 +4,27 @@ import QtQuick.Window
 // Above other programs' windows, such as Firefox, which have no albatross button
 // of their own: a strip as high as the bar of an app, with the same buttons. The
 // albatross is held to close the window in front.
+//
+// With the screens extended (Settings, Display) each screen has one, over the
+// window on top there; else there is one, over the window in front.
 Window {
     id: strip
 
     // Measured as the home screen is, which is 720 high, but never smaller.
     readonly property real unit: Math.max(1, Math.min(Screen.width / 1280, Screen.height / 720))
     property bool placed: false
+    // The screen it is for, by name, when each screen has one; else empty.
+    property string output: ""
+    // The window under it, on that screen: as in OtherWindows.list, or empty.
+    readonly property var below: {
+        OtherWindows.list
+        OtherWindows.inFront
+        return output === "" ? ({}) : OtherWindows.frontOn(output)
+    }
+    // There is a window of another program under it.
+    readonly property bool wanted: output === "" ? OtherWindows.inFront : below.id !== undefined
+    // That window is the one that has the keys.
+    readonly property bool keys: output === "" ? OtherWindows.inFront : below.front === true
     // The program in front is playing sound.
     property bool playing: false
     // How far the middle button of a game controller has been held, 0 to 1.
@@ -31,7 +46,7 @@ Window {
     Component.onCompleted: {
         OtherWindows.placeStrip(strip)
         placed = true
-        visible = Qt.binding(() => OtherWindows.inFront)
+        visible = Qt.binding(() => strip.wanted)
     }
     onHeightChanged: {
         if (placed)
@@ -50,7 +65,12 @@ Window {
             objectName: "stripButton"
             x: 8
             anchors.verticalCenter: parent.verticalCenter
-            onClicked: OtherWindows.close()
+            onClicked: {
+                if (strip.output === "")
+                    OtherWindows.close()
+                else
+                    OtherWindows.closeWindow(strip.below.id)
+            }
         }
 
         // Esc held while the other program is in front closes it too, with the
@@ -61,7 +81,7 @@ Window {
 
             // Not behind the lock, where the program in front is not to be touched.
             function onPressed() {
-                if (OtherWindows.inFront && !OtherWindows.locked && !button.closing)
+                if (strip.keys && !OtherWindows.locked && !button.closing)
                     button.start()
             }
 
@@ -80,7 +100,7 @@ Window {
             target: Gamepad
 
             function onHomePressed() {
-                if (OtherWindows.inFront && !OtherWindows.locked)
+                if (strip.keys && !OtherWindows.locked)
                     homeHold.restart()
             }
 
@@ -123,7 +143,7 @@ Window {
             anchors.left: switcher.right
             anchors.leftMargin: 16
             anchors.verticalCenter: parent.verticalCenter
-            visible: strip.playing || dragging
+            visible: (strip.playing && strip.keys) || dragging
         }
 
         Text {
@@ -133,7 +153,8 @@ Window {
             anchors.margins: 16
             anchors.verticalCenter: parent.verticalCenter
             text: button.closing ? "Keep holding to close"
-                  : strip.homeProgress > 0 ? "Keep holding for open apps" : OtherWindows.title
+                  : strip.homeProgress > 0 ? "Keep holding for open apps"
+                  : strip.output === "" ? OtherWindows.title : strip.below.title ?? ""
             // A web page chooses its title, which must not be read as anything else.
             textFormat: Text.PlainText
             elide: Text.ElideRight

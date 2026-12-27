@@ -1023,6 +1023,24 @@ FocusScope {
                 }
             }
 
+            // The screens that are connected, and what they show.
+            Column {
+                width: parent.width
+                spacing: 16
+                visible: settings.topic === "Display"
+
+                SettingsBlock {
+                    objectName: "displayBlock"
+                    width: parent.width
+                    title: "External screen"
+                    icon: "images/settings/display.svg"
+
+                    DisplaySettings {
+                        width: parent.width
+                    }
+                }
+            }
+
             // Bluetooth, the same for every profile: on or off, Search, and the
             // devices paired with the computer, the connected first.
             Column {
