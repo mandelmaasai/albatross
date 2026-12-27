@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.2.9
-note Screen keyboard over other programs: no session crash, Enter, Copy an….
-file 0d11206d7101a021d45edb073be548ba20533e62cf5f7ba321d6eb678d162184 albatross_0.8.2.9_amd64.deb
-file c43de12c38444fe625dc6517aede02a7d6d942502945c312be79c9c67f627e17 albatross_0.8.2.9_arm64.deb
+version 0.8.3
+note Bug fixes, added new keyboard design, WiFi design
+file f981b40a4cfd73479737003d7840358af1305fd51991c0f6215921ccbbfa635e albatross_0.8.3_amd64.deb
+file 81b673d167afe060866bcfc3b990abc8b3a3b5cccb5ba3a64c91c6f03128acd3 albatross_0.8.3_arm64.deb
