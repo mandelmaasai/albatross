@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.3.2
-note Frosty design and external display
-file af8fe5b46113a437e8af861cb84437cfeb8a53fdc247edffefb6e0846fe395f7 albatross_0.8.3.2_amd64.deb
-file e361323fb68b3015e6d7cc455cb91332e131ecb3ec882d7691551a94b010e7e9 albatross_0.8.3.2_arm64.deb
+version 0.8.3.3
+note Frosty design, dark glass and Built-in screen
+file 15ecfaf5cea8cb0df8224c5bf40a460686396e7f8ced707e4b84e240c579229e albatross_0.8.3.3_amd64.deb
+file 8b7145353dd0a50a620fc9e0fd95c30967bccaebe5ba18dcd594a78538387c31 albatross_0.8.3.3_arm64.deb
