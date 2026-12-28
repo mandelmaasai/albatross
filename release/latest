@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.3.4
-note Alt+Tab shows the open apps; the strip follows the windows on each screen
-file 16e315e63d0d2a99bf10fdceef540e360f4af1fe935d9d3612e922e3a1fe1b91 albatross_0.8.3.4_amd64.deb
-file e1ac458ed74ae700261a0538947c731d759282bddcd93ad55d3f8193d469773d albatross_0.8.3.4_arm64.deb
+version 0.8.3.4.5
+note Strip and background stay on their screen
+file a10d1ff7bc2b8b4fb86097f1f4d23ce433e5cb118c69568bc1ad1347905b8880 albatross_0.8.3.4.5_amd64.deb
+file 005ac49b7bfb59018395a598f09e15ed18f28ee438987a4360e9348e58f73a20 albatross_0.8.3.4.5_arm64.deb
