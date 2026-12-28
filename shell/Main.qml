@@ -1157,7 +1157,7 @@ Window {
     readonly property bool settingsApart: OtherWindows.settingsApart
 
     function settingsApartWindow() {
-        return settingsApart ? settingsApartMaker.objectAt(0) : null
+        return settingsApart ? settingsApartMaker.item : null
     }
 
     // Settings, wherever it is drawn; null when it is not open.
@@ -2335,12 +2335,14 @@ Window {
     }
 
     // Settings in a window of its own, when that is tried (OtherWindows.settingsApart).
-    Instantiator {
+    // A Loader, not an Instantiator: Qt 6.8 makes an Instantiator's window anew each
+    // time its model is worked out again, also to the same number.
+    Loader {
         id: settingsApartMaker
 
-        model: window.settingsApart && window.hasView("settings") ? 1 : 0
+        active: window.settingsApart && window.hasView("settings")
 
-        delegate: SettingsWindow {
+        sourceComponent: SettingsWindow {
             fills: account.system
             width: window.width
             height: window.height

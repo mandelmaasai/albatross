@@ -1364,4 +1364,5 @@ To try what every app in a window of its own would be like (later.md, 38), **Set
 |---|---|
 | Behind a switch, off from the start | It is a try: the memory is measured with it on and off (`/usr/libexec/albatross/memory`), and nothing changes for anybody who has not turned it on |
 | Not yet with it: the keyboard on the screen over Settings, and the list of open apps on Settings's screen (later.md, 36) | They belong to the main window; they come with 38 if the try is good |
+| The window is made by a `Loader`, not an `Instantiator` | Qt 6.8 (Debian 13) makes an Instantiator's object anew each time its model is worked out again, also to the same number: opening Settings again made a second window, and the albatross of the first closed nothing. Found on GitHub, and again with Qt 6.8.3 on the Mac |
 
