@@ -3,6 +3,8 @@
 
 #include <QDateTime>
 #include <QDebug>
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QStringList>
 #include <algorithm>
 
@@ -16,6 +18,11 @@ OtherWindows::OtherWindows(QObject *parent) : QObject(parent)
     m_settle.setSingleShot(true);
     m_settle.setInterval(150);
     connect(&m_settle, &QTimer::timeout, this, [this] { show(otherInFront()); });
+    m_settingsApart = qEnvironmentVariable("ALBATROSS_SETTINGS_WINDOW") == QLatin1String("1")
+        || QFileInfo::exists(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+                             + QStringLiteral("/albatross/settings-window"));
+    if (m_settingsApart)
+        qInfo("Settings opens in a window of its own (settings-window)");
 #ifdef ALBATROSS_WAYLAND
     watchWaylandWindows(this);
 #endif
@@ -39,9 +46,17 @@ void OtherWindows::activate(quint64 id)
         emit activateAsked(id);
 }
 
-void OtherWindows::showAlbatross()
+void OtherWindows::showAlbatross(const QString &title)
 {
-    emit albatrossAsked();
+    emit albatrossAsked(title);
+}
+
+void OtherWindows::setSettingsApart(bool apart)
+{
+    if (m_settingsApart == apart)
+        return;
+    m_settingsApart = apart;
+    emit settingsApartChanged();
 }
 
 bool OtherWindows::activateBrowser()
@@ -123,6 +138,20 @@ void OtherWindows::moveToScreen(quint64 id, const QString &direction)
     if (!ways.contains(direction) || (id != 0 && !m_windows.value(id).other))
         return;
     emit moveAsked(id, direction);
+}
+
+void OtherWindows::moveOwnToScreen(const QString &title, const QString &direction)
+{
+    static const QStringList ways{QStringLiteral("left"), QStringLiteral("right"),
+                                  QStringLiteral("up"), QStringLiteral("down")};
+    if (!ways.contains(direction))
+        return;
+    for (auto it = m_windows.cbegin(); it != m_windows.cend(); ++it) {
+        if (!it->other && !it->child && it->title == title) {
+            emit moveAsked(it.key(), direction);
+            return;
+        }
+    }
 }
 
 void OtherWindows::setScreen(quint64 id, const QString &screen)

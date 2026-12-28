@@ -384,6 +384,17 @@ Window {
             }
             return
         }
+        // Tried apart, Settings opens in a window of its own, and what the main
+        // window shows stays.
+        if (group === "settings" && settingsApart) {
+            keep(app, view, group)
+            if (again) {
+                arrive(group)
+                showSettingsApart()
+            }
+            trim()
+            return
+        }
         // Set last: this creates the view, which needs all of the above.
         shownKey = group
         const filesBefore = filesJustOpened
@@ -672,9 +683,9 @@ Window {
         if (group === "files" && filesLoader.item) {
             if (openedPath !== "")
                 filesLoader.item.openPath(openedPath)
-        } else if (group === "settings" && settingsLoader.item && openedTopic !== "") {
-            settingsLoader.item.topic = openedTopic
-            settingsLoader.item.showBlock(openedBlock)
+        } else if (group === "settings" && settingsView() && openedTopic !== "") {
+            settingsView().topic = openedTopic
+            settingsView().showBlock(openedBlock)
             openedBlock = ""
         } else if (group === "apps" && appsLoader.item && openedStore !== "") {
             appsLoader.item.tab = openedStore
@@ -848,12 +859,17 @@ Window {
         // qmllint enable missing-property
         // With the screens extended, each tells which screen it is on.
         const own = window.screen ? window.screen.name : ""
+        // Settings tried apart is where its own window is.
+        const apart = session => settingsApart && session.group === "settings"
+        const apartWindow = settingsApartWindow()
+        const apartScreen = apartWindow && apartWindow.screen ? apartWindow.screen.name : own
         const entries = sessions.map(session => ({
             kind: "own", key: session.group, name: nameOf(session), used: session.used,
             picture: pictureOf(session),
-            thumb: thumbOf(session.group),
-            current: !outside && session.group === shownKey,
-            screen: own, place: screenPlace(own)
+            thumb: apart(session) ? "" : thumbOf(session.group),
+            current: apart(session) ? switcherFromApart : !outside && session.group === shownKey,
+            screen: apart(session) ? apartScreen : own,
+            place: screenPlace(apart(session) ? apartScreen : own)
         })).concat(OtherWindows.list.map(found => {
             const id = found.appId.toLowerCase()
             const web = id.startsWith("firefox")
@@ -889,10 +905,16 @@ Window {
     // is shown there. An app of Albatross's own takes Albatross with it.
     function moveEntry(entry) {
         const other = entry.kind === "other"
-        const way = Screens.directionFrom(other ? entry.screen : (window.screen ? window.screen.name : ""))
+        // Settings tried apart goes alone, and the home screen stays.
+        const apart = entry.kind === "own" && entry.key === "settings" && settingsApart
+        const way = Screens.directionFrom(other || apart ? entry.screen
+                                                         : (window.screen ? window.screen.name : ""))
         if (way === "")
             return
-        OtherWindows.moveToScreen(other ? entry.id : 0, way)
+        if (apart)
+            OtherWindows.moveOwnToScreen("Settings", way)
+        else
+            OtherWindows.moveToScreen(other ? entry.id : 0, way)
         goTo(entry)
     }
 
@@ -920,6 +942,8 @@ Window {
     // Shows the list of open apps. From a window of another program, Albatross
     // comes in front for it, and that window is back if nothing is chosen.
     property int switcherFrom: 0
+    // The list was asked for from Settings in its own window.
+    property bool switcherFromApart: false
     property Item switcherFocus: null
 
     function showSwitcher() {
@@ -928,11 +952,14 @@ Window {
         putSearchAway()
         switcherFocus = window.activeFocusItem
         const front = OtherWindows.list.find(found => found.front)
+        const apartWindow = settingsApartWindow()
+        const fromApart = !!apartWindow && apartWindow.active
         const finish = () => {
             switcherAsked = false
+            switcherFromApart = fromApart
             switcher.entries = openEntries()
             switcherFrom = front ? front.id : 0
-            if (front) {
+            if (front || fromApart) {
                 OtherWindows.showAlbatross()
                 window.requestActivate()
             }
@@ -942,7 +969,7 @@ Window {
         // screen, which is shown by its background, or while a window of another
         // program is over Albatross.
         const key = shownKey
-        if (front || key === "") {
+        if (front || fromApart || key === "") {
             finish()
             return
         }
@@ -960,7 +987,9 @@ Window {
 
     function closeSwitcher() {
         switcher.visible = false
-        if (switcherFrom !== 0)
+        if (switcherFromApart)
+            showSettingsApart()
+        else if (switcherFrom !== 0)
             OtherWindows.activate(switcherFrom)
         else if (switcherFocus)
             switcherFocus.forceActiveFocus()
@@ -1008,6 +1037,10 @@ Window {
             OtherWindows.showAlbatross()
             window.requestActivate()
             stage.forceActiveFocus()
+        } else if (entry.key === "settings" && settingsApart) {
+            sessions = sessions.map(found => found.group === "settings"
+                                    ? Object.assign({}, found, { used: Date.now() }) : found)
+            showSettingsApart()
         } else if (entry.current && from === 0) {
             // Already there.
             if (switcherFocus)
@@ -1120,8 +1153,60 @@ Window {
     // panels with it.
     readonly property bool screensApart: OtherWindows.canCover && Screens.extended
 
+    // Settings in a window of its own, to try it (docs/later.md, 38).
+    readonly property bool settingsApart: OtherWindows.settingsApart
+
+    function settingsApartWindow() {
+        return settingsApart ? settingsApartMaker.objectAt(0) : null
+    }
+
+    // Settings, wherever it is drawn; null when it is not open.
+    function settingsView() {
+        const apartWindow = settingsApartWindow()
+        return settingsApart ? (apartWindow ? apartWindow.view : null) : settingsLoader.item
+    }
+
+    function closeSettingsApart() {
+        leave("settings")
+        OtherWindows.showAlbatross()
+        window.requestActivate()
+    }
+
+    function showSettingsApart() {
+        const apartWindow = settingsApartWindow()
+        if (!apartWindow)
+            return
+        apartWindow.raise()
+        apartWindow.requestActivate()
+        OtherWindows.showAlbatross("Settings")
+    }
+
+    // Where each screen lies. When it changes, the strips and backgrounds are made
+    // anew: one that is made lies on its screen, but when the screens move, Qt can
+    // give it to another, and it does not come back by itself.
+    readonly property string screenPlaces: Qt.application.screens
+        .map(one => one.name + " " + one.virtualX + "," + one.virtualY + " " + one.width + "×" + one.height)
+        .join("; ")
+    property int screenWindowsMade: 0
+    property int screenWindowsMended: 0
+    onScreenPlacesChanged: {
+        screenWindowsMended = 0
+        screenWindowsMade++
+    }
+
+    // A strip or a background that ends on another screen than its own anyway is
+    // made anew, a few times at most, so that it can never go on and on.
+    function mendScreenWindow(what, made, on) {
+        if (screenWindowsMended >= 3)
+            return
+        screenWindowsMended++
+        console.info("Screens:", what, "for", made, "ended on", on + "; made anew")
+        Qt.callLater(() => screenWindowsMade++)
+    }
+
     Instantiator {
-        model: window.screensApart ? Qt.application.screens : window.screen ? [window.screen] : []
+        model: window.screenWindowsMade >= 0 && window.screensApart ? Qt.application.screens.slice()
+               : window.screen ? [window.screen] : []
 
         delegate: WindowStrip {
             required property var modelData
@@ -1136,12 +1221,16 @@ Window {
             output: window.screensApart ? modelData.name : ""
             playing: window.frontPlays
             onSwitchAsked: window.showSwitcher()
+            onScreenChanged: {
+                if (window.screensApart && screen && screen.name !== modelData.name)
+                    window.mendScreenWindow("strip", modelData.name, screen.name)
+            }
         }
     }
 
     // The background on the screens that Albatross is not on, with them extended.
     Instantiator {
-        model: window.screensApart
+        model: window.screenWindowsMade >= 0 && window.screensApart
                ? Qt.application.screens.filter(screen => !window.screen || screen.name !== window.screen.name)
                : []
 
@@ -1155,6 +1244,10 @@ Window {
             width: modelData.width
             height: modelData.height
             source: wallpaper.source
+            onScreenChanged: {
+                if (screen && screen.name !== modelData.name)
+                    window.mendScreenWindow("background", modelData.name, screen.name)
+            }
         }
     }
 
@@ -1184,12 +1277,20 @@ Window {
 
     // Alt+Tab, also over another program (SwitchKey): the list of open apps, and
     // pressed again, the next app in it. Letting go of Alt goes there (Switcher).
+    property double lastSwitchKey: 0
+
     Connections {
         target: SwitchKey
 
         function onPressed() {
             if (OtherWindows.locked || powerMenu.visible)
                 return
+            // Held down, the keys come again many times a second: one step at a
+            // time, so that what is passed can be seen.
+            const now = Date.now()
+            if (now - window.lastSwitchKey < 250)
+                return
+            window.lastSwitchKey = now
             if (switcher.visible) {
                 switcher.next()
                 return
@@ -1215,7 +1316,9 @@ Window {
         target: Gamepad
 
         function onHomePressed() {
-            if (OtherWindows.locked || OtherWindows.inFront || powerMenu.visible || !window.active)
+            const apartWindow = window.settingsApartWindow()
+            if (OtherWindows.locked || OtherWindows.inFront || powerMenu.visible
+                    || !(window.active || (apartWindow && apartWindow.active)))
                 return
             if (switcher.visible)
                 window.closeSwitcher()
@@ -2215,7 +2318,7 @@ Window {
         id: settingsLoader
 
         anchors.fill: parent
-        active: window.hasView("settings")
+        active: window.hasView("settings") && !window.settingsApart
         visible: window.shownKey === "settings"
         Appearing {}
         source: "SettingsView.qml"
@@ -2229,6 +2332,26 @@ Window {
                 item.forceActiveFocus()
         }
         // qmllint enable missing-property
+    }
+
+    // Settings in a window of its own, when that is tried (OtherWindows.settingsApart).
+    Instantiator {
+        id: settingsApartMaker
+
+        model: window.settingsApart && window.hasView("settings") ? 1 : 0
+
+        delegate: SettingsWindow {
+            fills: account.system
+            width: window.width
+            height: window.height
+            // qmllint disable missing-property
+            onLoaded: {
+                // Later: the window is taken away, and the press is still in it.
+                view.homeClicked.connect(() => Qt.callLater(window.closeSettingsApart))
+                window.arrive("settings")
+            }
+            // qmllint enable missing-property
+        }
     }
 
     Loader {

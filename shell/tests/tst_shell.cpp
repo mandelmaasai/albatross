@@ -7629,9 +7629,15 @@ private slots:
             file.write(QByteArray::number(QDateTime::currentMSecsSinceEpoch()));
         };
 
+        // Held down, the keys come many times a second, but it goes one step at a time.
+        altTab();
+        QTest::qWait(60);
         altTab();
         QTRY_VERIFY(visible("switcher"));
         QTRY_COMPARE(focused(), "switch-Home");
+        QTest::qWait(100);
+        QCOMPARE(focused(), "switch-Home");
+        QTest::qWait(300);
         altTab();
         QTRY_COMPARE(focused(), "switch-Files and folders");
         QTest::keyRelease(m_window, Qt::Key_Alt);
@@ -7639,6 +7645,65 @@ private slots:
         QCOMPARE(opened(), "Files and folders");
         closeWithEscape();
         QCOMPARE(opened(), "");
+    }
+
+    // To try every app in a window of its own (docs/later.md, 38): with the switch
+    // on, Settings opens in a window of its own, the home screen stays in the main
+    // window, Settings opened again is the same window, and Esc held there closes it.
+    void settingsCanOpenInAWindowOfItsOwn()
+    {
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        QVERIFY(others);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        dismissNotices();
+        others->setSettingsApart(true);
+        const auto apartWindow = []() -> QQuickWindow * {
+            const auto windows = QGuiApplication::topLevelWindows();
+            for (QWindow *one : windows) {
+                if (one->objectName() == QLatin1String("settingsWindow") && one->isVisible())
+                    return qobject_cast<QQuickWindow *>(one);
+            }
+            return nullptr;
+        };
+        const auto hasSettings = [this] {
+            QVariant answer;
+            QMetaObject::invokeMethod(m_window, "hasView", Q_RETURN_ARG(QVariant, answer),
+                                      Q_ARG(QVariant, QStringLiteral("settings")));
+            return answer.toBool();
+        };
+
+        clickApp("app-Settings");
+        QTRY_VERIFY(apartWindow());
+        QQuickWindow *apart = apartWindow();
+        QCOMPARE(m_window->property("shownKey").toString(), QString());
+        QVERIFY(hasSettings());
+        QQuickItem *view = nullptr;
+        QTRY_VERIFY((view = apart->property("view").value<QQuickItem *>()));
+        QCOMPARE(view->objectName(), "settings");
+        QCOMPARE(view->window(), apart);
+
+        // Opened again, with a topic: the same window, at that topic.
+        const QVariantMap about{{"name", "Settings"}, {"view", "settings"}, {"topic", "About"}};
+        QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, about)));
+        QTRY_COMPARE(view->property("topic").toString(), "About");
+        QCOMPARE(apartWindow(), apart);
+
+        // Esc held in it closes it, and the home screen is still there.
+        apart->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(apart));
+        // It closes while the key is still down, so the key is let go only if it is there.
+        QPointer<QQuickWindow> held(apart);
+        QTest::keyPress(apart, Qt::Key_Escape);
+        QTest::qWait(1200);
+        if (held)
+            QTest::keyRelease(held, Qt::Key_Escape);
+        QTRY_VERIFY(!apartWindow());
+        QVERIFY(!hasSettings());
+        QCOMPARE(m_window->property("shownKey").toString(), QString());
+
+        others->setSettingsApart(false);
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
     }
 
     // Larger buttons in Firefox: the style goes into each Firefox profile, and

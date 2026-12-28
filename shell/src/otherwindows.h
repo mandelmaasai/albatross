@@ -35,6 +35,11 @@ class OtherWindows : public QObject
     // Whether a window can be put over every other window with placeCover(), as
     // installed on Linux. Elsewhere the lock is drawn in Albatross's own window.
     Q_PROPERTY(bool canCover READ canCover CONSTANT)
+    // To try what every app in a window of its own would be like (docs/later.md,
+    // 38): Settings opens in a window of its own (SettingsWindow.qml). Turned on by
+    // the file ~/.config/albatross/settings-window, or ALBATROSS_SETTINGS_WINDOW=1,
+    // when Albatross starts.
+    Q_PROPERTY(bool settingsApart READ settingsApart WRITE setSettingsApart NOTIFY settingsApartChanged)
 
 public:
     // The name Albatross's own window goes by, which main() gives it.
@@ -48,6 +53,8 @@ public:
     bool locked() const { return m_locked; }
     void setLocked(bool locked);
     static bool canCover();
+    bool settingsApart() const { return m_settingsApart; }
+    void setSettingsApart(bool apart);
 
     // Closes the window in front, if it is another program's.
     Q_INVOKABLE void close();
@@ -56,7 +63,8 @@ public:
     // Brings a window in the list to the front.
     Q_INVOKABLE void activate(quint64 id);
     // Brings Albatross's own window to the front, above the other programs'.
-    Q_INVOKABLE void showAlbatross();
+    // With a title, the window of Albatross's own that has it, such as "Settings".
+    Q_INVOKABLE void showAlbatross(const QString &title = QString());
     // Brings the browser's window to the front, if it has one. False if not.
     Q_INVOKABLE bool activateBrowser();
     // Brings the window of the program that calls itself appId to the front, if
@@ -68,6 +76,8 @@ public:
     // Moves a window to the next screen, the way given ("left", "right", "up" or
     // "down"), and brings it to the front there. The id 0 is Albatross's own window.
     Q_INVOKABLE void moveToScreen(quint64 id, const QString &direction);
+    // The same for a window of Albatross's own other than the main one, by its title.
+    Q_INVOKABLE void moveOwnToScreen(const QString &title, const QString &direction);
     // Puts a window along the top of the screen, above other programs' windows,
     // which get the room below it. To be called before it is first shown, and
     // again if its height changes.
@@ -106,7 +116,8 @@ signals:
     void lockedChanged();
     void closeAsked(quint64 id);
     void activateAsked(quint64 id);
-    void albatrossAsked();
+    void albatrossAsked(const QString &title);
+    void settingsApartChanged();
     void moveAsked(quint64 id, const QString &direction);
 
 private:
@@ -128,6 +139,7 @@ private:
     quint64 m_front = 0;
     bool m_inFront = false;
     bool m_locked = false;
+    bool m_settingsApart = false;
     QString m_title;
     // When a window closes, the next one is in front a moment later. Waiting for
     // that keeps the strip from blinking.

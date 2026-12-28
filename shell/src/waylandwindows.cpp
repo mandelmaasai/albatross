@@ -81,7 +81,8 @@ public:
     void closed(Toplevel *toplevel);
     void close(quint64 id);
     void activate(quint64 id);
-    void activateOwn();
+    void activateOwn(const QString &title);
+    const Toplevel *own(const QString &title) const;
     void bind(wl_registry *registry, uint32_t name, uint32_t version);
     void bindSeat(wl_registry *registry, uint32_t name);
     void bindOutput(wl_registry *registry, uint32_t name, uint32_t version);
@@ -295,13 +296,7 @@ QString Watcher::screenOf(const Toplevel *toplevel) const
 // key for the way is pressed.
 void Watcher::move(quint64 id, const QString &direction)
 {
-    const Toplevel *toplevel = m_toplevels.value(id);
-    if (id == 0) {
-        for (const Toplevel *own : std::as_const(m_toplevels)) {
-            if (own->appId == QLatin1String(OtherWindows::own) && !own->child)
-                toplevel = own;
-        }
-    }
+    const Toplevel *toplevel = id == 0 ? own(QString()) : m_toplevels.value(id);
     if (!toplevel || !m_seat || !m_keyboards)
         return;
     if (!m_keyboard) {
@@ -425,15 +420,28 @@ void Watcher::activate(quint64 id)
     wl_display_flush(m_display);
 }
 
-// Albatross's own window is among the windows too, under its own name.
-void Watcher::activateOwn()
+// Albatross's own windows are among the windows too, under its own name: the
+// main one, titled "Albatross", and one for Settings when it is tried apart.
+const Toplevel *Watcher::own(const QString &title) const
 {
+    const QString wanted = title.isEmpty() ? QStringLiteral("Albatross") : title;
+    const Toplevel *any = nullptr;
     for (const Toplevel *toplevel : std::as_const(m_toplevels)) {
-        if (toplevel->appId == QLatin1String(OtherWindows::own) && !toplevel->child) {
-            activate(toplevel->id);
-            return;
-        }
+        if (toplevel->appId != QLatin1String(OtherWindows::own) || toplevel->child)
+            continue;
+        if (toplevel->title == wanted)
+            return toplevel;
+        // Should the main one be titled otherwise, never Settings in its place.
+        if (!any && title.isEmpty() && toplevel->title != QLatin1String("Settings"))
+            any = toplevel;
     }
+    return any;
+}
+
+void Watcher::activateOwn(const QString &title)
+{
+    if (const Toplevel *toplevel = own(title))
+        activate(toplevel->id);
 }
 
 } // namespace
