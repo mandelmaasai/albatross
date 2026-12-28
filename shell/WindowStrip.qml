@@ -46,14 +46,16 @@ Window {
     visible: false
 
     // In the journal, to see how windows go between screens.
-    onVisibleChanged: console.info("Screens: strip on", output || screen.name, visible ? "shown" : "hidden")
+    onVisibleChanged: console.info("Screens: strip on", output || (screen ? screen.name : "no screen"),
+                                   visible ? "shown" : "hidden")
 
     // It has to be put in its place before it is first shown.
     Component.onCompleted: {
-        console.info("Screens: strip made for", output || "the screen in use", "on", screen.name)
         OtherWindows.placeStrip(strip)
         placed = true
         visible = Qt.binding(() => strip.wanted)
+        console.info("Screens: strip made for", output || "the screen in use", "on",
+                     screen ? screen.name : "no screen")
     }
     onHeightChanged: {
         if (placed)

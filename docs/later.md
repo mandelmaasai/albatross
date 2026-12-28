@@ -43,7 +43,52 @@ Done on 2026-12-26 (decisions.md): Enter, Copy and Paste on the keyboard over ot
 36. **The list of open apps comes on the screen Albatross is on**, also when it is asked for from the strip on the other. Suggestion: move Albatross there first, or show the list in a window of its own on that screen.
 37. **What was chosen in Display is not kept**: a screen connected again is mirrored, as the developer wished. If the family uses the same screen every day, Extend could be remembered for that screen (by its make, model and serial number).
 
+## 2026-12-28: Every app in a window of its own
+
+38. **Every app of Albatross's own can be moved to any screen, as on a Mac or a PC**: Inks, Cells, Diggy, On Deck, Settings, Emails, Squid, Apps, the terminal, everything that opens. The home screen stays on the built-in screen; another screen shows the background, without icons or the half circle, until an app is moved there. The developer's wish (2026-12-28), to be done **after** the faults found with the external screen in 0.8.3.3 and 0.8.3.4 have been tried out. It goes against an earlier decision (decisions.md, "Switch screen": "a window per app would cost memory and much rebuilding"), which is to be replaced when this is done.
+
+### How it is today
+
+- **One window.** `Main.qml` (about 2,800 lines) is a single `Window`: the home screen, and over it each app as a `Loader` (`browserLoader`, `filesLoader`, `settingsLoader`, `appsLoader`, the Wi-Fi, On Deck, the terminal, `mailLoader`, `squidLoader`, `portalLoader`). The one shown is `shownKey`; the others stay loaded but hidden. Moving an app moves the whole window, home screen and all.
+- **The apps are loosely tied to it, which is what makes this possible.** Each app is a file of its own that speaks through signals (`homeClicked`, `leave`, `arrive`); only `FileManager.qml` and `SettingsView.qml` look at their window, in a few places (`Window.activeFocusItem`). No app reaches into `Main` by its id.
+- **Diggy, Inks and Cells are one view** (`FileManager.qml`, `filesLoader`): a document of Inks or Cells counts as its app (`isDocument`, `documentPathOf`), but they share one item.
+- **What is shared lives in `Main`:** the list of open apps and the apps asleep (`sessions`, `trim`, `wake`, at most a few open), their pictures (`thumbs`, `grabToImage`), the keyboard on the screen (`autoTyping` inside the window, `KeyboardWindow` over other programs), notices (`NoticeWindow`), the power menu, the lock (`LockWindow`), the game controller (`Gamepad`) and Esc held (`EscapeKey`), the strip over other programs (`WindowStrip`) and the background on other screens (`BackdropWindow`).
+- **Albatross tells its own window from other programs by its app id**, `albatross` (`OtherWindows::own`, `QGuiApplication::setDesktopFileName` in `main.cpp`). On Wayland Qt gives every window of a program the same app id.
+- **Moving between screens** already works for any window: Switch screen brings it to the front and presses F21–F24 on Albatross's own small keyboard, and labwc's `MoveToOutput` does the rest (`waylandwindows.cpp`, `rc.xml`). That does not need to change.
+
+### What it would become
+
+- **The home screen is a window of its own, on the built-in screen** (else the lowest, or the one furthest to the left), and never moves. Worth trying: as a layer-shell surface on the bottom layer, like `BackdropWindow`, so that every window lies over it and labwc never moves it; it then needs `KeyboardInteractivityOnDemand` for the keys. Else an ordinary window that Albatross puts back when it is moved.
+- **Each open app is a window of its own** (`AppWindow.qml`: a `Window` with the app's `Loader` in it), made when the app is opened and removed when it is closed or falls asleep. Apps asleep keep only their picture, as now, so the most windows at a time is the most open apps.
+- **Each window names its app**, so that `OtherWindows` can tell Albatross's apps from other programs, and the list of open apps and Switch screen can find them: by app id if Qt can give one window its own (find out: Qt 6.8 on Debian 13), else by a title of a fixed form (such as "Albatross · Settings").
+- **The strip is only over other programs**, as now: Albatross's apps have their own bar with the albatross.
+- **The list of open apps, the keyboard on the screen and the notices come on the screen they are wanted on**: the list where it was asked for (was 36), the keyboard where one writes (was 35). Each becomes a window on that screen, or moves there.
+- **The game controller and the keys go to the Albatross window in front**, and there is still only one thing highlighted at a time: the window that has the keys has the ring.
+
+### What the developer decided (2026-12-28)
+
+- **Inks and Cells: one window each, with the documents as tabs in it**, not a window per document. Their bar at the top becomes **two rows**: the first has the albatross, the button for the open apps and the app's name (Inks or Cells); the second has the breadcrumb and the document's name, and the tabs when there are several. With tabs, the breadcrumb is not shown.
+- **A screen pulled out**: everything on it goes to the built-in screen. **Connected again**, everything stays on the built-in screen; nothing moves back by itself.
+- **A computer without a built-in screen**: the home screen is on the lowest screen, or, if they are side by side, the one furthest to the left.
+
+### Suggested steps
+
+1. **Try and measure first** (a day): Settings alone in a window of its own, in a branch only if the developer asks for one. Measure the memory with one, three and five apps open, in the virtual machine and on the test computer, also without a graphics card (`QT_QUICK_BACKEND=software`). Each window has its own surface to draw on, about 8 MB for each picture of a 1920 × 1080 screen, two or three of them, and with a graphics card a context of its own. If it does not fit the budget in goals.md, stop and think again: perhaps windows only while the screens are extended.
+2. **The frame:** `AppWindow.qml`, a list of the windows by app (key → window), bringing one to the front, naming them (the app id or title above), and `OtherWindows` knowing them. The tests' `find()` looks in every window of the engine, not only `m_window`.
+3. **Move the apps one at a time**, each in a version of its own and tried: Settings, On Deck, Apps, Wi-Fi, the terminal, Emails, Squid, then Diggy, Inks and Cells (the largest: one view today, which becomes three windows, with tabs and the bar of two rows in Inks and Cells), the portal's Open and Save last (it belongs over the program that asked).
+4. **The home screen in its own window**, on the built-in screen; the background on the others as now.
+5. **The list of open apps, the keyboard and the notices on the right screen** (35 and 36).
+6. **Clean up:** "An app of Albatross's own takes Albatross with it" goes from the code, decisions.md and the help text in Display.
+
+### What to watch
+
+- **Memory** (principle 1): measured in step 1 and again at the end, with the most apps open.
+- **Only one thing highlighted** (principle 2) across several windows, with the keyboard, a finger and a controller.
+- **Esc held and the albatross button** close the app in its window, not Albatross; Albatross itself never closes (`A-F4` in `rc.xml` already spares it).
+- **The tests**: much of `tst_shell.cpp` takes `m_window` for granted, and needs a helper for the window in front.
+
 ### Suggested order
 
 - Security: try the Bluetooth codes and Trust this network on the test computer (decisions.md, "Not tried on Linux").
 - Measure in the virtual machine and on the test computer before anything is claimed in goals.md.
+- Two screens: first the faults found with 0.8.3.3 and 0.8.3.4 (the strip, the black built-in screen), then 38, which takes 35 and 36 with it.

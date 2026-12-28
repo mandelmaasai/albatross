@@ -7634,10 +7634,10 @@ private slots:
         QTRY_COMPARE(focused(), "switch-Home");
         altTab();
         QTRY_COMPARE(focused(), "switch-Files and folders");
-        altTab();
-        QTRY_COMPARE(focused(), "switch-Home");
         QTest::keyRelease(m_window, Qt::Key_Alt);
         QTRY_VERIFY(!visible("switcher"));
+        QCOMPARE(opened(), "Files and folders");
+        closeWithEscape();
         QCOMPARE(opened(), "");
     }
 

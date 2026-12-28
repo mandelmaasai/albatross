@@ -16,14 +16,15 @@ Window {
     visible: false
 
     // In the journal: whether it is shown, and where.
-    onVisibleChanged: console.info("Screens: background on", screen.name, visible ? "shown" : "hidden")
+    onVisibleChanged: console.info("Screens: background on", screen ? screen.name : "no screen",
+                                   visible ? "shown" : "hidden")
 
     // It has to be put in its place before it is first shown.
     Component.onCompleted: {
-        // In the journal, to see how windows go between screens.
-        console.info("Screens: background on", screen.name, width + "×" + height)
         OtherWindows.placeBackdrop(backdrop)
         visible = true
+        // In the journal, to see how windows go between screens.
+        console.info("Screens: background on", screen ? screen.name : "no screen", width + "×" + height)
     }
 
     Image {
