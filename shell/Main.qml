@@ -1129,6 +1129,10 @@ Window {
 
             objectName: index === 0 ? "strip" : "strip" + index
             screen: modelData
+            // Where its screen lies, or Qt gives it to the screen in the top left
+            // corner, which takes it from the screen it is for.
+            x: modelData.virtualX
+            y: modelData.virtualY
             output: window.screensApart ? modelData.name : ""
             playing: window.frontPlays
             onSwitchAsked: window.showSwitcher()
@@ -1145,6 +1149,9 @@ Window {
             required property var modelData
 
             screen: modelData
+            // As the strip: where its screen lies, so that it stays there.
+            x: modelData.virtualX
+            y: modelData.virtualY
             width: modelData.width
             height: modelData.height
             source: wallpaper.source

@@ -73,7 +73,7 @@ Done on 2026-12-26 (decisions.md): Enter, Copy and Paste on the keyboard over ot
 
 ### Suggested steps
 
-1. **Try and measure first** (a day): Settings alone in a window of its own, in a branch only if the developer asks for one. Measure the memory with one, three and five apps open, in the virtual machine and on the test computer, also without a graphics card (`QT_QUICK_BACKEND=software`). Each window has its own surface to draw on, about 8 MB for each picture of a 1920 × 1080 screen, two or three of them, and with a graphics card a context of its own. If it does not fit the budget in goals.md, stop and think again: perhaps windows only while the screens are extended.
+1. **Try and measure first** (a day): Settings alone in a window of its own, in a branch only if the developer asks for one. Measure the memory with one, three and five apps open, in the virtual machine and on the test computer, also without a graphics card (`QT_QUICK_BACKEND=software`). The measuring tool is ready: `/usr/libexec/albatross/memory "what is open"` prints the memory in use on the computer and each of your programs' share (PSS) in MB. Today's single window, measured in the ARM virtual machine (2 GB) on 2026-12-28: Albatross 195 MB with only the home screen, 202 MB with Settings and Files open as well, so the two apps cost 7 MB together; Firefox beside them 626 MB; the whole computer 606 and 1013 MB. Each window has its own surface to draw on, about 8 MB for each picture of a 1920 × 1080 screen, two or three of them, and with a graphics card a context of its own. If it does not fit the budget in goals.md, stop and think again: perhaps windows only while the screens are extended.
 2. **The frame:** `AppWindow.qml`, a list of the windows by app (key → window), bringing one to the front, naming them (the app id or title above), and `OtherWindows` knowing them. The tests' `find()` looks in every window of the engine, not only `m_window`.
 3. **Move the apps one at a time**, each in a version of its own and tried: Settings, On Deck, Apps, Wi-Fi, the terminal, Emails, Squid, then Diggy, Inks and Cells (the largest: one view today, which becomes three windows, with tabs and the bar of two rows in Inks and Cells), the portal's Open and Save last (it belongs over the program that asked).
 4. **The home screen in its own window**, on the built-in screen; the background on the others as now.
@@ -87,8 +87,13 @@ Done on 2026-12-26 (decisions.md): Enter, Copy and Paste on the keyboard over ot
 - **Esc held and the albatross button** close the app in its window, not Albatross; Albatross itself never closes (`A-F4` in `rc.xml` already spares it).
 - **The tests**: much of `tst_shell.cpp` takes `m_window` for granted, and needs a helper for the window in front.
 
+## 2026-12-28: Firefox's crash reports
+
+39. **Firefox may offer to send crash reports to Mozilla**, and that is not in privacy.md. Measured in the virtual machine on 2026-12-28 with `/usr/libexec/albatross/memory`: Firefox runs a `crashhelper` beside itself. `DisableTelemetry` in `policies.json` does not cover crash reports. Whether Debian's Firefox ESR can send them at all is not known: look in `about:crashes` and under Crash reports in `about:support`. Suggestion: if it can, turn them off where Albatross starts Firefox (`MOZ_CRASHREPORTER_DISABLE=1`, and `browser.crashReports.unsubmittedCheck.autoSubmit2` false) and say in privacy.md that they are off; if it cannot, say that in privacy.md instead.
+
 ### Suggested order
 
 - Security: try the Bluetooth codes and Trust this network on the test computer (decisions.md, "Not tried on Linux").
 - Measure in the virtual machine and on the test computer before anything is claimed in goals.md.
 - Two screens: first the faults found with 0.8.3.3 and 0.8.3.4 (the strip, the black built-in screen), then 38, which takes 35 and 36 with it.
+- Privacy: Firefox's crash reports (39), after the screen faults.

@@ -1,0 +1,47 @@
+#!/bin/sh
+# How much memory the computer, and each of your programs, takes right now, in MB:
+# to measure the goals (docs/goals.md), and a change before and after it, such as
+# an app in a window of its own (docs/later.md, 38). It only reads, and writes
+# nothing. Run it as the one who is logged in, with a few words on what is open:
+#   /usr/libexec/albatross/memory "Settings open"
+#
+# A program's memory is its PSS: what it has to itself, and its share of what it
+# shares with others, so that the numbers can be added up. Firefox is many
+# programs; they are added up as "firefox".
+set -eu
+
+label=${1:-}
+echo "== ${label:+$label, }$(date '+%Y-%m-%d %H:%M')"
+
+awk '/^MemTotal:/ { total = $2 } /^MemAvailable:/ { free = $2 }
+     /^SwapTotal:/ { swap = $2 } /^SwapFree:/ { swapfree = $2 }
+     END { printf "In use on the computer: %d of %d MB", (total - free) / 1024, total / 1024
+           if (swap > 0) printf ", and %d MB put away in swap", (swap - swapfree) / 1024
+           print "" }' /proc/meminfo
+
+me=$(id -u)
+echo "Yours, by program:"
+for status in /proc/[0-9]*/status; do
+    folder=${status%/status}
+    # Only your own; what has ended on the way is left out.
+    owner=$(awk '/^Uid:/ { print $2 }' "$status" 2> /dev/null) || continue
+    [ "$owner" = "$me" ] || continue
+    name=$(cat "$folder/comm" 2> /dev/null) || continue
+    pss=$(awk '/^Pss:/ { print $2; exit }' "$folder/smaps_rollup" 2> /dev/null) || continue
+    [ -n "$pss" ] || continue
+    printf '%s\t%s\n' "$pss" "$name"
+done | awk -F '\t' '
+    {
+        name = $2
+        # The parts of Firefox are named after what they do.
+        if (name ~ /^(firefox|Web Content|Isolated Web Co|WebExtensions|Privileged Cont|RDD Process|Socket Process|Utility Process|GeckoMain|forkserver|crashhelper)/)
+            name = "firefox"
+        kb[name] += $1
+        all += $1
+    }
+    END {
+        for (name in kb)
+            printf "%8d  %s\n", kb[name] / 1024, name | "sort -rn | head -12"
+        close("sort -rn | head -12")
+        printf "%8d  all yours\n", all / 1024
+    }'

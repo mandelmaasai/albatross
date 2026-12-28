@@ -18,6 +18,8 @@ Window {
     // In the journal: whether it is shown, and where.
     onVisibleChanged: console.info("Screens: background on", screen ? screen.name : "no screen",
                                    visible ? "shown" : "hidden")
+    onScreenChanged: console.info("Screens: background moved to", screen ? screen.name : "no screen",
+                                  "at", x + "," + y)
 
     // It has to be put in its place before it is first shown.
     Component.onCompleted: {

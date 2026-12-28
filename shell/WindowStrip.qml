@@ -46,8 +46,10 @@ Window {
     visible: false
 
     // In the journal, to see how windows go between screens.
-    onVisibleChanged: console.info("Screens: strip on", output || (screen ? screen.name : "no screen"),
-                                   visible ? "shown" : "hidden")
+    onVisibleChanged: console.info("Screens: strip for", output || "the screen in use", "on",
+                                   screen ? screen.name : "no screen", visible ? "shown" : "hidden")
+    onScreenChanged: console.info("Screens: strip for", output || "the screen in use", "moved to",
+                                  screen ? screen.name : "no screen", "at", x + "," + y)
 
     // It has to be put in its place before it is first shown.
     Component.onCompleted: {
