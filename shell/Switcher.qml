@@ -28,6 +28,9 @@ FocusScope {
     property bool canMove: false
     // The Close under a card, and Switch screen.
     readonly property real closeHeight: canMove ? 112 : 56
+    // Opened by Alt+Tab, with Alt still held: letting go of it takes the card
+    // that has the keyboard, as on other computers.
+    property bool byAltTab: false
 
     signal picked(var entry)
     signal dismissed()
@@ -44,6 +47,18 @@ FocusScope {
         if (index < 0)
             index = 0
         cards.itemAt(index).card.forceActiveFocus()
+    }
+
+    // Alt+Tab again: the next card, and after the last the first.
+    function next() {
+        if (count === 0)
+            return
+        let at = -1
+        for (let i = 0; i < count; ++i) {
+            if (cards.itemAt(i)?.card.activeFocus)
+                at = i
+        }
+        cards.itemAt((at + 1) % count).card.forceActiveFocus()
     }
 
     // After an app was closed: the cards that are left, with the keyboard on the
@@ -71,6 +86,21 @@ FocusScope {
     onVisibleChanged: {
         if (visible)
             opening.restart()
+        else
+            byAltTab = false
+    }
+
+    Keys.onReleased: event => {
+        if (event.key !== Qt.Key_Alt || !byAltTab)
+            return
+        byAltTab = false
+        for (let i = 0; i < count; ++i) {
+            if (cards.itemAt(i)?.card.activeFocus) {
+                switcher.picked(entries[i])
+                break
+            }
+        }
+        event.accepted = true
     }
 
     ParallelAnimation {

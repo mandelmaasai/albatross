@@ -1175,6 +1175,23 @@ Window {
         }
     }
 
+    // Alt+Tab, also over another program (SwitchKey): the list of open apps, and
+    // pressed again, the next app in it. Letting go of Alt goes there (Switcher).
+    Connections {
+        target: SwitchKey
+
+        function onPressed() {
+            if (OtherWindows.locked || powerMenu.visible)
+                return
+            if (switcher.visible) {
+                switcher.next()
+                return
+            }
+            switcher.byAltTab = true
+            window.showSwitcher()
+        }
+    }
+
     // The button beside the albatross in an app.
     Connections {
         target: Switching

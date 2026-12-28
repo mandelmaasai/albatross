@@ -15,11 +15,14 @@ Window {
     property bool placed: false
     // The screen it is for, by name, when each screen has one; else empty.
     property string output: ""
-    // The window under it, on that screen: as in OtherWindows.list, or empty.
+    // The window under it, on that screen: as in OtherWindows.list, or empty. Worked out
+    // again when the windows change: the list and the one in front are used in the answer,
+    // since a property only read and not used may be left out when the QML is compiled.
     readonly property var below: {
-        OtherWindows.list
-        OtherWindows.inFront
-        return output === "" ? ({}) : OtherWindows.frontOn(output)
+        const windows = OtherWindows.list
+        const inFront = OtherWindows.inFront
+        return output === "" || !windows || inFront === undefined ? ({})
+               : OtherWindows.frontOn(output)
     }
     // There is a window of another program under it.
     readonly property bool wanted: output === "" ? OtherWindows.inFront : below.id !== undefined
@@ -47,6 +50,7 @@ Window {
 
     // It has to be put in its place before it is first shown.
     Component.onCompleted: {
+        console.info("Screens: strip made for", output || "the screen in use", "on", screen.name)
         OtherWindows.placeStrip(strip)
         placed = true
         visible = Qt.binding(() => strip.wanted)

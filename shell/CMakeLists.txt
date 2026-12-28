@@ -271,6 +271,8 @@ qt_add_qml_module(albatross_ui
         src/gamepad.cpp
         src/sound.h
         src/sound.cpp
+        src/switchkey.h
+        src/switchkey.cpp
         src/otherwindows.h
         src/otherwindows.cpp
         src/flathub.h

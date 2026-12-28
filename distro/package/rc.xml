@@ -3,8 +3,10 @@
      its own replaces labwc's, so its menus and shortcuts are not there. -->
 <labwc_config>
   <keyboard>
+    <!-- Albatross's list of open apps, not labwc's own: the window manager has
+         the keys also over other programs (distro/package/switch). -->
     <keybind key="A-Tab">
-      <action name="NextWindow" />
+      <action name="Execute" command="/usr/libexec/albatross/switch" />
     </keybind>
     <!-- Closes another program's window from the keyboard, but never Albatross,
          which would log out. -->

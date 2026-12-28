@@ -1,0 +1,5 @@
+#!/bin/sh
+# Alt+Tab: the window manager runs this (rc.xml), also while another program is
+# in front, and Albatross shows its list of open apps, or goes on to the next in
+# it (src/switchkey.cpp). Only the time is written, so that the file changes.
+date +%s%N > "${ALBATROSS_SWITCH_FILE:-${XDG_RUNTIME_DIR:-/tmp}/albatross-switch}"

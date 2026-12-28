@@ -111,6 +111,7 @@ private slots:
         writeSystemFile("sys/class/net/wlan0/wireless/status", "");
         qputenv("ALBATROSS_SYSTEM_ROOT", (m_home.path() + "/system").toLocal8Bit());
         qputenv("ALBATROSS_VOLUME_FILE", (m_home.path() + "/volume").toLocal8Bit());
+        qputenv("ALBATROSS_SWITCH_FILE", (m_home.path() + "/switch").toLocal8Bit());
         // Something on the "disk" that must never be seen, and the empty document
         // area that Albatross makes for itself. The tests then work inside it.
         writeFile("secret.txt", "outside");
@@ -7609,6 +7610,34 @@ private slots:
         press(Qt::Key_Left);
         QCOMPARE(focused(), "topicList");
         closeWithEscape();
+        QCOMPARE(opened(), "");
+    }
+
+    // Alt+Tab, which the window manager hands on through a file (distro/package/switch):
+    // the list of open apps on the one used before, the next with each press, and
+    // letting go of Alt goes there.
+    void altTabGoesThroughTheOpenApps()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        dismissNotices();
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(opened(), "Files and folders");
+        const auto altTab = [this] {
+            QFile file(m_home.path() + "/switch");
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            file.write(QByteArray::number(QDateTime::currentMSecsSinceEpoch()));
+        };
+
+        altTab();
+        QTRY_VERIFY(visible("switcher"));
+        QTRY_COMPARE(focused(), "switch-Home");
+        altTab();
+        QTRY_COMPARE(focused(), "switch-Files and folders");
+        altTab();
+        QTRY_COMPARE(focused(), "switch-Home");
+        QTest::keyRelease(m_window, Qt::Key_Alt);
+        QTRY_VERIFY(!visible("switcher"));
         QCOMPARE(opened(), "");
     }
 

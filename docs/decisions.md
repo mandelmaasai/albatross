@@ -1343,3 +1343,11 @@ Step 2, the same day:
 | **The volume button on the home screen is Spruce Forest with a white loudspeaker while plus, minus and the line are out**; the circle on the line is Winter Night. The strip over other programs has the loudspeaker between minus and the line | The developer's design. It shows what the plus and minus belong to |
 | **The buttons in the arc over the half circle (the volume, Settings, the network, the battery, power) and plus, minus and Off are of dark glass**: Winter Night at 40 % over the frosted picture, a white rim and white signs (`images/light/`). This replaces "the glass on the home screen stays as it is" above for these buttons; the icons of the ring are as before | The developer's wish (2026-12-27), after seeing the light grey glass in the virtual machine: "as in the pictures". The glass darkens what is behind it, so white can be read on every picture, also on snow |
 | **Settings has no search field yet**, though the design has one | It is a function of its own, not a look; it is decided separately |
+
+## 2026-12-28: Alt+Tab shows the list of open apps
+
+| Decision | Reason |
+|---|---|
+| **Alt+Tab shows Albatross's list of open apps**, also over another program, on the app used before; each further Alt+Tab goes to the next card, and letting go of Alt goes there. labwc takes the keys and runs `/usr/libexec/albatross/switch` (`rc.xml`), which writes the time in a small file that Albatross watches (`src/switchkey.cpp`). labwc's own switcher is no longer used | The developer's wish, from the test computer. As on other computers. Only that these two keys were pressed reaches Albatross; the helper that reads the keyboards (`system/keys.c`) still says nothing but Esc |
+
+**The strip on each extended screen** was worked out once, when it was made, and never again: the window list was only read in its binding, not used, and may be left out when the QML is compiled. Now it is used in the answer (`WindowStrip.qml`). Found from the "Screens:" lines in the journal on the test computer (2026-12-28): Firefox was on HDMI-A-1, and no strip was ever shown or hidden.
