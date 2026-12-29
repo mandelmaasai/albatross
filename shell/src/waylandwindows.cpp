@@ -444,7 +444,8 @@ void Watcher::activate(quint64 id)
 }
 
 // Albatross's own windows are among the windows too, under its own name: the
-// main one, titled "Albatross", and one for Settings when it is tried apart.
+// main one, titled "Albatross", and one for each app in a window of its own,
+// titled "Albatross: " and the app (AppWindow.qml).
 const Toplevel *Watcher::own(const QString &title) const
 {
     const QString wanted = title.isEmpty() ? QStringLiteral("Albatross") : title;
@@ -454,8 +455,8 @@ const Toplevel *Watcher::own(const QString &title) const
             continue;
         if (toplevel->title == wanted)
             return toplevel;
-        // Should the main one be titled otherwise, never Settings in its place.
-        if (!any && title.isEmpty() && toplevel->title != QLatin1String("Settings"))
+        // Should the main one be titled otherwise, never an app in its place.
+        if (!any && title.isEmpty() && !toplevel->title.startsWith(QLatin1String("Albatross: ")))
             any = toplevel;
     }
     return any;

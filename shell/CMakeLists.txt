@@ -152,7 +152,7 @@ qt_add_qml_module(albatross_ui
         ImagePicker.qml
         Prefs.qml
         SettingsView.qml
-        SettingsWindow.qml
+        AppWindow.qml
         Toggle.qml
         OnOff.qml
         OnOffSwitch.qml

@@ -8,15 +8,17 @@ import QtQuick
 // the same, and is opened again when it is chosen. At the bottom of each app is a
 // reddish Close, so that any app, the browser and games too, can be closed also
 // with a game controller, which leaves the buttons of another program to it
-// (decisions.md). With the screens extended (Settings, Display), Switch screen
-// beside it moves the app to the other screen: an app of Albatross's own takes
-// Albatross with it, which is one window, and so does Home.
+// (decisions.md). With the screens extended (Settings, Display), each card shows
+// which screen the app is on, by a picture of the home screen or of an empty
+// one, and Switch screen beside Close moves the app to the other screen. The
+// home screen stays where it is.
 FocusScope {
     id: switcher
 
     // Each: kind ("home", "own", "other" or "asleep"), name, picture (the icon),
     // thumb (how it looked, or empty), current, place (the screen it is on, with
-    // the screens extended), and what is needed to go there (key for an app of
+    // the screens extended: "Home screen" or the other one's name), home (it is on
+    // the home screen), and what is needed to go there (key for an app of
     // Albatross's or one asleep, id for a window).
     property var entries: []
     // The background picture, blurred behind the glass when there is no picture
@@ -84,7 +86,7 @@ FocusScope {
             return
         if (item.canClose)
             item.closer.forceActiveFocus()
-        else if (switcher.canMove)
+        else if (item.mover.visible)
             item.mover.forceActiveFocus()
         else
             item.card.forceActiveFocus()
@@ -321,34 +323,40 @@ FocusScope {
                                 sourceSize: Qt.size(22, 22)
                             }
                         }
-                        // Which screen the app is on, with the screens extended.
+                        // Which screen the app is on, with the screens extended: the
+                        // home screen, or the other one by its name.
                         Rectangle {
                             id: screenTag
 
                             readonly property string place: card.modelData.place ?? ""
+                            readonly property bool home: card.modelData.home === true
 
                             objectName: "screenOf-" + card.modelData.name
                             anchors.right: parent.right
                             anchors.rightMargin: 12
                             y: 15
                             visible: switcher.canMove && place !== ""
-                            width: tagText.implicitWidth + 46
+                            width: Math.min(tagText.implicitWidth, card.width * 0.4) + 50
                             height: 30
                             radius: 15
                             color: "#e6e4e1"
 
                             Image {
-                                x: 10
+                                objectName: "screenPicture-" + card.modelData.name
+                                x: 9
                                 anchors.verticalCenter: parent.verticalCenter
-                                source: screenTag.place === "Built-in" ? "images/screen-laptop.svg"
-                                                                       : "images/screen-monitor.svg"
-                                sourceSize: Qt.size(20, 20)
+                                source: screenTag.home ? "images/screen-home.svg" : "images/screen-other.svg"
+                                sourceSize: Qt.size(24, 20)
                             }
                             Text {
                                 id: tagText
 
-                                x: 36
+                                x: 40
+                                width: parent.width - 50
                                 anchors.verticalCenter: parent.verticalCenter
+                                // A screen's name is its maker's.
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
                                 text: screenTag.place
                                 color: Theme.label
                                 font.pixelSize: 14
@@ -409,7 +417,7 @@ FocusScope {
 
                     // At the bottom of the card: Switch screen and Close side by side,
                     // or Close over Switch screen where the card is narrow. Home has
-                    // no Close, so its Switch screen is where the others' are.
+                    // neither: it stays on its screen.
                     Item {
                         x: 12
                         y: 60 + switcher.thumbHeight + 14
@@ -421,13 +429,17 @@ FocusScope {
                             id: mover
 
                             objectName: "moveApp-" + slot.modelData.name
-                            visible: switcher.canMove
+                            visible: switcher.canMove && slot.canClose && slot.modelData.kind !== "asleep"
                             x: 0
                             y: switcher.wide ? 0 : 56
                             width: switcher.wide ? parent.width - closer.width - 10 : parent.width
                             primary: true
-                            // Where the card is narrow, the words alone.
-                            symbol: switcher.cardWidth >= 230 ? "images/screen-monitor-light.svg" : ""
+                            // The two screens, with an arrow to the one it goes to; where
+                            // the card is narrow, the words alone.
+                            symbol: switcher.cardWidth < 250 ? ""
+                                    : slot.modelData.home === false ? "images/screen-to-home-light.svg"
+                                    : "images/screen-to-other-light.svg"
+                            symbolWidth: 44
                             text: "Switch screen"
                             onClicked: switcher.moveAsked(slot.modelData)
                             Keys.onUpPressed: (!switcher.wide && closer.visible ? closer : card).forceActiveFocus()

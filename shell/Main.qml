@@ -384,17 +384,6 @@ Window {
             }
             return
         }
-        // Tried apart, Settings opens in a window of its own, and what the main
-        // window shows stays.
-        if (group === "settings" && settingsApart) {
-            keep(app, view, group)
-            if (again) {
-                arrive(group)
-                showSettingsApart()
-            }
-            trim()
-            return
-        }
         // Set last: this creates the view, which needs all of the above.
         shownKey = group
         const filesBefore = filesJustOpened
@@ -408,6 +397,9 @@ Window {
             arrive(group)
         filesJustOpened = filesBefore
         trim()
+        // In a window of its own: that window comes in front, made just now or there already.
+        if (appsApart)
+            raiseApart(group)
     }
 
     // Cloud games: Microsoft's page in a Firefox of its own (src/cloudgames.h),
@@ -683,9 +675,9 @@ Window {
         if (group === "files" && filesLoader.item) {
             if (openedPath !== "")
                 filesLoader.item.openPath(openedPath)
-        } else if (group === "settings" && settingsView() && openedTopic !== "") {
-            settingsView().topic = openedTopic
-            settingsView().showBlock(openedBlock)
+        } else if (group === "settings" && settingsLoader.item && openedTopic !== "") {
+            settingsLoader.item.topic = openedTopic
+            settingsLoader.item.showBlock(openedBlock)
             openedBlock = ""
         } else if (group === "apps" && appsLoader.item && openedStore !== "") {
             appsLoader.item.tab = openedStore
@@ -811,10 +803,8 @@ Window {
             return
         asleep = asleep.filter(one => one.key !== key)
         open(card.app)
-        if (key.startsWith("own:")) {
-            OtherWindows.showAlbatross()
-            window.requestActivate()
-        }
+        if (key.startsWith("own:"))
+            comeForward()
     }
 
     // Closes an app, which is then not among those that are open. A document is
@@ -857,19 +847,19 @@ Window {
         const nameOf = session => isDocument(session.group) && filesLoader.item
                 ? filesLoader.item.nameOf(session.group) || session.name : session.name
         // qmllint enable missing-property
-        // With the screens extended, each tells which screen it is on.
+        // With the screens extended, each tells which screen it is on: an app in
+        // a window of its own where that window is.
         const own = window.screen ? window.screen.name : ""
-        // Settings tried apart is where its own window is.
-        const apart = session => settingsApart && session.group === "settings"
-        const apartWindow = settingsApartWindow()
-        const apartScreen = apartWindow && apartWindow.screen ? apartWindow.screen.name : own
+        const screenOf = session => {
+            const apart = appWindows[hostOf(session.group)]
+            return apart && apart.screen ? apart.screen.name : own
+        }
         const entries = sessions.map(session => ({
             kind: "own", key: session.group, name: nameOf(session), used: session.used,
-            picture: pictureOf(session),
-            thumb: apart(session) ? "" : thumbOf(session.group),
-            current: apart(session) ? switcherFromApart : !outside && session.group === shownKey,
-            screen: apart(session) ? apartScreen : own,
-            place: screenPlace(apart(session) ? apartScreen : own)
+            picture: pictureOf(session), thumb: thumbOf(session.group),
+            current: !outside && session.group === shownKey,
+            screen: screenOf(session), place: screenPlace(screenOf(session)),
+            home: screenOf(session) === homeScreenName
         })).concat(OtherWindows.list.map(found => {
             const id = found.appId.toLowerCase()
             const web = id.startsWith("firefox")
@@ -877,6 +867,7 @@ Window {
             return {
                 kind: "other", id: found.id, used: found.used, current: found.front, thumb: "",
                 screen: found.screen, place: screenPlace(found.screen),
+                home: found.screen === homeScreenName,
                 // A page is known by its title, as in a browser's own tabs.
                 name: games ? "Cloud games" : found.title !== "" ? found.title : web ? "Web" : found.appId,
                 // A downloaded app has its own icon, as in the ring.
@@ -889,11 +880,11 @@ Window {
         // The home screen is shown by its background.
         entries.unshift({ kind: "home", name: "Home", picture: "images/bird.svg",
                           thumb: Qt.resolvedUrl(wallpaper.source), current: !outside && shownKey === "",
-                          screen: own, place: screenPlace(own) })
+                          screen: own, place: screenPlace(own), home: true })
         return entries
     }
 
-    // "Built-in" or "External" for a screen by its name, with the screens extended.
+    // "Home screen", or the name of the other screen, with the screens extended.
     function screenPlace(name) {
         if (!Screens.extended)
             return ""
@@ -902,19 +893,20 @@ Window {
     }
 
     // Switch screen in the list of open apps: the app goes to the other screen and
-    // is shown there. An app of Albatross's own takes Albatross with it.
+    // is shown there. An app of Albatross's own goes in its window, and the home
+    // screen stays.
     function moveEntry(entry) {
         const other = entry.kind === "other"
-        // Settings tried apart goes alone, and the home screen stays.
-        const apart = entry.kind === "own" && entry.key === "settings" && settingsApart
-        const way = Screens.directionFrom(other || apart ? entry.screen
-                                                         : (window.screen ? window.screen.name : ""))
+        const apart = entry.kind === "own" ? appWindows[hostOf(entry.key)] : null
+        if (!other && !apart)
+            return
+        const way = Screens.directionFrom(entry.screen)
         if (way === "")
             return
         if (apart)
-            OtherWindows.moveOwnToScreen("Settings", way)
+            OtherWindows.moveOwnToScreen(apart.title, way)
         else
-            OtherWindows.moveToScreen(other ? entry.id : 0, way)
+            OtherWindows.moveToScreen(entry.id, way)
         // The page Albatross shows behind another program, such as "Web" behind
         // Firefox, would be left alone on this screen (tried from the USB stick,
         // 2026-12-29): the home screen instead.
@@ -947,42 +939,93 @@ Window {
     // Shows the list of open apps. From a window of another program, Albatross
     // comes in front for it, and that window is back if nothing is chosen.
     property int switcherFrom: 0
-    // The list was asked for from Settings in its own window.
-    property bool switcherFromApart: false
     property Item switcherFocus: null
+    // The window the list is shown in: the one of Albatross's own it was asked
+    // from, or, from another program, one on that program's screen (was
+    // later.md 36). One made only for the list goes again with it.
+    property Window switcherHost: window
+    property bool switcherHostMade: false
+
+    function switcherHostFor(front, screenName) {
+        if (!appsApart)
+            return window
+        const own = [window].concat(Object.values(appWindows))
+        const active = own.find(one => one.active)
+        if (active && !front)
+            return active
+        const name = screenName !== "" ? screenName : front ? front.screen : ""
+        if (name === "" || (window.screen && window.screen.name === name))
+            return window
+        // An app's window on that screen, the one used last.
+        const there = sessions.map(session => appWindows[hostOf(session.group)])
+                              .find(one => one && one.screen && one.screen.name === name)
+        if (there)
+            return there
+        const screen = Qt.application.screens.find(one => one.name === name)
+        if (!screen)
+            return window
+        switcherHostMade = true
+        return appWindowMaker.createObject(window, {
+            transientParent: null, fills: account.system, screen: screen,
+            x: screen.virtualX, y: screen.virtualY, width: screen.width, height: screen.height })
+    }
+
+    // The list goes back to the main window, and a window made for it goes.
+    function putSwitcherBack() {
+        if (switcher.parent !== window.contentItem)
+            switcher.parent = window.contentItem
+        if (switcherHostMade) {
+            if (frontWindow === switcherHost)
+                frontWindow = window
+            switcherHost.destroy()
+            switcherHostMade = false
+        }
+        switcherHost = window
+    }
+
+    function hideSwitcher() {
+        switcher.visible = false
+        putSwitcherBack()
+    }
 
     function showSwitcher() {
+        showSwitcherOn("")
+    }
+
+    // screenName: the screen it was asked for on, from the strip there.
+    function showSwitcherOn(screenName) {
         if (switcher.visible || switcherAsked)
             return
         putSearchAway()
-        switcherFocus = window.activeFocusItem
         const front = OtherWindows.list.find(found => found.front)
-        const apartWindow = settingsApartWindow()
-        const fromApart = !!apartWindow && apartWindow.active
+        const host = switcherHostFor(front, screenName)
+        switcherHost = host
+        switcherFocus = host.activeFocusItem
+        // The app on screen where it was asked, if any: the home screen is
+        // shown by its background, and another program cannot be seen into.
+        const key = front || (appsApart && host === window) ? "" : shownKey
         const finish = () => {
             switcherAsked = false
-            switcherFromApart = fromApart
             switcher.entries = openEntries()
             switcherFrom = front ? front.id : 0
-            if (front || fromApart) {
-                OtherWindows.showAlbatross()
-                window.requestActivate()
+            if (switcher.parent !== host.contentItem)
+                switcher.parent = host.contentItem
+            if (front || !host.active) {
+                OtherWindows.showAlbatross(host === window ? "" : host.title)
+                host.raise()
+                host.requestActivate()
             }
             // Behind the glass, the app on screen as it is now, or the background.
-            const shot = front || fromApart || key === "" ? null : thumbs[key]
+            const shot = key === "" ? null : thumbs[key]
             switcher.begin(shot ? shot.image : null)
         }
-        // An app on screen is seen as it is now. Nothing is taken of the home
-        // screen, which is shown by its background, or while a window of another
-        // program is over Albatross.
-        const key = shownKey
-        if (front || fromApart || key === "") {
+        if (key === "") {
             finish()
             return
         }
         switcherAsked = true
-        const height = Math.max(1, Math.round(320 * window.height / Math.max(1, window.width)))
-        const started = window.contentItem.grabToImage(result => {
+        const height = Math.max(1, Math.round(320 * host.height / Math.max(1, host.width)))
+        const started = host.contentItem.grabToImage(result => {
             thumbs = Object.assign({}, thumbs, { [key]: result })
             finish()
         }, Qt.size(320, height))
@@ -993,10 +1036,8 @@ Window {
     property bool switcherAsked: false
 
     function closeSwitcher() {
-        switcher.visible = false
-        if (switcherFromApart)
-            showSettingsApart()
-        else if (switcherFrom !== 0)
+        hideSwitcher()
+        if (switcherFrom !== 0)
             OtherWindows.activate(switcherFrom)
         else if (switcherFocus)
             switcherFocus.forceActiveFocus()
@@ -1033,7 +1074,7 @@ Window {
     function goTo(entry) {
         const from = switcherFrom
         switcherFrom = 0
-        switcher.visible = false
+        hideSwitcher()
         backToDeck = false
         if (entry.kind === "other") {
             OtherWindows.activate(entry.id)
@@ -1044,10 +1085,6 @@ Window {
             OtherWindows.showAlbatross()
             window.requestActivate()
             stage.forceActiveFocus()
-        } else if (entry.key === "settings" && settingsApart) {
-            sessions = sessions.map(found => found.group === "settings"
-                                    ? Object.assign({}, found, { used: Date.now() }) : found)
-            showSettingsApart()
         } else if (entry.current && from === 0) {
             // Already there.
             if (switcherFocus)
@@ -1066,8 +1103,7 @@ Window {
             shownKey = session.group
             sessions = [Object.assign({}, session, { used: Date.now() })]
                        .concat(sessions.filter(found => found.group !== session.group))
-            OtherWindows.showAlbatross()
-            window.requestActivate()
+            comeForward()
         }
     }
 
@@ -1160,38 +1196,187 @@ Window {
     // panels with it.
     readonly property bool screensApart: OtherWindows.canCover && Screens.extended
 
-    // The screen with the home screen: the built-in one, else the one Albatross is on.
+    // The screen with the home screen: the first one (Screens: the built-in one,
+    // else by name) that is on, else the one Albatross is on. With the screens
+    // extended, the main window stays there and the apps go where they are moved.
     readonly property string homeScreenName: {
-        const builtIn = Screens.list.find(one => one.internal && one.enabled)
-        return builtIn ? builtIn.name : window.screen ? window.screen.name : ""
+        const first = Screens.list.find(one => one.enabled)
+        return first ? first.name : window.screen ? window.screen.name : ""
     }
 
-    // Settings in a window of its own, to try it (docs/later.md, 38).
-    readonly property bool settingsApart: OtherWindows.settingsApart
+    // Each app of Albatross's own in a window of its own, so that it can be on any
+    // screen (decisions.md, "Each app in a window of its own"): with the screens
+    // extended, or with the switch to measure it (OtherWindows.appWindows). With
+    // one screen they are drawn in the main window, which costs no more memory.
+    readonly property bool appsApart: Screens.extended || OtherWindows.appWindows
+    // The windows, by the app they hold ("files" for Diggy, Inks and Cells).
+    property var appWindows: ({})
+    // In the window of Diggy, Inks and Cells: which of them it shows.
+    property string filesKey: "files"
+    // The window of Albatross's own that has the keys, or had them last: the
+    // main one or an app's. The keyboard on the screen and the notices are drawn in it.
+    property Window frontWindow: window
 
-    function settingsApartWindow() {
-        return settingsApart ? settingsApartMaker.item : null
+    // The window an app is drawn in: Diggy, Inks and Cells share one.
+    function hostOf(group) {
+        return isDocument(group) ? "files" : group
     }
 
-    // Settings, wherever it is drawn; null when it is not open.
-    function settingsView() {
-        const apartWindow = settingsApartWindow()
-        return settingsApart ? (apartWindow ? apartWindow.view : null) : settingsLoader.item
+    function loaderOf(host) {
+        return ({ web: browserLoader, files: filesLoader, settings: settingsLoader, apps: appsLoader,
+                  wifi: wifiLoader, ondeck: ondeckLoader, terminal: terminalLoader, mail: mailLoader,
+                  chat: squidLoader })[host] ?? null
     }
 
-    function closeSettingsApart() {
-        leave("settings")
+    // Whether an app's view is seen: in its own window always, in the main window
+    // when it is the one on screen.
+    function shows(host) {
+        if (appsApart)
+            return appWindows[host] !== undefined
+        return host === "files" ? shownKey === "files" || isDocument(shownKey) : shownKey === host
+    }
+
+    // The screen Albatross's own window in front is on, where an app opened from
+    // it comes.
+    function frontScreen() {
+        return frontWindow && frontWindow.screen ? frontWindow.screen : window.screen
+    }
+
+    // Makes a window for each open app and moves its view there, or, no longer
+    // apart, moves the views back to the main window. A window whose app was
+    // closed is taken away.
+    function placeApart() {
+        const wanted = appsApart ? [...new Set(sessions.map(session => hostOf(session.group)))] : []
+        const made = Object.assign({}, appWindows)
+        let changed = false
+        for (const host of Object.keys(made)) {
+            if (wanted.includes(host) && loaderOf(host))
+                continue
+            const loader = loaderOf(host)
+            if (loader)
+                loader.parent = appsHere
+            if (frontWindow === made[host])
+                frontWindow = window
+            made[host].destroy()
+            delete made[host]
+            changed = true
+        }
+        const where = frontScreen()
+        for (const host of wanted) {
+            const loader = loaderOf(host)
+            if (made[host] || !loader)
+                continue
+            const apart = appWindowMaker.createObject(window, {
+                transientParent: null, key: host, held: loader, fills: account.system,
+                screen: where, x: where ? where.virtualX : 0, y: where ? where.virtualY : 0,
+                width: account.system && where ? where.width : window.width,
+                height: account.system && where ? where.height : window.height })
+            loader.parent = apart.contentItem
+            made[host] = apart
+            changed = true
+        }
+        if (changed)
+            appWindows = made
+    }
+
+    onSessionsChanged: {
+        if (appsApart)
+            placeApart()
+        // Diggy's window shows what was shown in it last, of what is still open.
+        if (!hasView(filesKey)) {
+            const next = sessions.find(session => hostOf(session.group) === "files")
+            filesKey = next ? next.group : "files"
+        }
+    }
+    onAppsApartChanged: {
+        placeApart()
+        // The home screen stays in the main window; the app on screen is in front in its own.
+        if (appsApart) {
+            placeHome()
+            const key = shownKey
+            Qt.callLater(() => {
+                if (key !== "" && appWindows[hostOf(key)])
+                    raiseApart(key)
+            })
+        }
+    }
+    onShownKeyChanged: {
+        if (shownKey === "files" || isDocument(shownKey))
+            filesKey = shownKey
+    }
+    // With the apps apart the main window has only the home screen: in front,
+    // that is what is on screen.
+    onActiveChanged: {
+        if (!active)
+            return
+        frontWindow = window
+        if (appsApart && shownKey !== "" && !switcher.visible && !powerMenu.visible
+                && portalShown === 0 && !OtherWindows.locked)
+            showHome()
+    }
+
+    Component {
+        id: appWindowMaker
+
+        AppWindow {
+            id: made
+
+            onCame: {
+                window.frontWindow = made
+                window.cameForward(made.key)
+            }
+        }
+    }
+
+    // The home screen stays on its own screen: the main window goes back there
+    // if it is elsewhere, as when it went with an app before the apps were apart.
+    function placeHome() {
+        if (!window.screen || homeScreenName === "" || window.screen.name === homeScreenName)
+            return
+        const way = Screens.directionFrom(window.screen.name)
+        if (way !== "")
+            OtherWindows.moveOwnToScreen("Albatross", way)
+    }
+
+    // An app's window came in front, by a click on it or from the window
+    // manager: it is the app on screen.
+    function cameForward(host) {
+        const group = host === "files" ? filesKey : host
+        const session = sessions.find(found => found.group === group)
+        if (!session || switcher.visible)
+            return
+        openedApp = session.name
+        openedUrl = session.url
+        openedTopic = session.topic
+        openedCommand = session.command
+        openedDocument = session.document
+        openedPath = session.path
+        openedView = session.view
+        shownKey = session.group
+    }
+
+    // Brings an app's window in front.
+    function raiseApart(group) {
+        const apart = appWindows[hostOf(group)]
+        if (!apart)
+            return false
+        apart.raise()
+        apart.requestActivate()
+        OtherWindows.showAlbatross(apart.title)
+        return true
+    }
+
+    // Albatross comes in front: the app on screen in its own window, else the main one.
+    function comeForward() {
+        if (appsApart && shownKey !== "" && raiseApart(shownKey))
+            return
         OtherWindows.showAlbatross()
         window.requestActivate()
     }
 
-    function showSettingsApart() {
-        const apartWindow = settingsApartWindow()
-        if (!apartWindow)
-            return
-        apartWindow.raise()
-        apartWindow.requestActivate()
-        OtherWindows.showAlbatross("Settings")
+    // A window of Albatross's own has the keys.
+    function albatrossActive() {
+        return window.active || Object.values(appWindows).some(apart => apart.active)
     }
 
     // Where each screen lies. When it changes, the strips and backgrounds are made
@@ -1233,7 +1418,7 @@ Window {
             y: modelData.virtualY
             output: window.screensApart ? modelData.name : ""
             playing: window.frontPlays
-            onSwitchAsked: window.showSwitcher()
+            onSwitchAsked: window.showSwitcherOn(modelData.name)
             onScreenChanged: {
                 if (window.screensApart && screen && screen.name !== modelData.name)
                     window.mendScreenWindow("strip", modelData.name, screen.name)
@@ -1281,9 +1466,9 @@ Window {
         target: Screens
 
         function onFound(label) {
-            Notices.post({ source: "", picture: "images/settings/display.svg", title: "New external screen",
-                           text: (label !== "External screen" ? label + ". " : "")
-                                 + "It shows the same as this screen. Press here for other choices.",
+            Notices.post({ source: "", picture: "images/settings/display.svg",
+                           title: label !== "External screen" ? "New screen: " + label : "New screen",
+                           text: "It shows the same as this screen. Press here for other choices.",
                            target: { kind: "settings", topic: "Display" } })
         }
     }
@@ -1329,9 +1514,8 @@ Window {
         target: Gamepad
 
         function onHomePressed() {
-            const apartWindow = window.settingsApartWindow()
             if (OtherWindows.locked || OtherWindows.inFront || powerMenu.visible
-                    || !(window.active || (apartWindow && apartWindow.active)))
+                    || !window.albatrossActive())
                 return
             if (switcher.visible)
                 window.closeSwitcher()
@@ -1551,7 +1735,7 @@ Window {
         }
         lockedFrom = window.activeFocusItem
         putSearchAway()
-        switcher.visible = false
+        hideSwitcher()
         powerMenu.close()
         OtherWindows.locked = true
     }
@@ -1593,11 +1777,9 @@ Window {
     // Goes to what a notice was about. It may have been pressed over another
     // program's window, which Albatross then comes in front of.
     function openNotice(target) {
-        if (OtherWindows.inFront) {
-            OtherWindows.showAlbatross()
-            window.requestActivate()
-        }
-        switcher.visible = false
+        if (OtherWindows.inFront)
+            comeForward()
+        hideSwitcher()
         // Only to what was there already.
         if (target.kind === "front")
             return
@@ -2223,7 +2405,8 @@ Window {
             width: parent.width * 2
             height: parent.height * 2
             color: "#f2f5f5f4"
-            visible: window.openedApp !== ""
+            // Not behind an app in a window of its own: the main window is the home screen.
+            visible: window.openedApp !== "" && !(window.appsApart && window.shownKey !== "")
 
             MouseArea {
                 anchors.fill: parent
@@ -2264,240 +2447,236 @@ Window {
         }
     }
 
-    // Loaded only when opened, so that the web engine costs nothing otherwise.
-    Loader {
-        id: browserLoader
+    // The apps of Albatross's own, drawn here unless each is in a window of its
+    // own (placeApart), and back here when they are no longer.
+    Item {
+        id: appsHere
 
         anchors.fill: parent
-        active: window.embeddedBrowser && window.hasView("web")
-        visible: window.shownKey === "web"
-        Appearing {}
-        source: "Browser.qml"
-        // The type is unknown here, because Main must not depend on QtWebView.
-        // qmllint disable missing-property
-        onLoaded: {
-            item.url = window.openedUrl
-            item.homeClicked.connect(() => window.leave("web"))
-        }
-        onVisibleChanged: {
-            if (visible && item)
-                item.forceActiveFocus()
-        }
-        // qmllint enable missing-property
-        // Without the web component the computer's browser is used.
-        onStatusChanged: {
-            if (status === Loader.Error)
-                Qt.openUrlExternally(window.openedUrl)
-        }
-    }
 
-    Loader {
-        id: filesLoader
+        // Loaded only when opened, so that the web engine costs nothing otherwise.
+        Loader {
+            id: browserLoader
 
-        anchors.fill: parent
-        // The documents of Inks and Cells live in Diggy too, which is where their
-        // files are kept: it is there while Diggy or one of them is open.
-        active: window.hasView("files") || window.sessions.some(session => window.isDocument(session.group))
-        visible: window.shownKey === "files" || window.isDocument(window.shownKey)
-        Appearing {}
-        source: "FileManager.qml"
-        // qmllint disable missing-property
-        onLoaded: {
-            item.embedded = window.embeddedBrowser
-            item.openers = Qt.binding(() => window.openers)
-            item.shownDoc = Qt.binding(() => window.isDocument(window.shownKey) ? window.shownKey : "")
-            item.documentAsked.connect(window.openDocument)
-            item.documentLeft.connect(window.documentLeft)
-            window.syncDocuments()
-            item.homeClicked.connect(() => window.leave("files"))
-            item.settingsClicked.connect(() => {
-                window.goHome()
-                window.open({ name: "Settings", view: "settings", topic: "Files and folders",
-                              block: "Cloud drives" })
-            })
-            window.arrive("files")
-        }
-        onVisibleChanged: {
-            if (visible && item) {
-                item.forceActiveFocus()
-                if (item.shownDoc !== "")
-                    item.focusDocument()
-            }
-        }
-        // qmllint enable missing-property
-    }
-
-    Loader {
-        id: settingsLoader
-
-        anchors.fill: parent
-        active: window.hasView("settings") && !window.settingsApart
-        visible: window.shownKey === "settings"
-        Appearing {}
-        source: "SettingsView.qml"
-        // qmllint disable missing-property
-        onLoaded: {
-            item.homeClicked.connect(() => window.leave("settings"))
-            window.arrive("settings")
-        }
-        onVisibleChanged: {
-            if (visible && item)
-                item.forceActiveFocus()
-        }
-        // qmllint enable missing-property
-    }
-
-    // Settings in a window of its own, when that is tried (OtherWindows.settingsApart).
-    // A Loader, not an Instantiator: Qt 6.8 makes an Instantiator's window anew each
-    // time its model is worked out again, also to the same number.
-    Loader {
-        id: settingsApartMaker
-
-        active: window.settingsApart && window.hasView("settings")
-
-        sourceComponent: SettingsWindow {
-            fills: account.system
-            width: window.width
-            height: window.height
+            anchors.fill: parent
+            active: window.embeddedBrowser && window.hasView("web")
+            visible: window.shows("web")
+            Appearing {}
+            source: "Browser.qml"
+            // The type is unknown here, because Main must not depend on QtWebView.
             // qmllint disable missing-property
             onLoaded: {
-                // Later: the window is taken away, and the press is still in it.
-                view.homeClicked.connect(() => Qt.callLater(window.closeSettingsApart))
-                window.arrive("settings")
+                item.url = window.openedUrl
+                item.homeClicked.connect(() => window.leave("web"))
+            }
+            onVisibleChanged: {
+                if (visible && item)
+                    item.forceActiveFocus()
+            }
+            // qmllint enable missing-property
+            // Without the web component the computer's browser is used.
+            onStatusChanged: {
+                if (status === Loader.Error)
+                    Qt.openUrlExternally(window.openedUrl)
+            }
+        }
+
+        Loader {
+            id: filesLoader
+
+            anchors.fill: parent
+            // The documents of Inks and Cells live in Diggy too, which is where their
+            // files are kept: it is there while Diggy or one of them is open.
+            active: window.hasView("files") || window.sessions.some(session => window.isDocument(session.group))
+            visible: window.shows("files")
+            Appearing {}
+            source: "FileManager.qml"
+            // qmllint disable missing-property
+            onLoaded: {
+                item.embedded = window.embeddedBrowser
+                item.openers = Qt.binding(() => window.openers)
+                // In a window of its own, it shows what was shown in it last.
+                item.shownDoc = Qt.binding(() => {
+                    const key = window.appsApart ? window.filesKey : window.shownKey
+                    return window.isDocument(key) ? key : ""
+                })
+                item.documentAsked.connect(window.openDocument)
+                item.documentLeft.connect(window.documentLeft)
+                window.syncDocuments()
+                item.homeClicked.connect(() => window.leave("files"))
+                item.settingsClicked.connect(() => {
+                    window.goHome()
+                    window.open({ name: "Settings", view: "settings", topic: "Files and folders",
+                                  block: "Cloud drives" })
+                })
+                window.arrive("files")
+            }
+            onVisibleChanged: {
+                if (visible && item) {
+                    item.forceActiveFocus()
+                    if (item.shownDoc !== "")
+                        item.focusDocument()
+                }
             }
             // qmllint enable missing-property
         }
-    }
 
-    Loader {
-        id: appsLoader
+        Loader {
+            id: settingsLoader
 
-        anchors.fill: parent
-        active: window.hasView("apps")
-        visible: window.shownKey === "apps"
-        Appearing {}
-        source: "Software.qml"
-        // qmllint disable missing-property
-        onLoaded: {
-            if (window.openedStore !== "")
-                item.tab = window.openedStore
-            item.homeClicked.connect(() => window.leave("apps"))
-            item.settingsClicked.connect(() => {
-                window.goHome()
-                window.open({ name: "Settings", view: "settings", topic: "Apps", block: "Installed apps" })
-            })
+            anchors.fill: parent
+            active: window.hasView("settings")
+            visible: window.shows("settings")
+            Appearing {}
+            source: "SettingsView.qml"
+            // qmllint disable missing-property
+            onLoaded: {
+                item.homeClicked.connect(() => window.leave("settings"))
+                window.arrive("settings")
+            }
+            onVisibleChanged: {
+                if (visible && item)
+                    item.forceActiveFocus()
+            }
+            // qmllint enable missing-property
         }
-        onVisibleChanged: {
-            if (visible && item)
-                item.forceActiveFocus()
-        }
-        // qmllint enable missing-property
-    }
 
-    Loader {
-        anchors.fill: parent
-        active: window.hasView("wifi")
-        visible: window.shownKey === "wifi"
-        Appearing {}
-        source: "WifiView.qml"
-        // qmllint disable missing-property
-        onLoaded: {
-            item.homeClicked.connect(() => window.leave("wifi"))
-            item.owner = Qt.binding(() => account.role === "owner")
-        }
-        onVisibleChanged: {
-            if (visible && item)
-                item.forceActiveFocus()
-        }
-        // qmllint enable missing-property
-    }
+        Loader {
+            id: appsLoader
 
-    Loader {
-        anchors.fill: parent
-        active: window.hasView("ondeck")
-        visible: window.shownKey === "ondeck"
-        Appearing {}
-        source: "OnDeck.qml"
-        // qmllint disable missing-property
-        onLoaded: {
-            item.homeClicked.connect(() => window.leave("ondeck"))
-            item.openRequested.connect(window.openFromDeck)
-        }
-        onVisibleChanged: {
-            if (visible && item)
-                item.forceActiveFocus()
-        }
-        // qmllint enable missing-property
-    }
-
-    Loader {
-        anchors.fill: parent
-        active: window.hasView("terminal")
-        visible: window.shownKey === "terminal"
-        Appearing {}
-        sourceComponent: TerminalView {
-            command: window.openedCommand
-            onHomeClicked: window.leave("terminal")
-        }
-    }
-
-    Loader {
-        id: mailLoader
-
-        anchors.fill: parent
-        active: window.hasView("mail")
-        visible: window.shownKey === "mail"
-        Appearing {}
-        source: "Emails.qml"
-        // qmllint disable missing-property
-        onLoaded: {
-            item.embedded = window.embeddedBrowser
-            item.homeClicked.connect(() => window.leave("mail"))
-            item.settingsClicked.connect(block => {
-                // A mail that is being written stays open, to come back to.
-                if (block === "")
+            anchors.fill: parent
+            active: window.hasView("apps")
+            visible: window.shows("apps")
+            Appearing {}
+            source: "Software.qml"
+            // qmllint disable missing-property
+            onLoaded: {
+                if (window.openedStore !== "")
+                    item.tab = window.openedStore
+                item.homeClicked.connect(() => window.leave("apps"))
+                item.settingsClicked.connect(() => {
                     window.goHome()
-                window.open({ name: "Settings", view: "settings", topic: "Emails", block: block })
-            })
-            item.open()
+                    window.open({ name: "Settings", view: "settings", topic: "Apps", block: "Installed apps" })
+                })
+            }
+            onVisibleChanged: {
+                if (visible && item)
+                    item.forceActiveFocus()
+            }
+            // qmllint enable missing-property
         }
-        onVisibleChanged: {
-            if (visible && item)
-                item.open()
-        }
-        // qmllint enable missing-property
-    }
 
-    Loader {
-        id: squidLoader
+        Loader {
+            id: wifiLoader
 
-        // The chats that are on with their notices on (Settings, Notices) also run unseen.
-        readonly property bool listening: Chats.list.some(chat => Prefs[chat.key]
-                                                                 && Notices.allowed(chat.key))
+            anchors.fill: parent
+            active: window.hasView("wifi")
+            visible: window.shows("wifi")
+            Appearing {}
+            source: "WifiView.qml"
+            // qmllint disable missing-property
+            onLoaded: {
+                item.homeClicked.connect(() => window.leave("wifi"))
+                item.owner = Qt.binding(() => account.role === "owner")
+            }
+            onVisibleChanged: {
+                if (visible && item)
+                    item.forceActiveFocus()
+            }
+            // qmllint enable missing-property
+        }
 
-        anchors.fill: parent
-        anchors.bottomMargin: autoTyping.room
-        active: window.hasView("chat") || listening
-        visible: window.shownKey === "chat"
-        Appearing {}
-        source: "Squid.qml"
-        // qmllint disable missing-property
-        onLoaded: {
-            item.embedded = window.embeddedBrowser
-            item.homeClicked.connect(() => window.leave("chat"))
-            item.grew.connect(window.noticeChat)
-            item.settingsClicked.connect(() => {
-                window.goHome()
-                window.open({ name: "Settings", view: "settings", topic: "Squid", block: "Chats" })
-            })
-            if (visible)
-                item.open()
+        Loader {
+            id: ondeckLoader
+
+            anchors.fill: parent
+            active: window.hasView("ondeck")
+            visible: window.shows("ondeck")
+            Appearing {}
+            source: "OnDeck.qml"
+            // qmllint disable missing-property
+            onLoaded: {
+                item.homeClicked.connect(() => window.leave("ondeck"))
+                item.openRequested.connect(window.openFromDeck)
+            }
+            onVisibleChanged: {
+                if (visible && item)
+                    item.forceActiveFocus()
+            }
+            // qmllint enable missing-property
         }
-        onVisibleChanged: {
-            if (visible && item)
-                item.open()
+
+        Loader {
+            id: terminalLoader
+
+            anchors.fill: parent
+            active: window.hasView("terminal")
+            visible: window.shows("terminal")
+            Appearing {}
+            sourceComponent: TerminalView {
+                command: window.openedCommand
+                onHomeClicked: window.leave("terminal")
+            }
         }
-        // qmllint enable missing-property
+
+        Loader {
+            id: mailLoader
+
+            anchors.fill: parent
+            active: window.hasView("mail")
+            visible: window.shows("mail")
+            Appearing {}
+            source: "Emails.qml"
+            // qmllint disable missing-property
+            onLoaded: {
+                item.embedded = window.embeddedBrowser
+                item.homeClicked.connect(() => window.leave("mail"))
+                item.settingsClicked.connect(block => {
+                    // A mail that is being written stays open, to come back to.
+                    if (block === "")
+                        window.goHome()
+                    window.open({ name: "Settings", view: "settings", topic: "Emails", block: block })
+                })
+                item.open()
+            }
+            onVisibleChanged: {
+                if (visible && item)
+                    item.open()
+            }
+            // qmllint enable missing-property
+        }
+
+        Loader {
+            id: squidLoader
+
+            // The chats that are on with their notices on (Settings, Notices) also run unseen.
+            readonly property bool listening: Chats.list.some(chat => Prefs[chat.key]
+                                                                     && Notices.allowed(chat.key))
+
+            anchors.fill: parent
+            anchors.bottomMargin: autoTyping.room
+            active: window.hasView("chat") || listening
+            visible: window.shows("chat")
+            Appearing {}
+            source: "Squid.qml"
+            // qmllint disable missing-property
+            onLoaded: {
+                item.embedded = window.embeddedBrowser
+                item.homeClicked.connect(() => window.leave("chat"))
+                item.grew.connect(window.noticeChat)
+                item.settingsClicked.connect(() => {
+                    window.goHome()
+                    window.open({ name: "Settings", view: "settings", topic: "Squid", block: "Chats" })
+                })
+                if (visible)
+                    item.open()
+            }
+            onVisibleChanged: {
+                if (visible && item)
+                    item.open()
+            }
+            // qmllint enable missing-property
+        }
     }
 
     // A program from Flathub asks to open or save a file. Albatross comes in
@@ -2569,11 +2748,9 @@ Window {
         target: ShowInFolder
 
         function onAsked(path) {
-            if (OtherWindows.inFront) {
-                OtherWindows.showAlbatross()
-                window.requestActivate()
-            }
-            switcher.visible = false
+            if (OtherWindows.inFront)
+                window.comeForward()
+            window.hideSwitcher()
             window.open({ name: "Files and folders", view: "files", path: path })
         }
     }
@@ -2685,6 +2862,14 @@ Window {
     Item {
         id: autoTyping
 
+        // In the window of Albatross's own that has the keys.
+        readonly property Window host: window.frontWindow ?? window
+        // As the home screen's 1280×720 surface is scaled in it.
+        readonly property real unit: Math.min(host.width / 1280, host.height / 720)
+        readonly property real edgeHeight: (host.height / unit - 720) / 2
+
+        parent: host.contentItem
+
         // Where it writes.
         property Item field: null
         // Put away for this field by a press beside it, or Esc: it comes again
@@ -2717,12 +2902,12 @@ Window {
         }
         // What the keyboard takes of the foot of the 1280×720 surface, with a gap.
         readonly property real room: makesRoom && autoLoader.item
-                                     ? Math.max(0, autoLoader.height + 16 - stage.edge.height) : 0
+                                     ? Math.max(0, autoLoader.height + 16 - edgeHeight) : 0
         readonly property bool high: !makesRoom
-                                     && written > window.height - (autoLoader.height + 16) * stage.scale
+                                     && written > host.height - (autoLoader.height + 16) * unit
 
         function look() {
-            const item = window.activeFocusItem
+            const item = host.activeFocusItem
             // Walked with the arrows, the keyboard has the keys and writes on.
             for (let up = item; up; up = up.parent) {
                 if (up === autoLoader)
@@ -2781,17 +2966,26 @@ Window {
             target: Typing
 
             function onPressed(where, x, y) {
-                if (where !== window)
+                if (where !== autoTyping.host)
                     return
                 autoTyping.pressedAt(x, y)
                 choiceHandles.pressedAt(x, y)
             }
 
             function onDoubleTapped(where, item, x, y) {
-                if (where === window)
+                if (where === autoTyping.host)
                     choiceHandles.begin(item, x, y)
             }
         }
+
+        Connections {
+            target: autoTyping.host
+
+            function onActiveFocusItemChanged() {
+                autoTyping.look()
+            }
+        }
+        onHostChanged: look()
 
         // Select ends with the field.
         onFieldChanged: {
@@ -2816,15 +3010,15 @@ Window {
 
             active: autoTyping.wanted
             x: (parent.width - width) / 2
-            y: autoTyping.high ? 8 * stage.scale : parent.height - height - 8 * stage.scale
-            scale: stage.scale
+            y: autoTyping.high ? 8 * autoTyping.unit : parent.height - height - 8 * autoTyping.unit
+            scale: autoTyping.unit
             transformOrigin: autoTyping.high ? Item.Top : Item.Bottom
 
             sourceComponent: ScreenKeyboard {
                 objectName: "autoKeyboard"
                 kind: autoTyping.field ? Typing.kindOf(autoTyping.field) : "letters"
                 layout: Prefs.keyboard || Keyboards.computer
-                room: window.width / stage.scale - 16
+                room: autoTyping.host.width / autoTyping.unit - 16
                 width: implicitWidth
                 height: implicitHeight
                 onTyped: text => Typing.type(autoTyping.field, text)
@@ -2852,7 +3046,6 @@ Window {
             }
         }
     }
-    onActiveFocusItemChanged: autoTyping.look()
 
     // A restricted profile may only use the networks that are saved.
     Binding {
@@ -2867,9 +3060,19 @@ Window {
         property: "outside"
         value: Prefs.screenKeyboard
     }
-    // On the screen Albatross is on, made anew when it moves (see the strip).
+    // Over another program, the keyboard and the notices come on the screen of
+    // the program in front (was later.md 35), else where Albatross is. A name, so
+    // that they are made anew only when it changes, not each time the list does.
+    readonly property string outsideScreenName: {
+        const front = OtherWindows.list.find(found => found.front)
+        const there = front ? Qt.application.screens.find(one => one.name === front.screen) : null
+        return there ? there.name : window.screen ? window.screen.name : ""
+    }
+    readonly property var outsideScreens: Qt.application.screens.filter(one => one.name === outsideScreenName)
+
+    // Made anew when it moves (see the strip).
     Instantiator {
-        model: window.screen ? [window.screen] : []
+        model: window.outsideScreens
 
         delegate: KeyboardWindow {
             required property var modelData
@@ -2881,16 +3084,18 @@ Window {
     // Above all of Albatross's own, so that it is seen also inside an app. Over
     // another program's window it is in a window of its own.
     NoticeCard {
+        // In the window of Albatross's own that has the keys, as the keyboard.
+        parent: autoTyping.host.contentItem
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 16
         z: 60
-        scale: stage.scale
+        scale: autoTyping.unit
         transformOrigin: Item.BottomRight
     }
 
     Instantiator {
-        model: window.screen ? [window.screen] : []
+        model: window.outsideScreens
 
         delegate: NoticeWindow {
             required property var modelData
@@ -2911,6 +3116,7 @@ Window {
 
     // Above all of Albatross's own: it shows when the volume keys are used.
     VolumeBar {
+        parent: autoTyping.host.contentItem
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 16
@@ -2935,6 +3141,8 @@ Window {
 
     Shortcut {
         sequences: [StandardKey.Close]
+        // Also in an app's window of its own; other programs' keys never come here.
+        context: Qt.ApplicationShortcut
         // In a terminal, Ctrl+W takes away a word.
         enabled: window.openedApp !== "" && window.openedView !== "terminal" && !OtherWindows.locked
         onActivated: window.requestHome()

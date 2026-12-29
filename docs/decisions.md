@@ -1312,11 +1312,11 @@ This replaces the earlier rows about Auto (beside Space, in the corner, its noti
 | **Albatross sets the screens up itself**, through the protocol `wlr-output-management` (`src/screens.cpp`, `src/waylandscreens.cpp`), which labwc has | No new package: `wlr-randr` would do the same from outside, and nothing would tell Albatross when a screen comes |
 | **With the lid closed the built-in screen is off** while another is connected, whatever was chosen. Read from `/proc/acpi/button/lid` every 2 seconds, only while another screen is connected | Debian lets the computer stay awake with the lid closed when a screen is connected, but labwc would keep drawing on the closed one, maybe with Albatross on it |
 | **Extended, the external screen is put beside the primary one in a picture of the two**, on one of four sides, in the middle of it: dragged with the mouse or a finger it lands on the nearest side; with keys or a controller, Enter takes it, the arrows move it and Enter puts it down. **While it has the keys, each real screen shows "Primary" or "External" in its upper right corner** (`ScreenNameWindow.qml`) | The developer's design. Four sides rather than any place, so that keys and a controller can do all of it |
-| **Switch screen, under Close in the list of open apps**, moves the app to the other screen and shows it there; each card says which screen it is on. Another program's window is moved by labwc's `MoveToOutput`, through F21 to F24 in `rc.xml`, pressed on Albatross's own small keyboard (`virtual-keyboard`): the protocol for taskbars can say which screen a window is to fill, but labwc 0.8.3 does not heed it. **An app of Albatross's own takes Albatross with it**: its apps are one window, so two of them cannot be on two screens; Albatross and another program can | A window per app of Albatross's own would cost memory and much rebuilding |
+| **Switch screen, under Close in the list of open apps**, moves the app to the other screen and shows it there; each card says which screen it is on. Another program's window is moved by labwc's `MoveToOutput`, through F21 to F24 in `rc.xml`, pressed on Albatross's own small keyboard (`virtual-keyboard`): the protocol for taskbars can say which screen a window is to fill, but labwc 0.8.3 does not heed it. An app of Albatross's own went with the whole of Albatross, one window, until each app got a window of its own (2026-12-29, "Each app in a window of its own") | A window per app was thought to cost too much memory and rebuilding; built with the screens extended only, it costs nothing with one screen |
 | **Extended, each screen has its own strip** over the window on top there (`WindowStrip.output`, `OtherWindows.frontOn`), and the screen Albatross is not on has the background picture (`BackdropWindow.qml`), drawn at the size of that screen | Without the strip a program on the other screen could not be closed with the albatross. Without the background it is black |
-| **The strip, the keyboard on the screen and the notices over other programs are on the screen Albatross is on**, and made anew when it moves | A screen that is turned off takes its panels with it |
+| **The strip, the keyboard on the screen and the notices over other programs are on the screen Albatross is on**, and made anew when it moves. Since 2026-12-29 the keyboard and the notices are on the screen of the program in front ("Each app in a window of its own") | A screen that is turned off takes its panels with it |
 
-| **The screen in the computer is called Built-in**, not Primary: "Only built-in screen", and "Built-in" or "External" in the corners and in the list of open apps. A computer with no built-in screen calls its first one **Main** (`Screens.roleOf`) | The developer's wish (2026-12-27): it says which screen it is, where "primary" says nothing to most |
+| **The screen in the computer is called Built-in**, not Primary. Replaced on 2026-12-29 by "Home screen" and the other screen's own name ("The screens as pictures") | The developer's wish (2026-12-27): it says which screen it is, where "primary" says nothing to most |
 
 Tried on the test computer (2026-12-27): the mirror when connected, Extend with the arrangement, Only built-in and Only external work. Two faults: Firefox moved to the external screen lost its strip, and Settings moved there left the built-in screen black. Lines beginning "Screens:" in the journal now tell which screen each window, strip and background is on.
 
@@ -1382,10 +1382,10 @@ The developer's picture (`design/switcher-sketch.png`, later.md 40 until now). `
 | --- | --- |
 | Behind | The screen blurred once as the list opens (`Frost`, as the power menu): the app on screen as it was just taken, otherwise the background picture. No graphics effects. |
 | Pane | A large rounded pane of light glass with "Where do you want to go?". No Back, at the developer's wish: Esc, the gamepad's middle button again, or touching beside the cards goes back. |
-| Cards | Light, with icon and name at the top and, with the screens extended, the screen as a grey label with a laptop (Built-in) or a screen. The picture under: the background for Home, the app as it was left, or its icon large on a white field. "You are here" is gone. The card with the highlight has a green border and a soft glow. |
+| Cards | Light, with icon and name at the top and, with the screens extended, the screen as a grey label with its picture and name (since 2026-12-29: the home screen, or the other by its name). The picture under: the background for Home, the app as it was left, or its icon large on a white field. "You are here" is gone. The card with the highlight has a green border and a soft glow. |
 | Buttons | Inside the card at the bottom: Switch screen (filled dark green, with a white screen) and Close (reddish). Side by side where a card is at least 300 wide, otherwise Close over Switch screen, as before. |
 | Another program moved | The page Albatross shows behind it, such as "Web" behind Firefox, gives way to the home screen, so that it is not left alone on the first screen (seen on the stick, 2026-12-29). |
-| Home | Has Switch screen with the screens extended, which the picture does not show: it moves Albatross, and must be reachable with a gamepad too. |
+| Home | Had Switch screen, which moved Albatross; since each app has a window of its own (2026-12-29) the home screen stays where it is, and Home has neither Switch screen nor Close. |
 | Keys | Down from a card goes to Close, as before; Left goes from Close to Switch screen beside it; Left and Right go on to the cards beside. |
 
 Cards are 150 to 340 wide. `BarButton` got `symbol`, a plain picture before the text. Item 43 replaces the labels with the two screen pictures.
@@ -1420,8 +1420,40 @@ The build on GitHub took about 20 minutes, 13 of them the tests, and a test that
 | Dependencies | Tests build on the ones before. Where a part needed something from an earlier part, the test now makes it itself: `letter()` writes Letter.docx when it is missing, the chats test turns WhatsApp on, and the trash test asks for at least one thing in the trash, not two. |
 | Shorter hold | `Theme.hold` (0.8 s) is what the albatross button and the strip wait for. `closeWithEscape()`, used 139 times, lowers it to 0.15 s and holds Esc until `Theme.holdsDone` says the circle closed, at most 1.5 s: a fixed 0.4 s was too short with four parts at once. The tests of the hold itself keep 0.8 s. |
 | Screenshots | `settle()` waits before a screenshot only when screenshots are taken (`ALBATROSS_SCREENSHOTS`), not on GitHub: 88 waits, 25 s. One wait was also needed for Copy, and stays. |
-| A failed test | `cleanup()` goes home after a test that failed: closes the list of open apps, the power menu and every app, and puts `Theme.hold` and Settings apart back. |
+| A failed test | `cleanup()` goes home after a test that failed: closes the list of open apps, the power menu and every app, and puts `Theme.hold` and the switch for app windows back. |
 | `clickTopic` | Waits up to five seconds for the topic to come into view, not one. |
 
 Measured on the Mac with Qt 6.8.3 offscreen and the software renderer: the four parts at the same time took 176 seconds, against about 13 minutes in one run; each part 150–175 s. Not yet measured on GitHub. The parts were chosen from one timed run on 2026-12-29 and may need moving when tests are added.
+
+## 2026-12-29: Each app in a window of its own
+
+Every app of Albatross's own can be on either screen, as on a Mac or a PC (later.md 38 until now, with 35 and 36). `AppWindow.qml`, `Main.qml` (`placeApart`).
+
+| What | How | Why |
+| --- | --- | --- |
+| When | **With the screens extended**, each open app is a window of its own. With one screen, or mirrored, they are drawn in the main window as before. The file `~/.config/albatross/app-windows` (or the old `settings-window`), or `ALBATROSS_APP_WINDOWS=1`, turns the windows on also with one screen (`OtherWindows.appWindows`), to measure them | Each window has its own surface to draw on, about 8 MB for a 1920 × 1080 screen, more with a graphics card. Only when there are two screens is there anything to gain. The memory with windows is not measured yet: to be done on the test computer with `/usr/libexec/albatross/memory` |
+| How | The app's view is made in the main window as before, and **moved into its window** (an item can change window in Qt Quick). A window is made when an app opens and taken away when it closes or falls asleep; the screens no longer extended, the views go back into the main window, still open | No app had to be rebuilt, and nothing is made twice |
+| The home screen | **Stays in the main window, on the home screen**: the first screen (the built-in one, else the first by name). The main window goes back there if it is elsewhere when the screens are extended. Home has no Switch screen | The developer's decision (2026-12-28) |
+| Names | Each window is titled "Albatross: " and the app ("Albatross: settings"); the main one "Albatross". `OtherWindows` knows them as Albatross's own by the app id, and Switch screen moves one by its title (`moveOwnToScreen`) | So that the window manager can be asked about each |
+| Diggy, Inks and Cells | **One window**, as they are one view today: the window shows the one used last of them, and Switch screen moves all three | The developer wants Inks and Cells as windows of their own with tabs (later.md); that is a larger change of the view |
+| The app on screen | The window that has the keys is the app on screen (`shownKey`); the main window in front is the home screen. Opening an app, or choosing it in the list, brings its window in front | One highlight: only the window with the keys has the ring |
+| The list of open apps (was 36) | Comes in the window it was asked from. Asked for over another program, from its strip or with Alt+Tab, it comes on that program's screen: in Albatross's window there, or in a window made only for it, which goes again with it | Where the person is looking |
+| The keyboard on the screen and the notices (was 35) | Inside Albatross, in the window that has the keys. Over another program, on the screen of the program in front (`outsideScreenName`) | Where one writes |
+| Keys | Ctrl+W, the volume and Ctrl+Enter for a notice work in every window of Albatross's; the gamepad's middle button too | As in the main window |
+| The tests | `find()` looks in every window; keys go to the window that has them | |
+
+The switch for Settings alone (2026-12-28, "Settings in a window of its own, to try") is replaced by this, and `SettingsWindow.qml` is gone.
+
+## 2026-12-29: The screens as pictures
+
+The developer's picture and answers (`design/screen-icons-sketch.png`, later.md 43 until now). What matters to the user is where the home screen is, not which screen is built in.
+
+| Where | What |
+| --- | --- |
+| The words | "Home screen" for the first screen, which has the home screen, and the other by its own name as it presents itself, such as "Dell U2415" (`Screens.roleOf`, `labelOf`). No more "Built-in", "External" or "Main" |
+| List of open apps | Each card's label: a small picture of the home screen (a few icons and the half circle, `screen-home.svg`) or of an empty screen (`screen-other.svg`), and the words. Mirrored, there is no label |
+| Switch screen | The two screens with an arrow to the one the app goes to, which is drawn larger (`screen-to-other-light.svg`, `screen-to-home-light.svg`); on a narrow card the words alone |
+| Display | The screens dragged about are drawn as the two screens, in their own proportions. The choices are "Mirror screens", "Only Dell U2415", "Only the home screen" and "Extend", and the help says the same |
+| Connected | The notice says "New screen: Dell U2415", or "New screen" when it has no name |
+| While arranging | Each screen's corner says "Home screen" or its name |
 

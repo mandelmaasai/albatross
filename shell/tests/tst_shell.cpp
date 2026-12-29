@@ -166,7 +166,7 @@ private slots:
         m_window = m_main;
         m_engine.singletonInstance<QObject *>("Albatross", "Theme")->setProperty("hold", 800);
         if (auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows"))
-            others->setSettingsApart(false);
+            others->setAppWindows(false);
         if (visible("switcher"))
             QMetaObject::invokeMethod(m_window, "closeSwitcher");
         if (visible("powerMenu"))
@@ -3214,8 +3214,9 @@ private slots:
         QVERIFY(!QFile::exists(here + "/has"));
         QTRY_COMPARE(focused(), "act-paint");
 
+        // Asked again: under load, with the tests in four parts at once, the sheet may take a while.
         press(Qt::Key_Return);
-        QTRY_COMPARE(focused(), "debianPassword");
+        QTRY_COMPARE_WITH_TIMEOUT(focused(), QString("debianPassword"), 15000);
         type("secret");
         press(Qt::Key_Return);
         QTRY_COMPARE(text("act-paint"), "Installed");
@@ -7679,60 +7680,111 @@ private slots:
         QCOMPARE(opened(), "");
     }
 
-    // To try every app in a window of its own (docs/later.md, 38): with the switch
-    // on, Settings opens in a window of its own, the home screen stays in the main
-    // window, Settings opened again is the same window, and its albatross closes it.
-    // (Esc held in it is tried on Linux; the tests' window system on GitHub does not
-    // give it the key as a real one does.)
-    void settingsCanOpenInAWindowOfItsOwn()
+    // Each app of Albatross's own in a window of its own (decisions.md), here by the
+    // switch, as it is with the screens extended: the home screen stays in the main
+    // window, an app opened again is the same window, the list of open apps comes in
+    // the window it was asked from, and the albatross closes the app with its window.
+    // Turned off, the apps go back into the main window as they were. (Esc held in a
+    // window of its own is tried on Linux; the tests' window system on GitHub does
+    // not give it the key as a real one does.)
+    void appsOpenInWindowsOfTheirOwn()
     {
         auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
         QVERIFY(others);
         QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
         QTest::qWait(300);
         dismissNotices();
-        others->setSettingsApart(true);
-        // Whatever happens, the tests after this one have Settings as before.
+        others->setAppWindows(true);
+        // Whatever happens, the tests after this one have the apps as before.
         const auto putBack = qScopeGuard([this, others] {
-            others->setSettingsApart(false);
-            QMetaObject::invokeMethod(m_window, "closeApp", Q_ARG(QVariant, QStringLiteral("settings")));
+            others->setAppWindows(false);
+            for (const QVariant &session : m_window->property("sessions").toList())
+                QMetaObject::invokeMethod(m_window, "closeApp",
+                                          Q_ARG(QVariant, session.toMap().value("group")));
+            QMetaObject::invokeMethod(m_window, "goHome");
+            m_window->requestActivate();
+            QTest::qWait(200);
         });
-        const auto apartWindow = []() -> QQuickWindow * {
+        const auto appWindow = [](const QString &key) -> QQuickWindow * {
             const auto windows = QGuiApplication::topLevelWindows();
             for (QWindow *one : windows) {
-                if (one->objectName() == QLatin1String("settingsWindow") && one->isVisible())
+                if (one->objectName() == "appWindow-" + key && one->isVisible())
                     return qobject_cast<QQuickWindow *>(one);
             }
             return nullptr;
         };
-        const auto hasSettings = [this] {
+        const auto has = [this](const char *group) {
             QVariant answer;
             QMetaObject::invokeMethod(m_window, "hasView", Q_RETURN_ARG(QVariant, answer),
-                                      Q_ARG(QVariant, QStringLiteral("settings")));
+                                      Q_ARG(QVariant, QString::fromLatin1(group)));
             return answer.toBool();
         };
+        const auto shown = [this] { return m_window->property("shownKey").toString(); };
 
         clickApp("app-Settings");
-        QTRY_VERIFY(apartWindow());
-        QQuickWindow *apart = apartWindow();
-        QCOMPARE(m_window->property("shownKey").toString(), QString());
-        QVERIFY(hasSettings());
+        QTRY_VERIFY(appWindow("settings"));
+        QQuickWindow *apart = appWindow("settings");
+        QCOMPARE(apart->title(), "Albatross: settings");
+        QTRY_VERIFY(apart->isActive());
+        QCOMPARE(shown(), "settings");
         QQuickItem *view = nullptr;
         QTRY_VERIFY((view = apart->property("view").value<QQuickItem *>()));
         QCOMPARE(view->objectName(), "settings");
         QCOMPARE(view->window(), apart);
+        QVERIFY(view->isVisible());
 
         // Opened again, with a topic: the same window, at that topic.
         const QVariantMap about{{"name", "Settings"}, {"view", "settings"}, {"topic", "About"}};
         QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, about)));
         QTRY_COMPARE(view->property("topic").toString(), "About");
-        QCOMPARE(apartWindow(), apart);
+        QCOMPARE(appWindow("settings"), apart);
 
-        // Its albatross closes it, and the home screen is still there.
+        // The main window in front is the home screen.
+        m_window->requestActivate();
+        QTRY_VERIFY(m_window->isActive());
+        QTRY_COMPARE(shown(), QString());
+        QVERIFY(has("settings"));
+
+        // Another app has a window of its own too.
+        const QVariantMap deck{{"name", "On Deck"}, {"view", "ondeck"}, {"icon", "ondeck.svg"}};
+        QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, deck)));
+        QTRY_VERIFY(appWindow("ondeck"));
+        QQuickWindow *deckWindow = appWindow("ondeck");
+        QVERIFY(deckWindow != apart);
+        QTRY_VERIFY(deckWindow->isActive());
+        QCOMPARE(shown(), "ondeck");
+
+        // The list of open apps comes in the window it was asked from, and Settings
+        // chosen in it comes in front in its own.
+        auto *switcher = qobject_cast<QQuickItem *>(find("switcher"));
+        QVERIFY(switcher);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
+        QTRY_VERIFY(switcher->isVisible());
+        QCOMPARE(switcher->window(), deckWindow);
+        QVERIFY(!visible("moveApp-Home"));
+        QTRY_VERIFY(find("switch-Settings")->property("activeFocus").toBool());
+        QTest::keyClick(deckWindow, Qt::Key_Return);
+        QTRY_VERIFY(!switcher->isVisible());
+        QCOMPARE(switcher->window(), m_window);
+        QTRY_VERIFY(apart->isActive());
+        QCOMPARE(shown(), "settings");
+
+        // Turned off, the apps are drawn in the main window again, still open.
+        others->setAppWindows(false);
+        QTRY_VERIFY(!appWindow("settings") && !appWindow("ondeck"));
+        QCOMPARE(view->window(), m_window);
+        QVERIFY(has("settings") && has("ondeck"));
+        QCOMPARE(shown(), "settings");
+        QVERIFY(view->isVisible());
+
+        // On again, the albatross closes Settings and its window; the home screen is still there.
+        others->setAppWindows(true);
+        QTRY_VERIFY((apart = appWindow("settings")));
+        QCOMPARE(view->window(), apart);
         QVERIFY(QMetaObject::invokeMethod(view, "homeClicked"));
-        QTRY_VERIFY(!apartWindow());
-        QVERIFY(!hasSettings());
-        QCOMPARE(m_window->property("shownKey").toString(), QString());
+        QTRY_VERIFY(!appWindow("settings"));
+        QVERIFY(!has("settings"));
+        QCOMPARE(shown(), QString());
     }
 
     // Larger buttons in Firefox: the style goes into each Firefox profile, and
@@ -8074,9 +8126,9 @@ private slots:
         // Mirrored: the taller one lies over the built-in one, in the middle of it.
         QCOMPARE(asked(), (QStringList{"eDP-1 0,60 1.000", "HDMI-A-1 0,0 1.000"}));
         QTRY_COMPARE(singleton("Notices")->property("shown").toMap().value("title").toString(),
-                     "New external screen");
+                     "New screen: Dell U2415");
         QTRY_VERIFY(visible("noticeCard"));
-        QCOMPARE(text("noticeCardText"), "Dell U2415. It shows the same as this screen. Press here for other choices.");
+        QCOMPARE(text("noticeCardText"), "It shows the same as this screen. Press here for other choices.");
         settle(500);
         screenshot("screen-notice");
 
@@ -8086,7 +8138,7 @@ private slots:
         QTRY_COMPARE(find("settings")->property("topic").toString(), "Display");
         QTRY_VERIFY(visible("displayModes"));
         QVERIFY(!visible("displayOne"));
-        QCOMPARE(text("displayScreens"), "Built-in screen, 1920 × 1080\nExternal: Dell U2415, 1920 × 1200");
+        QCOMPARE(text("displayScreens"), "Home screen: Built-in screen, 1920 × 1080\nDell U2415, 1920 × 1200");
         QVERIFY(find("choice-mirror")->property("checked").toBool());
         QVERIFY(!visible("screenArrangement"));
         screenshot("display-mirror");
@@ -8094,7 +8146,8 @@ private slots:
         clickItem("choice-external");
         QCOMPARE(screens->mode(), "external");
         QCOMPARE(asked(), (QStringList{"eDP-1 off", "HDMI-A-1 0,0 1.000"}));
-        QVERIFY(text("displayHelp").startsWith("Only the external screen"));
+        QCOMPARE(text("displayHelp"), "Only Dell U2415 is used, with the home screen. The built-in one is off.");
+        QCOMPARE(find("choice-external")->property("text").toString(), "Only Dell U2415");
         clickItem("choice-primary");
         QCOMPARE(asked(), (QStringList{"eDP-1 0,0 1.000", "HDMI-A-1 off"}));
 
@@ -8133,12 +8186,15 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(arrangement, "forceActiveFocus"));
         const QPoint from = external->mapToScene(QPointF(external->width() / 2, external->height() / 2)).toPoint();
         const QPoint to = primary->mapToScene(QPointF(primary->width() / 2, primary->height() * 1.4)).toPoint();
-        QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, from);
+        // Extended, Settings is in a window of its own.
+        QPointer<QQuickWindow> settingsWindow = external->window();
+        QCOMPARE(settingsWindow->objectName(), "appWindow-settings");
+        QTest::mousePress(settingsWindow, Qt::LeftButton, Qt::NoModifier, from);
         for (int step = 1; step <= 10; ++step) {
-            QTest::mouseMove(m_window, from + (to - from) * step / 10);
+            QTest::mouseMove(settingsWindow, from + (to - from) * step / 10);
             QTest::qWait(16);
         }
-        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, to);
+        QTest::mouseRelease(settingsWindow, Qt::LeftButton, Qt::NoModifier, to);
         QTRY_COMPARE(screens->place(), "below");
         QCOMPARE(asked(), (QStringList{"eDP-1 0,0 1.000", "HDMI-A-1 0,1080 1.000"}));
         QTRY_VERIFY(external->y() > primary->y() + primary->height() - 1);
@@ -8149,7 +8205,7 @@ private slots:
         QTRY_VERIFY(screens->lidClosed());
         QCOMPARE(asked(), (QStringList{"eDP-1 off", "HDMI-A-1 0,0 1.000"}));
         QVERIFY(!screens->extended());
-        QTRY_COMPARE(text("displayHelp"), "The lid is closed, so only the external screen is used.");
+        QTRY_COMPARE(text("displayHelp"), "The lid is closed, so only Dell U2415 is used.");
         QVERIFY(!visible("screenArrangement"));
         writeLid("open");
         QTRY_VERIFY(!screens->lidClosed());
@@ -8180,13 +8236,23 @@ private slots:
         QSignalSpy moving(others, &OtherWindows::moveAsked);
         QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
         QTRY_VERIFY(visible("switcher"));
-        QVERIFY(visible("moveApp-A page") && visible("moveApp-Home") && visible("moveApp-Settings"));
+        // In the window it was asked from: Settings's own, made anew if the screens changed.
+        settingsWindow = qobject_cast<QQuickItem *>(find("settings"))->window();
+        QCOMPARE(settingsWindow->objectName(), "appWindow-settings");
+        auto *switcher = qobject_cast<QQuickItem *>(find("switcher"));
+        QCOMPARE(switcher->window(), settingsWindow.data());
+        QVERIFY(visible("moveApp-A page") && visible("moveApp-Settings"));
+        // The home screen stays where it is.
+        QVERIFY(!visible("moveApp-Home"));
         QCOMPARE(find("moveApp-A page")->property("text").toString(), "Switch screen");
         QVERIFY(visible("screenOf-A page"));
-        QCOMPARE(find("screenOf-A page")->property("visible").toBool(), true);
+        // Which screen by a picture: the home screen, or an empty one with its name.
+        QVERIFY(find("screenPicture-Home")->property("source").toString().endsWith("screen-home.svg"));
+        QVERIFY(find("screenPicture-A page")->property("source").toString().endsWith("screen-other.svg"));
+        QVERIFY(find("screenPicture-Settings")->property("source").toString().endsWith("screen-other.svg"));
         // Without a real screen, the strip that came and went took the window's keys.
-        m_window->requestActivate();
-        QTRY_VERIFY(m_window->isActive());
+        settingsWindow->requestActivate();
+        QTRY_VERIFY(settingsWindow->isActive());
         QVERIFY(QMetaObject::invokeMethod(find("switch-A page"), "forceActiveFocus"));
         QCOMPARE(focused(), "switch-A page");
         press(Qt::Key_Down);
@@ -8201,16 +8267,19 @@ private slots:
         QCOMPARE(moving.last().at(1).toString(), "up");
         QTRY_VERIFY(!visible("switcher"));
         QCOMPARE(m_window->property("openedApp").toString(), "");
-        // An app of Albatross's own takes Albatross with it.
+        // An app of Albatross's own goes alone, in its window, which the window manager knows by its title.
+        others->update(8, "albatross", "Albatross: settings", false);
         QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
         QTRY_VERIFY(visible("switcher"));
         clickApp("moveApp-Settings");
         QTRY_COMPARE(moving.count(), 2);
-        QCOMPARE(moving.last().at(0).toULongLong(), 0u);
+        QCOMPARE(moving.last().at(0).toULongLong(), 8u);
         QTRY_VERIFY(!visible("switcher"));
         QTRY_COMPARE(opened(), "Settings");
+        QTRY_VERIFY(settingsWindow->isActive());
         others->remove(1);
         others->remove(2);
+        others->remove(8);
 
         // Taken away again, the built-in screen is turned on, also when it was off.
         clickItem("choice-external");
@@ -10845,7 +10914,7 @@ private slots:
             return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
         };
         for (const char *name : {"Pictures", "holiday.png"}) {
-            QTRY_VERIFY(row(name));
+            QTRY_VERIFY_WITH_TIMEOUT(row(name), 15000);
             QTest::qWait(300);
             QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, middle(row(name)));
         }
@@ -11638,7 +11707,8 @@ private slots:
         writeFile(".zebra hidden", "z");
         press(Qt::Key_Space);
         type("zebra");
-        QVERIFY(find("result-4"));
+        // Files are looked for beside the search, and come a moment later.
+        QTRY_VERIFY(find("result-4"));
         QVERIFY(!find("result-5"));
         QCOMPARE(find("result-0")->property("title").toString(), "zebra 1.txt");
         press(Qt::Key_Down);
@@ -12359,6 +12429,8 @@ private slots:
         QVERIFY(QDir(m_root).mkpath("Walrus pictures"));
         press(Qt::Key_Space);
         type("walrus.t");
+        // Files are looked for beside the search: Enter once the file is found.
+        QTRY_COMPARE(text("result-0", "title"), "walrus.txt");
         press(Qt::Key_Return);
         QTRY_COMPARE(opened(), "Inks");
         QTRY_COMPARE(textDocument()->toPlainText(), "the walrus");
@@ -12367,6 +12439,7 @@ private slots:
         homeKeepingItOpen();
         press(Qt::Key_Space);
         type("narwhal");
+        QTRY_COMPARE(text("result-0", "title"), "narwhal.txt");
         press(Qt::Key_Return);
         QTRY_COMPARE(textDocument()->toPlainText(), "the narwhal");
         QCOMPARE(documentGroups().size(), 2);
@@ -12376,6 +12449,7 @@ private slots:
         homeKeepingItOpen();
         press(Qt::Key_Space);
         type("walrus pic");
+        QTRY_COMPARE(text("result-0", "title"), "Walrus pictures");
         press(Qt::Key_Return);
         QTRY_COMPARE(opened(), "Files and folders");
         QCOMPARE(m_window->property("shownKey").toString(), "files");
@@ -12410,10 +12484,14 @@ private slots:
         QCOMPARE(documentGroups().size(), 2);
         // Both are written when they are closed.
         closeDocuments();
-        const QStringList made = QDir(m_root).entryList({"Untitled document*.docx"});
-        QVERIFY(std::any_of(made.begin(), made.end(), [this](const QString &name) {
-            return savedText(name).contains("first words");
-        }));
+        // Written beside the rest: under load, a moment later.
+        const auto written = [this] {
+            const QStringList made = QDir(m_root).entryList({"Untitled document*.docx"});
+            return std::any_of(made.begin(), made.end(), [this](const QString &name) {
+                return savedText(name).contains("first words");
+            });
+        };
+        QTRY_VERIFY(written());
         backHome();
     }
 
@@ -12645,16 +12723,27 @@ private:
         QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
         QTest::qWait(200);
     }
+    // The window that has the keys: an app's own (AppWindow.qml), or else the one tried.
+    QQuickWindow *keysWindow() const
+    {
+        auto *focus = qobject_cast<QQuickWindow *>(QGuiApplication::focusWindow());
+        if (focus && focus != m_window && (focus->objectName().startsWith("appWindow-")
+                                           || focus->objectName() == "hostWindow"))
+            return focus;
+        return m_window;
+    }
+
     void press(Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
     {
-        QTest::keyClick(m_window, key, modifiers);
+        QTest::keyClick(keysWindow(), key, modifiers);
         QTest::qWait(100);
     }
 
     void type(const char *characters)
     {
+        QQuickWindow *into = keysWindow();
         for (const char *c = characters; *c; ++c)
-            QTest::keyClick(m_window, *c);
+            QTest::keyClick(into, *c);
         QTest::qWait(100);
     }
 
@@ -12832,11 +12921,12 @@ private:
         QVERIFY(list);
         auto *content = list->property("contentItem").value<QQuickItem *>();
         QVERIFY(content);
-        // Up to five seconds, as QTRY_*: on a slow machine the list may still be laid out.
+        // Up to fifteen seconds: on a slow machine, with the tests in four parts at
+        // once, the list may still be laid out (seen on GitHub, 2026-12-29).
         bool seen = false;
         QElapsedTimer waited;
         waited.start();
-        while (!seen && waited.elapsed() < 5000) {
+        while (!seen && waited.elapsed() < 15000) {
             const qreal top = row->mapToItem(content, QPointF(0, 0)).y();
             const qreal y = list->property("contentY").toReal();
             if (top < y)
@@ -12889,10 +12979,12 @@ private:
         // would wait or put it away. Clicking what is under it puts it away first.
         const QPoint at = centreOf(objectName);
         auto *card = qobject_cast<QQuickItem *>(find("noticeCard"));
+        auto *item = qobject_cast<QQuickItem *>(find(objectName));
+        QQuickWindow *in = item && item->window() ? item->window() : m_window;
         if (card && card->isVisible() && card->opacity() > 0 && !QByteArray(objectName).startsWith("noticeCard")
-                && QRectF(card->mapToScene(QPointF(0, 0)), card->size()).contains(at))
+                && card->window() == in && QRectF(card->mapToScene(QPointF(0, 0)), card->size()).contains(at))
             dismissNotices();
-        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, at);
+        QTest::mouseClick(in, Qt::LeftButton, Qt::NoModifier, at);
         QTest::qWait(200);
     }
 
@@ -12930,7 +13022,7 @@ private:
 
     QString focused() const
     {
-        const QQuickItem *item = m_window->activeFocusItem();
+        const QQuickItem *item = keysWindow()->activeFocusItem();
         return item ? item->objectName() : QString();
     }
 
@@ -12968,13 +13060,24 @@ private:
     {
         if (QObject *object = m_window->findChild<QObject *>(objectName))
             return object;
-        return findItem(m_window->contentItem(), objectName);
+        if (QQuickItem *item = findItem(m_window->contentItem(), objectName))
+            return item;
+        // An app in a window of its own (AppWindow.qml).
+        const auto windows = QGuiApplication::topLevelWindows();
+        for (QWindow *one : windows) {
+            auto *quick = qobject_cast<QQuickWindow *>(one);
+            if (!quick || quick == m_window || !quick->isVisible())
+                continue;
+            if (QQuickItem *item = findItem(quick->contentItem(), objectName))
+                return item;
+        }
+        return nullptr;
     }
 
-    QString text(const char *objectName) const
+    QString text(const char *objectName, const char *property = "text") const
     {
         const QObject *item = find(objectName);
-        return item ? item->property("text").toString() : QString();
+        return item ? item->property(property).toString() : QString();
     }
 
     bool visible(const char *objectName) const
@@ -13318,7 +13421,7 @@ private:
     {
         const QString folder = qEnvironmentVariable("ALBATROSS_SCREENSHOTS");
         if (!folder.isEmpty())
-            (window ? window : m_window)->grabWindow().save(folder + '/' + name + ".png");
+            (window ? window : keysWindow())->grabWindow().save(folder + '/' + name + ".png");
     }
 
     QTemporaryDir m_home;

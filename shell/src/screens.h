@@ -86,8 +86,9 @@ public:
     Q_INVOKABLE QString directionFrom(const QString &screen) const;
     // The label of a screen by its name, as the list has it.
     Q_INVOKABLE QString labelOf(const QString &screen) const;
-    // What a screen of the list is called beside another: "Built-in", or "Main" for
-    // the first when none is built in, as on a desktop computer, or "External".
+    // What a screen of the list is called beside another: "Home screen" for the
+    // first, which has the home screen (the built-in one, else the first by
+    // name), and the other by its own name, as "Samsung C24F390".
     Q_INVOKABLE QString roleOf(const QVariantMap &screen) const;
 
     // From the window manager, each time anything about the screens has changed.

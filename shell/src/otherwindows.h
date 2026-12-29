@@ -35,11 +35,12 @@ class OtherWindows : public QObject
     // Whether a window can be put over every other window with placeCover(), as
     // installed on Linux. Elsewhere the lock is drawn in Albatross's own window.
     Q_PROPERTY(bool canCover READ canCover CONSTANT)
-    // To try what every app in a window of its own would be like (docs/later.md,
-    // 38): Settings opens in a window of its own (SettingsWindow.qml). Turned on by
-    // the file ~/.config/albatross/settings-window, or ALBATROSS_SETTINGS_WINDOW=1,
-    // when Albatross starts.
-    Q_PROPERTY(bool settingsApart READ settingsApart WRITE setSettingsApart NOTIFY settingsApartChanged)
+    // Each app of Albatross's own in a window of its own (AppWindow.qml) also with
+    // one screen, as it is with the screens extended: to measure what it costs.
+    // Turned on by the file ~/.config/albatross/app-windows (or settings-window,
+    // its name while only Settings was tried), or ALBATROSS_APP_WINDOWS=1, when
+    // Albatross starts.
+    Q_PROPERTY(bool appWindows READ appWindows WRITE setAppWindows NOTIFY appWindowsChanged)
 
 public:
     // The name Albatross's own window goes by, which main() gives it.
@@ -53,8 +54,8 @@ public:
     bool locked() const { return m_locked; }
     void setLocked(bool locked);
     static bool canCover();
-    bool settingsApart() const { return m_settingsApart; }
-    void setSettingsApart(bool apart);
+    bool appWindows() const { return m_appWindows; }
+    void setAppWindows(bool apart);
 
     // Closes the window in front, if it is another program's.
     Q_INVOKABLE void close();
@@ -117,7 +118,7 @@ signals:
     void closeAsked(quint64 id);
     void activateAsked(quint64 id);
     void albatrossAsked(const QString &title);
-    void settingsApartChanged();
+    void appWindowsChanged();
     void moveAsked(quint64 id, const QString &direction);
 
 private:
@@ -139,7 +140,7 @@ private:
     quint64 m_front = 0;
     bool m_inFront = false;
     bool m_locked = false;
-    bool m_settingsApart = false;
+    bool m_appWindows = false;
     QString m_title;
     // When a window closes, the next one is in front a moment later. Waiting for
     // that keeps the strip from blinking.

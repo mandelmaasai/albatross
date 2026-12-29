@@ -18,11 +18,13 @@ OtherWindows::OtherWindows(QObject *parent) : QObject(parent)
     m_settle.setSingleShot(true);
     m_settle.setInterval(150);
     connect(&m_settle, &QTimer::timeout, this, [this] { show(otherInFront()); });
-    m_settingsApart = qEnvironmentVariable("ALBATROSS_SETTINGS_WINDOW") == QLatin1String("1")
-        || QFileInfo::exists(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
-                             + QStringLiteral("/albatross/settings-window"));
-    if (m_settingsApart)
-        qInfo("Settings opens in a window of its own (settings-window)");
+    const QString config = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
+        + QStringLiteral("/albatross/");
+    m_appWindows = qEnvironmentVariable("ALBATROSS_APP_WINDOWS") == QLatin1String("1")
+        || QFileInfo::exists(config + QStringLiteral("app-windows"))
+        || QFileInfo::exists(config + QStringLiteral("settings-window"));
+    if (m_appWindows)
+        qInfo("Each app opens in a window of its own (app-windows)");
 #ifdef ALBATROSS_WAYLAND
     watchWaylandWindows(this);
 #endif
@@ -51,12 +53,12 @@ void OtherWindows::showAlbatross(const QString &title)
     emit albatrossAsked(title);
 }
 
-void OtherWindows::setSettingsApart(bool apart)
+void OtherWindows::setAppWindows(bool apart)
 {
-    if (m_settingsApart == apart)
+    if (m_appWindows == apart)
         return;
-    m_settingsApart = apart;
-    emit settingsApartChanged();
+    m_appWindows = apart;
+    emit appWindowsChanged();
 }
 
 bool OtherWindows::activateBrowser()

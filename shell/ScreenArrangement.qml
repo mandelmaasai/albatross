@@ -133,26 +133,67 @@ FocusScope {
             y: arrangement.place === "above" ? (field.height + both) / 2 - height
                : arrangement.place === "below" ? (field.height - both) / 2
                : (field.height - height) / 2
-            radius: 6
-            color: Theme.night
+            // Drawn as the home screen, as in the list of open apps: a few
+            // icons and the half circle. It stays here; the apps can be moved to the other.
+            radius: 10
+            color: Theme.forest
 
-            Text {
-                anchors.top: parent.top
-                anchors.right: parent.right
-                anchors.margins: 10
-                text: arrangement.primary ? Screens.roleOf(arrangement.primary) : ""
-                color: Theme.onDark
-                font.pixelSize: 16
-                font.weight: Font.Medium
+            Rectangle {
+                id: primaryGlass
+
+                anchors.fill: parent
+                anchors.margins: 6
+                radius: 5
+                clip: true
+                color: "#f4f1ec"
+
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: parent.height * 0.16
+                    spacing: parent.width * 0.08
+
+                    Repeater {
+                        model: 3
+
+                        Rectangle {
+                            width: Math.max(8, primaryGlass.height * 0.1)
+                            height: width
+                            radius: width / 2
+                            color: "#8fa89a"
+                        }
+                    }
+                }
+                Rectangle {
+                    width: parent.height * 0.42
+                    height: width
+                    radius: width / 2
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: parent.height - height * 0.4
+                    color: Theme.forest
+                }
             }
-            Text {
+            Column {
                 anchors.centerIn: parent
-                width: parent.width - 16
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
-                text: arrangement.primary ? arrangement.primary.label : ""
-                color: Theme.snow
-                font.pixelSize: 14
+                width: parent.width - 20
+                spacing: 2
+
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "Home screen"
+                    color: Theme.text
+                    font.pixelSize: 16
+                    font.weight: Font.Medium
+                }
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: arrangement.primary ? arrangement.primary.label : ""
+                    color: Theme.label
+                    font.pixelSize: 14
+                }
             }
         }
 
@@ -166,10 +207,16 @@ FocusScope {
             height: arrangement.externalHeight * arrangement.ratio
             x: home.x
             y: home.y
-            radius: 6
-            color: area.pressed || arrangement.held ? Theme.forest : Theme.aurora
-            border.color: Theme.onDark
-            border.width: arrangement.held ? 3 : 0
+            // An empty screen, by its own name. Taken, its edge is the highlight's colour.
+            radius: 10
+            color: area.pressed || arrangement.held ? Theme.focus : Theme.forest
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 6
+                radius: 5
+                color: area.pressed || arrangement.held ? "#e9efed" : "#f4f1ec"
+            }
 
             Behavior on x {
                 enabled: !area.drag.active
@@ -181,22 +228,15 @@ FocusScope {
             }
 
             Text {
-                anchors.top: parent.top
-                anchors.right: parent.right
-                anchors.margins: 10
-                text: "External"
-                color: Theme.onDark
-                font.pixelSize: 16
-                font.weight: Font.Medium
-            }
-            Text {
                 anchors.centerIn: parent
-                width: parent.width - 16
+                width: parent.width - 20
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
+                textFormat: Text.PlainText
                 text: arrangement.held ? "Use the arrows" : arrangement.external ? arrangement.external.label : ""
-                color: Theme.onDark
+                color: Theme.text
                 font.pixelSize: 14
+                font.weight: Font.Medium
             }
 
             MouseArea {
