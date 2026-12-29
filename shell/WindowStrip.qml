@@ -133,6 +133,7 @@ Window {
                 if (strip.homeProgress < 1)
                     return
                 strip.homeProgress = 0
+                ++Theme.holdsDone
                 strip.switchAsked()
             }
         }

@@ -32,7 +32,7 @@ Column {
     signal firewallRequested()
     // Change was chosen on a rule, at its place among the firewall's rules.
     signal changeRequested(int index, var rule)
-    // Let everything out was chosen, to put Everything going out back.
+    // Allow all outgoing traffic was chosen, to put Everything going out back.
     signal everythingRequested()
 
     // Back on the arrow, after its window.
@@ -493,6 +493,7 @@ Column {
             letOut: Firewall.rules.filter(rule => rule.direction === "out").length
             everythingOut: Firewall.everythingOut
             showing: center.chosen?.direction ?? ""
+            showingName: center.chosen?.name ?? ""
             onChosen: direction => {
                 center.firewallProblem = ""
                 center.ruleRequested(direction)
@@ -525,7 +526,7 @@ Column {
             objectName: "firewallLetEverythingOut"
             visible: Firewall.available && !Firewall.everythingOut
             enabled: center.firewall === "on"
-            text: "Let everything out"
+            text: "Allow all outgoing traffic"
             onClicked: {
                 center.firewallProblem = ""
                 center.everythingRequested()

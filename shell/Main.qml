@@ -915,6 +915,11 @@ Window {
             OtherWindows.moveOwnToScreen("Settings", way)
         else
             OtherWindows.moveToScreen(other ? entry.id : 0, way)
+        // The page Albatross shows behind another program, such as "Web" behind
+        // Firefox, would be left alone on this screen (tried from the USB stick,
+        // 2026-12-29): the home screen instead.
+        if (other && shownKey === "" && openedApp !== "")
+            showHome()
         goTo(entry)
     }
 

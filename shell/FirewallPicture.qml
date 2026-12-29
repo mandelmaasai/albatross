@@ -20,8 +20,11 @@ Item {
     property int letIn: 0
     property int letOut: 0
     property bool everythingOut: true
-    // The way of the rule that is chosen, whose arrow runs: "in", "out" or "".
+    // The way of the rule that is chosen, whose arrow runs: "in", "out" or "", and its
+    // name, shown where its flow begins: by the internet for one coming in, by the
+    // computer for one going out.
     property string showing: ""
+    property string showingName: ""
 
     // An arrow was chosen: "in" or "out".
     signal chosen(string direction)
@@ -453,6 +456,35 @@ Item {
         color: Theme.danger
         font.pixelSize: 18
         font.weight: Font.Bold
+    }
+    // The chosen rule's name, where its flow begins.
+    Rectangle {
+        objectName: "firewallFlowName"
+        readonly property bool out: picture.showing === "out"
+
+        visible: picture.showing !== "" && picture.showingName !== ""
+        x: out ? picture.far - width : picture.near
+        y: out ? outgoing.y + outgoing.lineY + 8 : incoming.y + incoming.lineY - height - 8
+        width: Math.min(flowName.implicitWidth + 20, picture.wallLeft - picture.near - 24)
+        height: 28
+        radius: 14
+        color: Theme.panel
+        border.color: Theme.ok
+        border.width: 2
+
+        Text {
+            id: flowName
+
+            anchors.centerIn: parent
+            width: parent.width - 20
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            text: picture.showingName
+            color: Theme.text
+            font.pixelSize: 14
+            font.weight: Font.Medium
+        }
     }
     Text {
         id: wallCaption

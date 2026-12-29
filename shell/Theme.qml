@@ -71,6 +71,8 @@ QtObject {
     // How long the albatross, or Esc, is held to go back (CLAUDE.md). Only the
     // tests change it, to wait less.
     property int hold: 800
+    // How many holds have closed their circle, for the tests to wait for.
+    property int holdsDone: 0
 
     // Behind a dialog, over the app.
     readonly property color scrim: "#80222222"

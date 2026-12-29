@@ -95,6 +95,7 @@ Item {
         duration: Theme.hold
         onFinished: {
             button.stop()
+            ++Theme.holdsDone
             button.clicked()
         }
     }

@@ -1384,6 +1384,7 @@ The developer's picture (`design/switcher-sketch.png`, later.md 40 until now). `
 | Pane | A large rounded pane of light glass with "Where do you want to go?". No Back, at the developer's wish: Esc, the gamepad's middle button again, or touching beside the cards goes back. |
 | Cards | Light, with icon and name at the top and, with the screens extended, the screen as a grey label with a laptop (Built-in) or a screen. The picture under: the background for Home, the app as it was left, or its icon large on a white field. "You are here" is gone. The card with the highlight has a green border and a soft glow. |
 | Buttons | Inside the card at the bottom: Switch screen (filled dark green, with a white screen) and Close (reddish). Side by side where a card is at least 300 wide, otherwise Close over Switch screen, as before. |
+| Another program moved | The page Albatross shows behind it, such as "Web" behind Firefox, gives way to the home screen, so that it is not left alone on the first screen (seen on the stick, 2026-12-29). |
 | Home | Has Switch screen with the screens extended, which the picture does not show: it moves Albatross, and must be reachable with a gamepad too. |
 | Keys | Down from a card goes to Close, as before; Left goes from Close to Switch screen beside it; Left and Right go on to the cards beside. |
 
@@ -1402,8 +1403,9 @@ Until now an incoming rule let a port in, and an outgoing rule stopped one: two 
 | Everything going out | A rule of its own (`out all all any Everything going out`), in the list from the start. While it is there nothing going out is stopped, as before, and nft gets no output chain. |
 | Without it | An output chain with `policy drop`. Always let out: loopback, answers (`established,related`), names (53), the time (123), the address from the router (DHCP 67, DHCPv6 547) and ICMP. Then what the rules let out, and the rest is refused at once (`reject`), so that a program is not left waiting. |
 | Removing it | Only from its own window, which says what it means and offers to let out the web in its place (TCP 80, TCP and UDP 443), chosen from the start. Then the password. |
-| Putting it back | "Let everything out" under the picture, with the password. |
+| Putting it back | "Allow all outgoing traffic" under the picture (the developer's words, 2026-12-29), with the password. |
 | The file | Begins with `# allow-only`. A file without it is from before: its outgoing rules stopped ports, so they are left out (by the script and by Settings), everything is let out, and Firewall names them until the rules are next changed. Nothing changes for anybody who does not change the rules. |
+| The chosen rule | Its name in a small box where its flow begins: by the computer for one going out, by the internet for one coming in (the developer's wish, 2026-12-29). |
 | Words | "Outgoing: let out …"; the picture says "All let out", or "All stopped" and "Stopped, except N" for outgoing as for incoming, with a red cross at the wall, and dots for a chosen outgoing rule now run through the wall. |
 
 Not tried on Linux with real nft: the tests check what nft is given. To try on the test computer before it is recommended to anybody.
@@ -1416,7 +1418,7 @@ The build on GitHub took about 20 minutes, 13 of them the tests, and a test that
 | --- | --- |
 | Four parts | `tst_shell` has its own `main`: `ALBATROSS_TEST_PART=2/4` runs the second part, the tests from the one named in `partStarts` to the one before the next part's, in the order they are written. CMake adds `shell-1` to `shell-4`, and GitHub and `./run.sh test` run them with `ctest --parallel 4`. Each part is its own program with its own home folder. A new test goes with the tests around it. |
 | Dependencies | Tests build on the ones before. Where a part needed something from an earlier part, the test now makes it itself: `letter()` writes Letter.docx when it is missing, the chats test turns WhatsApp on, and the trash test asks for at least one thing in the trash, not two. |
-| Shorter hold | `Theme.hold` (0.8 s) is what the albatross button and the strip wait for. `closeWithEscape()`, used 139 times, lowers it to 0.15 s while it holds Esc; the tests of the hold itself keep 0.8 s. |
+| Shorter hold | `Theme.hold` (0.8 s) is what the albatross button and the strip wait for. `closeWithEscape()`, used 139 times, lowers it to 0.15 s and holds Esc until `Theme.holdsDone` says the circle closed, at most 1.5 s: a fixed 0.4 s was too short with four parts at once. The tests of the hold itself keep 0.8 s. |
 | Screenshots | `settle()` waits before a screenshot only when screenshots are taken (`ALBATROSS_SCREENSHOTS`), not on GitHub: 88 waits, 25 s. One wait was also needed for Copy, and stays. |
 | A failed test | `cleanup()` goes home after a test that failed: closes the list of open apps, the power menu and every app, and puts `Theme.hold` and Settings apart back. |
 | `clickTopic` | Waits up to five seconds for the topic to come into view, not one. |

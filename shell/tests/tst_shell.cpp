@@ -7078,6 +7078,9 @@ private slots:
         // A restricted profile may only use saved networks: a new one is not
         // asked about, and nmcli is not asked to add it.
         wifi->setProperty("onlySaved", true);
+        // On a busy computer the list may not have the keys back yet after the join's window;
+        // that they come back is seen above, after Cancel.
+        QMetaObject::invokeMethod(find("networks"), "forceActiveFocus");
         QTRY_VERIFY(inList());
         press(Qt::Key_Up);
         press(Qt::Key_Return);
@@ -8170,6 +8173,10 @@ private slots:
         QVERIFY(!others->frontOn("HDMI-A-1").value("front").toBool());
 
         // In the list of open apps, Switch screen beside Close, and which screen each is on.
+        // Albatross shows a page behind another program, "Web" behind Firefox, which must not
+        // stay alone on this screen when the program goes to the other.
+        m_window->setProperty("shownKey", "");
+        m_window->setProperty("openedApp", "Web");
         QSignalSpy moving(others, &OtherWindows::moveAsked);
         QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
         QTRY_VERIFY(visible("switcher"));
@@ -8193,6 +8200,7 @@ private slots:
         QCOMPARE(moving.last().at(0).toULongLong(), 2u);
         QCOMPARE(moving.last().at(1).toString(), "up");
         QTRY_VERIFY(!visible("switcher"));
+        QCOMPARE(m_window->property("openedApp").toString(), "");
         // An app of Albatross's own takes Albatross with it.
         QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
         QTRY_VERIFY(visible("switcher"));
@@ -10383,11 +10391,15 @@ private slots:
         QTRY_COMPARE(findAll("firewallRunning-in").size(), 3);
         QVERIFY(findAll("firewallRunning-out").isEmpty());
         QVERIFY(!find("firewallGlobe")->property("turning").toBool());
+        // Its name where its flow begins.
+        QVERIFY(visible("firewallFlowName"));
+        QCOMPARE(find("firewallFlowName")->property("out").toBool(), false);
         press(Qt::Key_Down);
         QCOMPARE(focused(), "firewallRow-2");
         QTRY_COMPARE(findAll("firewallRunning-out").size(), 3);
         QVERIFY(findAll("firewallRunning-in").isEmpty());
         QVERIFY(!visible("firewallStoppedOut"));
+        QCOMPARE(find("firewallFlowName")->property("out").toBool(), true);
         // The globe turns slowly while a rule going out is chosen.
         QVERIFY(find("firewallGlobe")->property("turning").toBool());
         const qreal turned = find("firewallGlobe")->property("turn").toReal();
@@ -12657,7 +12669,7 @@ private:
 
     // Holds Esc long enough for the circle to close.
     // Esc held until the circle closes, with a shorter hold than the real 0.8 s, which
-    // the tests of the hold itself keep.
+    // the tests of the hold itself keep. Where Esc closes at once, it is held 1.5 s.
     // The letter written in Inks early on (savesByItselfAndRenames), made here when the tests
     // run in parts and its part has not run (main, ALBATROSS_TEST_PART).
     QString letter()
@@ -12682,8 +12694,10 @@ private:
         QObject *theme = m_engine.singletonInstance<QObject *>("Albatross", "Theme");
         const QVariant hold = theme->property("hold");
         theme->setProperty("hold", 150);
+        const int done = theme->property("holdsDone").toInt();
         QTest::keyPress(m_window, Qt::Key_Escape);
-        QTest::qWait(400);
+        // Until the circle has closed, however busy the computer is; some Esc closes at once.
+        QTest::qWaitFor([&] { return theme->property("holdsDone").toInt() > done; }, 1500);
         QTest::keyRelease(m_window, Qt::Key_Escape);
         theme->setProperty("hold", hold);
         QTest::qWait(100);
