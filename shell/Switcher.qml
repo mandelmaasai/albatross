@@ -1,33 +1,40 @@
 import QtQuick
 
-// The open apps, as a row of cards over the screen, to go from one to another:
-// the home screen first, then each app, the one used last first. A card shows
-// the app's icon and name and a small picture of how it was left. A window of
-// another program has no picture, since Albatross cannot see inside it. An app
-// that is asleep (Main.qml, trim) looks the same, and is opened again when it is
-// chosen. Under each app is a reddish Close, so that any app, the browser and
-// games too, can be closed also with a game controller, which leaves the buttons
-// of another program to it (decisions.md). With the screens extended (Settings,
-// Display), Switch screen beside it moves the app to the other screen: an app of
-// Albatross's own takes Albatross with it, which is one window.
+// The open apps, as cards on a pane of glass over the screen, to go from one to
+// another: the home screen first, then each app, the one used last first. A card
+// shows the app's icon and name, which screen it is on, and a small picture of how
+// it was left. A window of another program has no picture, since Albatross cannot
+// see inside it, and shows its icon. An app that is asleep (Main.qml, trim) looks
+// the same, and is opened again when it is chosen. At the bottom of each app is a
+// reddish Close, so that any app, the browser and games too, can be closed also
+// with a game controller, which leaves the buttons of another program to it
+// (decisions.md). With the screens extended (Settings, Display), Switch screen
+// beside it moves the app to the other screen: an app of Albatross's own takes
+// Albatross with it, which is one window, and so does Home.
 FocusScope {
     id: switcher
 
     // Each: kind ("home", "own", "other" or "asleep"), name, picture (the icon),
-    // thumb (how it looked, or empty), current, and what is needed to go there
-    // (key for an app of Albatross's or one asleep, id for a window).
+    // thumb (how it looked, or empty), current, place (the screen it is on, with
+    // the screens extended), and what is needed to go there (key for an app of
+    // Albatross's or one asleep, id for a window).
     property var entries: []
+    // The background picture, blurred behind the glass when there is no picture
+    // of the screen to blur.
+    property url background
     readonly property int count: entries.length
-    readonly property real gap: 16
-    readonly property real cardWidth: Math.max(120, Math.min(260,
-            (width - 64 - (count - 1) * gap) / Math.max(1, count)))
-    readonly property real thumbHeight: Math.round(cardWidth * 0.625)
-    readonly property real cardHeight: 52 + thumbHeight + 8
-    // Switch screen is there under each card, below Close, and each card tells
-    // which screen the app is on.
+    readonly property real gap: 20
+    readonly property real cardWidth: Math.max(150, Math.min(340,
+            (width - 160 - (count - 1) * gap) / Math.max(1, count)))
+    // Switch screen and Close side by side, where the card is wide enough;
+    // otherwise Close over Switch screen.
+    readonly property bool wide: cardWidth >= 300
+    readonly property real thumbHeight: Math.round((cardWidth - 24) * 0.56)
+    // Switch screen is there on each card, and each card tells which screen the
+    // app is on.
     property bool canMove: false
-    // The Close under a card, and Switch screen.
-    readonly property real closeHeight: canMove ? 112 : 56
+    readonly property real buttonsHeight: canMove && !wide ? 104 : 48
+    readonly property real cardHeight: 60 + thumbHeight + 14 + buttonsHeight + 14
     // Opened by Alt+Tab, with Alt still held: letting go of it takes the card
     // that has the keyboard, as on other computers.
     property bool byAltTab: false
@@ -40,8 +47,14 @@ FocusScope {
     signal moveAsked(var entry)
 
     // Shows the cards, with the keyboard on the one most likely to be wanted:
-    // the one used before this.
-    function begin() {
+    // the one used before this. "picture" is a small picture of the screen, to
+    // be seen blurred behind the glass, or nothing for the background.
+    function begin(picture) {
+        if (picture)
+            shot.image = picture
+        else
+            plain.source = Qt.resolvedUrl(background)
+        shot.visible = !!picture
         visible = true
         let index = entries.findIndex((entry, i) => i > 0 && !entry.current)
         if (index < 0)
@@ -107,21 +120,21 @@ FocusScope {
         id: opening
 
         NumberAnimation {
-            target: scrim
+            target: behind
             property: "opacity"
             from: 0
             to: 1
             duration: 140
         }
         NumberAnimation {
-            target: band
+            target: pane
             property: "opacity"
             from: 0
             to: 1
             duration: 160
         }
         NumberAnimation {
-            target: band
+            target: pane
             property: "scale"
             from: 0.97
             to: 1
@@ -137,26 +150,52 @@ FocusScope {
         event.accepted = true
     }
 
-    // Touching beside the cards closes it, too.
-    Rectangle {
-        id: scrim
+
+    // What is behind, blurred once as it opens, as the glass by the half circle
+    // is: no graphics effects, which an old computer may be slow at. Touching
+    // beside the cards closes it.
+    Item {
+        id: behind
 
         anchors.fill: parent
-        color: Theme.scrim
 
+        Frost {
+            id: plain
+
+            anchors.fill: parent
+            round: false
+            backdrop: switcher
+            visible: !shot.visible
+        }
+        Frost {
+            id: shot
+
+            anchors.fill: parent
+            round: false
+            backdrop: switcher
+            visible: false
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: "#33222222"
+        }
         MouseArea {
             anchors.fill: parent
             onClicked: switcher.dismissed()
         }
     }
 
+    // The pane of glass the cards are on.
     Rectangle {
-        id: band
+        id: pane
 
-        anchors.verticalCenter: parent.verticalCenter
-        width: parent.width
-        height: switcher.cardHeight + switcher.closeHeight + 150
-        color: "#e6f5f5f4"
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 32, row.width + 64)
+        height: 96 + switcher.cardHeight + 84
+        radius: 32
+        color: "#b3f5f5f4"
+        border.color: "#99ffffff"
+        border.width: 2
 
         MouseArea {
             anchors.fill: parent
@@ -165,16 +204,18 @@ FocusScope {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 22
+            y: 30
             text: "Where do you want to go?"
             color: Theme.text
-            font.pixelSize: 22
+            font.pixelSize: 30
             font.weight: Font.Medium
         }
 
         Row {
+            id: row
+
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 66
+            y: 96
             spacing: switcher.gap
 
             Repeater {
@@ -193,7 +234,19 @@ FocusScope {
                     property alias mover: mover
 
                     width: switcher.cardWidth
-                    height: switcher.cardHeight + switcher.closeHeight
+                    height: switcher.cardHeight
+
+                    // A soft glow round the card that has the keyboard.
+                    Rectangle {
+                        anchors.fill: card
+                        anchors.margins: -7
+                        radius: card.radius + 7
+                        color: "transparent"
+                        border.color: Theme.focus
+                        border.width: 6
+                        opacity: 0.3
+                        visible: card.activeFocus
+                    }
 
                     Rectangle {
                         id: card
@@ -203,13 +256,12 @@ FocusScope {
                         readonly property bool home: modelData.kind === "home"
 
                         objectName: "switch-" + modelData.name
-                        width: switcher.cardWidth
-                        height: switcher.cardHeight
-                        radius: 14
-                        color: area.containsMouse ? Theme.hover : Theme.panel
+                        anchors.fill: parent
+                        radius: 20
+                        color: area.containsMouse ? "#f2ececeb" : "#f2f7f6f4"
                         // The ring is where the keyboard or gamepad is, and only one has it.
-                        border.color: activeFocus ? Theme.focus : Theme.edge
-                        border.width: activeFocus ? 5 : 2
+                        border.color: activeFocus ? Theme.focus : "#ccffffff"
+                        border.width: activeFocus ? 4 : 1
                         activeFocusOnTab: true
 
                         Keys.onPressed: event => {
@@ -222,9 +274,9 @@ FocusScope {
                                 if (next)
                                     next.card.forceActiveFocus()
                             } else if (key === Qt.Key_Down) {
-                                if (slot.canClose)
+                                if (closer.visible)
                                     closer.forceActiveFocus()
-                                else if (switcher.canMove)
+                                else if (mover.visible)
                                     mover.forceActiveFocus()
                                 else
                                     backButton.forceActiveFocus()
@@ -234,84 +286,103 @@ FocusScope {
                             event.accepted = key !== Qt.Key_Tab && key !== Qt.Key_Backtab
                         }
 
+                        MouseArea {
+                            id: area
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: switcher.picked(card.modelData)
+                        }
+
                         Image {
                             id: icon
 
-                            x: 14
-                            y: 10
-                            width: 32
-                            height: 32
+                            x: 16
+                            y: 12
+                            width: 36
+                            height: 36
                             source: card.modelData.picture
-                            sourceSize: Qt.size(64, 64)
+                            sourceSize: Qt.size(72, 72)
                             fillMode: Image.PreserveAspectFit
                             // The mark is light, for a dark disc.
                             visible: !card.home
                         }
                         Rectangle {
-                            x: 14
-                            y: 10
-                            width: 32
-                            height: 32
-                            radius: 16
+                            x: 16
+                            y: 12
+                            width: 36
+                            height: 36
+                            radius: 18
                             color: Theme.night
                             visible: card.home
 
                             Image {
                                 anchors.centerIn: parent
                                 source: card.modelData.picture
-                                sourceSize: Qt.size(20, 20)
+                                sourceSize: Qt.size(22, 22)
                             }
                         }
                         // Which screen the app is on, with the screens extended.
                         Rectangle {
                             id: screenTag
 
+                            readonly property string place: card.modelData.place ?? ""
+
                             objectName: "screenOf-" + card.modelData.name
                             anchors.right: parent.right
                             anchors.rightMargin: 12
-                            y: 14
-                            visible: switcher.canMove && (card.modelData.place ?? "") !== ""
-                            width: tagText.implicitWidth + 16
-                            height: 24
-                            radius: 12
-                            color: Theme.accentSoft
+                            y: 15
+                            visible: switcher.canMove && place !== ""
+                            width: tagText.implicitWidth + 46
+                            height: 30
+                            radius: 15
+                            color: "#e6e4e1"
 
+                            Image {
+                                x: 10
+                                anchors.verticalCenter: parent.verticalCenter
+                                source: screenTag.place === "Built-in" ? "images/screen-laptop.svg"
+                                                                       : "images/screen-monitor.svg"
+                                sourceSize: Qt.size(20, 20)
+                            }
                             Text {
                                 id: tagText
 
-                                anchors.centerIn: parent
-                                text: card.modelData.place ?? ""
-                                color: Theme.forest
-                                font.pixelSize: 13
+                                x: 36
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: screenTag.place
+                                color: Theme.label
+                                font.pixelSize: 14
                                 font.weight: Font.Medium
                             }
                         }
                         Text {
                             anchors.left: icon.right
-                            anchors.leftMargin: 10
+                            anchors.leftMargin: 12
                             anchors.right: screenTag.visible ? screenTag.left : parent.right
-                            anchors.rightMargin: screenTag.visible ? 8 : 14
-                            y: 10
-                            height: 32
+                            anchors.rightMargin: screenTag.visible ? 8 : 16
+                            y: 12
+                            height: 36
                             verticalAlignment: Text.AlignVCenter
                             // The names of windows are chosen by their programs.
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             text: card.modelData.name
                             color: Theme.text
-                            font.pixelSize: 17
+                            font.pixelSize: 19
                             font.weight: Font.Medium
                         }
 
-                        // How the app was left, or its icon where it cannot be seen.
+                        // How the app was left, or its icon on a light field where it
+                        // cannot be seen.
                         Rectangle {
-                            x: 8
-                            y: 52
-                            width: parent.width - 16
+                            x: 12
+                            y: 60
+                            width: parent.width - 24
                             height: switcher.thumbHeight
-                            radius: 8
+                            radius: 12
                             clip: true
-                            color: Theme.page
+                            color: Theme.panel
                             border.color: Theme.line
 
                             Image {
@@ -329,81 +400,86 @@ FocusScope {
                                 anchors.centerIn: parent
                                 visible: !card.modelData.thumb
                                 source: card.modelData.picture
-                                sourceSize: Qt.size(96, 96)
-                                width: Math.min(64, parent.height - 16)
+                                sourceSize: Qt.size(160, 160)
+                                width: Math.min(96, parent.height - 24)
                                 height: width
                                 fillMode: Image.PreserveAspectFit
                             }
-                            Text {
-                                anchors.bottom: parent.bottom
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.bottomMargin: 6
-                                visible: card.modelData.current
-                                text: "You are here"
-                                color: Theme.muted
-                                font.pixelSize: 12
-                            }
-                        }
-
-                        MouseArea {
-                            id: area
-
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onClicked: switcher.picked(card.modelData)
                         }
                     }
 
-                    Column {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.bottom: parent.bottom
-                        spacing: 8
+                    // At the bottom of the card: Switch screen and Close side by side,
+                    // or Close over Switch screen where the card is narrow. Home has
+                    // no Close, so its Switch screen is where the others' are.
+                    Item {
+                        x: 12
+                        y: 60 + switcher.thumbHeight + 14
+                        width: parent.width - 24
+                        height: switcher.buttonsHeight
 
+                        // Moves the app to the other screen.
+                        BarButton {
+                            id: mover
+
+                            objectName: "moveApp-" + slot.modelData.name
+                            visible: switcher.canMove
+                            x: 0
+                            y: switcher.wide ? 0 : 56
+                            width: switcher.wide ? parent.width - closer.width - 10 : parent.width
+                            primary: true
+                            // Where the card is narrow, the words alone.
+                            symbol: switcher.cardWidth >= 230 ? "images/screen-monitor-light.svg" : ""
+                            text: "Switch screen"
+                            onClicked: switcher.moveAsked(slot.modelData)
+                            Keys.onUpPressed: (!switcher.wide && closer.visible ? closer : card).forceActiveFocus()
+                            Keys.onDownPressed: backButton.forceActiveFocus()
+                            Keys.onLeftPressed: slot.beside(-1, "mover")
+                            Keys.onRightPressed: {
+                                if (switcher.wide && closer.visible)
+                                    closer.forceActiveFocus()
+                                else
+                                    slot.beside(1, "mover")
+                            }
+                        }
                         // Closes the app, as when its albatross is held: Diggy writes an
                         // open document first, and another program is asked to close.
                         BarButton {
                             id: closer
 
                             objectName: "closeApp-" + slot.modelData.name
-                            anchors.horizontalCenter: parent.horizontalCenter
                             visible: slot.canClose
+                            x: switcher.wide && switcher.canMove ? parent.width - width : 0
+                            y: 0
+                            width: !switcher.wide ? parent.width
+                                   : switcher.canMove ? Math.max(110, Math.round((parent.width - 10) * 0.36))
+                                   : parent.width
                             danger: true
                             text: "Close"
                             onClicked: switcher.closeAsked(slot.modelData)
                             Keys.onUpPressed: card.forceActiveFocus()
-                            Keys.onDownPressed: (mover.visible ? mover : backButton).forceActiveFocus()
-                            Keys.onLeftPressed: slot.beside(-1, "closer")
+                            Keys.onDownPressed: (!switcher.wide && mover.visible ? mover : backButton).forceActiveFocus()
+                            Keys.onLeftPressed: {
+                                if (switcher.wide && mover.visible)
+                                    mover.forceActiveFocus()
+                                else
+                                    slot.beside(-1, "closer")
+                            }
                             Keys.onRightPressed: slot.beside(1, "closer")
-                        }
-                        // Home has no Close, so its Switch screen is as low as the others'.
-                        Item {
-                            visible: !slot.canClose && mover.visible
-                            width: 1
-                            height: 48
-                        }
-                        BarButton {
-                            id: mover
-
-                            objectName: "moveApp-" + slot.modelData.name
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            visible: switcher.canMove
-                            text: "Switch screen"
-                            onClicked: switcher.moveAsked(slot.modelData)
-                            Keys.onUpPressed: (closer.visible ? closer : card).forceActiveFocus()
-                            Keys.onDownPressed: backButton.forceActiveFocus()
-                            Keys.onLeftPressed: slot.beside(-1, "mover")
-                            Keys.onRightPressed: slot.beside(1, "mover")
                         }
                     }
 
-                    // Along the row of Close, or of Switch screen: to the one beside, or
-                    // its card if it has none (Home has no Close).
-                    function beside(step, row) {
+                    // Along the buttons to the card beside: the button nearest in
+                    // its row, or its card if it has none (Home has no Close).
+                    function beside(step, from) {
                         const next = cards.itemAt(slot.index + step)
                         if (!next)
                             return
-                        const button = row === "closer" ? next.closer : next.mover
-                        if (button.visible)
+                        let order = switcher.wide ? (step > 0 ? [next.mover, next.closer]
+                                                              : [next.closer, next.mover])
+                                                  : (from === "closer" ? [next.closer, next.mover]
+                                                                       : [next.mover, next.closer])
+                        const button = order.find(found => found.visible)
+                        if (button)
                             button.forceActiveFocus()
                         else
                             next.card.forceActiveFocus()
@@ -419,7 +495,7 @@ FocusScope {
             objectName: "closeSwitcher"
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 12
+            anchors.bottomMargin: 18
             text: "Back"
             Keys.onUpPressed: cards.itemAt(0).card.forceActiveFocus()
             onClicked: switcher.dismissed()

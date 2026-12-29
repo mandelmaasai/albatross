@@ -26,12 +26,20 @@
 # asks NetworkManager itself, for a network joined before Albatross was installed:
 # "apply" must not, as the firewall starts before NetworkManager does.
 #
-# A rule is "<in|out> <tcp|udp|both> <port|from-to> <local|any> <name>". In: what
-# comes in on that port is let in, only from the home network with "local"
-# (private addresses). Out: what goes out to that port is stopped, and takes
-# "any" only. The name is only for the owner to know it again: it is never given
-# to nft. A rule in the file that is not right is left out, so that the rest of
-# the firewall is always loaded.
+# A rule is "<in|out> <tcp|udp|both> <port|from-to> <local|any> <name>", and
+# rules only let through. In: what comes in on that port is let in, only from the
+# home network with "local" (private addresses). Out: what goes out to that port
+# is let out, and takes "any" only. "out all all any <name>" lets everything out:
+# it is there from the start, and while it is, nothing going out is stopped.
+# Without it only what a rule lets out goes out, besides what the network needs
+# (names of computers, the time and the address from the router) and the answers
+# to what was let in. The name is only for the owner to know it again: it is
+# never given to nft. A rule in the file that is not right is left out, so that
+# the rest of the firewall is always loaded.
+#
+# The file begins with "# allow-only". One without it was written before rules
+# only let through (docs/decisions.md, 2026-12-29): a rule going out in it
+# stopped a port, and is left out, and everything is let out.
 #
 # What is wrong is printed on the last line, and it ends with 1.
 set -u
@@ -53,6 +61,8 @@ nmcli=${ALBATROSS_FIREWALL_NMCLI:-nmcli}
 unit=albatross-firewall.service
 most=100
 most_trusted=50
+# The first line of a file of rules that only let through.
+marker='# allow-only'
 
 fail() {
     echo "$1"
@@ -88,6 +98,10 @@ port_number() {
 # Whether the four words make a rule.
 rule() {
     case $1 in in | out) ;; *) return 1 ;; esac
+    if [ "$2" = all ] || [ "$3" = all ]; then
+        [ "$1 $2 $3 $4" = "out all all any" ]
+        return
+    fi
     case $2 in tcp | udp | both) ;; *) return 1 ;; esac
     case $4 in local) [ "$1" = in ] || return 1 ;; any) ;; *) return 1 ;; esac
     case $3 in
@@ -99,23 +113,46 @@ rule() {
     esac
 }
 
+# Whether the file only lets through, and whether everything is let out.
+allow_only() {
+    [ -f "$rules_file" ] && IFS= read -r first < "$rules_file" && [ "$first" = "$marker" ]
+}
+everything_out() {
+    allow_only || return 0
+    while read -r direction protocol port from name; do
+        [ "$direction $protocol $port $from" = "out all all any" ] && return 0
+    done < "$rules_file"
+    return 1
+}
+
 # The rules in the file, as nft's.
 nft_rules() {
     [ -f "$rules_file" ] || return 0
     out=
+    if ! everything_out; then
+        out=1
+        echo "add chain inet albatross output { type filter hook output priority filter; policy drop; }"
+        echo "add rule inet albatross output oif lo accept"
+        echo "add rule inet albatross output ct state established,related accept"
+        # What the network needs: the names of computers, the time and the address
+        # from the router, and news that something went wrong on the way.
+        echo "add rule inet albatross output meta l4proto { tcp, udp } th dport 53 accept"
+        echo "add rule inet albatross output udp dport 123 accept"
+        echo "add rule inet albatross output udp sport 68 udp dport 67 accept"
+        echo "add rule inet albatross output udp sport 546 udp dport 547 accept"
+        echo "add rule inet albatross output ip protocol icmp accept"
+        echo "add rule inet albatross output meta l4proto ipv6-icmp accept"
+    fi
     while read -r direction protocol port from name; do
         rule "$direction" "$protocol" "$port" "$from" || continue
+        [ "$protocol" = all ] && continue
         if [ "$protocol" = both ]; then
             match="meta l4proto { tcp, udp } th dport $port"
         else
             match="$protocol dport $port"
         fi
         if [ "$direction" = out ]; then
-            if [ -z "$out" ]; then
-                echo "add chain inet albatross output { type filter hook output priority filter; policy accept; }"
-                out=1
-            fi
-            echo "add rule inet albatross output $match reject"
+            [ -n "$out" ] && echo "add rule inet albatross output $match accept"
         elif [ "$from" = local ]; then
             echo "add rule inet albatross input ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } $match accept"
             echo "add rule inet albatross input ip6 saddr { fe80::/10, fc00::/7 } $match accept"
@@ -123,6 +160,8 @@ nft_rules() {
             echo "add rule inet albatross input $match accept"
         fi
     done < "$rules_file"
+    # The rest is refused at once, so that a program is not left waiting.
+    [ -z "$out" ] || echo "add rule inet albatross output reject"
 }
 
 # NetworkManager's uuid of a network: hexadecimal in five groups.
@@ -237,7 +276,7 @@ set_rules() {
     owner || fail "Only an owner of the computer can change that."
     confirmed
     mkdir -p "$(dirname "$rules_file")" || fail "The rules could not be saved."
-    : > "$rules_file.new" || fail "The rules could not be saved."
+    printf '%s\n' "$marker" > "$rules_file.new" || fail "The rules could not be saved."
     count=0
     while IFS= read -r line; do
         [ -n "$line" ] || continue

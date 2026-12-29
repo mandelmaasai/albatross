@@ -1,6 +1,6 @@
 .pragma library
 
-// Ports that are often let in or stopped, with a name to suggest and the protocol
+// Ports that are often let in or out, with a name to suggest and the protocol
 // they use, for the firewall in Security Control. "port" is as it is written:
 // one number, or two with a dash between.
 const known = [
@@ -42,10 +42,12 @@ function lookUp(port) {
 }
 
 // A rule in words, as the window for the password says it: "Incoming: let in SSH, TCP 22,
-// from the home network" or "Outgoing: stop Email out (SMTP), TCP 25".
+// from the home network" or "Outgoing: let out Email out (SMTP), TCP 25".
 function rule(direction, protocol, port, from, name) {
     const called = name.trim() === "" ? "port " + port : name.trim()
-    return direction === "out" ? "Outgoing: stop " + called + ", " + describe(protocol, port)
+    if (protocol === "all")
+        return "Outgoing: let out everything"
+    return direction === "out" ? "Outgoing: let out " + called + ", " + describe(protocol, port)
          : "Incoming: let in " + called + ", " + describe(protocol, port)
            + (from === "local" ? ", from the home network" : ", from anywhere")
 }

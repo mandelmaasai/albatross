@@ -1374,3 +1374,37 @@ To try what every app in a window of its own would be like (later.md, 38), **Set
 
 **Albatross supports two screens, no more**: the built-in one, or the one with the home screen, and one more. The developer's decision. It keeps Display, the list of open apps and the pictures for the screens (later.md, 43) simple: "Home screen" and the other screen's own name are always enough. What a third screen does when connected anyway is still to be decided, and is not built.
 
+## 2026-12-29: The list of open apps as cards on glass
+
+The developer's picture (`design/switcher-sketch.png`, later.md 40 until now). `Switcher.qml`:
+
+| What | How |
+| --- | --- |
+| Behind | The screen blurred once as the list opens (`Frost`, as the power menu): the app on screen as it was just taken, otherwise the background picture. No graphics effects. |
+| Pane | A large rounded pane of light glass with "Where do you want to go?". Touching beside the cards still closes it, and Back stays under them for the keyboard and gamepad. |
+| Cards | Light, with icon and name at the top and, with the screens extended, the screen as a grey label with a laptop (Built-in) or a screen. The picture under: the background for Home, the app as it was left, or its icon large on a white field. "You are here" is gone. The card with the highlight has a green border and a soft glow. |
+| Buttons | Inside the card at the bottom: Switch screen (filled dark green, with a white screen) and Close (reddish). Side by side where a card is at least 300 wide, otherwise Close over Switch screen, as before. |
+| Home | Has Switch screen with the screens extended, which the picture does not show: it moves Albatross, and must be reachable with a gamepad too. |
+| Keys | Down from a card goes to Close, as before; Left goes from Close to Switch screen beside it; Left and Right go on to the cards beside. |
+
+Cards are 150 to 340 wide. `BarButton` got `symbol`, a plain picture before the text. Item 43 replaces the labels with the two screen pictures.
+
+## 2026-12-29: The login screen's password field as the lock screen's
+
+The developer's wish (later.md 41 until now). In `Login.qml` the password field and the field for the code are 56 high, as on the lock screen, and the arrow is the full 56 `ArrowButton`. The arrow stays filled green: the lock screen's glass arrow is made for a picture, and does not show on the white panel. No shared component: the two differ only in width and that look.
+
+## 2026-12-29: Firewall rules only let through
+
+Until now an incoming rule let a port in, and an outgoing rule stopped one: two kinds of rule, and no way to let out only some things. The developer's decision (2026-12-28, later.md 42 until now): **rules only let through**, in both directions, as in firewalld.
+
+| What | How |
+| --- | --- |
+| Everything going out | A rule of its own (`out all all any Everything going out`), in the list from the start. While it is there nothing going out is stopped, as before, and nft gets no output chain. |
+| Without it | An output chain with `policy drop`. Always let out: loopback, answers (`established,related`), names (53), the time (123), the address from the router (DHCP 67, DHCPv6 547) and ICMP. Then what the rules let out, and the rest is refused at once (`reject`), so that a program is not left waiting. |
+| Removing it | Only from its own window, which says what it means and offers to let out the web in its place (TCP 80, TCP and UDP 443), chosen from the start. Then the password. |
+| Putting it back | "Let everything out" under the picture, with the password. |
+| The file | Begins with `# allow-only`. A file without it is from before: its outgoing rules stopped ports, so they are left out (by the script and by Settings), everything is let out, and Firewall names them until the rules are next changed. Nothing changes for anybody who does not change the rules. |
+| Words | "Outgoing: let out …"; the picture says "All let out", or "All stopped" and "Stopped, except N" for outgoing as for incoming, with a red cross at the wall, and dots for a chosen outgoing rule now run through the wall. |
+
+Not tried on Linux with real nft: the tests check what nft is given. To try on the test computer before it is recommended to anybody.
+

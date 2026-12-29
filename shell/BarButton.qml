@@ -9,6 +9,8 @@ Rectangle {
     property string icon: ""
     // The icon of an app, shown before the text on a white disc.
     property string picture: ""
+    // A small plain picture, shown before the text as it is.
+    property string symbol: ""
     // Filled in when it is the chosen one of several.
     property bool checked: false
     // The one thing to do here: filled in from the start.
@@ -26,7 +28,7 @@ Rectangle {
     signal clicked()
 
     implicitWidth: Math.max(110, label.implicitWidth
-            + (picture !== "" ? 76 : icon !== "" ? 70 : 40))
+            + (picture !== "" ? 76 : icon !== "" || symbol !== "" ? 70 : 40))
     implicitHeight: 48
     radius: 24
     // A dark outline says that it can be pressed. It fills under the pointer,
@@ -81,12 +83,22 @@ Rectangle {
         }
     }
 
+    Image {
+        anchors.right: label.left
+        anchors.rightMargin: 8
+        anchors.verticalCenter: parent.verticalCenter
+        visible: button.symbol !== ""
+        source: button.symbol
+        sourceSize: Qt.size(24, 24)
+    }
+
     Text {
         id: label
 
         textFormat: Text.PlainText
         anchors.centerIn: parent
-        anchors.horizontalCenterOffset: button.picture !== "" ? 20 : button.icon !== "" ? 17 : 0
+        anchors.horizontalCenterOffset: button.picture !== "" ? 20
+                                       : button.icon !== "" || button.symbol !== "" ? 17 : 0
         color: area.containsMouse || button.primary ? Theme.onDark
                : button.checked ? Theme.accent : button.danger ? Theme.danger : button.strong
         font.weight: Font.Medium

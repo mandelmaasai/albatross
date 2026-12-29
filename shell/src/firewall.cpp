@@ -17,6 +17,32 @@ QString own() { return qEnvironmentVariable("ALBATROSS_FIREWALL"); }
 // There is a limit in the program too.
 constexpr int most = 100;
 
+// The first line of a file of rules that only let through (distro/package/firewall).
+constexpr auto marker = "# allow-only";
+
+QVariantMap rule(const QString &direction, const QString &protocol, const QString &port,
+                 const QString &from, const QString &name)
+{
+    return {{QStringLiteral("direction"), direction},
+            {QStringLiteral("protocol"), protocol},
+            {QStringLiteral("port"), port},
+            {QStringLiteral("from"), from},
+            {QStringLiteral("name"), name}};
+}
+
+QVariantMap everything()
+{
+    return rule(QStringLiteral("out"), QStringLiteral("all"), QStringLiteral("all"),
+                QStringLiteral("any"), QStringLiteral("Everything going out"));
+}
+
+bool isEverything(const QVariant &rule)
+{
+    const QVariantMap map = rule.toMap();
+    return map.value(QStringLiteral("direction")) == QLatin1String("out")
+           && map.value(QStringLiteral("protocol")) == QLatin1String("all");
+}
+
 QString line(const QVariantMap &rule)
 {
     QString name = rule.value(QStringLiteral("name")).toString().simplified();
@@ -70,20 +96,31 @@ void Firewall::refresh()
         state = Machine::firewall();
     }
     QVariantList rules;
+    QStringList dropped;
     QFile file(rulesFile());
+    bool allowOnly = false;
     if (file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        bool first = true;
         while (!file.atEnd()) {
             const QString text = QString::fromUtf8(file.readLine()).trimmed();
+            if (first)
+                allowOnly = text == QLatin1String(marker);
+            first = false;
             const QStringList words = text.split(u' ', Qt::SkipEmptyParts);
             if (words.size() < 5)
                 continue;
-            rules << QVariantMap{{QStringLiteral("direction"), words.at(0)},
-                                 {QStringLiteral("protocol"), words.at(1)},
-                                 {QStringLiteral("port"), words.at(2)},
-                                 {QStringLiteral("from"), words.at(3)},
-                                 {QStringLiteral("name"), words.mid(4).join(u' ')}};
+            const QString name = words.mid(4).join(u' ');
+            // From before rules only let through: one going out stopped a port.
+            if (!allowOnly && words.at(0) == QLatin1String("out")) {
+                dropped << name;
+                continue;
+            }
+            rules << rule(words.at(0), words.at(1), words.at(2), words.at(3), name);
         }
     }
+    // Everything is let out until the owner removes the rule that does it.
+    if (!allowOnly)
+        rules.prepend(everything());
     QVariantList trusted;
     QFile kept(trustedFile());
     if (kept.open(QIODevice::ReadOnly | QIODevice::Text)) {
@@ -98,6 +135,7 @@ void Firewall::refresh()
     }
     m_state = state;
     m_rules = rules;
+    m_dropped = dropped;
     m_trusted = trusted;
     emit changed();
 }
@@ -108,12 +146,9 @@ namespace {
 QVariantMap made(const QString &direction, const QString &protocol, const QString &port,
                  const QString &from, const QString &name)
 {
-    return {{QStringLiteral("direction"), direction},
-            {QStringLiteral("protocol"), protocol},
-            {QStringLiteral("port"), port},
-            {QStringLiteral("from"), direction == QLatin1String("out") ? QStringLiteral("any") : from},
-            {QStringLiteral("name"), name.simplified().isEmpty() ? QStringLiteral("Port ") + port
-                                                                 : name.simplified()}};
+    return rule(direction, protocol, port,
+                direction == QLatin1String("out") ? QStringLiteral("any") : from,
+                name.simplified().isEmpty() ? QStringLiteral("Port ") + port : name.simplified());
 }
 }
 
@@ -137,7 +172,7 @@ void Firewall::change(int index, const QString &direction, const QString &protoc
                       const QString &port, const QString &from, const QString &name,
                       const QString &password)
 {
-    if (index < 0 || index >= m_rules.size())
+    if (index < 0 || index >= m_rules.size() || isEverything(m_rules.at(index)))
         return;
     if (!goodPort(port)) {
         emit failed(QStringLiteral("Write a port from 1 to 65535, or two with a dash between."));
@@ -154,6 +189,53 @@ void Firewall::remove(int index, const QString &password)
         return;
     QVariantList rules = m_rules;
     rules.removeAt(index);
+    save(rules, password);
+}
+
+bool Firewall::everythingOut() const
+{
+    return std::any_of(m_rules.cbegin(), m_rules.cend(), isEverything);
+}
+
+void Firewall::removeEverything(int index, bool web, const QString &password)
+{
+    if (index < 0 || index >= m_rules.size() || !isEverything(m_rules.at(index)))
+        return;
+    QVariantList rules = m_rules;
+    rules.removeAt(index);
+    if (web) {
+        const auto has = [&rules](const char *protocol, const char *port) {
+            return std::any_of(rules.cbegin(), rules.cend(), [&](const QVariant &kept) {
+                const QVariantMap map = kept.toMap();
+                return map.value(QStringLiteral("direction")) == QLatin1String("out")
+                       && map.value(QStringLiteral("protocol")) == QLatin1String(protocol)
+                       && map.value(QStringLiteral("port")) == QLatin1String(port);
+            });
+        };
+        if (!has("tcp", "80"))
+            rules << made(QStringLiteral("out"), QStringLiteral("tcp"), QStringLiteral("80"),
+                          QStringLiteral("any"), QStringLiteral("Web (HTTP)"));
+        if (!has("both", "443"))
+            rules << made(QStringLiteral("out"), QStringLiteral("both"), QStringLiteral("443"),
+                          QStringLiteral("any"), QStringLiteral("Web (HTTPS)"));
+    }
+    if (rules.size() > most) {
+        emit failed(QStringLiteral("There can be at most %1 rules.").arg(most));
+        return;
+    }
+    save(rules, password);
+}
+
+void Firewall::letEverythingOut(const QString &password)
+{
+    if (everythingOut())
+        return;
+    if (m_rules.size() >= most) {
+        emit failed(QStringLiteral("There can be at most %1 rules.").arg(most));
+        return;
+    }
+    QVariantList rules = m_rules;
+    rules.prepend(everything());
     save(rules, password);
 }
 

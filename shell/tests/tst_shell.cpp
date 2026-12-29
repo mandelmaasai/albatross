@@ -8141,7 +8141,7 @@ private slots:
         QVERIFY(others->frontOn("eDP-1").isEmpty());
         QVERIFY(!others->frontOn("HDMI-A-1").value("front").toBool());
 
-        // In the list of open apps, Switch screen under Close, and which screen each is on.
+        // In the list of open apps, Switch screen beside Close, and which screen each is on.
         QSignalSpy moving(others, &OtherWindows::moveAsked);
         QVERIFY(QMetaObject::invokeMethod(m_window, "showSwitcher"));
         QTRY_VERIFY(visible("switcher"));
@@ -8156,7 +8156,8 @@ private slots:
         QCOMPARE(focused(), "switch-A page");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "closeApp-A page");
-        press(Qt::Key_Down);
+        // Side by side on a wide card, Close over Switch screen on a narrow one.
+        press(find("switcher")->property("wide").toBool() ? Qt::Key_Left : Qt::Key_Down);
         QCOMPARE(focused(), "moveApp-A page");
         screenshot("switcher-screens");
         press(Qt::Key_Return);
@@ -10236,6 +10237,11 @@ private slots:
         clickTopic("topic-Security Control");
         QTRY_COMPARE(text("firewallArrow-in"), "All stopped");
         QCOMPARE(text("firewallArrow-out"), "All let out");
+        // Everything going out is there from the start, so nothing going out is stopped.
+        QCOMPARE(text("firewallRule-0"), "Everything going out");
+        QCOMPARE(text("firewallRule-port-0"), "All");
+        QVERIFY(!visible("firewallStoppedOut"));
+        QVERIFY(!visible("firewallLetEverythingOut"));
         QCOMPARE(find("firewallToggle")->property("checked").toBool(), true);
         QVERIFY(visible("firewallNoRules"));
         QCOMPARE(text("actionState-firewall"), "On: what comes in unasked is stopped");
@@ -10263,12 +10269,12 @@ private slots:
         screenshot("security-control-firewall-password");
         withPassword("a long river");
         QTRY_VERIFY(!visible("firewallPasswordSheet"));
-        QTRY_COMPARE(text("firewallRule-0"), "SSH");
-        QCOMPARE(text("firewallRule-way-0"), "Incoming");
-        QCOMPARE(text("firewallRule-protocol-0"), "TCP");
-        QCOMPARE(text("firewallRule-port-0"), "22");
-        QCOMPARE(text("firewallRule-from-0"), "Home network");
-        QCOMPARE(rules(), "in tcp 22 local SSH\n");
+        QTRY_COMPARE(text("firewallRule-1"), "SSH");
+        QCOMPARE(text("firewallRule-way-1"), "Incoming");
+        QCOMPARE(text("firewallRule-protocol-1"), "TCP");
+        QCOMPARE(text("firewallRule-port-1"), "22");
+        QCOMPARE(text("firewallRule-from-1"), "Home network");
+        QCOMPARE(rules(), "# allow-only\nout all all any Everything going out\nin tcp 22 local SSH\n");
         QCOMPARE(text("firewallArrow-in"), "Stopped, except 1");
         QCOMPARE(focused(), "firewallIncoming");
         // It is used at once: nft got the rule.
@@ -10277,7 +10283,7 @@ private slots:
         QVERIFY(applied.readAll().contains("tcp dport 22 accept"));
         applied.close();
 
-        // Outgoing, under Incoming, stops a port, from anywhere; the name can be changed.
+        // Outgoing, under Incoming, lets a port out, to anywhere; the name can be changed.
         press(Qt::Key_Down);
         QCOMPARE(focused(), "firewallOutgoing");
         press(Qt::Key_Return);
@@ -10287,12 +10293,13 @@ private slots:
         QCOMPARE(text("firewallName"), "Email out (SMTP)");
         clickItem("firewallAdd");
         QTRY_VERIFY(visible("firewallPasswordSheet"));
-        QCOMPARE(text("firewallChange"), "Outgoing: stop Email out (SMTP), TCP 25");
+        QCOMPARE(text("firewallChange"), "Outgoing: let out Email out (SMTP), TCP 25");
         withPassword("a long river");
-        QTRY_COMPARE(text("firewallRule-1"), "Email out (SMTP)");
-        QCOMPARE(text("firewallRule-way-1"), "Outgoing");
-        QCOMPARE(text("firewallRule-from-1"), "–");
-        QCOMPARE(text("firewallArrow-out"), "Let out, except 1");
+        QTRY_COMPARE(text("firewallRule-2"), "Email out (SMTP)");
+        QCOMPARE(text("firewallRule-way-2"), "Outgoing");
+        QCOMPARE(text("firewallRule-from-2"), "–");
+        // Everything is still let out, while that rule is there.
+        QCOMPARE(text("firewallArrow-out"), "All let out");
         QCOMPARE(focused(), "firewallOutgoing");
 
         // A port that cannot be is said at once, and nothing is added.
@@ -10305,7 +10312,7 @@ private slots:
         QVERIFY(visible("firewallSheetProblem"));
         press(Qt::Key_Escape);
         QTRY_VERIFY(!visible("firewallSheet"));
-        QCOMPARE(rules(), "in tcp 22 local SSH\nout tcp 25 any Email out (SMTP)\n");
+        QCOMPARE(rules(), "# allow-only\nout all all any Everything going out\nin tcp 22 local SSH\nout tcp 25 any Email out (SMTP)\n");
         screenshot("security-control-firewall");
 
         // The table sorts by a column: up, down, then as added.
@@ -10323,34 +10330,36 @@ private slots:
                 name = name.section(':', 1);
             return names.join(' ');
         };
-        QTRY_COMPARE(order(), "0 1");
+        QTRY_COMPARE(order(), "0 1 2");
         choose("firewallSort-port");
-        QTRY_COMPARE(order(), "0 1");
+        QTRY_COMPARE(order(), "0 1 2");
         QVERIFY(text("firewallSort-port").endsWith("▲"));
         press(Qt::Key_Return);
-        QTRY_COMPARE(order(), "1 0");
+        QTRY_COMPARE(order(), "2 1 0");
         QVERIFY(text("firewallSort-port").endsWith("▼"));
         press(Qt::Key_Return);
-        QTRY_COMPARE(order(), "0 1");
+        QTRY_COMPARE(order(), "0 1 2");
         choose("firewallSort-way");
         press(Qt::Key_Return);
-        QTRY_COMPARE(order(), "1 0");
+        QTRY_COMPARE(order(), "0 2 1");
         choose("firewallSort-way");
         press(Qt::Key_Return);
-        QTRY_COMPARE(order(), "0 1");
+        QTRY_COMPARE(order(), "1 0 2");
+        press(Qt::Key_Return);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(order(), "0 1 2");
 
-        // A chosen row sets its arrow going: through the wall in, against it out.
+        // A chosen row sets its arrow going through the wall, in or out.
         QVERIFY(findAll("firewallRunning-").isEmpty());
-        QMetaObject::invokeMethod(find("firewallRow-0"), "forceActiveFocus");
+        QMetaObject::invokeMethod(find("firewallRow-1"), "forceActiveFocus");
         QTRY_COMPARE(findAll("firewallRunning-in").size(), 3);
         QVERIFY(findAll("firewallRunning-out").isEmpty());
-        QVERIFY(!visible("firewallStopped"));
         QVERIFY(!find("firewallGlobe")->property("turning").toBool());
         press(Qt::Key_Down);
-        QCOMPARE(focused(), "firewallRow-1");
+        QCOMPARE(focused(), "firewallRow-2");
         QTRY_COMPARE(findAll("firewallRunning-out").size(), 3);
         QVERIFY(findAll("firewallRunning-in").isEmpty());
-        QVERIFY(visible("firewallStopped"));
+        QVERIFY(!visible("firewallStoppedOut"));
         // The globe turns slowly while a rule going out is chosen.
         QVERIFY(find("firewallGlobe")->property("turning").toBool());
         const qreal turned = find("firewallGlobe")->property("turn").toReal();
@@ -10371,8 +10380,8 @@ private slots:
         screenshot("security-control-firewall-change");
         QMetaObject::invokeMethod(find("firewallSheet"), "close");
         QTRY_VERIFY(!visible("firewallSheet"));
-        QTRY_COMPARE(focused(), "firewallRow-0");
-        clickItem("firewallRuleChange-0");
+        QTRY_COMPARE(focused(), "firewallRow-1");
+        clickItem("firewallRuleChange-1");
         QTRY_VERIFY(visible("firewallSheet"));
         QMetaObject::invokeMethod(find("firewallPort"), "forceActiveFocus");
         press(Qt::Key_Backspace);
@@ -10382,13 +10391,13 @@ private slots:
         clickItem("firewallAdd");
         QCOMPARE(text("firewallChange"), "Incoming: let in SSH, TCP 2222, from the home network (was TCP 22)");
         withPassword("a long river");
-        QTRY_COMPARE(text("firewallRule-port-0"), "2222");
-        QCOMPARE(rules(), "in tcp 2222 local SSH\nout tcp 25 any Email out (SMTP)\n");
-        QTRY_COMPARE(focused(), "firewallRow-0");
+        QTRY_COMPARE(text("firewallRule-port-1"), "2222");
+        QCOMPARE(rules(), "# allow-only\nout all all any Everything going out\nin tcp 2222 local SSH\nout tcp 25 any Email out (SMTP)\n");
+        QTRY_COMPARE(focused(), "firewallRow-1");
 
         // Only an owner: the program says no, and that is shown.
         qputenv("ALBATROSS_OWNER", "0");
-        choose("firewallRow-0");
+        choose("firewallRow-1");
         QTRY_VERIFY(visible("firewallSheet"));
         clickItem("firewallRemove");
         QTRY_VERIFY(visible("firewallPasswordSheet"));
@@ -10397,15 +10406,57 @@ private slots:
         QTRY_COMPARE(text("firewallPasswordProblem"), "Only an owner of the computer can change that.");
         press(Qt::Key_Escape);
         QTRY_VERIFY(!visible("firewallPasswordSheet"));
-        QCOMPARE(text("firewallRule-0"), "SSH");
+        QCOMPARE(text("firewallRule-1"), "SSH");
         qputenv("ALBATROSS_OWNER", "1");
-        choose("firewallRow-0");
+        choose("firewallRow-1");
         QTRY_VERIFY(visible("firewallSheet"));
         clickItem("firewallRemove");
         withPassword("a long river");
-        QTRY_COMPARE(text("firewallRule-0"), "Email out (SMTP)");
+        QTRY_COMPARE(text("firewallRule-1"), "Email out (SMTP)");
         QVERIFY(!visible("firewallProblem"));
         QCOMPARE(text("firewallArrow-in"), "All stopped");
+
+        // Everything going out is only removed, after it is said what that means, with the
+        // web let out in its place unless something else is chosen.
+        choose("firewallRow-0");
+        QTRY_VERIFY(visible("firewallSheet"));
+        QCOMPARE(find("firewallSheet")->property("title").toString(), "Everything going out");
+        QCOMPARE(focused(), "firewallCancel");
+        QVERIFY(visible("firewallThen"));
+        QVERIFY(!visible("firewallAdd"));
+        QVERIFY(!visible("firewallPort"));
+        QTest::qWait(300);
+        screenshot("security-control-firewall-everything");
+        clickItem("firewallRemove");
+        QTRY_VERIFY(visible("firewallPasswordSheet"));
+        QCOMPARE(text("firewallChange"),
+                 "Remove Everything going out, and let out the web (TCP 80, TCP and UDP 443)");
+        withPassword("a long river");
+        QTRY_COMPARE(rules(), "# allow-only\nout tcp 25 any Email out (SMTP)\nout tcp 80 any Web (HTTP)\n"
+                              "out both 443 any Web (HTTPS)\n");
+        QTRY_COMPARE(text("firewallArrow-out"), "Stopped, except 3");
+        QVERIFY(visible("firewallStoppedOut"));
+        QCOMPARE(text("actionState-firewall"), "On: only what is let in or out gets through");
+        QVERIFY(applied.open(QIODevice::ReadOnly));
+        const QString outgoing = QString::fromUtf8(applied.readAll());
+        applied.close();
+        QVERIFY(outgoing.contains("hook output priority filter; policy drop;"));
+        QVERIFY(outgoing.contains("add rule inet albatross output tcp dport 80 accept"));
+        QVERIFY(outgoing.contains("add rule inet albatross output meta l4proto { tcp, udp } th dport 443 accept"));
+        QVERIFY(outgoing.trimmed().endsWith("add rule inet albatross output reject"));
+        screenshot("security-control-firewall-allow-only");
+        // Back with one press, and the password.
+        choose("firewallLetEverythingOut");
+        QTRY_VERIFY(visible("firewallPasswordSheet"));
+        QCOMPARE(text("firewallChange"), "Outgoing: let out everything");
+        withPassword("a long river");
+        QTRY_COMPARE(text("firewallArrow-out"), "All let out");
+        QCOMPARE(rules(), "# allow-only\nout all all any Everything going out\nout tcp 25 any Email out (SMTP)\nout tcp 80 any Web (HTTP)\n"
+                          "out both 443 any Web (HTTPS)\n");
+        QVERIFY(!visible("firewallLetEverythingOut"));
+        QVERIFY(applied.open(QIODevice::ReadOnly));
+        QVERIFY(!applied.readAll().contains("output"));
+        applied.close();
 
         // Turning it off asks first, and Cancel keeps it.
         choose("firewallToggle");
@@ -10439,6 +10490,21 @@ private slots:
         QTRY_COMPARE(text("firewallArrow-in"), "All stopped");
         QVERIFY(!visible("firewallPasswordSheet"));
         QVERIFY(!QFile::exists(wall + "/off"));
+        // Rules from before rules only let through: one going out stopped a port, and is
+        // left out, and said, until the rules are changed; everything is let out.
+        {
+            QFile before(wall + "/rules");
+            QVERIFY(before.open(QIODevice::WriteOnly));
+            before.write("in tcp 22 local SSH\nout tcp 25 any Mail\n");
+        }
+        QVERIFY(QMetaObject::invokeMethod(m_engine.singletonInstance<QObject *>("Albatross", "Firewall"),
+                                          "refresh"));
+        QTRY_VERIFY(visible("firewallDropped"));
+        QVERIFY(text("firewallDropped").contains("gone: Mail."));
+        QCOMPARE(text("firewallRule-0"), "Everything going out");
+        QCOMPARE(text("firewallRule-1"), "SSH");
+        QVERIFY(!find("firewallRule-2"));
+        QCOMPARE(text("firewallArrow-out"), "All let out");
         for (const char *name : {"ALBATROSS_FIREWALL", "ALBATROSS_FIREWALL_RULES", "ALBATROSS_FIREWALL_BASE",
                                  "ALBATROSS_FIREWALL_OFF", "ALBATROSS_NFT", "ALBATROSS_SYSTEMCTL",
                                  "ALBATROSS_OWNER", "ALBATROSS_PROFILES"})
@@ -10529,7 +10595,9 @@ private slots:
         for (const QByteArray &bad : {QByteArray("in tcp 0 local Zero\n"), QByteArray("in tcp 65536 any Big\n"),
                                       QByteArray("in tcp 022 any Nought\n"), QByteArray("in tcp 30-20 any Back\n"),
                                       QByteArray("in tcp 22;reboot any Semi\n"), QByteArray("in sctp 22 any Odd\n"),
-                                      QByteArray("out tcp 25 local Mail\n")})
+                                      QByteArray("out tcp 25 local Mail\n"), QByteArray("in all all any All\n"),
+                                      QByteArray("out all 22 any Half\n"), QByteArray("out tcp all any Half\n"),
+                                      QByteArray("out all all local Near\n")})
             QCOMPARE(set(bad), qMakePair(1, QString("That rule cannot be used.\n")));
         QCOMPARE(set("in tcp 22 local\n").first, 1);
         QVERIFY(!QFile::exists(wall + "/rules"));
@@ -10537,7 +10605,7 @@ private slots:
                  qMakePair(0, QString()));
         QFile file(wall + "/rules");
         QVERIFY(file.open(QIODevice::ReadOnly));
-        QCOMPARE(file.readAll(), QByteArray("in tcp 22 local SSH\nin both 1714-1764 any Phone link\n"
+        QCOMPARE(file.readAll(), QByteArray("# allow-only\nin tcp 22 local SSH\nin both 1714-1764 any Phone link\n"
                                             "out udp 53 any DNS\n"));
         file.close();
 
@@ -10545,22 +10613,42 @@ private slots:
         QVERIFY(file.open(QIODevice::Append));
         file.write("in tcp 99999 any Broken\nnothing\n");
         file.close();
-        QProcess apply;
-        apply.start("/bin/sh", {ALBATROSS_SOURCE "/distro/package/firewall", "apply"});
-        QVERIFY(apply.waitForFinished(10000));
-        QCOMPARE(apply.exitCode(), 0);
-        QFile applied(wall + "/applied");
-        QVERIFY(applied.open(QIODevice::ReadOnly));
-        const QString given = QString::fromUtf8(applied.readAll());
+        const auto apply = [&wall] {
+            QProcess process;
+            process.start("/bin/sh", {ALBATROSS_SOURCE "/distro/package/firewall", "apply"});
+            process.waitForFinished(10000);
+            QFile applied(wall + "/applied");
+            applied.open(QIODevice::ReadOnly);
+            return qMakePair(process.exitCode(), QString::fromUtf8(applied.readAll()));
+        };
+        const auto [code, given] = apply();
+        QCOMPARE(code, 0);
         QVERIFY(given.contains("policy drop;"));
         QVERIFY(given.contains("add rule inet albatross input ip saddr { 10.0.0.0/8, 172.16.0.0/12, "
                                "192.168.0.0/16, 169.254.0.0/16 } tcp dport 22 accept"));
         QVERIFY(given.contains("add rule inet albatross input ip6 saddr { fe80::/10, fc00::/7 } tcp dport 22 accept"));
         QVERIFY(given.contains("add rule inet albatross input meta l4proto { tcp, udp } th dport 1714-1764 accept"));
-        QVERIFY(given.contains("add chain inet albatross output"));
-        QVERIFY(given.contains("add rule inet albatross output udp dport 53 reject"));
+        // Without Everything going out, only what is let out goes, besides what the
+        // network needs, and the rest is refused.
+        QVERIFY(given.contains("add chain inet albatross output { type filter hook output priority filter; "
+                               "policy drop; }"));
+        QVERIFY(given.contains("add rule inet albatross output udp dport 53 accept"));
+        QVERIFY(given.contains("add rule inet albatross output udp dport 123 accept"));
+        QVERIFY(given.trimmed().endsWith("add rule inet albatross output reject"));
         QVERIFY(!given.contains("99999"));
-        QCOMPARE(given.count("add rule"), 4);
+        QCOMPARE(given.count("add rule"), 3 + 8 + 1 + 1);
+        // With it, nothing going out is touched.
+        QCOMPARE(set("out all all any Everything going out\nin tcp 22 local SSH\nout udp 53 any DNS\n").first, 0);
+        QVERIFY(!apply().second.contains("output"));
+        // A file from before rules only let through: what went out in it stopped a port, and is
+        // left out, and everything is let out.
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("in tcp 22 local SSH\nout tcp 25 any Mail\n");
+        file.close();
+        const QString before = apply().second;
+        QVERIFY(before.contains("tcp dport 22 accept"));
+        QVERIFY(!before.contains("output"));
+        QVERIFY(!before.contains("dport 25"));
         // Names never go to nft.
         QVERIFY(!given.contains("Phone"));
         for (const char *name : {"ALBATROSS_FIREWALL_RULES", "ALBATROSS_FIREWALL_BASE", "ALBATROSS_NFT",

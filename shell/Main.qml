@@ -963,7 +963,9 @@ Window {
                 OtherWindows.showAlbatross()
                 window.requestActivate()
             }
-            switcher.begin()
+            // Behind the glass, the app on screen as it is now, or the background.
+            const shot = front || fromApart || key === "" ? null : thumbs[key]
+            switcher.begin(shot ? shot.image : null)
         }
         // An app on screen is seen as it is now. Nothing is taken of the home
         // screen, which is shown by its background, or while a window of another
@@ -2593,6 +2595,7 @@ Window {
         id: switcher
 
         canMove: Screens.extended
+        background: wallpaper.source
         onDismissed: window.closeSwitcher()
         onPicked: entry => window.goTo(entry)
         onCloseAsked: entry => window.closeEntry(entry)

@@ -799,6 +799,11 @@ FocusScope {
                     securityControl.focusFirewall()
                 }
                 onChangeRequested: (index, rule) => firewallSheet.beginChange(index, rule)
+                onEverythingRequested: {
+                    firewallPasswordSheet.back = () => securityControl.focusArrow("out")
+                    firewallPasswordSheet.begin("Outgoing: let out everything",
+                                                password => Firewall.letEverythingOut(password))
+                }
             }
 
             ProfileSettings {
@@ -2772,6 +2777,13 @@ FocusScope {
                                                                          old.port, old.from, old.name) + ")"),
                                         password => Firewall.change(index, direction, protocol, port,
                                                                     from, name, password))
+        }
+        // Everything going out, and the web in its place if so chosen.
+        onEverythingRemoveAsked: (index, web) => {
+            firewallPasswordSheet.back = () => securityControl.focusArrow("out")
+            firewallPasswordSheet.begin("Remove Everything going out"
+                                        + (web ? ", and let out the web (TCP 80, TCP and UDP 443)" : ""),
+                                        password => Firewall.removeEverything(index, web, password))
         }
         // The row is gone afterwards: back on its arrow.
         onRemoveAsked: index => {

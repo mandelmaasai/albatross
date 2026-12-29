@@ -9,16 +9,17 @@ import QtQuick.Shapes
 // the computer, and Outgoing below, the other way, each in two arrows, one on each side of
 // the wall. By the arrows past the wall it is said what gets through. Incoming and Outgoing
 // are choices, coloured as links, which add a rule for that way. While a rule is chosen in
-// the table under it, dots run along its way: through the wall for a port let in, up to it
-// for one stopped going out, while the globe turns.
+// the table under it, dots run along its way through the wall, in or out, and the globe
+// turns while one going out is chosen.
 Item {
     id: picture
 
     // "on", "off", or "" where it is not known.
     property string firewallState: ""
-    // How many ports are let in, and how many are stopped going out.
+    // How many rules let in, and how many let out; and whether everything is let out.
     property int letIn: 0
-    property int stopped: 0
+    property int letOut: 0
+    property bool everythingOut: true
     // The way of the rule that is chosen, whose arrow runs: "in", "out" or "".
     property string showing: ""
 
@@ -292,20 +293,26 @@ Item {
         stateY: 34
         stateFrom: picture.near
         stateTo: picture.wallLeft
-        word: picture.stopped === 0 ? "All let out" : "Let out, except " + picture.stopped
+        word: picture.open || picture.everythingOut ? "All let out"
+            : picture.letOut === 0 ? "All stopped" : "Stopped, except " + picture.letOut
         wordColour: Theme.muted
         KeyNavigation.up: incoming
-        // A port stopped going out: from the computer up to the wall, which stops it.
+        // A port let out: from the computer through the wall to the internet.
         running: picture.showing === "out"
         runFrom: picture.far
-        runTo: picture.wallRight + 8
-        runColour: Theme.danger
+        runTo: picture.near
+        runColour: Theme.ok
 
+        // Past the wall: faded when all is stopped, green when some is let out.
         Part {
+            readonly property bool some: !picture.open && !picture.everythingOut
+
             from: picture.wallLeft - 14
             to: picture.near
             word: "Outgoing"
             underline: outgoing.hovered
+            faded: some && picture.letOut === 0
+            colour: some && picture.letOut > 0 ? Theme.ok : Theme.text
         }
         Part {
             from: picture.far
@@ -425,7 +432,7 @@ Item {
             }
         }
     }
-    // Where a port is stopped: incoming at the wall, and the chosen one going out.
+    // Where what comes in unasked is stopped.
     Text {
         objectName: "firewallStoppedIn"
         visible: !picture.open && picture.firewallState !== ""
@@ -436,23 +443,16 @@ Item {
         font.pixelSize: 18
         font.weight: Font.Bold
     }
+    // Where what goes out is stopped, once Everything going out is removed.
     Text {
-        objectName: "firewallStopped"
-        visible: picture.showing === "out"
+        objectName: "firewallStoppedOut"
+        visible: !picture.open && picture.firewallState !== "" && !picture.everythingOut
         x: picture.wallRight + 2
         y: outgoing.y + outgoing.lineY - height / 2
         text: "✕"
         color: Theme.danger
         font.pixelSize: 18
         font.weight: Font.Bold
-
-        SequentialAnimation on scale {
-            running: picture.showing === "out"
-            loops: Animation.Infinite
-            NumberAnimation { from: 1; to: 1.35; duration: 400; easing.type: Easing.OutQuad }
-            NumberAnimation { from: 1.35; to: 1; duration: 400; easing.type: Easing.InQuad }
-            PauseAnimation { duration: 800 }
-        }
     }
     Text {
         id: wallCaption

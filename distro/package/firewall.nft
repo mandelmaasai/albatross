@@ -2,8 +2,10 @@
 # Albatross: what comes in from the network is refused, unless this computer
 # asked for it (docs/decisions.md, 2026-12-25). Albatross itself waits for
 # nothing, but programs added afterwards may, such as Spotify, Steam and KDE
-# Connect. What goes out is not touched. A table of its own, which nothing else
-# uses, so that other rules on the computer stay as they are.
+# Connect. What goes out is let out, unless the owner removes the rule
+# "Everything going out": then the firewall program adds a chain for it. A table
+# of its own, which nothing else uses, so that other rules on the computer stay as
+# they are.
 
 # Made empty first, so that starting it again does not add the rules twice.
 table inet albatross

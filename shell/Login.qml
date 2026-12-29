@@ -499,7 +499,7 @@ Window {
 
                         objectName: "profile-" + modelData.name
                         width: tiles.width
-                        height: 88 + (asking ? (verified ? 134 : 76) : 0)
+                        height: 88 + (asking ? (verified ? 150 : 84) : 0)
                         radius: 12
                         clip: true
                         // The chosen profile is a little lighter.
@@ -589,11 +589,13 @@ Window {
                                 }
                             }
 
+                            // The field and the arrow as on the lock screen (LockScreen.qml).
                             Field {
                                 id: pw
 
                                 inputName: "loginPassword"
-                                width: parent.width - 58
+                                width: parent.width - 66
+                                height: 56
                                 secret: true
                                 placeholder: "Password"
                                 // Accepted, it is left as it is.
@@ -614,9 +616,6 @@ Window {
 
                                 objectName: "logIn"
                                 visible: !tile.verified
-                                // As high as the field.
-                                implicitWidth: 48
-                                implicitHeight: 48
                                 KeyNavigation.tab: pw
                                 onClicked: tile.enter()
                             }
@@ -624,9 +623,9 @@ Window {
                             Rectangle {
                                 objectName: "passwordRight"
                                 visible: tile.verified
-                                width: 48
-                                height: 48
-                                radius: 24
+                                width: 56
+                                height: 56
+                                radius: 28
                                 color: Theme.ok
 
                                 Text {
@@ -642,7 +641,7 @@ Window {
                         Row {
                             visible: tile.verified
                             x: 16
-                            y: 146
+                            y: 154
                             width: parent.width - 32
                             spacing: 10
 
@@ -650,7 +649,8 @@ Window {
                                 id: phoneCode
 
                                 inputName: "loginCode"
-                                width: parent.width - 58
+                                width: parent.width - 66
+                                height: 56
                                 placeholder: "Code from your phone"
                                 onAccepted: tile.enter()
                                 KeyNavigation.tab: goCode
@@ -662,8 +662,6 @@ Window {
                                 id: goCode
 
                                 objectName: "logInCode"
-                                implicitWidth: 48
-                                implicitHeight: 48
                                 KeyNavigation.tab: phoneCode
                                 onClicked: tile.enter()
                             }

@@ -32,6 +32,8 @@ Column {
     signal firewallRequested()
     // Change was chosen on a rule, at its place among the firewall's rules.
     signal changeRequested(int index, var rule)
+    // Let everything out was chosen, to put Everything going out back.
+    signal everythingRequested()
 
     // Back on the arrow, after its window.
     function focusArrow(direction) {
@@ -120,8 +122,9 @@ Column {
         switch (key) {
         case "name": return rule.name
         case "way": return rule.direction === "in" ? "Incoming" : "Outgoing"
-        case "protocol": return rule.protocol === "both" ? "TCP and UDP" : rule.protocol.toUpperCase()
-        case "port": return rule.port
+        case "protocol": return rule.protocol === "both" ? "TCP and UDP"
+                              : rule.protocol === "all" ? "All" : rule.protocol.toUpperCase()
+        case "port": return rule.port === "all" ? "All" : rule.port
         case "from": return rule.direction === "out" ? "–"
                           : rule.from === "local" ? "Home network" : "Anywhere"
         }
@@ -134,7 +137,7 @@ Column {
         const list = Firewall.rules.map((rule, index) => ({ rule: rule, index: index }))
         if (sortBy === "")
             return list
-        const number = rule => rule.port.split("-").map(Number)
+        const number = rule => rule.port === "all" ? [0] : rule.port.split("-").map(Number)
         list.sort((a, b) => {
             let order = 0
             if (sortBy === "port") {
@@ -197,7 +200,9 @@ Column {
               state: share(coded, total, "profile", "protected by one"),
               level: coded === total ? "good" : "caution" },
             { key: "firewall", title: "Firewall", link: "Firewall",
-              state: firewall === "on" ? "On: what comes in unasked is stopped"
+              state: firewall === "on" ? (Firewall.everythingOut
+                                          ? "On: what comes in unasked is stopped"
+                                          : "On: only what is let in or out gets through")
                    : firewall === "off" ? "Off: everything that comes in is let in"
                    : "Only for the installed Albatross",
               level: firewall === "on" ? "good" : firewall === "off" ? "bad" : "unknown" }
@@ -485,7 +490,8 @@ Column {
             width: parent.width
             firewallState: center.firewall
             letIn: Firewall.rules.filter(rule => rule.direction === "in").length
-            stopped: Firewall.rules.filter(rule => rule.direction === "out").length
+            letOut: Firewall.rules.filter(rule => rule.direction === "out").length
+            everythingOut: Firewall.everythingOut
             showing: center.chosen?.direction ?? ""
             onChosen: direction => {
                 center.firewallProblem = ""
@@ -494,12 +500,36 @@ Column {
         }
         Text {
             objectName: "firewallNoRules"
-            visible: Firewall.rules.length === 0 && center.firewall === "on"
+            visible: Firewall.rules.every(rule => rule.protocol === "all") && center.firewall === "on"
             width: parent.width
             wrapMode: Text.Wrap
-            text: "Choose Incoming to let a port in, or Outgoing to stop one."
+            text: "Choose Incoming to let a port in, or Outgoing to let one out."
             color: Theme.muted
             font.pixelSize: 15
+        }
+        // Said until the rules are next changed.
+        Text {
+            objectName: "firewallDropped"
+            visible: Firewall.dropped.length > 0
+            width: parent.width
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: "Rules now only let through, so the rules that stopped ports going out are "
+                  + "gone: " + Firewall.dropped.join(", ") + ". To choose what may go out, "
+                  + "remove Everything going out."
+            color: Theme.caution
+            font.pixelSize: 15
+        }
+        // Puts Everything going out back, where it was removed.
+        BarButton {
+            objectName: "firewallLetEverythingOut"
+            visible: Firewall.available && !Firewall.everythingOut
+            enabled: center.firewall === "on"
+            text: "Let everything out"
+            onClicked: {
+                center.firewallProblem = ""
+                center.everythingRequested()
+            }
         }
         // The rules as a table, sorted by the column whose heading was chosen. A row can be
         // chosen, which sets its arrow in the picture going; Change, or Enter on the row,
@@ -663,7 +693,7 @@ Column {
                                         visible: column.modelData.key === "way"
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: row.rule.direction === "in" ? "▶" : "◀"
-                                        color: row.rule.direction === "in" ? Theme.ok : Theme.danger
+                                        color: Theme.ok
                                         font.pixelSize: 14
                                     }
                                 }
@@ -708,7 +738,9 @@ Column {
                    ? "The firewall is off. Other computers can reach anything on this computer that "
                      + "waits for them. "
                    : "Other computers cannot reach this one unless it asked first, except on the "
-                     + "ports let in above. ")
+                     + "ports let in above. "
+                     + (Firewall.everythingOut ? ""
+                        : "Programs on this computer reach others only on the ports let out above. "))
                   + "A program that waits for others, such as Steam streaming games to this "
                   + "computer or KDE Connect, needs its port let in."
                   + (Firewall.available ? "" : " This works in the installed Albatross.")
