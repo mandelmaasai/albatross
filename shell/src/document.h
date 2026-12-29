@@ -1,10 +1,13 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QQuickTextDocument>
 #include <QTextCursor>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
+
+class Marks;
 
 // The document open in Inks. Documents are DOCX files. Those made by another
 // program are never written over: changes are saved in a copy. HTML documents
@@ -120,6 +123,19 @@ public:
     // Pastes without anything that would be fetched from the network.
     Q_INVOKABLE void paste(int start, int end);
 
+    // Search: every place the text is found, as {start, end}, in order, each
+    // marked in the document; an empty text takes the marks away. And the one at
+    // hand, marked more strongly.
+    Q_INVOKABLE QVariantList search(const QString &text);
+    Q_INVOKABLE void markCurrent(int start, int end);
+
+    // Spell check (spelling.h): the next misspelt word from a place, going round
+    // to the beginning, and the one at a place, each {start, end, word}, or empty.
+    Q_INVOKABLE QVariantMap nextMisspelt(int from) const;
+    Q_INVOKABLE QVariantMap misspeltAt(int position) const;
+    // Puts a word in place of what is there, in the same look, as one step to undo.
+    Q_INVOKABLE void replaceText(int start, int end, const QString &text);
+
 signals:
     void textDocumentChanged();
     void pathChanged();
@@ -136,6 +152,8 @@ private:
     void applyPending(int position, int removed, int added);
 
     QQuickTextDocument *m_textDocument = nullptr;
+    // Made on the text document, and gone with it.
+    QPointer<Marks> m_marks;
     QString m_path;
     QString m_notice;
     bool m_onDisk = false;

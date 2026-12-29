@@ -3,6 +3,8 @@
 #include "headings.h"
 #include "docx.h"
 #include "foldermodel.h"
+#include "marks.h"
+#include "spelling.h"
 
 #include <QBuffer>
 #include <QClipboard>
@@ -161,7 +163,10 @@ void Document::setTextDocument(QQuickTextDocument *textDocument)
     if (textDocument == m_textDocument)
         return;
     m_textDocument = textDocument;
+    delete m_marks;
+    m_marks = nullptr;
     if (QTextDocument *doc = document()) {
+        m_marks = new Marks(doc);
         connect(doc, &QTextDocument::contentsChanged, this, [this] {
             ++m_revision;
             emit contentChanged();
@@ -791,4 +796,86 @@ void Document::paste(int start, int end)
         cursor(start, end).insertHtml(withoutExternalContent(mime->html(), document()->defaultFont()));
     else if (mime->hasText())
         cursor(start, end).insertText(mime->text());
+}
+
+QVariantList Document::search(const QString &text)
+{
+    QVariantList found;
+    if (m_marks)
+        m_marks->setSearch(text);
+    QTextDocument *doc = document();
+    if (!doc || text.isEmpty())
+        return found;
+    for (QTextCursor at = doc->find(text, 0); !at.isNull(); at = doc->find(text, at))
+        found.append(QVariantMap{{QStringLiteral("start"), at.selectionStart()},
+                                 {QStringLiteral("end"), at.selectionEnd()}});
+    return found;
+}
+
+void Document::markCurrent(int start, int end)
+{
+    if (m_marks)
+        m_marks->setCurrent(start, end);
+}
+
+namespace {
+
+QVariantMap misspelt(const QTextBlock &block, int start, int length)
+{
+    return {{QStringLiteral("start"), block.position() + start},
+            {QStringLiteral("end"), block.position() + start + length},
+            {QStringLiteral("word"), block.text().mid(start, length)}};
+}
+
+}
+
+QVariantMap Document::nextMisspelt(int from) const
+{
+    const Spelling *spelling = Spelling::instance();
+    QTextDocument *doc = document();
+    if (!doc || !spelling || !spelling->active())
+        return {};
+    // From the place to the end, then from the beginning to the place.
+    for (int round = 0; round < 2; ++round) {
+        for (QTextBlock block = doc->begin(); block.isValid(); block = block.next()) {
+            const QString text = block.text();
+            for (const auto &[start, length] : Marks::words(text)) {
+                const int at = block.position() + start;
+                if ((round == 0 && at < from) || (round == 1 && at >= from))
+                    continue;
+                if (!spelling->correct(text.mid(start, length)))
+                    return misspelt(block, start, length);
+            }
+        }
+    }
+    return {};
+}
+
+QVariantMap Document::misspeltAt(int position) const
+{
+    const Spelling *spelling = Spelling::instance();
+    QTextDocument *doc = document();
+    if (!doc || !spelling || !spelling->active())
+        return {};
+    const QTextBlock block = doc->findBlock(position);
+    const QString text = block.text();
+    for (const auto &[start, length] : Marks::words(text)) {
+        const int at = block.position() + start;
+        if (position >= at && position <= at + length && !spelling->correct(text.mid(start, length)))
+            return misspelt(block, start, length);
+    }
+    return {};
+}
+
+void Document::replaceText(int start, int end, const QString &text)
+{
+    if (!document() || start < 0 || end < start)
+        return;
+    QTextCursor place = cursor(start, end);
+    // The look of the word's first letter.
+    QTextCursor first = cursor(start, start + 1);
+    const QTextCharFormat look = first.charFormat();
+    place.beginEditBlock();
+    place.insertText(text, look);
+    place.endEditBlock();
 }

@@ -9,6 +9,8 @@ Item {
     id: button
 
     signal clicked()
+    // Let go before the circle closed.
+    signal cancelled()
 
     property url picture: "images/bird.svg"
     property size pictureSize: Qt.size(30, 30)
@@ -50,6 +52,7 @@ Item {
         stop()
         if (returnTo)
             returnTo.forceActiveFocus()
+        cancelled()
     }
 
     function holds(key) {

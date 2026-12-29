@@ -12,9 +12,9 @@ No system has been built yet, so the list shows what is expected.
 
 | Connection | Purpose | Can be turned off |
 |---|---|---|
-| Debian package servers | Updates, Firefox among them, and apps from Debian if turned on | Apps: yes, off until turned on. Updates: when asked for, and when Firefox starts unless that is turned off under **Settings, About** |
+| Debian package servers | Updates, Firefox among them, apps from Debian if turned on, and spell check languages beyond Swedish and English when one is added under **Settings, Regional settings** | Apps: yes, off until turned on. Updates: when asked for, and when Firefox starts unless that is turned off under **Settings, About** |
 | Search suggestions from DuckDuckGo (`duckduckgo.com/ac/`), or from Google (`suggestqueries.google.com`) if that is chosen | Searches on the internet to choose from in the search box on the home screen. What is typed there is sent, also if it is the name of one's own file, when two letters or more are typed and one pauses. No cookies are sent or kept, and the program names itself only "Albatross". DuckDuckGo, or Google, sees the network address | Yes: **Settings, Search**. On from the start, with DuckDuckGo |
-| Debian's time servers (`0.debian.pool.ntp.org` to `3.debian.pool.ntp.org`), through `systemd-timesyncd` | The right time on the clock | Yes: **Settings, Time and Date**, "Set the time by itself". On from the start |
+| Debian's time servers (`0.debian.pool.ntp.org` to `3.debian.pool.ntp.org`), through `systemd-timesyncd` | The right time on the clock | Yes: **Settings, Regional settings**, "Set the time by itself". On from the start |
 | Firefox background connections | Among other things protection from harmful sites and certificate checks | not investigated |
 | Mozilla's update service and Cisco (`ciscobinary.openh264.org`), from Firefox | Fetches the OpenH264 video codec, which live video in web pages needs, among them Xbox games over the internet. Fetched once per profile, a minute or two after Firefox first starts, and then looked for now and then | Yes: in Firefox, `about:addons`, Plugins, OpenH264. On from the start |
 | uBlock Origin in Firefox (Debian's `webext-ublock-origin-firefox`), from its filter lists' sites: among them `ublockorigin.github.io`, `cdn.jsdelivr.net`, `easylist.to` and `pgl.yoyo.org`; the full list is in its settings, Filter lists | Fetches newer lists of ads, trackers and harmful sites to block, every few days for each list, starting from the lists it comes with. Nothing about what is browsed is sent; the sites see the network address. Not measured | Yes: in Firefox, `about:addons`, uBlock Origin: its updates under its settings, or the whole add-on. On from the start |
@@ -27,9 +27,13 @@ Connections the other way, from other computers to this one, are refused unless 
 
 Chats, mail and cloud drives are all off until added. A service that is used connects to the company behind it, which can collect data about its users. Albatross does not control that.
 
+### Spell check
+
+Inks checks the spelling on the computer itself, with Hunspell and Debian's dictionaries: no text is sent anywhere. Swedish and English come with Albatross. Another language is downloaded from Debian's package servers when it is added under Settings, Regional settings, with the profile's password, as an app from Debian is; the servers see the network address and which language is fetched. The words one adds are kept in the profile's folder (`~/.config/albatross/words`).
+
 ### The time
 
-`systemd-timesyncd` asks one of Debian's time servers for the time when the computer has a network, and then now and then. Only the time is asked for (NTP); the server, which is run by volunteers in the NTP Pool, sees the computer's network address. A clock that is wrong breaks secure web pages and the codes from the phone, so it is on from the start. Turned off under Settings, Time and Date, the clock is set by hand there and nothing is sent. The servers are Debian's choice, built into its `systemd-timesyncd`; **which ones it really contacts has not been measured**.
+`systemd-timesyncd` asks one of Debian's time servers for the time when the computer has a network, and then now and then. Only the time is asked for (NTP); the server, which is run by volunteers in the NTP Pool, sees the computer's network address. A clock that is wrong breaks secure web pages and the codes from the phone, so it is on from the start. Turned off under Settings, Regional settings, the clock is set by hand there and nothing is sent. The servers are Debian's choice, built into its `systemd-timesyncd`; **which ones it really contacts has not been measured**.
 
 ### Networks
 

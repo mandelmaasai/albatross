@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "functions.js" as Functions
 
 // A table in a document in Inks. It works like Cells, with the same functions,
 // and floats over the page, so that it can be dragged to where it is wanted.
@@ -54,6 +55,8 @@ FocusScope {
     property bool picking: false
     property string pickKey
     property int pickTaps: 0
+    // The arrows moved since what is marked was marked: Enter then begins anew there.
+    property bool pickMoved: false
     property point pickFrom: Qt.point(0, 0)
     property point pickTo: Qt.point(0, 0)
     readonly property rect picked: Qt.rect(Math.min(pickFrom.x, pickTo.x), Math.min(pickFrom.y, pickTo.y),
@@ -280,9 +283,17 @@ FocusScope {
         functionsRequested(rangeName(area), "")
     }
 
-    function startPicking(key) {
+    // Marks the cells for a field of the function, those it has already, such as
+    // the numbers above, marked from the start.
+    function startPicking(key, cells) {
         pickKey = key
-        pickTaps = 0
+        const area = Functions.areaOf(cells ?? "")
+        pickTaps = area ? 2 : 0
+        if (area) {
+            pickFrom = Qt.point(area.x, area.y)
+            pickTo = Qt.point(area.x + area.width, area.y + area.height)
+        }
+        pickMoved = false
         picking = true
         grid.forceActiveFocus()
     }
@@ -293,6 +304,7 @@ FocusScope {
             pickFrom = Qt.point(atColumn, atRow)
         pickTo = Qt.point(atColumn, atRow)
         pickTaps = pickTaps === 1 ? 2 : 1
+        pickMoved = false
         grid.forceActiveFocus()
     }
 
@@ -350,17 +362,21 @@ FocusScope {
                     if (!event.isAutoRepeat)
                         table.stopPicking(false)
                 } else if (event.key === Qt.Key_Left) {
+                    table.pickMoved = true
                     table.select(table.row, table.column - 1)
                 } else if (event.key === Qt.Key_Right) {
+                    table.pickMoved = true
                     table.select(table.row, table.column + 1)
                 } else if (event.key === Qt.Key_Up) {
+                    table.pickMoved = true
                     table.select(table.row - 1, table.column)
                 } else if (event.key === Qt.Key_Down) {
+                    table.pickMoved = true
                     table.select(table.row + 1, table.column)
                 } else if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) {
                     return
                 } else if (!event.isAutoRepeat) {
-                    if (table.pickTaps === 2)
+                    if (table.pickTaps === 2 && !table.pickMoved)
                         table.stopPicking(true)
                     else
                         table.pickCell(table.row, table.column)
@@ -842,7 +858,7 @@ FocusScope {
             ToolButton {
                 objectName: "tablePickDone-" + table.number
                 primary: true
-                text: "Use these"
+                text: "OK"
                 implicitHeight: 40
                 enabled: table.pickTaps > 0
                 onClicked: table.stopPicking(true)

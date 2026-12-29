@@ -131,6 +131,8 @@ private slots:
             before.write(QByteArray::number(::getuid()) + " Web Content\n");
         }
         qputenv("ALBATROSS_ENDED", (m_outside + "/ended").toLocal8Bit());
+        // Spell check with a small dictionary of the tests' own, "zz_TEST".
+        qputenv("ALBATROSS_DICTIONARIES", ALBATROSS_SOURCE "/shell/tests/dictionaries");
 
         QDesktopServices::setUrlHandler("https", this, "openUrl");
         m_engine.loadFromModule("Albatross", "Main");
@@ -484,6 +486,12 @@ private slots:
         QVERIFY(find("documentName")->property("font").value<QFont>().bold());
         QVERIFY(find("renameDocument"));
         QVERIFY(!find("renameSheet")->property("visible").toBool());
+        // Where it is, to read in the pencil's window: there is no breadcrumb in the bar.
+        clickItem("renameDocument");
+        QVERIFY(visible("renameSheet"));
+        QCOMPARE(text("documentPlace"), "In Computer");
+        press(Qt::Key_Escape);
+        QVERIFY(!visible("renameSheet"));
 
         setName("Letter");
         QVERIFY(!visible("renameSheet"));
@@ -1012,32 +1020,44 @@ private slots:
             press(Qt::Key_Return);
         }
 
-        // Just below numbers, adding them is offered ready made.
+        // A function of cells goes straight to marking them. Just below numbers,
+        // they are marked already, and OK puts the function in.
         clickItem("functionsButton");
         QVERIFY(visible("functionWindow"));
         QCOMPARE(focused(), "fn-SUM");
         screenshot("functions");
         press(Qt::Key_Return);
-        QCOMPARE(text("formulaPreview"), "=SUM(A1:A3)");
-        QCOMPARE(focused(), "fnInsert");
+        QVERIFY(!visible("functionWindow"));
+        QCOMPARE(text("pickedRange"), "Marked: A1:A3");
+        QCOMPARE(find("pickDone")->property("text").toString(), "OK");
+        QCOMPARE(focused(), "cellGrid");
         press(Qt::Key_Return);
         QCOMPARE(shown(3, 0), "15");
         QCOMPARE(focused(), "cellGrid");
 
-        // Elsewhere the cells are marked by tapping the first and the last.
+        // Elsewhere the cells are marked by dragging, or by tapping the first and the last.
         clickItem("cell-C1");
         clickItem("functionsButton");
         clickItem("fn-AVERAGE");
-        clickItem("pick-cells");
         QVERIFY(!visible("functionWindow"));
+        QCOMPARE(text("pickedRange"), "Drag over the cells, then press OK");
+        QVERIFY(!find("pickDone")->property("enabled").toBool());
         clickItem("cell-A1");
         clickItem("cell-A3");
         QCOMPARE(text("pickedRange"), "Marked: A1:A3");
         screenshot("picking");
         clickItem("pickDone");
-        screenshot("function-form");
-        clickItem("fnInsert");
+        QVERIFY(!visible("functionWindow"));
         QCOMPARE(shown(0, 2), "5");
+
+        // Dragged over with the mouse.
+        clickItem("cell-F1");
+        clickItem("functionsButton");
+        clickItem("fn-MIN");
+        dragBetween(centreOf("cell-A1"), centreOf("cell-A3"));
+        QCOMPARE(text("pickedRange"), "Marked: A1:A3");
+        clickItem("pickDone");
+        QCOMPARE(shown(0, 5), "4");
 
         clickItem("cell-D1");
         clickItem("functionsButton");
@@ -1065,10 +1085,11 @@ private slots:
         press(Qt::Key_Down);
         QCOMPARE(focused(), "fn-MAX");
         press(Qt::Key_Return);
-        clickItem("pick-cells");
+        QVERIFY(!visible("functionWindow"));
         press(Qt::Key_Escape); // Gives up the marking, not the spreadsheet.
         QVERIFY(visible("functionWindow"));
         QCOMPARE(opened(), "Cells");
+        // The window has the function's field, and Select… to mark again.
         clickItem("pick-cells");
         for (int i = 0; i < 4; ++i)
             press(Qt::Key_Left);
@@ -1076,9 +1097,9 @@ private slots:
         press(Qt::Key_Down);
         press(Qt::Key_Down);
         press(Qt::Key_Return);
+        QCOMPARE(text("pickedRange"), "Marked: A1:A3");
         press(Qt::Key_Return);
-        QCOMPARE(focused(), "fnInsert");
-        press(Qt::Key_Return);
+        QVERIFY(!visible("functionWindow"));
         QCOMPARE(shown(0, 4), "6");
 
         closeWithEscape();
@@ -1412,6 +1433,166 @@ private slots:
         closeWithEscape();
         QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
         QCOMPARE(readFile("broken.docx"), "PK\x03\x04 not really");
+        closeWithEscape(); // Leave Files.
+        QCOMPARE(opened(), "");
+    }
+
+    // Search in Inks: under the gear, or Ctrl+F, in the left column, with every
+    // match counted and stepped through.
+    void inksSearchesUnderTheGear()
+    {
+        writeFile("Fruit.txt", "apple pie and apple juice.\nApple!");
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
+                                          Q_ARG(QVariant, m_root + "/Fruit.txt"), Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "editorText");
+
+        clickItem("documentGear");
+        QTRY_VERIFY(visible("documentMenu"));
+        QCOMPARE(focused(), "documentMenu-search");
+        clickItem("documentMenu-search");
+        QVERIFY(!visible("documentMenu"));
+        QTRY_VERIFY(visible("searchPanel"));
+        QCOMPARE(focused(), "searchField");
+        type("apple");
+        QTRY_COMPARE(text("searchCount"), "1 of 3");
+        screenshot("inks-search");
+        press(Qt::Key_Return);
+        QCOMPARE(text("searchCount"), "2 of 3");
+        press(Qt::Key_Return, Qt::ShiftModifier);
+        QCOMPARE(text("searchCount"), "1 of 3");
+        clickItem("searchPrevious");
+        QCOMPARE(text("searchCount"), "3 of 3");
+        clickItem("searchNext");
+        QCOMPARE(text("searchCount"), "1 of 3");
+        // Changed, the count follows.
+        find("searchField")->setProperty("text", "juice");
+        QTRY_COMPARE(text("searchCount"), "1 of 1");
+        find("searchField")->setProperty("text", "pear");
+        QTRY_COMPARE(text("searchCount"), "Not found");
+
+        // A short press on Esc closes it, and the document is still open.
+        QVERIFY(QMetaObject::invokeMethod(find("searchField"), "forceActiveFocus"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("searchPanel"));
+        QCOMPARE(focused(), "editorText");
+        QVERIFY(m_window->findChild<QObject *>("writer"));
+        // Ctrl+F opens it again; Close closes it.
+        press(Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(visible("searchPanel"));
+        QCOMPARE(focused(), "searchField");
+        clickItem("searchClose");
+        QVERIFY(!visible("searchPanel"));
+        QCOMPARE(readFile("Fruit.txt"), "apple pie and apple juice.\nApple!");
+
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
+        closeWithEscape(); // Leave Files.
+        QCOMPARE(opened(), "");
+    }
+
+    // Spell check in Inks: misspelt words get a wavy line, and Spelling under the gear
+    // goes through them one at a time. The right button on one opens it there.
+    void inksChecksTheSpelling()
+    {
+        QObject *spelling = singleton("Spelling");
+        if (!spelling->property("available").toBool())
+            QSKIP("Built without Hunspell.");
+        QObject *prefs = singleton("Prefs");
+        const QString before = prefs->property("spellLanguages").toString();
+        prefs->setProperty("spellLanguages", "zz_TEST");
+        QTRY_VERIFY(spelling->property("active").toBool());
+        QVERIFY(spelling->property("installed").toStringList().contains("zz_TEST"));
+
+        writeFile("Spelt.txt", "Helo world, Moleant is writen here.");
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
+                                          Q_ARG(QVariant, m_root + "/Spelt.txt"), Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "editorText");
+
+        clickItem("documentGear");
+        QTRY_VERIFY(visible("documentMenu"));
+        clickItem("documentMenu-spelling");
+        QTRY_VERIFY(visible("spellingPanel"));
+        QCOMPARE(text("spellingWord"), "Helo");
+        QTRY_COMPARE(focused(), "suggestion-Hello");
+        screenshot("inks-spelling");
+        press(Qt::Key_Return);
+        // The next one, which is one's own word.
+        QTRY_COMPARE(text("spellingWord"), "Moleant");
+        clickItem("spellingAdd");
+        QTRY_COMPARE(text("spellingWord"), "writen");
+
+        // A short press on Esc closes it; the right button on the word opens it again.
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("spellingPanel"));
+        QCOMPARE(focused(), "editorText");
+        auto *editor = qobject_cast<QQuickItem *>(find("editorText"));
+        const int at = QString("Hello world, Moleant is writen here.").indexOf("writen") + 2;
+        QRectF place;
+        QVERIFY(QMetaObject::invokeMethod(editor, "positionToRectangle", Q_RETURN_ARG(QRectF, place),
+                                          Q_ARG(int, at)));
+        QTest::mouseClick(editor->window(), Qt::RightButton, {},
+                          editor->mapToScene(place.center()).toPoint());
+        QTRY_VERIFY(visible("spellingPanel"));
+        QCOMPARE(text("spellingWord"), "writen");
+        // Not so soon after that it would be a double click.
+        QTest::qWait(800);
+        clickItem("suggestion-written");
+        QTRY_COMPARE(text("spellingWord"), "No misspelt words.");
+        clickItem("spellingClose");
+        QVERIFY(!visible("spellingPanel"));
+
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
+        QTRY_COMPARE(readFile("Spelt.txt"), "Hello world, Moleant is written here.");
+        closeWithEscape(); // Leave Files.
+
+        // One's own words are kept for the profile.
+        bool known = false;
+        QVERIFY(QMetaObject::invokeMethod(spelling, "correct", Q_RETURN_ARG(bool, known),
+                                          Q_ARG(QString, "Moleant")));
+        QVERIFY(known);
+        prefs->setProperty("spellLanguages", before);
+    }
+
+    // Search in Cells: a column comes out at the left, and Next chooses the next
+    // cell that shows the text.
+    void cellsSearchesWhatTheCellsShow()
+    {
+        writeFile("Fruit.csv", "apple,1\npear,2\nApple pie,=1+2\n");
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
+                                          Q_ARG(QVariant, m_root + "/Fruit.csv"), Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "cellGrid");
+        QVERIFY(!visible("searchPanel"));
+
+        press(Qt::Key_F, Qt::ControlModifier);
+        QTRY_VERIFY(visible("searchPanel"));
+        QCOMPARE(focused(), "searchField");
+        type("apple");
+        QTRY_COMPARE(text("searchCount"), "1 of 2");
+        QCOMPARE(text("cellName"), "A1");
+        screenshot("cells-search");
+        press(Qt::Key_Return);
+        QCOMPARE(text("searchCount"), "2 of 2");
+        QCOMPARE(text("cellName"), "A3");
+        // What a formula shows is found, not the formula.
+        find("searchField")->setProperty("text", "3");
+        QTRY_COMPARE(text("searchCount"), "1 of 1");
+        QCOMPARE(text("cellName"), "B3");
+
+        QVERIFY(QMetaObject::invokeMethod(find("searchField"), "forceActiveFocus"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("searchPanel"));
+        QCOMPARE(focused(), "cellGrid");
+        QVERIFY(m_window->findChild<QObject *>("cells"));
+
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("cells"));
         closeWithEscape(); // Leave Files.
         QCOMPARE(opened(), "");
     }
@@ -2798,8 +2979,10 @@ private slots:
         const QString administrator = "This has to be run as administrator.\n";
         for (const char *command : {"install", "remove", "update"})
             QCOMPARE(run({command}), qMakePair(1, administrator));
+        QCOMPARE(run({"dictionary"}), qMakePair(1, administrator));
         QCOMPARE(run({"format"}),
-                 qMakePair(1, QString("Use: packages search, list, update, install or remove.\n")));
+                 qMakePair(1, QString("Use: packages search, list, update, install, remove, "
+                                      "dictionaries or dictionary.\n")));
         // Pictures come from AppStream's data: the 128 pixel one if it is there,
         // otherwise the 64 pixel one, and nothing for an app without any.
         const QString catalog = m_outside + "/catalog";
@@ -3759,10 +3942,11 @@ private slots:
         QVERIFY(visible("functionWindow"));
         QCOMPARE(focused(), "fn-SUM");
         screenshot("inks-table-functions");
-        press(Qt::Key_Return);
-        QCOMPARE(text("formulaPreview"), "=SUM(A1:A3)");
+        // Straight to marking, the numbers above marked already; Enter is OK.
         press(Qt::Key_Return);
         QVERIFY(!visible("functionWindow"));
+        QCOMPARE(text("tablePicked-0"), "Marked: A1:A3");
+        press(Qt::Key_Return);
         QCOMPARE(shown(3, 0), "15");
         QCOMPARE(focused(), "table-0");
 
@@ -3770,14 +3954,12 @@ private slots:
         clickItem("tableCell-0-B1");
         clickItem("tableFunctions-0");
         clickItem("fn-AVERAGE");
-        clickItem("pick-cells");
         QVERIFY(!visible("functionWindow"));
         clickItem("tableCell-0-A1");
         clickItem("tableCell-0-A3");
         QCOMPARE(text("tablePicked-0"), "Marked: A1:A3");
         screenshot("inks-table-picking");
         clickItem("tablePickDone-0");
-        clickItem("fnInsert");
         QCOMPARE(shown(0, 1), "5");
 
         // A function in the cell shows on the fx button, and opens as it was built.
@@ -4518,10 +4700,10 @@ private slots:
         press(Qt::Key_Down, Qt::ShiftModifier);
         QCOMPARE(text("cellName"), "A1:A3");
 
-        // A function gets the marked cells, and its result goes below them.
+        // A function gets the marked cells, marked already, and its result goes below them.
         clickItem("functionsButton");
         press(Qt::Key_Return);
-        QCOMPARE(text("formulaPreview"), "=SUM(A1:A3)");
+        QCOMPARE(text("pickedRange"), "Marked: A1:A3");
         press(Qt::Key_Return);
         QCOMPARE(shown(3, 0), "6");
         QCOMPARE(shown(0, 0), "1");
@@ -7810,6 +7992,184 @@ private slots:
         QCOMPARE(shown(), QString());
     }
 
+    // In windows of their own, the documents of Inks share one window, with a tab
+    // for each, and those of Cells another; Diggy's own shows only Diggy.
+    void documentsOpenInTheirAppsWindowWithTabs()
+    {
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        QVERIFY(others);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        dismissNotices();
+        writeFile("First.txt", "one");
+        writeFile("Second.txt", "two");
+        writeFile("Sums.csv", "1,2");
+        others->setAppWindows(true);
+        const auto putBack = qScopeGuard([this, others] {
+            others->setAppWindows(false);
+            for (const QVariant &session : m_window->property("sessions").toList())
+                QMetaObject::invokeMethod(m_window, "closeApp",
+                                          Q_ARG(QVariant, session.toMap().value("group")));
+            QMetaObject::invokeMethod(m_window, "goHome");
+            m_window->requestActivate();
+            QTest::qWait(200);
+        });
+        const auto appWindow = [](const QString &key) -> QQuickWindow * {
+            const auto windows = QGuiApplication::topLevelWindows();
+            for (QWindow *one : windows) {
+                if (one->objectName() == "appWindow-" + key && one->isVisible())
+                    return qobject_cast<QQuickWindow *>(one);
+            }
+            return nullptr;
+        };
+        const auto open = [this](const char *app, const QString &name) {
+            QVERIFY(QMetaObject::invokeMethod(m_window, "openDocument", Q_ARG(QVariant, QString::fromLatin1(app)),
+                                              Q_ARG(QVariant, m_root + "/" + name), Q_ARG(QVariant, false),
+                                              Q_ARG(QVariant, false)));
+        };
+        // A document's tab in the bar of the one shown: each document has its own bar.
+        const auto tabIn = [this](QQuickItem *view, const QString &key) {
+            return findItem(view, QByteArray("documentTab-" + key.toLatin1()).constData());
+        };
+        const auto shown = [this] { return m_window->property("shownKey").toString(); };
+        const auto viewIn = [](QQuickWindow *apart) { return apart->property("view").value<QQuickItem *>(); };
+
+        open("inks", "First.txt");
+        QTRY_VERIFY(appWindow("inks"));
+        QQuickWindow *inks = appWindow("inks");
+        QCOMPARE(inks->title(), "Albatross: inks");
+        const QString first = shown();
+        QVERIFY(first.startsWith("inks:"));
+        QQuickItem *firstView = nullptr;
+        QTRY_VERIFY((firstView = viewIn(inks)));
+        QCOMPARE(firstView->window(), inks);
+        QTRY_COMPARE(firstView->property("documentName").toString(), "First");
+        // Not in Diggy's window, which is not there at all.
+        QVERIFY(!appWindow("files"));
+        // One document: the bar in two rows, where it is and no tabs.
+        QVERIFY(firstView->property("twoRows").toBool());
+        QVERIFY(!tabIn(firstView, first) || !tabIn(firstView, first)->isVisible());
+
+        // A second one comes in the same window, as a tab beside the first.
+        open("inks", "Second.txt");
+        QTRY_VERIFY(shown() != first && shown().startsWith("inks:"));
+        const QString second = shown();
+        QCOMPARE(appWindow("inks"), inks);
+        QQuickItem *secondView = nullptr;
+        QTRY_VERIFY((secondView = viewIn(inks)) && secondView != firstView);
+        QCOMPARE(secondView->window(), inks);
+        QTRY_VERIFY(secondView->isVisible() && !firstView->isVisible());
+        QTRY_VERIFY(tabIn(secondView, first) && tabIn(secondView, first)->isVisible());
+        QVERIFY(tabIn(secondView, second)->isVisible());
+        QCOMPARE(tabIn(secondView, first)->property("text").toString(), "First");
+        QVERIFY(tabIn(secondView, second)->property("checked").toBool());
+        QVERIFY(!tabIn(secondView, first)->property("checked").toBool());
+        screenshot("inks-tabs", inks);
+
+        // The first tab shows the first document again.
+        QQuickItem *firstTab = tabIn(secondView, first);
+        // Once they are laid out side by side.
+        QTRY_VERIFY(tabIn(secondView, second)->x() >= firstTab->x() + firstTab->width());
+        QTest::mouseClick(inks, Qt::LeftButton, Qt::NoModifier,
+                          firstTab->mapToScene(QPointF(firstTab->width() / 2, firstTab->height() / 2)).toPoint());
+        QTRY_COMPARE(shown(), first);
+        QTRY_VERIFY(firstView->isVisible() && !secondView->isVisible());
+        QCOMPARE(viewIn(inks), firstView);
+
+        // A spreadsheet has a window of Cells.
+        open("cells", "Sums.csv");
+        QTRY_VERIFY(appWindow("cells"));
+        QVERIFY(appWindow("cells") != inks);
+        QTRY_VERIFY(shown().startsWith("cells:"));
+        QQuickItem *sheet = nullptr;
+        QTRY_VERIFY((sheet = viewIn(appWindow("cells"))));
+        QCOMPARE(sheet->window(), appWindow("cells"));
+
+        // Closing the document shown in Inks shows the other one there.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "showOpen", Q_ARG(QVariant, first)));
+        QTRY_COMPARE(shown(), first);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "requestHome"));
+        QTRY_COMPARE(shown(), second);
+        QCOMPARE(appWindow("inks"), inks);
+        QTRY_VERIFY(secondView->isVisible());
+        QTRY_VERIFY(!tabIn(secondView, second) || !tabIn(secondView, second)->isVisible());
+        QCOMPARE(readFile("First.txt"), "one");
+
+        // Turned off, the documents are drawn in the main window again, over Diggy.
+        others->setAppWindows(false);
+        QTRY_VERIFY(!appWindow("inks") && !appWindow("cells"));
+        QCOMPARE(secondView->window(), m_window);
+        QCOMPARE(sheet->window(), m_window);
+        QVERIFY(!secondView->property("twoRows").toBool());
+    }
+
+    // With one screen too, the documents of Inks open together are tabs in its bar,
+    // in one row, where the name was.
+    void documentsAreTabsAlsoWithOneScreen()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        dismissNotices();
+        writeFile("Third.txt", "three");
+        writeFile("Fourth.txt", "four");
+        const auto putBack = qScopeGuard([this] {
+            for (const QVariant &session : m_window->property("sessions").toList())
+                QMetaObject::invokeMethod(m_window, "closeApp",
+                                          Q_ARG(QVariant, session.toMap().value("group")));
+            QMetaObject::invokeMethod(m_window, "goHome");
+            QTest::qWait(200);
+        });
+        const auto open = [this](const QString &name) {
+            QVERIFY(QMetaObject::invokeMethod(m_window, "openDocument", Q_ARG(QVariant, QString("inks")),
+                                              Q_ARG(QVariant, m_root + "/" + name), Q_ARG(QVariant, false),
+                                              Q_ARG(QVariant, false)));
+        };
+        const auto shown = [this] { return m_window->property("shownKey").toString(); };
+        const auto viewOf = [this](const QString &key) {
+            QVariant view;
+            QMetaObject::invokeMethod(find("files"), "documentView", Q_RETURN_ARG(QVariant, view),
+                                      Q_ARG(QVariant, key));
+            return view.value<QQuickItem *>();
+        };
+        const auto tabIn = [this](QQuickItem *view, const QString &key) {
+            return findItem(view, QByteArray("documentTab-" + key.toLatin1()).constData());
+        };
+
+        open("Third.txt");
+        QTRY_VERIFY(shown().startsWith("inks:"));
+        const QString third = shown();
+        QQuickItem *thirdView = nullptr;
+        QTRY_VERIFY((thirdView = viewOf(third)));
+        QCOMPARE(thirdView->window(), m_window);
+        QVERIFY(!thirdView->property("twoRows").toBool());
+        QTRY_COMPARE(thirdView->property("documentName").toString(), "Third");
+        QVERIFY(!tabIn(thirdView, third) || !tabIn(thirdView, third)->isVisible());
+
+        open("Fourth.txt");
+        QTRY_VERIFY(shown() != third && shown().startsWith("inks:"));
+        const QString fourth = shown();
+        QQuickItem *fourthView = nullptr;
+        QTRY_VERIFY((fourthView = viewOf(fourth)));
+        QTRY_VERIFY(fourthView->isVisible() && !thirdView->isVisible());
+        QTRY_VERIFY(tabIn(fourthView, third) && tabIn(fourthView, third)->isVisible());
+        QQuickItem *thirdTab = tabIn(fourthView, third);
+        QTRY_VERIFY(tabIn(fourthView, fourth)->x() >= thirdTab->x() + thirdTab->width());
+        // Beside the albatross and the button for the open apps, in one row.
+        QVERIFY(thirdTab->mapToScene(QPointF(0, 0)).y() < 61);
+        screenshot("inks-tabs-one-screen");
+
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
+                          thirdTab->mapToScene(QPointF(thirdTab->width() / 2, thirdTab->height() / 2)).toPoint());
+        QTRY_COMPARE(shown(), third);
+        QTRY_VERIFY(thirdView->isVisible() && !fourthView->isVisible());
+
+        // Closing it shows the other, as the tab beside it.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "requestHome"));
+        QTRY_COMPARE(shown(), fourth);
+        QTRY_VERIFY(fourthView->isVisible());
+        QTRY_VERIFY(!tabIn(fourthView, fourth) || !tabIn(fourthView, fourth)->isVisible());
+    }
+
     // Larger buttons in Firefox: the style goes into each Firefox profile, and
     // one that somebody wrote themselves is left alone.
     void firefoxGetsLargerButtons()
@@ -8216,6 +8576,8 @@ private slots:
         // Extended, Settings is in a window of its own.
         QPointer<QQuickWindow> settingsWindow = external->window();
         QCOMPARE(settingsWindow->objectName(), "appWindow-settings");
+        // On the home screen, not where the main window was said to be mirrored.
+        QCOMPARE(settingsWindow->property("madeOn").toString(), "eDP-1");
         QTest::mousePress(settingsWindow, Qt::LeftButton, Qt::NoModifier, from);
         for (int step = 1; step <= 10; ++step) {
             QTest::mouseMove(settingsWindow, from + (to - from) * step / 10);
@@ -11131,8 +11493,8 @@ private slots:
         screenshot("settings");
         clickItem("topic-Appearance"); // Settings opens on About.
         clickItem("choice-night");
-        clickItem("topic-Time and Date");
-        clickItem("choice-false"); // 12-hour clock.
+        clickItem("topic-Regional settings");
+        clickInView("choice-false"); // 12-hour clock.
         press(Qt::Key_Left);
         QVERIFY(settingsContain("wallpaper=night"));
         QVERIFY(settingsContain("clock24=false"));
@@ -11540,7 +11902,7 @@ private slots:
         qunsetenv("ALBATROSS_LABWC");
     }
 
-    // Under Time and Date the zone is chosen and the clock set, only by pressing. It is
+    // Under Regional settings the zone is chosen and the clock set, only by pressing. It is
     // asked of timedatectl, here a program of the tests' own that keeps what it is
     // told, and refuses everything when there is a file "refuse".
     void settingsSetTheTimeZoneAndTheClock()
@@ -11579,7 +11941,7 @@ private slots:
 
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Time and Date");
+        clickItem("topic-Regional settings");
         QTRY_COMPARE(text("timeZoneName"), "Stockholm, Sweden");
         QVERIFY(zones->property("automatic").toBool());
         QVERIFY(!visible("setTimeButton"));
@@ -11628,11 +11990,11 @@ private slots:
 
         // Turned off, the clock is set by hand, with the buttons and the keys.
         QTRY_VERIFY(!zones->property("busy").toBool());
-        clickItem("toggle-automaticTime");
+        clickInView("toggle-automaticTime");
         QTRY_VERIFY(!zones->property("automatic").toBool());
         QVERIFY(log().contains("set-ntp false"));
         QTRY_VERIFY(visible("setTimeButton"));
-        clickItem("setTimeButton");
+        clickInView("setTimeButton");
         QCOMPARE(focused(), "step-day");
         QObject *sheet = find("timeSetSheet");
         sheet->setProperty("year", 2027);
@@ -11663,17 +12025,96 @@ private slots:
         // The switch waits while the computer is being asked.
         QTRY_VERIFY(!zones->property("busy").toBool());
         QVERIFY(keep("refuse", ""));
-        clickItem("toggle-automaticTime");
+        clickInView("toggle-automaticTime");
         QTRY_VERIFY(!text("timeProblem").isEmpty());
         QVERIFY(!zones->property("automatic").toBool());
         QVERIFY(QFile::remove(base + "/refuse"));
         QTRY_VERIFY(!zones->property("busy").toBool());
-        clickItem("toggle-automaticTime");
+        clickInView("toggle-automaticTime");
         QTRY_VERIFY(zones->property("automatic").toBool());
         QVERIFY(text("timeProblem").isEmpty());
         QVERIFY(!visible("setTimeButton"));
 
         closeWithEscape();
+        qunsetenv("ALBATROSS_TIMEDATECTL");
+        QVERIFY(QMetaObject::invokeMethod(zones, "refresh"));
+    }
+
+    // Regional settings suggests the keyboard and the spell check of the time zone's
+    // country, and keeps the spell check languages and how dates are written.
+    void regionalSettingsSuggestAndCheckTheSpelling()
+    {
+        const QString base = m_home.path() + "/timedatectl-region";
+        QVERIFY(QDir().mkpath(base));
+        QFile script(base + "/timedatectl");
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\n"
+                     "[ \"$2\" = show ] && { echo Timezone=Europe/Berlin; echo NTP=yes; }\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+        qputenv("ALBATROSS_TIMEDATECTL", script.fileName().toLocal8Bit());
+        QObject *zones = singleton("TimeZones");
+        QObject *prefs = singleton("Prefs");
+        QObject *spelling = singleton("Spelling");
+        const bool spellCheck = spelling->property("available").toBool();
+        prefs->setProperty("keyboard", "us");
+        prefs->setProperty("spellLanguages", "zz_TEST");
+        prefs->setProperty("regionDeclined", "");
+        prefs->setProperty("dateFormat", "iso");
+
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickTopic("topic-Regional settings");
+        QTRY_COMPARE(zones->property("zone").toString(), "Europe/Berlin");
+        QTRY_VERIFY(visible("regionSuggestion"));
+        QCOMPARE(text("regionSuggestionText"), spellCheck
+                 ? "Suggested for your region: German keyboard and spell check."
+                 : "Suggested for your region: German keyboard.");
+        screenshot("regional-settings");
+        // Not now: not again for this zone.
+        clickItem("declineSuggestions");
+        QVERIFY(!visible("regionSuggestion"));
+        QCOMPARE(prefs->property("regionDeclined").toString(), "Europe/Berlin");
+        prefs->setProperty("regionDeclined", "");
+        QTRY_VERIFY(visible("regionSuggestion"));
+        // German spell check is not on the computer, so it is downloaded, with the password.
+        QTest::qWait(300);
+        clickInView("useSuggestions");
+        QCOMPARE(prefs->property("keyboard").toString(), "de");
+        if (spellCheck) {
+            QTRY_VERIFY(visible("spellLanguageSheet"));
+            QTRY_COMPARE(focused(), "spellLanguagePassword");
+            QCOMPARE(text("spellLanguageSheet", "title"), "Download German");
+            clickItem("spellLanguageCancel");
+            QTRY_VERIFY(!visible("spellLanguageSheet"));
+        }
+
+        // The languages in use, each with an × to take it away, and Add….
+        QTRY_VERIFY(visible("spellChip-zz_TEST"));
+        clickInView("removeSpell-zz_TEST");
+        QTRY_COMPARE(prefs->property("spellLanguages").toString(), "");
+        QTRY_COMPARE(focused(), "addSpellLanguage");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("spellLanguageSheet"));
+        QCOMPARE(focused(), "spellLanguageSearch");
+        QVERIFY(visible("spellLanguage-sv_SE"));
+        type("germ");
+        QTRY_VERIFY(!visible("spellLanguage-sv_SE"));
+        QVERIFY(visible("spellLanguage-de_DE"));
+        screenshot("spell-language-sheet");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("spellLanguageSheet"));
+
+        // How dates are written.
+        clickInView("choice-short");
+        QCOMPARE(prefs->property("dateFormat").toString(), "short");
+        QVERIFY(QRegularExpression("\\d\\d/\\d\\d/\\d{4}\\.$").match(text("timeNow")).hasMatch());
+        prefs->setProperty("dateFormat", "iso");
+        QVERIFY(QRegularExpression("\\d{4}-\\d\\d-\\d\\d\\.$").match(text("timeNow")).hasMatch());
+
+        closeWithEscape();
+        prefs->setProperty("keyboard", "");
+        prefs->setProperty("spellLanguages", "sv_SE,en_US");
         qunsetenv("ALBATROSS_TIMEDATECTL");
         QVERIFY(QMetaObject::invokeMethod(zones, "refresh"));
     }
@@ -12415,7 +12856,7 @@ private slots:
             { "patching", "Updates", "Settings, About" },
             { "gamepad", "Game controller", "Settings, Devices" },
             { "screen saver", "Screen", "Settings, Devices" },
-            { "country", "Time zone", "Settings, Time and Date" },
+            { "country", "Time zone", "Settings, Regional settings" },
         };
         for (const QStringList &word : words) {
             press(Qt::Key_Space);
@@ -12976,6 +13417,24 @@ private:
         QTest::qWait(250);
         clickItem("storeMain");
         QTRY_VERIFY(!visible("storeSheet"));
+    }
+
+    // Moves the page it is on, as with the wheel, until it is seen, and clicks it.
+    void clickInView(const char *objectName)
+    {
+        auto *item = qobject_cast<QQuickItem *>(find(objectName));
+        QVERIFY2(item, objectName);
+        QQuickItem *page = item->parentItem();
+        while (page && !page->inherits("QQuickFlickable"))
+            page = page->parentItem();
+        QVERIFY(page);
+        auto *content = page->property("contentItem").value<QQuickItem *>();
+        const qreal top = item->mapToItem(content, QPointF(0, 0)).y();
+        const qreal y = page->property("contentY").toReal();
+        if (top < y || top + item->height() > y + page->height())
+            page->setProperty("contentY", std::max<qreal>(0, top - page->height() / 3));
+        QTest::qWait(100);
+        clickItem(objectName);
     }
 
     void clickVisible(const char *objectName)

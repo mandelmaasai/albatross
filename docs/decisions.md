@@ -1435,7 +1435,7 @@ Every app of Albatross's own can be on either screen, as on a Mac or a PC (later
 | How | The app's view is made in the main window as before, and **moved into its window** (an item can change window in Qt Quick). A window is made when an app opens and taken away when it closes or falls asleep; the screens no longer extended, the views go back into the main window, still open | No app had to be rebuilt, and nothing is made twice |
 | The home screen | **Stays in the main window, on the home screen**: the first screen (the built-in one, else the first by name). The main window goes back there if it is elsewhere when the screens are extended. Home has no Switch screen | The developer's decision (2026-12-28) |
 | Names | Each window is titled "Albatross: " and the app ("Albatross: settings"); the main one "Albatross". `OtherWindows` knows them as Albatross's own by the app id, and Switch screen moves one by its title (`moveOwnToScreen`) | So that the window manager can be asked about each |
-| Diggy, Inks and Cells | **One window**, as they are one view today: the window shows the one used last of them, and Switch screen moves all three | The developer wants Inks and Cells as windows of their own with tabs (later.md); that is a larger change of the view |
+| Diggy, Inks and Cells | **One window**, as they are one view today: the window shows the one used last of them, and Switch screen moves all three. Since 2026-12-29 Inks and Cells have a window each, with tabs ("Inks and Cells in windows of their own, with tabs") | The developer wants Inks and Cells as windows of their own with tabs (later.md); that is a larger change of the view |
 | The app on screen | The window that has the keys is the app on screen (`shownKey`); the main window in front is the home screen. Opening an app, or choosing it in the list, brings its window in front | One highlight: only the window with the keys has the ring |
 | The list of open apps (was 36) | Comes in the window it was asked from. Asked for over another program, from its strip or with Alt+Tab, it comes on that program's screen: in Albatross's window there, or in a window made only for it, which goes again with it | Where the person is looking |
 | The keyboard on the screen and the notices (was 35) | Inside Albatross, in the window that has the keys. Over another program, on the screen of the program in front (`outsideScreenName`) | Where one writes |
@@ -1468,4 +1468,81 @@ The developer tried the apps in windows of their own on the test computer: movin
 | The screen a window of Albatross's own is on is asked of the window manager first (`OtherWindows.screenOfOwn`) | Qt learns it only a while after the window is shown | The built-in screen's app was first labelled with the external screen's name |
 | The keyboard on the screen writes in the terminal | Something that is not a field can ask for a keyboard (`screenKeyboard` property, `Typing.kindOf`); the terminal is pressed together above it, as Squid | It showed no keyboard at all |
 | "Allow all outgoing traffic" is the rule's name too | Also in the list of rules and the windows that ask for the password; a file that has the old name is read under the new one | The button had the new name, the rule the old |
+
+## 2026-12-29: After trying 0.8.3.5.1 on the stick with two screens
+
+The keyboard follows Firefox between the screens, the list of open apps highlights the app it was opened in, the notices and the terminal's keyboard come where they should, and the rule is called "Allow all outgoing traffic" everywhere. Changed after:
+
+| What | How | Why |
+| --- | --- | --- |
+| The apps open when the screens are extended stay on the home screen | Their windows are made on the home screen, not on the screen the main window is said to be on; later ones come where Albatross's window in front is, as before. The journal tells which screen each was asked to come on | Mirrored, the main window is on both screens, and the window manager named the external one: Settings went over to it when Extend was chosen, and was rightly labelled with its name. The developer wants an app to stay until it is moved |
+
+## 2026-12-29: Inks and Cells in windows of their own, with tabs
+
+The developer's decision (2026-12-28, later.md 38 until now): with each app in a window of its own, Inks and Cells have a window each, and the documents are tabs in it, not a window per document. Diggy's window shows only Diggy. `Main.qml` (`hostOf`, `shownIn`, `documentHostMaker`), `FileManager.qml` (`hosts`, `shownIn`, `tabsOf`), `DocumentBar.qml`, `AppBar.qml`.
+
+| What | How | Why |
+| --- | --- | --- |
+| The windows | "Albatross: inks" holds every document of Inks, "Albatross: cells" every one of Cells. The documents are still made in Diggy, where their folders are, and moved into their app's window, as the other apps' views are moved; they go back when the windows are no longer wanted | Nothing in Inks or Cells had to be rebuilt |
+| Which document is seen | Of those in the window, the one used last: chosen in its tab, in the list of open apps, or opened again | The same rule as the list of open apps |
+| The bar | In the window, **two rows**: the albatross, the button for the open apps and the app's name in the first; the document's name, or a tab for each document, and the pencil in the second. With several documents a tab for each in the order they were opened, the one seen filled in; the pencil renames the one seen. Since 2026-12-29 the tabs are there with one screen too, in one row, and where the document is is no longer in the bar (below) | The developer's drawing (2026-12-28). The name is in its tab, so it is not shown twice |
+| Closing | The albatross held closes the document seen; another is then shown in the same window. The last one closes the window and goes home, as the other apps | One closes a tab, not the window, as in a browser |
+| The list of open apps | Each document is still a card of its own. Switch screen on one moves its app's window, with all its tabs | A tab cannot be on another screen than its window |
+| How many | At most three apps are open together (`mostOpen`), so at most three tabs | Unchanged |
+| The keys | The tabs are on the way from the button for the open apps to the pencil, Tab and the arrows between them. The document that comes to be seen has the keys in its window | Every function with keys, a finger and the controller |
+
+Tried only in the tests (`documentsOpenInTheirAppsWindowWithTabs`), not on Linux with labwc.
+
+## 2026-12-29: Tabs with one screen, and no breadcrumb
+
+The developer's wishes (later.md 48 and 49 until now). `DocumentBar.qml`, `RenameSheet.qml`, `FileManager.qml`.
+
+| What | How | Why |
+| --- | --- | --- |
+| Tabs | Whenever more than one document of Inks or Cells is open, also with one screen, in the bar where the breadcrumb was. Closing one shows the next of the same app | The developer wants tabs whenever several files are open |
+| How many | At most three apps open together (`mostOpen`), each document counting as one, so at most three tabs. Whether one app's documents should count as one is left until the memory is measured (later.md 38) | Three open apps were measured at about what one screen allows |
+| No breadcrumb | The bar has the name (or the tabs) and the pencil. The window behind the pencil says where the document is, as "In Albatross › Documents › Letters", to read, not to press. Diggy is reached from the ring and the list of open apps. `folderRequested` and `folderChosen` are gone | Leaving a document by pressing a folder in its bar was odd |
+| The keys | The button for the open apps, then the name or the tabs, then the pencil, then the gear | In the order they are seen |
+
+## 2026-12-29: Choosing cells for a function, in a clear order
+
+The developer's wish (later.md 50 until now). `FunctionWindow.qml`, `Cells.qml`, `InkTable.qml`, `functions.js`, `Sheet.qml`.
+
+| What | How | Why |
+| --- | --- | --- |
+| The order | fx, choose the function, and a function whose first field is cells goes straight to the document, with the numbers above already marked. Drag over the cells and press **OK**, beside **Cancel**. A function with nothing more to fill in is put in at once; otherwise the window comes back with the cells filled in | The old order (a field, Select…, then the cells) was illogical |
+| The line | "Drag over the cells, then press OK". Tapping the first and last cell, the keys and the controller work as before; Enter takes the cells already marked | The mouse is what the developer reached for |
+| Close | At the bottom of the function window, under the rest, and not reddish. Only this window (`closeBelow` in `Sheet.qml`) | Reddish is for what takes something away |
+
+Dragging to mark was in the code before; why it did not mark on the test computer was not found. Try it there.
+
+## 2026-12-29: A gear in Inks and Cells, with Search and Spelling
+
+The developer's decision (later.md 51 until now): the gear at the right end of the bar opens a small list here, where in Files and the services it goes to Settings. `DocumentBar.qml`, `SearchPanel.qml`, `SpellingPanel.qml`, `src/marks.cpp`.
+
+| What | How | Why |
+| --- | --- | --- |
+| Search | Takes the table of contents' place in Inks, and comes out as a left column in Cells: a field, the count ("3 of 12"), **Previous**, **Next** and **Close** at the bottom. Every match is marked, the one at hand more strongly and brought into view; Cells chooses the next cell that shows the text. Ctrl+F opens it, Enter is Next, Shift+Enter Previous, a short press on Esc closes it and holding it still goes back | As the developer described. Close at the bottom is for a finger and the controller, which have no short Esc |
+| The marks | Drawn over the text, not in it (`QSyntaxHighlighter`), so nothing of them is saved | A search must not change the document |
+| Replace | Not built | Not asked for |
+
+## 2026-12-29: Regional settings, with spell check
+
+The developer's decision (later.md 47 until now, with the sketch `design/regional-settings-sketch.png`): Time and Date becomes **Regional settings**, and Inks gets spell check with Hunspell. `SettingsView.qml`, `SpellLanguageSheet.qml`, `languages.js`, `dates.js`, `src/spelling.cpp`, `src/marks.cpp`, `Editor.qml`, `distro/package/packages`.
+
+| What | How | Why |
+| --- | --- | --- |
+| The page | Four cards: **Time zone**, **Keyboard**, **Spell check**, **Clock and date**. The time zone is chosen in its window as before; not the sketch's drop-down | The window works with keys, a finger and the controller |
+| The suggestion | From the time zone's country (Qt's, from the zone database): "Suggested for your region: German keyboard and spell check." with **Use suggestions** and **Not now**. Shown only when it would change something; Not now holds for that zone. Keyboard and spell check only, as the interface has only English. A spell check language not on the computer is downloaded, with the password | The sketch; Finland has a keyboard but no Hunspell dictionary in Debian, so only the keyboard is suggested there |
+| Keyboard | The layout and the touch keyboard, as in Devices. **Devices keeps them too** | A restricted profile does not see Regional settings but needs its keyboard |
+| Spell check | The languages in use as chips, each with a reddish ×, and **Add…**: a window with a search field and the languages, "On this computer" or "Download (N MB)" with the size from apt. Downloading asks for the password last, in its own step, and goes through the same root helper as the Debian store (`packages dictionary`): only `hunspell-*` from Debian's own archive, nothing taken away. Swedish and English come with Albatross (`hunspell-sv`, `hunspell-en-us`) | Debian's dictionaries are what LibreOffice uses, and Debian's servers are already in privacy.md |
+| Restricted profile | The page stays hidden from it, as before | Decided later whether it may choose among the languages installed |
+| Clock and date | 24- or 12-hour, and the new **Date format**: 2026-12-29, 29 December 2026 or 29/12/2026 (`Prefs.dateFormat`, `dates.js`). Used for full dates: the home screen, Settings, Files and its details, Emails (other days than today, and the line before a quoted answer). Short labels such as "29 Dec" in the chats, On Deck and "Saved" stay as they are. "Set the time by itself" keeps what it says on privacy | The sketch's "Keep the time accurate using the internet" left out that Debian's clock sees the network address |
+| Spell check in Inks | Every language in use at once: a word is right if any of them knows it, and suggestions come from all. Misspelt words get Qt's red wavy line, drawn over the text and not saved. **Spelling** under the gear takes the left column as Search does: the word, its suggestions as buttons, **Add to dictionary**, **Ignore** (until Albatross starts again) and **Next**. The right button on an underlined word, or holding a finger on it, opens Spelling there. A replacement keeps the word's look and is one step to undo | One place to set the languages; a family that writes Swedish and English never switches. The column works the same with keys, a finger and the controller |
+| Own words | Kept for the profile in `~/.config/albatross/words`, for every language | So the family's names are not marked |
+| Each dictionary | Loaded once, when a language is put in use, and shared by every document | Memory not measured (later.md) |
+| The build | `libhunspell-dev` in Debian, Homebrew's `hunspell` on the Mac. Without it Albatross builds without spell check, and the tests of it are skipped. The tests use a small dictionary of their own (`shell/tests/dictionaries`) | The build must stay green where Hunspell is missing |
+| Cells | No spell check yet | Its cells are mostly numbers and short words |
+
+Tried only in the tests on the Mac, not on Linux; downloading a language not tried at all.
 

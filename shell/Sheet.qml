@@ -9,8 +9,10 @@ FocusScope {
     property real panelWidth: 520
     property real panelHeight: 220
     default property alias content: body.data
-    // Shows a button in the corner that closes the dialog.
+    // Shows a button in the corner that closes the dialog, or at the bottom, below
+    // the rest, where the window has much to choose among.
     property bool closable: false
+    property bool closeBelow: false
     property alias closeName: closeButton.objectName
     // Asks for a password: warm paper with the Albatross logo at the top in place of the
     // title, and hills of Nordic Pine at the bottom. The window grows by the logo's height.
@@ -168,7 +170,7 @@ FocusScope {
             textFormat: Text.PlainText
             x: 24
             y: 20
-            width: parent.width - x - (sheet.closable ? closeButton.width + 24 : 24)
+            width: parent.width - x - (sheet.closable && !sheet.closeBelow ? closeButton.width + 24 : 24)
             elide: Text.ElideRight
             color: Theme.text
             font.pixelSize: 22
@@ -176,11 +178,13 @@ FocusScope {
         BarButton {
             id: closeButton
 
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: 12
+            anchors.right: sheet.closeBelow ? undefined : parent.right
+            anchors.left: sheet.closeBelow ? parent.left : undefined
+            anchors.top: sheet.closeBelow ? undefined : parent.top
+            anchors.bottom: sheet.closeBelow ? parent.bottom : undefined
+            anchors.margins: sheet.closeBelow ? 24 : 12
             visible: sheet.closable
-            text: "✕  Close"
+            text: sheet.closeBelow ? "Close" : "✕  Close"
             onClicked: sheet.dismissed()
         }
         Item {
@@ -189,6 +193,7 @@ FocusScope {
             anchors.fill: parent
             anchors.margins: sheet.paper ? 28 : 24
             anchors.topMargin: sheet.paper ? 64 + sheet.paperExtra : 64
+            anchors.bottomMargin: sheet.closeBelow && sheet.closable ? 24 + closeButton.height + 16 : sheet.paper ? 28 : 24
         }
     }
 }

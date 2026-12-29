@@ -23,6 +23,15 @@ Settings {
     // Touch keyboard: a keyboard on the screen, for touch screens, which comes by itself
     // where there is something to write, in other programs too.
     property bool screenKeyboard: false
+    // The languages that Inks checks the spelling in, all at once, as Hunspell's names
+    // ("sv_SE,en_US"), under Settings, Regional settings (src/spelling.h).
+    property string spellLanguages: "sv_SE,en_US"
+    // How dates are written: "iso" (2026-12-29), "long" (29 December 2026) or "short"
+    // (29/12/2026). See dates.js.
+    property string dateFormat: "iso"
+    // The time zone for which the suggested keyboard and spell check were turned
+    // down with Not now, so that they are not suggested again for it.
+    property string regionDeclined: ""
     // With the screens extended, the side of the primary screen that the external
     // one stands on: "left", "right", "above" or "below" (Settings, Display).
     property string screenPlace: "right"

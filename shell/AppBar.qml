@@ -1,7 +1,7 @@
 import QtQuick
 
 // The bar at the top of an app: the albatross, the app's icon and name, and
-// whatever the app puts beside them.
+// whatever the app puts beside them, or, in two rows, below them.
 Rectangle {
     id: bar
 
@@ -15,10 +15,13 @@ Rectangle {
     // What the keyboard goes to after and before the albatross.
     property Item following: null
     property Item previous: null
+    // What the app puts in a row of its own below the albatross, as Inks and Cells
+    // do in a window of their own.
+    property bool twoRows: false
 
     signal homeClicked()
 
-    implicitHeight: Theme.barHeight
+    implicitHeight: twoRows ? Theme.barHeight * 2 - 8 : Theme.barHeight
     color: Theme.panel
 
     Rectangle {
@@ -32,7 +35,7 @@ Rectangle {
         id: heading
 
         x: 8
-        anchors.verticalCenter: parent.verticalCenter
+        y: ((bar.twoRows ? Theme.barHeight - 4 : bar.height) - height) / 2
         spacing: 10
 
         HomeButton {
@@ -58,7 +61,7 @@ Rectangle {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             // Makes room in a narrow window.
-            visible: bar.width > 760
+            visible: bar.twoRows || bar.width > 760
             text: bar.title
             color: Theme.text
             font.pixelSize: 22
@@ -69,10 +72,11 @@ Rectangle {
     Item {
         id: slot
 
-        anchors.left: heading.right
-        anchors.leftMargin: 14
+        anchors.left: bar.twoRows ? parent.left : heading.right
+        anchors.leftMargin: bar.twoRows ? 8 : 14
         anchors.right: parent.right
         anchors.rightMargin: 8
-        height: parent.height
+        y: bar.twoRows ? Theme.barHeight - 8 : 0
+        height: bar.twoRows ? Theme.barHeight - 2 : parent.height
     }
 }

@@ -2,13 +2,13 @@
 
 // The topics of Settings, which the search on the home screen also looks in.
 // About comes first, and Settings opens on it. "Profile" is there when somebody
-// has logged in, and "Apps" and "Time and Date" not for a restricted profile.
+// has logged in, and "Apps" and "Regional settings" not for a restricted profile.
 // "Security Control" comes last, only for an owner who has logged in.
 function list(loggedIn, role) {
     return ["About"].concat(loggedIn ? ["Profile"] : [])
-            .concat(["Appearance", "Devices", "Display", "Bluetooth", "Time and Date", "Files and folders", "Emails", "Squid", "Apps",
+            .concat(["Appearance", "Devices", "Display", "Bluetooth", "Regional settings", "Files and folders", "Emails", "Squid", "Apps",
                      "Notices", "Search"])
-            .filter(topic => !["Apps", "Time and Date"].includes(topic) || role !== "restricted")
+            .filter(topic => !["Apps", "Regional settings"].includes(topic) || role !== "restricted")
             .concat(loggedIn && role === "owner" ? ["Security Control"] : [])
 }
 
@@ -47,10 +47,14 @@ const inside = [
              "duplicate", "arrange screens", "switch screen"] },
     { name: "Paired devices", topic: "Bluetooth",
       also: ["pair", "pairing", "wireless", "connect", "headphones", "headset", "earbuds", "airpods", "speaker"] },
-    { name: "Time zone", topic: "Time and Date",
-      also: ["timezone", "country", "region", "regional settings", "locale", "location", "city", "where I live", "daylight saving", "summer time", "utc", "gmt"] },
-    { name: "Clock", topic: "Time and Date",
-      also: ["time format", "24-hour", "am/pm", "wrong time"] },
+    { name: "Time zone", topic: "Regional settings",
+      also: ["timezone", "country", "region", "locale", "location", "city", "where I live", "daylight saving", "summer time", "utc", "gmt", "time and date"] },
+    { name: "Keyboard", topic: "Regional settings",
+      also: ["keyboard layout", "layout", "language of the keyboard", "touch keyboard", "on-screen keyboard"] },
+    { name: "Spell check", topic: "Regional settings",
+      also: ["spelling", "spellcheck", "spell checking", "dictionary", "dictionaries", "misspelt", "misspelled", "language", "languages", "hunspell"] },
+    { name: "Clock and date", topic: "Regional settings",
+      also: ["clock", "time format", "date format", "24-hour", "am/pm", "wrong time", "time and date", "date"] },
     { name: "Cloud drives", topic: "Files and folders" },
     { name: "Storage", topic: "Files and folders",
       also: ["disk", "hard drive", "space", "free space", "full"] },

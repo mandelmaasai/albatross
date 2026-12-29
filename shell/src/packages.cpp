@@ -412,6 +412,35 @@ QVariantList Packages::results() const
     return list;
 }
 
+void Packages::installDictionary(const QString &name, const QString &password)
+{
+    static const QRegularExpression dictionary(QStringLiteral("^hunspell-[a-z]+(-[a-z]+)*$"));
+    if (dictionary.match(name).hasMatch())
+        change(QStringLiteral("dictionary"), name, password);
+}
+
+void Packages::listDictionaries()
+{
+    if (!available())
+        return;
+    run({QStringLiteral("dictionaries")}, {}, false, [this](bool ok, const QString &output) {
+        if (!ok)
+            return;
+        QVariantList list;
+        const QStringList lines = output.split(u'\n', Qt::SkipEmptyParts);
+        for (const QString &line : lines) {
+            const QStringList fields = line.split(u'\t');
+            if (fields.size() < 3 || !isName(fields.at(0)))
+                continue;
+            list.append(QVariantMap{{QStringLiteral("id"), fields.at(0)},
+                                    {QStringLiteral("size"), fields.at(1).toLongLong()},
+                                    {QStringLiteral("installed"), fields.at(2) == u"installed"}});
+        }
+        m_dictionaries = list;
+        emit dictionariesChanged();
+    });
+}
+
 void Packages::refresh()
 {
     readInstalled({});

@@ -97,6 +97,10 @@ Rectangle {
         id: label
 
         textFormat: Text.PlainText
+        // A long text, such as a document's name on a tab, is shortened in the middle.
+        width: Math.min(implicitWidth, button.width - (button.picture !== "" ? 76 : button.icon !== "" ? 70
+                                                       : button.symbol !== "" ? 46 + button.symbolWidth : 40))
+        elide: Text.ElideMiddle
         anchors.centerIn: parent
         anchors.horizontalCenterOffset: button.picture !== "" ? 20
                                        : button.icon !== "" || button.symbol !== "" ? 17 : 0

@@ -20,6 +20,8 @@ FocusScope {
     property alias maximumLength: input.maximumLength
 
     signal accepted()
+    // Enter with Shift held, as for going back in a search.
+    signal shiftAccepted()
 
     function selectAll() {
         input.selectAll()
@@ -80,6 +82,18 @@ FocusScope {
         inputMethodHints: field.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
         font.pixelSize: 17
         onAccepted: field.accepted()
+        Keys.onReturnPressed: event => {
+            if (event.modifiers & Qt.ShiftModifier)
+                field.shiftAccepted()
+            else
+                event.accepted = false
+        }
+        Keys.onEnterPressed: event => {
+            if (event.modifiers & Qt.ShiftModifier)
+                field.shiftAccepted()
+            else
+                event.accepted = false
+        }
         Keys.onRightPressed: event => {
             if (eye.visible && cursorPosition === text.length && selectionStart === selectionEnd)
                 eye.forceActiveFocus()

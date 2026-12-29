@@ -1,47 +1,88 @@
 import QtQuick
-import "paths.js" as Paths
 
-// The top bar of Inks and Cells: where the document is, its name in bold, and a
-// pencil that opens the window for changing the name and the kind of file.
+// The top bar of Inks and Cells: the document's name in bold, and a pencil that
+// opens the window for changing the name and the kind of file, which also says
+// where it is. With several documents open, a tab for each in place of the name.
+// In a window of its own, in two rows.
 AppBar {
     id: bar
 
-    // The document area and the folder of the document.
-    property string root
-    property string folder
     // The name of the document, shown but not edited here.
     property string name
     property alias renameButton: pencil
+    // The last of the bar for the keyboard: the gear, or else the pencil.
+    readonly property Item lastButton: gear.visible ? gear : pencil
+    // The gear's list at the top right, {key, label}, such as Search; empty for no gear.
+    property var menu: []
     // What the keyboard goes to after the pencil.
     property Item next: null
     // What the app puts to the right of the name.
     property alias trailing: extras.data
+    // The documents open in the app's window, {key, name} in the order they were
+    // opened, and the one shown here.
+    property var tabs: []
+    property string tabKey: ""
+    readonly property bool tabbed: tabs.length > 1
 
-    signal folderChosen(string path)
     signal renameRequested()
+    signal tabChosen(string key)
+    signal menuChosen(string key)
 
-    following: path
+    // Opens the gear's list, with the keys on its first choice.
+    function openMenu() {
+        menuList.visible = true
+        menuItems.itemAt(0)?.forceActiveFocus()
+    }
 
-    Breadcrumb {
-        id: path
+    function closeMenu() {
+        if (!menuList.visible)
+            return
+        menuList.visible = false
+        gear.forceActiveFocus()
+    }
 
+    following: tabbed && tabItems.count > 0 ? tabItems.itemAt(0) : pencil
+
+    Row {
+        id: tabRow
+
+        visible: bar.tabbed
         anchors.verticalCenter: parent.verticalCenter
-        width: Math.min(implicitWidth, parent.width * 0.4)
-        model: Paths.crumbs(bar.root, bar.folder)
-        KeyNavigation.tab: pencil
-        KeyNavigation.backtab: bar.switchButton
-        onChosen: folderPath => bar.folderChosen(folderPath)
+        spacing: 10
+
+        Repeater {
+            id: tabItems
+
+            model: bar.tabbed ? bar.tabs : []
+
+            delegate: BarButton {
+                id: tab
+
+                required property var modelData
+                required property int index
+
+                objectName: "documentTab-" + modelData.key
+                width: Math.min(implicitWidth, 280)
+                text: modelData.name
+                checked: modelData.key === bar.tabKey
+                KeyNavigation.tab: index + 1 < tabItems.count ? tabItems.itemAt(index + 1) : pencil
+                KeyNavigation.backtab: index > 0 ? tabItems.itemAt(index - 1) : bar.switchButton
+                KeyNavigation.right: index + 1 < tabItems.count ? tabItems.itemAt(index + 1) : pencil
+                KeyNavigation.left: index > 0 ? tabItems.itemAt(index - 1) : null
+                onClicked: bar.tabChosen(modelData.key)
+            }
+        }
     }
 
     Text {
         id: label
 
         objectName: "documentName"
-        anchors.left: path.right
-        anchors.leftMargin: 12
+        visible: !bar.tabbed
         anchors.verticalCenter: parent.verticalCenter
         width: Math.min(implicitWidth, Math.max(80, bar.width - x - pencil.width - 24
-                                                     - (extras.width > 0 ? extras.width + 12 : 0)))
+                                                     - (extras.width > 0 ? extras.width + 12 : 0)
+                                                     - (gear.visible ? gear.width + 16 : 0)))
         textFormat: Text.PlainText
         elide: Text.ElideMiddle
         text: bar.name
@@ -53,8 +94,8 @@ AppBar {
         id: pencil
 
         objectName: "renameDocument"
-        anchors.left: label.right
-        anchors.leftMargin: 6
+        anchors.left: bar.tabbed ? tabRow.right : label.right
+        anchors.leftMargin: bar.tabbed ? 10 : 6
         anchors.verticalCenter: parent.verticalCenter
         width: 44
         height: 44
@@ -63,8 +104,8 @@ AppBar {
         border.color: Theme.focus
         border.width: activeFocus ? 3 : 0
         activeFocusOnTab: true
-        KeyNavigation.tab: bar.next
-        KeyNavigation.backtab: path
+        KeyNavigation.tab: gear.visible ? gear : bar.next
+        KeyNavigation.backtab: bar.tabbed && tabItems.count > 0 ? tabItems.itemAt(tabItems.count - 1) : bar.switchButton
 
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
@@ -99,5 +140,89 @@ AppBar {
         anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
+    }
+
+    // At the top right, in the first row: a small list of what more there is.
+    ToolButton {
+        id: gear
+
+        objectName: "documentGear"
+        parent: bar
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        y: ((bar.twoRows ? Theme.barHeight - 4 : bar.height) - height) / 2
+        visible: bar.menu.length > 0
+        icon: "images/gear.svg"
+        KeyNavigation.backtab: pencil
+        KeyNavigation.tab: bar.next
+        Keys.onDownPressed: bar.openMenu()
+        onClicked: menuList.visible ? bar.closeMenu() : bar.openMenu()
+    }
+
+    FocusScope {
+        id: menuList
+
+        objectName: "documentMenu"
+        parent: bar
+        anchors.right: gear.right
+        anchors.top: gear.bottom
+        anchors.topMargin: 6
+        z: 100
+        visible: false
+        width: Math.max(180, choices.implicitWidth + 24)
+        height: choices.implicitHeight + 24
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: Theme.panel
+            border.color: Theme.line
+        }
+
+        // Away when the keys leave it, as when something else is pressed.
+        onActiveFocusChanged: {
+            if (!activeFocus)
+                Qt.callLater(() => {
+                    if (!menuList.activeFocus)
+                        menuList.visible = false
+                })
+        }
+        // A press on Esc closes the list, as a window that asks.
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Escape) {
+                if (!event.isAutoRepeat)
+                    bar.closeMenu()
+                event.accepted = true
+            }
+        }
+
+        Column {
+            id: choices
+
+            x: 12
+            y: 12
+            spacing: 8
+
+            Repeater {
+                id: menuItems
+
+                model: bar.menu
+
+                delegate: BarButton {
+                    required property var modelData
+                    required property int index
+
+                    objectName: "documentMenu-" + modelData.key
+                    width: Math.max(implicitWidth, menuList.width - 24)
+                    text: modelData.label
+                    KeyNavigation.up: index > 0 ? menuItems.itemAt(index - 1) : gear
+                    KeyNavigation.down: index + 1 < menuItems.count ? menuItems.itemAt(index + 1) : null
+                    onClicked: {
+                        menuList.visible = false
+                        bar.menuChosen(modelData.key)
+                    }
+                }
+            }
+        }
     }
 }

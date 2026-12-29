@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "dates.js" as Dates
 
 // The app icons in a ring, and a Winter Night half circle in the middle of the lower
 // edge with the name of what is highlighted in it, above the albatross mark. Exactly one icon is
@@ -506,7 +507,10 @@ Item {
         pixelSize: 12
         color: Theme.onDark
         visible: ring.onClock && ring.elsewhere === "" && ring.fanCurrent < 0
-        text: ring.now.toLocaleDateString(Qt.locale("en_GB"), "dddd d MMMM")
+        // The day, and the date as it is chosen to be written; in words without the year.
+        text: ring.now.toLocaleDateString(Qt.locale("en_GB"), "dddd") + " "
+              + (Prefs.dateFormat === "long" ? Dates.short(ring.now, "long")
+                                             : Dates.format(ring.now, Prefs.dateFormat))
     }
 
     Timer {

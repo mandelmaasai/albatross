@@ -745,6 +745,45 @@ remove_package() {
     echo "removed $name"
 }
 
+# Debian's spell check languages for Inks (Settings, Regional settings), as
+# "name<tab>bytes to download<tab>installed or -". Nothing is contacted.
+dictionaries() {
+    names=$(apt-cache pkgnames hunspell- 2> /dev/null | grep -E '^hunspell-[a-z]+(-[a-z]+)*$' | sort)
+    [ -n "$names" ] || return 0
+    # shellcheck disable=SC2086
+    apt-cache show --no-all-versions $names 2> /dev/null | awk -F ': ' '
+        $1 == "Package" { name = $2 }
+        $1 == "Size" { size = $2 }
+        $0 == "" && name != "" { print name "\t" size; name = ""; size = 0 }
+        END { if (name != "") print name "\t" size }' |
+    while IFS=$tab read -r name size; do
+        if installed "$name"; then state=installed; else state=-; fi
+        printf '%s\t%s\t%s\n' "$name" "${size:-0}" "$state"
+    done
+}
+
+# A spell check language, as an app is installed: with the profile's password,
+# only from Debian's own archive, and only if nothing is taken away. It is part
+# of the computer afterwards, for every profile, and is not removed here.
+install_dictionary() {
+    who_may
+    IFS= read -r name || fail "No language was named."
+    printf '%s' "$name" | grep -q -E '^hunspell-[a-z]+(-[a-z]+)*$' ||
+        fail "That is not a spell check language."
+    echo begun
+    lists
+    from_debian "$name" || fail "That does not come from Debian's own archive."
+    installed "$name" && { echo "installed $name"; return 0; }
+    plan=$(apt-get --simulate --no-install-recommends install -- "$name") ||
+        fail "That cannot be installed here."
+    if printf '%s\n' "$plan" | grep -q '^Remv '; then
+        fail "Installing that would take something else away."
+    fi
+    apt_unit install --yes --no-install-recommends -- "$name" ||
+        fail "The download did not work. See journalctl -u albatross-packages."
+    echo "installed $name"
+}
+
 case $1 in
 search) search "$2" ;;
 pictures) add_pictures ;;
@@ -753,5 +792,7 @@ list) list ;;
 update) update_lists ;;
 install) install_package ;;
 remove) remove_package ;;
-*) fail "Use: packages search, list, update, install or remove." ;;
+dictionaries) dictionaries ;;
+dictionary) install_dictionary ;;
+*) fail "Use: packages search, list, update, install, remove, dictionaries or dictionary." ;;
 esac

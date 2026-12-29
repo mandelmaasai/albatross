@@ -56,6 +56,9 @@ class Packages : public QObject
     // the queue is empty.
     Q_PROPERTY(QVariantList queued READ queued NOTIFY queuedChanged)
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged)
+    // Debian's spell check languages (hunspell-*), each as {id, size, installed}, size
+    // being what is downloaded, in bytes. Read from the lists on the computer.
+    Q_PROPERTY(QVariantList dictionaries READ dictionaries NOTIFY dictionariesChanged)
 
 public:
     explicit Packages(QObject *parent = nullptr);
@@ -74,6 +77,7 @@ public:
     int percent() const { return m_percent; }
     QVariantList queued() const { return m_queued; }
     QString problem() const { return m_problem; }
+    QVariantList dictionaries() const { return m_dictionaries; }
 
     // Looks up what is installed. Nothing is contacted. It is also done by itself
     // when something has been installed or removed.
@@ -85,6 +89,11 @@ public:
     Q_INVOKABLE void install(const QString &name, const QString &password);
     Q_INVOKABLE void remove(const QString &name, const QString &password);
     Q_INVOKABLE void updateLists(const QString &password);
+    // A spell check language from Debian's own archive, such as "hunspell-de-de"
+    // (Settings, Regional settings). Not for a restricted profile.
+    Q_INVOKABLE void installDictionary(const QString &name, const QString &password);
+    // Looks up the spell check languages. Nothing is contacted.
+    Q_INVOKABLE void listDictionaries();
     // While something is being done, puts an app in the queue, to be installed with the
     // same password when its turn comes; if that password was wrong, it is not.
     Q_INVOKABLE void enqueue(const QString &name);
@@ -112,6 +121,7 @@ signals:
     void percentChanged();
     void queuedChanged();
     void problemChanged();
+    void dictionariesChanged();
     // An installation or a removal that had begun has ended.
     void finished(const QString &id, const QString &name, const QString &icon, bool removed, bool ok);
     // An app was started, and has no window yet.
@@ -161,6 +171,7 @@ private:
     // The password of what is being done, for the queue.
     QByteArray m_password;
     QString m_problem;
+    QVariantList m_dictionaries;
     bool m_searching = false;
     int m_search = 0;
     QString m_opened;

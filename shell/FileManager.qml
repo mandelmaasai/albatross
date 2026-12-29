@@ -5,6 +5,7 @@ import QtQuick.Window
 import Qt.labs.folderlistmodel
 import "drives.js" as Drives
 import "paths.js" as Paths
+import "dates.js" as Dates
 
 // Diggy, the file manager: a tab for each drive at the top. On the hard drive the
 // folders are on a card to the left, with the trash below them, the contents of
@@ -24,6 +25,13 @@ FocusScope {
     property string shownDoc: ""
     property string message: ""
     readonly property bool editing: shownDoc !== ""
+    // With each app in a window of its own (Main.qml, appsApart), the documents
+    // of Inks and of Cells are in a window of each, with a tab for each document:
+    // the Item they go into, by app ("inks", "cells"), and the one shown in it.
+    // Diggy's own window then shows only Diggy.
+    property bool apart: false
+    property var hosts: ({})
+    property var shownIn: ({})
 
     // The file that has been chosen, and the files marked to handle together.
     property string selected: ""
@@ -88,6 +96,8 @@ FocusScope {
     signal documentLeft(string key, bool toFiles)
     // The gear in the corner: to Settings, where the cloud drives are added and removed.
     signal settingsClicked()
+    // A document's tab was chosen in its app's window.
+    signal tabChosen(string key)
 
     onCurrentPathChanged: clearSelection()
 
@@ -95,7 +105,7 @@ FocusScope {
     function createdText(path) {
         const made = folders.createdAt(path)
         return isNaN(made.getTime()) ? ""
-                : Qt.formatDate(made, "yyyy-MM-dd")
+                : Dates.format(made, Prefs.dateFormat)
     }
 
     function fileName(path) {
@@ -363,6 +373,14 @@ FocusScope {
         // qmllint enable missing-property
     }
 
+    // The tabs of an app: its documents in the order they were opened.
+    function tabsOf(app) {
+        // qmllint disable missing-property
+        return documents.filter(entry => entry.slot.app === app)
+                        .map(entry => ({ key: entry.key, name: nameOf(entry.key) || "Untitled" }))
+        // qmllint enable missing-property
+    }
+
     function nameOf(key) {
         const view = documentView(key)
         // qmllint disable missing-property
@@ -458,9 +476,27 @@ FocusScope {
     }
 
     function focusDocument() {
+        // Called later, when Diggy may be gone with its last document.
+        if (typeof documentView !== "function")
+            return
         const view = documentView(shownDoc)
         if (view)
             view.forceActiveFocus()
+    }
+
+    // In windows of their own, a document that comes to be shown in one has the
+    // keys there.
+    property var lastShownIn: ({})
+    onShownInChanged: {
+        const before = lastShownIn
+        lastShownIn = shownIn
+        if (!apart)
+            return
+        for (const app of Object.keys(shownIn)) {
+            const key = shownIn[app]
+            if (key !== "" && key !== before[app])
+                Qt.callLater(() => documentView(key)?.forceActiveFocus())
+        }
     }
 
     function focusFolder() {
@@ -501,16 +537,6 @@ FocusScope {
         const entry = documentEntry(key)
         const fromHome = !entry || entry.fromHome
         Qt.callLater(documentLeft, key, !fromHome)
-    }
-
-    // Leaves the document for a folder chosen in its breadcrumb. A file from a
-    // cloud drive is left for the drive it came from.
-    function leaveFor(key, path) {
-        const cloud = borrowed[key] !== undefined
-        giveBack(key)
-        if (!cloud)
-            show(path)
-        Qt.callLater(documentLeft, key, true)
     }
 
     function createSpreadsheet() {
@@ -2435,8 +2461,10 @@ FocusScope {
             required property bool isNew
             readonly property Item view: loader.item
 
+            // Over Diggy, or in its app's window.
+            parent: files.hosts[app] ?? files
             anchors.fill: parent
-            visible: key === files.shownDoc
+            visible: files.apart ? key === files.shownIn[app] : key === files.shownDoc
 
             Loader {
                 id: loader
@@ -2458,7 +2486,10 @@ FocusScope {
                     newIn: folders.documentsPath
                     isNew: slot.isNew
                     focus: true
-                    onFolderRequested: path => files.leaveFor(slot.key, path)
+                    twoRows: files.apart
+                    tabs: files.tabsOf(slot.app)
+                    tabKey: slot.key
+                    onTabChosen: key => files.tabChosen(key)
                     onClosed: files.documentClosed(slot.key)
                 }
             }
@@ -2472,7 +2503,10 @@ FocusScope {
                     newIn: folders.documentsPath
                     isNew: slot.isNew
                     focus: true
-                    onFolderRequested: path => files.leaveFor(slot.key, path)
+                    twoRows: files.apart
+                    tabs: files.tabsOf(slot.app)
+                    tabKey: slot.key
+                    onTabChosen: key => files.tabChosen(key)
                     onClosed: files.documentClosed(slot.key)
                 }
             }

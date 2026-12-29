@@ -72,6 +72,9 @@ public:
     // The cells that have something in them, each as {row, column, text, shown}:
     // what was typed, and what it amounts to. For a table kept in a document.
     Q_INVOKABLE QVariantList contents() const;
+    // Search: the cells whose shown text has the given text in it, whatever the
+    // case, as {row, column}, row by row.
+    Q_INVOKABLE QVariantList find(const QString &text) const;
     // Fills the cells from such a list, as if nothing had been done before.
     Q_INVOKABLE void fill(const QVariantList &cells);
 

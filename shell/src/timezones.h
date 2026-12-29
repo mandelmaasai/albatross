@@ -6,7 +6,7 @@
 #include <QtQml/qqmlregistration.h>
 
 // The time zone and the clock of the computer, which are the same for every
-// profile (Settings, Time and Date). They are asked of systemd through timedatectl,
+// profile (Settings, Regional settings). They are asked of systemd through timedatectl,
 // which a polkit rule (distro/package/network.rules) lets a profile at the
 // computer use, except a restricted one. "Set the time by itself" is
 // systemd-timesyncd, which asks Debian's time servers (docs/privacy.md).
@@ -49,6 +49,9 @@ public:
     Q_INVOKABLE static QVariantList places(const QString &region);
     // "Stockholm, Sweden", or the zone itself when it is not one of the places.
     Q_INVOKABLE static QString placeName(const QString &zone);
+    // The two letters of the zone's country, such as "SE", or "" (Settings,
+    // Regional settings, suggests a keyboard and spell check from it).
+    Q_INVOKABLE static QString countryOf(const QString &zone);
     // What the clock shows in that zone now, as "14:32" or "2:32 PM".
     Q_INVOKABLE static QString timeIn(const QString &zone, bool clock24);
 

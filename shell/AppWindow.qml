@@ -17,6 +17,8 @@ Window {
     property Item held: null
     // Over the whole screen, as the main window, when Albatross is the system.
     property bool fills: false
+    // The screen it was asked to come on, by name.
+    property string madeOn: ""
     // qmllint disable missing-property
     readonly property Item view: held ? held.item : null
     // qmllint enable missing-property
@@ -32,6 +34,7 @@ Window {
     onScreenChanged: console.info("Screens:", title, "is on", screen ? screen.name : "no screen")
 
     Component.onCompleted: {
+        console.info("Screens:", title, "asked on", madeOn || "no screen")
         if (fills)
             showFullScreen()
         else

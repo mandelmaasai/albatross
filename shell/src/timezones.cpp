@@ -184,6 +184,15 @@ QString TimeZones::placeName(const QString &zone)
     return QString(zone).replace(u'_', u' ');
 }
 
+QString TimeZones::countryOf(const QString &zone)
+{
+    const QTimeZone timeZone(zone.toUtf8());
+    if (!timeZone.isValid() || timeZone.territory() == QLocale::AnyTerritory)
+        return {};
+    const QString code = QLocale::territoryToCode(timeZone.territory());
+    return code.size() == 2 ? code : QString();
+}
+
 QString TimeZones::timeIn(const QString &zone, bool clock24)
 {
     const QTimeZone timeZone(zone.toUtf8());

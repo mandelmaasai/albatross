@@ -1318,3 +1318,19 @@ QString Spreadsheet::save(const QString &title)
     emit stateChanged();
     return QString();
 }
+
+QVariantList Spreadsheet::find(const QString &text) const
+{
+    QVariantList found;
+    if (text.isEmpty())
+        return found;
+    QList<qint64> cells = m_cells.keys();
+    std::sort(cells.begin(), cells.end());
+    for (const qint64 cell : std::as_const(cells)) {
+        const int row = int(cell >> 16);
+        const int column = int(cell & 0xffff);
+        if (display(row, column).contains(text, Qt::CaseInsensitive))
+            found.append(QVariantMap{{QStringLiteral("row"), row}, {QStringLiteral("column"), column}});
+    }
+    return found;
+}

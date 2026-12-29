@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "functions.js" as Functions
 
 // Cells: a very simple spreadsheet, kept as an XLSX or a CSV file.
 FocusScope {
@@ -37,10 +38,13 @@ FocusScope {
     property var lastSaved: null
     property var afterClose: null
 
-    // Marking cells for a function: a tap on the first cell and one on the last.
+    // Marking cells for a function: dragging over them, or a tap on the first cell
+    // and one on the last. The arrows moved since what is marked was marked:
+    // Enter then begins anew there.
     property bool picking: false
     property string pickKey
     property int pickTaps: 0
+    property bool pickMoved: false
     property point pickFrom: Qt.point(0, 0)
     property point pickTo: Qt.point(0, 0)
     readonly property rect picked: Qt.rect(Math.min(pickFrom.x, pickTo.x), Math.min(pickFrom.y, pickTo.y),
@@ -54,7 +58,89 @@ FocusScope {
     readonly property bool formattable: !unreadable && sheet.fileType === "xlsx"
 
     signal closed()
-    signal folderRequested(string path)
+    // The documents of the app that are open, as tabs, {key, name}, with this
+    // one's key; in a window of its own (Main.qml, appsApart) the bar in two rows.
+    property bool twoRows: false
+    property var tabs: []
+    property string tabKey: ""
+    // Another tab was chosen.
+    signal tabChosen(string key)
+
+    // Search, under the gear: a column at the left that comes out while it is
+    // open. It looks in what the cells show; Next chooses the next cell.
+    property bool searching: false
+    property var matches: []
+    property int matchAt: -1
+    // A short press on Esc in the search closes it; held, it goes back as ever.
+    property bool escapingSearch: false
+
+    function openSearch() {
+        searching = true
+        finder.start()
+        searchFor(finder.text)
+    }
+
+    function closeSearch() {
+        if (!searching)
+            return
+        searching = false
+        matches = []
+        matchAt = -1
+        grid.forceActiveFocus()
+    }
+
+    function searchFor(text) {
+        matches = sheet.find(text)
+        // The first from the chosen cell on, row by row.
+        const after = matches.findIndex(match => match.row > row || (match.row === row && match.column >= column))
+        showMatch(matches.length === 0 ? -1 : after >= 0 ? after : 0)
+    }
+
+    function stepMatch(by) {
+        if (matches.length > 0)
+            showMatch((Math.max(0, matchAt) + by + matches.length) % matches.length)
+    }
+
+    function showMatch(index) {
+        matchAt = index
+        const match = matches[index]
+        if (match)
+            select(match.row, match.column)
+    }
+
+    // What is written changes what is found.
+    Connections {
+        target: sheet
+        enabled: cells.searching
+
+        function onStateChanged() {
+            Qt.callLater(cells.refreshSearch)
+        }
+    }
+
+    function refreshSearch() {
+        if (!searching)
+            return
+        const before = matchAt
+        matches = sheet.find(finder.text)
+        matchAt = matches.length === 0 ? -1 : Math.min(Math.max(0, before), matches.length - 1)
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Find]
+        enabled: cells.visible && !cells.covered
+        onActivated: cells.openSearch()
+    }
+
+    Connections {
+        target: header.homeButton
+
+        function onCancelled() {
+            if (cells.escapingSearch)
+                cells.closeSearch()
+            cells.escapingSearch = false
+        }
+    }
 
     function setFormat(name, value) {
         if (formattable)
@@ -122,9 +208,17 @@ FocusScope {
         functions.start(rangeName(area))
     }
 
+    // Marks the cells for a field of the function, those it has already, such
+    // as the numbers above, marked from the start.
     function startPicking(key) {
         pickKey = key
-        pickTaps = 0
+        const area = Functions.areaOf(functions.values[key] ?? "")
+        pickTaps = area ? 2 : 0
+        if (area) {
+            pickFrom = Qt.point(area.x, area.y)
+            pickTo = Qt.point(area.x + area.width, area.y + area.height)
+        }
+        pickMoved = false
         picking = true
         functions.visible = false
         grid.forceActiveFocus()
@@ -136,9 +230,11 @@ FocusScope {
             pickFrom = Qt.point(atColumn, atRow)
         pickTo = Qt.point(atColumn, atRow)
         pickTaps = pickTaps === 1 ? 2 : 1
+        pickMoved = false
         grid.forceActiveFocus()
     }
 
+    // OK, or Cancel. A function that needs nothing more is put in at once.
     function stopPicking(use) {
         const cells = use ? pickedName : ""
         picking = false
@@ -187,6 +283,7 @@ FocusScope {
             pickFrom = cell
             pickTo = cell
             pickTaps = 2
+            pickMoved = false
         } else {
             select(cell.y, cell.x)
         }
@@ -315,11 +412,6 @@ FocusScope {
             then()
     }
 
-    function showFolder(path) {
-        if (save())
-            folderRequested(path)
-    }
-
     Component.onCompleted: {
         if (filePath === "") {
             sheet.begin(newIn)
@@ -339,9 +431,12 @@ FocusScope {
             if (picking) {
                 stopPicking(false)
             } else {
-                // A short press also leaves one cell chosen.
+                // A short press also leaves one cell chosen, and closes the search.
                 extent = Qt.point(column, row)
+                escapingSearch = searching
                 header.homeButton.startClosing()
+                if (escapingSearch)
+                    header.homeButton.returnTo = grid
             }
         }
         event.accepted = true
@@ -404,16 +499,22 @@ FocusScope {
         title: "Cells"
         icon: "images/apps/cells.png"
         homeObjectName: "cellsHomeButton"
-        root: cells.folderModel.documentsPath
-        folder: sheet.path === "" ? root : cells.folderModel.parentOf(sheet.path)
         name: sheet.name
         next: fontChoice
         previous: grid
         // Above the toolbar, so that the open list is on top of it.
         z: 10
         onHomeClicked: cells.requestClose()
-        onFolderChosen: folderPath => cells.showFolder(folderPath)
         onRenameRequested: cells.askForName()
+        twoRows: cells.twoRows
+        tabs: cells.tabs
+        tabKey: cells.tabKey
+        onTabChosen: key => cells.tabChosen(key)
+        menu: [{ key: "search", label: "Search" }]
+        onMenuChosen: key => {
+            if (key === "search")
+                cells.openSearch()
+        }
     }
 
     component Divider: Item {
@@ -467,7 +568,7 @@ FocusScope {
             options: ["Arial", "Times New Roman", "Courier New"]
             value: cells.look.family
             KeyNavigation.tab: sizeChoice
-            KeyNavigation.backtab: header.renameButton
+            KeyNavigation.backtab: header.lastButton
             onChosen: family => {
                 cells.setFormat("family", family)
                 cells.backToCells()
@@ -665,7 +766,7 @@ FocusScope {
             anchors.margins: 14
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideRight
-            text: cells.pickTaps === 0 ? "Tap the first cell, then the last one"
+            text: cells.pickTaps === 0 ? "Drag over the cells, then press OK"
                                        : "Marked: " + cells.pickedName
             color: Theme.text
             font.pixelSize: 17
@@ -689,12 +790,30 @@ FocusScope {
             ToolButton {
                 objectName: "pickDone"
                 primary: true
-                text: "Use these"
+                text: "OK"
                 implicitHeight: 40
                 enabled: cells.pickTaps > 0
                 onClicked: cells.stopPicking(true)
             }
         }
+    }
+
+    SearchPanel {
+        id: finder
+
+        anchors.top: line.bottom
+        anchors.topMargin: 8
+        anchors.bottom: statusBar.top
+        anchors.left: parent.left
+        anchors.leftMargin: 12
+        visible: cells.searching
+        enabled: !cells.covered
+        width: visible ? Math.min(280, Math.max(250, cells.width * 0.22)) : 0
+        count: cells.matches.length
+        current: cells.matchAt
+        onSearched: text => cells.searchFor(text)
+        onStepped: by => cells.stepMatch(by)
+        onCloseRequested: cells.closeSearch()
     }
 
     Item {
@@ -704,7 +823,7 @@ FocusScope {
         anchors.top: line.bottom
         anchors.topMargin: 8
         anchors.bottom: statusBar.top
-        anchors.left: parent.left
+        anchors.left: cells.searching ? finder.right : parent.left
         anchors.right: parent.right
         anchors.leftMargin: 12
         anchors.rightMargin: 12
@@ -716,6 +835,9 @@ FocusScope {
         Keys.onPressed: event => {
             if (cells.picking) {
                 // Enter marks the first cell, then the last, then uses them.
+                const arrow = [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key)
+                if (arrow)
+                    cells.pickMoved = true
                 if (event.key === Qt.Key_Left)
                     cells.select(cells.row, cells.column - 1)
                 else if (event.key === Qt.Key_Right)
@@ -727,7 +849,7 @@ FocusScope {
                 else if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
                     return
                 else if (!event.isAutoRepeat) {
-                    if (cells.pickTaps === 2)
+                    if (cells.pickTaps === 2 && !cells.pickMoved)
                         cells.stopPicking(true)
                     else
                         cells.pickCell(cells.row, cells.column)
@@ -1160,6 +1282,8 @@ FocusScope {
         id: renamer
 
         noun: "spreadsheet"
+        root: cells.folderModel.documentsPath
+        folder: sheet.path === "" ? root : cells.folderModel.parentOf(sheet.path)
         kinds: ["XLSX", "CSV"]
         losses: ({CSV: sheet.formatted
                   ? "CSV keeps no formatting. Fonts, bold, italic, underline and alignment are removed, and the XLSX file is moved to the trash."

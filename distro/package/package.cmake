@@ -127,8 +127,11 @@ set(needs
     # Sound on many computers, and without crackling on slow ones.
     alsa-ucm-conf alsa-topology-conf rtkit
     # The clock, which the code from the phone depends on, and the time zones to
-    # choose among under Settings, Time and Date.
+    # choose among under Settings, Regional settings.
     "systemd-timesyncd | time-daemon" libnss-systemd tzdata
+    # Spell check in Swedish and English for Inks (src/spelling.h); other
+    # languages are downloaded under Settings, Regional settings.
+    hunspell-sv hunspell-en-us
     # Encrypting the folder of a profile, locked with its password (Settings,
     # Profile). pam_fscrypt opens it at sign-in.
     fscrypt libpam-fscrypt

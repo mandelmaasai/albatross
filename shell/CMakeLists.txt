@@ -39,6 +39,12 @@ set(fonts fonts/Poppins-Regular.ttf fonts/Poppins-Medium.ttf fonts/Poppins-Bold.
 find_path(VTERM_INCLUDE vterm.h HINTS /opt/homebrew/include)
 find_library(VTERM_LIBRARY vterm HINTS /opt/homebrew/lib)
 
+# For spell check in Inks (src/spelling.cpp): libhunspell-dev in Debian, hunspell
+# from Homebrew on the Mac. Without it Albatross is built without spell check.
+# Its own folder only, so that the rest of /opt/homebrew/include (another Qt) is not seen.
+find_path(HUNSPELL_INCLUDE hunspell.hxx PATH_SUFFIXES hunspell HINTS /opt/homebrew/include)
+find_library(HUNSPELL_LIBRARY NAMES hunspell-1.7 hunspell HINTS /opt/homebrew/lib)
+
 # The interface is a library so that the tests can load the same code.
 qt_add_library(albatross_ui STATIC)
 # Albatross's own apps at the companies behind mail and cloud drives. GitHub refuses
@@ -74,8 +80,12 @@ qt_add_qml_module(albatross_ui
         Ring.qml
         NewWords.qml
         SearchBox.qml
+        SearchPanel.qml
+        SpellingPanel.qml
         topics.js
         keyboards.js
+        languages.js
+        dates.js
         roles.js
         ports.js
         collectors.js
@@ -141,6 +151,7 @@ qt_add_qml_module(albatross_ui
         TaskSheet.qml
         GroupSheet.qml
         RenameSheet.qml
+        SpellLanguageSheet.qml
         PortalDialog.qml
         Editor.qml
         InkTable.qml
@@ -221,6 +232,10 @@ qt_add_qml_module(albatross_ui
         src/frost.cpp
         src/document.h
         src/document.cpp
+        src/marks.h
+        src/marks.cpp
+        src/spelling.h
+        src/spelling.cpp
         src/spreadsheet.h
         src/spreadsheet.cpp
         src/zip.h
@@ -323,6 +338,13 @@ if(VTERM_INCLUDE AND VTERM_LIBRARY)
     endif()
 else()
     message(STATUS "libvterm not found: building without the terminal")
+endif()
+if(HUNSPELL_INCLUDE AND HUNSPELL_LIBRARY)
+    target_include_directories(albatross_ui PRIVATE ${HUNSPELL_INCLUDE})
+    target_link_libraries(albatross_ui PRIVATE ${HUNSPELL_LIBRARY})
+    target_compile_definitions(albatross_ui PRIVATE ALBATROSS_HUNSPELL)
+else()
+    message(STATUS "Hunspell not found: building without spell check")
 endif()
 
 # Game controllers (src/gamepad.cpp), through SDL, which knows their buttons. Needed

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "paths.js" as Paths
+import "dates.js" as Dates
 
 // To the right in Diggy: the chosen file. A picture is shown, and of every file
 // what there is to tell about it. Here it is also renamed, with the pencil after
@@ -38,8 +39,12 @@ Pane {
         revision++
     }
 
-    function dateText(date, format) {
-        return !date || isNaN(date.getTime()) ? "" : Qt.formatDateTime(date, format)
+    // As dates are chosen to be written, with the time if asked for.
+    function dateText(date, withTime) {
+        if (!date || isNaN(date.getTime()))
+            return ""
+        return Dates.format(date, Prefs.dateFormat)
+               + (withTime ? " " + Qt.formatTime(date, Prefs.clock24 ? "HH:mm" : "h:mm ap") : "")
     }
 
     title: "Preview"
@@ -139,9 +144,8 @@ Pane {
                     { label: "Size", value: preview.info.size },
                     { label: "Width × height", value: preview.info.width > 0
                           ? preview.info.width + " × " + preview.info.height : "" },
-                    { label: "Created", value: preview.dateText(preview.info.created, "yyyy-MM-dd") },
-                    { label: "Changed", value: preview.dateText(preview.info.changed,
-                          Prefs.clock24 ? "yyyy-MM-dd HH:mm" : "yyyy-MM-dd h:mm ap") }
+                    { label: "Created", value: preview.dateText(preview.info.created, false) },
+                    { label: "Changed", value: preview.dateText(preview.info.changed, true) }
                 ].filter(row => row.value !== "")
 
                 delegate: Column {

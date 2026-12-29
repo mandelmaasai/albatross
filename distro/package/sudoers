@@ -51,3 +51,5 @@ _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages update
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages install
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages remove
+# Spell check languages for Inks, from Debian's own archive, with the password.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages dictionary

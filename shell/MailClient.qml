@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "mail.js" as Mail
 import "paths.js" as Paths
+import "dates.js" as Dates
 
 // Emails's own view of an email account: the inbox, reading and writing.
 FocusScope {
@@ -62,7 +63,8 @@ FocusScope {
         if (!date || isNaN(date.getTime()))
             return ""
         const today = date.toDateString() === new Date().toDateString()
-        return Qt.formatDateTime(date, today ? (Prefs.clock24 ? "HH:mm" : "h:mm AP") : "d MMM")
+        return today ? Qt.formatTime(date, Prefs.clock24 ? "HH:mm" : "h:mm AP")
+                     : Dates.format(date, Prefs.dateFormat)
     }
 
     function reply() {
@@ -70,7 +72,7 @@ FocusScope {
         const subject = mail.subject.match(/^re:/i) ? mail.subject : "Re: " + mail.subject
         const quote = mail.text.split("\n").map(line => "> " + line).join("\n")
         compose.write(mail.replyTo, subject,
-                      "\n\nOn " + Qt.formatDateTime(mail.date, "d MMM yyyy")
+                      "\n\nOn " + Dates.format(mail.date, Prefs.dateFormat)
                       + ", " + mail.from + " wrote:\n" + quote, mail.messageId)
     }
 

@@ -149,6 +149,8 @@ jobs:
           test -x /usr/lib/systemd/systemd-timesyncd
           test -d /usr/share/alsa/ucm2
           test -x /usr/bin/fusermount3
+          # Spell check in Swedish and English for Inks.
+          ls /usr/share/hunspell/sv*.dic /usr/share/hunspell/en_US.dic
 
       - name: Size
         env:

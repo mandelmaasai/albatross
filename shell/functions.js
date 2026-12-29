@@ -130,6 +130,21 @@ function start(chosen, above) {
     return values
 }
 
+// "B2" or "B2:D5" as the columns and rows it covers, {x, y, width, height} from
+// the top left cell, or null.
+function areaOf(name) {
+    const found = /^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(String(name).toUpperCase())
+    if (!found)
+        return null
+    const columnOf = letters => [...letters].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1
+    const left = columnOf(found[1])
+    const top = Number(found[2]) - 1
+    const right = found[3] ? columnOf(found[3]) : left
+    const bottom = found[4] ? Number(found[4]) - 1 : top
+    return { x: Math.min(left, right), y: Math.min(top, bottom),
+             width: Math.abs(right - left), height: Math.abs(bottom - top) }
+}
+
 // --- The other way: from a formula to the fields that made it ---
 
 // The parts of text between commas that are not inside quotes or brackets.

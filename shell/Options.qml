@@ -9,6 +9,9 @@ Column {
     property alias title: heading.text
     property var choices: []
     property var value
+    // Each choice is named this and its value, for the tests: another where the same
+    // choices are on two pages.
+    property string prefix: "choice-"
 
     signal chosen(var value)
 
@@ -31,7 +34,7 @@ Column {
             delegate: BarButton {
                 required property var modelData
 
-                objectName: "choice-" + modelData.value
+                objectName: options.prefix + modelData.value
                 text: modelData.label
                 picture: modelData.picture ?? ""
                 checked: options.value === modelData.value

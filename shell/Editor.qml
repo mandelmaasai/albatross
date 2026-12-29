@@ -107,13 +107,163 @@ FocusScope {
     onLayoutPageHeightChanged: doc.setPageHeight(layoutPageHeight)
 
     signal closed()
-    // A step of the breadcrumb was chosen.
-    signal folderRequested(string path)
+    // The documents of the app that are open, as tabs, {key, name}, with this
+    // one's key; in a window of its own (Main.qml, appsApart) the bar in two rows.
+    property bool twoRows: false
+    property var tabs: []
+    property string tabKey: ""
+    // Another tab was chosen.
+    signal tabChosen(string key)
 
-    // Saves, then shows that folder in Diggy.
-    function showFolder(path) {
-        if (save())
-            folderRequested(path)
+    // Search, under the gear: in the left column in place of the table of
+    // contents while it is open. Every match is marked in the text (doc.search),
+    // the one at hand more strongly.
+    property bool searching: false
+    property var matches: []
+    property int matchAt: -1
+    // A short press on Esc in the search closes it; held, it goes back as ever.
+    property bool escapingSearch: false
+
+    function openSearch() {
+        closeSpelling(false)
+        searching = true
+        finder.start()
+        searchFor(finder.text)
+    }
+
+    function closeSearch(focusText = true) {
+        if (!searching)
+            return
+        searching = false
+        matches = []
+        matchAt = -1
+        doc.search("")
+        if (focusText)
+            editor.forceActiveFocus()
+    }
+
+    // Spelling, under the gear when spell check is on (src/spelling.h), in the same
+    // column: one misspelt word at a time, from where one is writing.
+    property bool spelling: false
+    // The word at hand, as {start, end, word}, or {} when nothing is misspelt.
+    property var misspelt: ({})
+
+    function openSpelling(at) {
+        closeSearch(false)
+        spelling = true
+        showMisspelt(at !== undefined ? at : doc.nextMisspelt(editor.selectionStart))
+        speller.start()
+    }
+
+    // At a word that was pressed with the right button, or held down.
+    function spellAt(position) {
+        const found = doc.misspeltAt(position)
+        if (found.word)
+            openSpelling(found)
+    }
+
+    function closeSpelling(focusText = true) {
+        if (!spelling)
+            return
+        spelling = false
+        misspelt = ({})
+        doc.markCurrent(-1, -1)
+        if (focusText)
+            editor.forceActiveFocus()
+    }
+
+    function showMisspelt(found) {
+        misspelt = found ?? ({})
+        if (!misspelt.word) {
+            doc.markCurrent(-1, -1)
+            return
+        }
+        doc.markCurrent(misspelt.start, misspelt.end)
+        editor.select(misspelt.start, misspelt.end)
+        page.reveal(editor.positionToRectangle(misspelt.start))
+    }
+
+    // Afterwards, the next misspelt word after it.
+    function correctMisspelt(text) {
+        const start = misspelt.start
+        doc.replaceText(start, misspelt.end, text)
+        showMisspelt(doc.nextMisspelt(start + text.length))
+        speller.start()
+    }
+
+    function keepMisspelt(always) {
+        const end = misspelt.end
+        if (always)
+            Spelling.addWord(misspelt.word)
+        else
+            Spelling.ignore(misspelt.word)
+        showMisspelt(doc.nextMisspelt(end))
+        speller.start()
+    }
+
+    function searchFor(text) {
+        matches = doc.search(text)
+        // The first match from where one is writing, or from the match at hand
+        // as more is written in the search.
+        const from = editor.selectionStart
+        const after = matches.findIndex(match => match.start >= from)
+        showMatch(matches.length === 0 ? -1 : after >= 0 ? after : 0)
+    }
+
+    function stepMatch(by) {
+        if (matches.length > 0)
+            showMatch((Math.max(0, matchAt) + by + matches.length) % matches.length)
+    }
+
+    function showMatch(index) {
+        matchAt = index
+        const match = matches[index]
+        if (!match) {
+            doc.markCurrent(-1, -1)
+            return
+        }
+        doc.markCurrent(match.start, match.end)
+        // The cursor goes there too, so that the text is where it was found when the search closes.
+        editor.select(match.start, match.end)
+        page.reveal(editor.positionToRectangle(match.start))
+    }
+
+    // What is written changes where the matches are.
+    Connections {
+        target: doc
+        enabled: writer.searching
+
+        function onContentChanged() {
+            Qt.callLater(writer.refreshSearch)
+        }
+    }
+
+    function refreshSearch() {
+        if (!searching)
+            return
+        const before = matchAt
+        matches = doc.search(finder.text)
+        matchAt = matches.length === 0 ? -1 : Math.min(Math.max(0, before), matches.length - 1)
+        const match = matches[matchAt]
+        doc.markCurrent(match ? match.start : -1, match ? match.end : -1)
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Find]
+        enabled: writer.visible
+        onActivated: writer.openSearch()
+    }
+
+    Connections {
+        target: header.homeButton
+
+        function onCancelled() {
+            if (writer.escapingSearch) {
+                writer.closeSearch()
+                writer.closeSpelling()
+            }
+            writer.escapingSearch = false
+        }
     }
 
     // Writes the text under the name the document has now.
@@ -513,10 +663,11 @@ FocusScope {
         if (event.key !== Qt.Key_Escape)
             return
         if (!event.isAutoRepeat) {
-            // A short press leaves a table for the text.
+            // A short press leaves a table for the text, or else closes the search.
             const inTable = activeTable !== null
+            escapingSearch = !inTable && (searching || spelling)
             header.homeButton.startClosing()
-            if (inTable)
+            if (inTable || escapingSearch)
                 header.homeButton.returnTo = editor
         }
         event.accepted = true
@@ -631,14 +782,25 @@ FocusScope {
         title: "Inks"
         icon: "images/apps/inks.png"
         homeObjectName: "writerHomeButton"
-        root: writer.folderModel.documentsPath
-        folder: doc.path === "" ? root : writer.folderModel.parentOf(doc.path)
         name: doc.name
         next: writer.plain ? undoButton : styleChoice
         previous: deckButton
         onHomeClicked: writer.requestClose()
-        onFolderChosen: folderPath => writer.showFolder(folderPath)
         onRenameRequested: writer.askForName()
+        menu: [{ key: "search", label: "Search" }]
+              .concat(Spelling.active ? [{ key: "spelling", label: "Spelling" }] : [])
+        onMenuChosen: key => {
+            if (key === "search")
+                writer.openSearch()
+            else if (key === "spelling")
+                writer.openSpelling()
+        }
+        // Above the toolbar, so that the gear's list is on top of it.
+        z: 10
+        twoRows: writer.twoRows
+        tabs: writer.tabs
+        tabKey: writer.tabKey
+        onTabChosen: key => writer.tabChosen(key)
     }
 
     component Divider: Item {
@@ -683,7 +845,7 @@ FocusScope {
                 editor.forceActiveFocus()
             }
             KeyNavigation.tab: fontChoice
-            KeyNavigation.backtab: header.renameButton
+            KeyNavigation.backtab: header.lastButton
             onChosen: name => writer.setStyle(writer.styleNames.indexOf(name))
         }
         Choice {
@@ -875,7 +1037,7 @@ FocusScope {
 
         anchors.top: toolbar.bottom
         anchors.bottom: statusBar.top
-        anchors.left: contentsPanel.right
+        anchors.left: writer.searching ? finder.right : writer.spelling ? speller.right : contentsPanel.right
         anchors.right: parent.right
         anchors.margins: 12
         anchors.bottomMargin: 0
@@ -961,6 +1123,18 @@ FocusScope {
                 id: editor
 
                 objectName: "editorText"
+
+                // A misspelt word pressed with the right button, or held down with a
+                // finger, opens Spelling at it.
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: eventPoint => writer.spellAt(editor.positionAt(eventPoint.position.x,
+                                                                             eventPoint.position.y))
+                }
+                TapHandler {
+                    acceptedDevices: PointerDevice.TouchScreen
+                    onLongPressed: writer.spellAt(editor.positionAt(point.position.x, point.position.y))
+                }
                 x: writer.paged ? sheet.x : sheet.x + Math.min(56, sheet.width * 0.08)
                 // The first page begins a little below, with half the space between pages.
                 y: writer.paged ? 4 : 40
@@ -1145,9 +1319,9 @@ FocusScope {
         anchors.left: parent.left
         anchors.margins: 12
         anchors.bottomMargin: 0
-        // A TXT file has no titles.
-        visible: !writer.plain
-        width: writer.plain ? 0 : Math.min(260, Math.max(160, writer.width * 0.22))
+        // A TXT file has no titles. Search takes its place while it is open.
+        visible: !writer.plain && !writer.searching && !writer.spelling
+        width: writer.plain || writer.searching || writer.spelling ? 0 : Math.min(260, Math.max(160, writer.width * 0.22))
         radius: 12
         color: Theme.panel
         border.color: Theme.line
@@ -1269,6 +1443,45 @@ FocusScope {
                 }
             }
         }
+    }
+
+    SearchPanel {
+        id: finder
+
+        anchors.top: toolbar.bottom
+        anchors.bottom: statusBar.top
+        anchors.left: parent.left
+        anchors.margins: 12
+        anchors.bottomMargin: 0
+        visible: writer.searching
+        width: visible ? Math.min(280, Math.max(250, writer.width * 0.22)) : 0
+        count: writer.matches.length
+        current: writer.matchAt
+        onSearched: text => writer.searchFor(text)
+        onStepped: by => writer.stepMatch(by)
+        onCloseRequested: writer.closeSearch()
+    }
+
+    SpellingPanel {
+        id: speller
+
+        anchors.top: toolbar.bottom
+        anchors.bottom: statusBar.top
+        anchors.left: parent.left
+        anchors.margins: 12
+        anchors.bottomMargin: 0
+        visible: writer.spelling
+        width: visible ? Math.min(280, Math.max(250, writer.width * 0.22)) : 0
+        word: writer.misspelt.word ?? ""
+        suggestions: writer.misspelt.word ? Spelling.suggest(writer.misspelt.word) : []
+        onReplaced: text => writer.correctMisspelt(text)
+        onAdded: writer.keepMisspelt(true)
+        onIgnored: writer.keepMisspelt(false)
+        onSkipped: {
+            writer.showMisspelt(doc.nextMisspelt(writer.misspelt.end))
+            speller.start()
+        }
+        onCloseRequested: writer.closeSpelling()
     }
 
     Item {
@@ -1449,7 +1662,7 @@ FocusScope {
         }
         onPickRequested: key => {
             functions.visible = false
-            writer.functionTable?.startPicking(key)
+            writer.functionTable?.startPicking(key, functions.values[key] ?? "")
         }
     }
 
@@ -1624,6 +1837,8 @@ FocusScope {
         id: renamer
 
         noun: "document"
+        root: writer.folderModel.documentsPath
+        folder: doc.path === "" ? root : writer.folderModel.parentOf(doc.path)
         kinds: doc.kind === "html" ? ["HTML", "DOCX", "TXT"] : ["DOCX", "TXT"]
         losses: ({TXT: "A TXT file is plain text. Pictures, tables and all formatting are removed from the document for good."})
         onChosen: (name, kind) => {

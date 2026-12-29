@@ -1,4 +1,5 @@
 import QtQuick
+import "paths.js" as Paths
 
 // Changes the name of the document in Inks or Cells, and what kind of file it is.
 // What would be lost by a change is said here, before anything is saved.
@@ -15,6 +16,9 @@ Sheet {
     property alias name: nameField.text
     property alias kind: kindChoice.value
     property string problem: ""
+    // The document area and the folder of the document: where it is, to read.
+    property string root
+    property string folder
     readonly property string warning: kind !== current ? (losses[kind] ?? "") : ""
 
     // Asked to do it. Whoever listens answers with problem, or closes the window.
@@ -50,11 +54,24 @@ Sheet {
     objectName: "renameSheet"
     title: "Name and kind of file"
     panelWidth: 560
-    panelHeight: 360
+    panelHeight: 392
     onDismissed: visible = false
 
+    Text {
+        id: place
+
+        objectName: "documentPlace"
+        width: parent.width
+        text: "In " + Paths.crumbs(sheet.root, sheet.folder).map(step => step.name).join(" › ")
+        elide: Text.ElideMiddle
+        color: Theme.label
+        font.pixelSize: 16
+    }
     Field {
         id: nameField
+
+        anchors.top: place.bottom
+        anchors.topMargin: 10
 
         inputName: "renameName"
         width: parent.width

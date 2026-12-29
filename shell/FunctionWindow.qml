@@ -20,8 +20,9 @@ Sheet {
     objectName: "functionWindow"
     title: chosen ? chosen.name + ": " + chosen.help.toLowerCase() : "Functions"
     panelWidth: 760
-    panelHeight: 540
+    panelHeight: 600
     closable: true
+    closeBelow: true
     closeName: "functionClose"
 
     // Esc closes at once, wherever the keyboard is. There is nothing to hold.
@@ -56,15 +57,25 @@ Sheet {
         }
         values = Functions.start(entry, above)
         chosen = entry
-        // Ready as it is, when the numbers above were what was meant.
+        // A function of cells goes straight to marking them in the spreadsheet,
+        // with the numbers above marked already when they are the likely ones.
+        if (entry.fields[0].type === "range") {
+            pickRequested(entry.fields[0].key)
+            return
+        }
         formula !== "" ? insert.forceActiveFocus() : back.forceActiveFocus()
     }
 
-    // Back from marking cells. Without cells the field is left as it was.
+    // Back from marking cells. Without cells the field is left as it was. A
+    // function that needs nothing but those cells is put in at once.
     function resume(key, cells) {
-        visible = true
         if (cells !== "")
             set(key, cells)
+        if (cells !== "" && chosen && chosen.fields.length === 1 && formula !== "") {
+            inserted(formula)
+            return
+        }
+        visible = true
         insert.enabled ? insert.forceActiveFocus() : back.forceActiveFocus()
     }
 

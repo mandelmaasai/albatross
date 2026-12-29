@@ -7,7 +7,9 @@ import "drives.js" as Drives
 import "mail.js" as Mail
 import "topics.js" as Topics
 import "keyboards.js" as Layouts
+import "languages.js" as Languages
 import "ports.js" as Ports
+import "dates.js" as Dates
 
 // Settings: topics to the left, the choices for the chosen topic to the right.
 FocusScope {
@@ -30,8 +32,10 @@ FocusScope {
         topicFade.restart()
         if (topic === "Files and folders")
             Storage.refresh()
-        else if (topic === "Time and Date")
+        else if (topic === "Regional settings") {
             TimeZones.refresh()
+            Spelling.rescan()
+        }
         else if (topic === "Apps") {
             Flathub.refresh()
             Packages.refresh()
@@ -1250,15 +1254,59 @@ FocusScope {
                 }
             }
 
-            // The same for every profile on the computer.
+            // The time zone and the clock are the same for every profile on the computer;
+            // the keyboard, the spell check and how time and dates are written are the
+            // profile's own.
             Column {
                 id: timePage
 
                 property date now: new Date()
+                // What is suggested for the country of the time zone, where it would change
+                // something and was not turned down for this zone with Not now.
+                readonly property var suggestion: Languages.suggestion(TimeZones.countryOf(TimeZones.zone))
+                readonly property var spellChosen: Languages.chosen(Prefs.spellLanguages)
+                readonly property bool keyboardSuggested: suggestion.keyboard !== ""
+                    && suggestion.keyboard !== (Prefs.keyboard || Keyboards.computer)
+                readonly property bool spellSuggested: Spelling.available && suggestion.spell !== ""
+                    && !spellChosen.includes(suggestion.spell)
+                readonly property bool suggesting: (keyboardSuggested || spellSuggested)
+                    && Prefs.regionDeclined !== TimeZones.zone
+
+                function suggestionText() {
+                    const keyboard = Layouts.find(suggestion.keyboard).name
+                    const spell = Languages.find(suggestion.spell).name
+                    if (keyboardSuggested && spellSuggested)
+                        return keyboard === spell ? keyboard + " keyboard and spell check."
+                                                  : keyboard + " keyboard and " + spell + " spell check."
+                    return keyboardSuggested ? keyboard + " keyboard." : spell + " spell check."
+                }
+
+                function useSuggestions() {
+                    if (keyboardSuggested)
+                        Prefs.keyboard = suggestion.keyboard
+                    if (spellSuggested && Spelling.dictionaryFor(suggestion.spell) === "") {
+                        // The highlight is in the window, and comes back to Add… after it.
+                        spellLanguageSheet.download(suggestion.spell)
+                        return
+                    }
+                    if (spellSuggested)
+                        Prefs.spellLanguages = Languages.keep(spellChosen.concat([suggestion.spell]))
+                    chooseZoneButton.forceActiveFocus()
+                }
+
+                function removeSpell(code) {
+                    const index = spellChosen.indexOf(code)
+                    Prefs.spellLanguages = Languages.keep(spellChosen.filter(other => other !== code))
+                    // The highlight goes on to the one after it, or to Add….
+                    Qt.callLater(() => {
+                        const next = spellChips.itemAt(Math.min(index, spellChips.count - 1))
+                        ;(next ? next.removeButton : addSpellButton).forceActiveFocus()
+                    })
+                }
 
                 width: parent.width
                 spacing: 16
-                visible: settings.topic === "Time and Date"
+                visible: settings.topic === "Regional settings"
 
                 Timer {
                     interval: 2000
@@ -1270,7 +1318,7 @@ FocusScope {
                 SettingsBlock {
                     width: parent.width
                     title: "Time zone"
-                    icon: "images/settings/time-and-date.svg"
+                    icon: "images/settings/regional-settings.svg"
 
                     Text {
                         objectName: "timeZoneName"
@@ -1288,8 +1336,8 @@ FocusScope {
                         wrapMode: Text.Wrap
                         text: "It is " + (Prefs.clock24 ? Qt.formatTime(timePage.now, "HH:mm")
                                                         : Qt.formatTime(timePage.now, "h:mm AP"))
-                              + " on " + timePage.now.toLocaleDateString(Qt.locale("en_GB"),
-                                                                         "dddd d MMMM yyyy") + "."
+                              + " on " + timePage.now.toLocaleDateString(Qt.locale("en_GB"), "dddd")
+                              + " " + Dates.format(timePage.now, Prefs.dateFormat) + "."
                         color: Theme.label
                         font.pixelSize: 17
                     }
@@ -1309,20 +1357,186 @@ FocusScope {
                         color: Theme.muted
                         font.pixelSize: 15
                     }
+                    // A keyboard and spell check for the country of the time zone.
+                    Rectangle {
+                        objectName: "regionSuggestion"
+                        visible: timePage.suggesting
+                        width: parent.width
+                        height: suggestionColumn.height + 32
+                        radius: 16
+                        color: Theme.accentSoft
+
+                        Column {
+                            id: suggestionColumn
+
+                            x: 16
+                            y: 16
+                            width: parent.width - 32
+                            spacing: 12
+
+                            Text {
+                                objectName: "regionSuggestionText"
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                text: "Suggested for your region: " + timePage.suggestionText()
+                                color: Theme.text
+                                font.pixelSize: 17
+                            }
+                            Row {
+                                spacing: 8
+
+                                BarButton {
+                                    objectName: "useSuggestions"
+                                    primary: true
+                                    text: "Use suggestions"
+                                    onClicked: timePage.useSuggestions()
+                                }
+                                BarButton {
+                                    objectName: "declineSuggestions"
+                                    text: "Not now"
+                                    onClicked: {
+                                        Prefs.regionDeclined = TimeZones.zone
+                                        chooseZoneButton.forceActiveFocus()
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 SettingsBlock {
                     width: parent.width
-                    title: "Clock"
+                    title: "Keyboard"
+                    icon: "images/settings/keyboard.svg"
+
+                    Options {
+                        objectName: "regionKeyboard"
+                        prefix: "layout-"
+                        width: parent.width
+                        title: "Layout"
+                        value: Prefs.keyboard || Keyboards.computer
+                        choices: Layouts.all.map(entry => ({ label: entry.flag + "  " + entry.name, value: entry.code }))
+                        onChosen: value => Prefs.keyboard = value
+                    }
+                    TouchKeyboardToggle {
+                        objectName: "regionScreenKeyboard"
+                        width: parent.width
+                        checked: Prefs.screenKeyboard
+                        onToggled: Prefs.screenKeyboard = !Prefs.screenKeyboard
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "A keyboard on the screen, for a touch screen. The sign-in screen keeps "
+                              + "the keyboard that the computer was set up with."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+                SettingsBlock {
+                    width: parent.width
+                    title: "Spell check"
+                    icon: "images/settings/spell-check.svg"
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Inks marks misspelt words in all of these languages at once. Nothing "
+                              + "leaves the computer."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: 8
+
+                        Repeater {
+                            id: spellChips
+
+                            model: timePage.spellChosen
+
+                            delegate: Rectangle {
+                                id: chip
+
+                                required property string modelData
+                                readonly property var language: Languages.find(modelData)
+                                readonly property bool here: Spelling.dictionaryFor(modelData) !== ""
+                                property alias removeButton: remove
+
+                                objectName: "spellChip-" + modelData
+                                width: chipRow.width + 8
+                                height: 48
+                                radius: 24
+                                color: Theme.accentSoft
+                                border.color: Theme.accent
+                                border.width: 2
+
+                                Row {
+                                    id: chipRow
+
+                                    x: 18
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 8
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: chip.language.flag + "  " + chip.language.name
+                                              + (chip.here || !Spelling.available ? "" : " (not on this computer)")
+                                        color: Theme.text
+                                        font.pixelSize: 17
+                                    }
+                                    BarButton {
+                                        id: remove
+
+                                        objectName: "removeSpell-" + chip.modelData
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        implicitWidth: 40
+                                        height: 40
+                                        danger: true
+                                        text: "×"
+                                        onClicked: timePage.removeSpell(chip.modelData)
+                                    }
+                                }
+                            }
+                        }
+                        BarButton {
+                            id: addSpellButton
+
+                            objectName: "addSpellLanguage"
+                            text: "Add…"
+                            onClicked: spellLanguageSheet.begin()
+                        }
+                    }
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        visible: !Spelling.available
+                        text: "This works in the installed Albatross."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
+                SettingsBlock {
+                    width: parent.width
+                    title: "Clock and date"
                     icon: "images/apps/clock.svg"
 
                     Options {
                         width: parent.width
+                        title: "Time format"
                         value: Prefs.clock24
                         choices: [
                             { label: "24-hour", value: true },
                             { label: "12-hour", value: false }
                         ]
                         onChosen: value => Prefs.clock24 = value
+                    }
+                    Options {
+                        objectName: "dateFormat"
+                        width: parent.width
+                        title: "Date format"
+                        value: Prefs.dateFormat
+                        choices: Dates.formats.map(entry => ({ label: entry.example, value: entry.key }))
+                        onChosen: value => Prefs.dateFormat = value
                     }
                     Toggle {
                         id: automaticTime
@@ -2613,7 +2827,7 @@ FocusScope {
                               + "once an hour, to look for a new Firefox, unless that is turned off "
                               + "there. Updating apps automatically connects to Flathub.\n\n"
                               + "A clock of Debian's on the internet is asked for the time now and then, "
-                              + "unless that is turned off under Time and Date."
+                              + "unless that is turned off under Regional settings."
                         color: Theme.label
                         font.pixelSize: 16
                     }
@@ -2972,6 +3186,11 @@ FocusScope {
         id: timeZoneSheet
 
         onClosed: chooseZoneButton.forceActiveFocus()
+    }
+    SpellLanguageSheet {
+        id: spellLanguageSheet
+
+        onClosed: addSpellButton.forceActiveFocus()
     }
     TimeSetSheet {
         id: timeSetSheet

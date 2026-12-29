@@ -654,6 +654,15 @@ Window {
     function documentLeft(key, toFiles) {
         if (!hasView(key))
             return
+        // Another document of the same app is shown instead, as the tab beside
+        // it, unless it goes back to Diggy.
+        const host = hostOf(key)
+        const next = sessions.find(session => session.group !== key && hostOf(session.group) === host)
+        if (next && !toFiles) {
+            closeApp(key)
+            showOpen(next.group)
+            return
+        }
         if (!toFiles || shownKey !== key) {
             leave(key)
             return
@@ -667,6 +676,8 @@ Window {
         openedPath = ""
         shownKey = "files"
         trim()
+        if (appsApart)
+            Qt.callLater(() => raiseApart("files"))
     }
 
     // An app that is open already is told what it was opened with this time.
@@ -1090,21 +1101,27 @@ Window {
             if (switcherFocus)
                 switcherFocus.forceActiveFocus()
         } else {
-            const session = sessions.find(found => found.group === entry.key)
-            if (!session)
-                return
-            openedApp = session.name
-            openedUrl = session.url
-            openedTopic = session.topic
-            openedCommand = session.command
-            openedDocument = session.document
-            openedPath = session.path
-            openedView = session.view
-            shownKey = session.group
-            sessions = [Object.assign({}, session, { used: Date.now() })]
-                       .concat(sessions.filter(found => found.group !== session.group))
-            comeForward()
+            showOpen(entry.key)
         }
+    }
+
+    // Shows an app that is open, in front: from the list of open apps, or a
+    // document's tab in the window of Inks or Cells.
+    function showOpen(group) {
+        const session = sessions.find(found => found.group === group)
+        if (!session)
+            return
+        openedApp = session.name
+        openedUrl = session.url
+        openedTopic = session.topic
+        openedCommand = session.command
+        openedDocument = session.document
+        openedPath = session.path
+        openedView = session.view
+        shownKey = session.group
+        sessions = [Object.assign({}, session, { used: Date.now() })]
+                   .concat(sessions.filter(found => found.group !== session.group))
+        comeForward()
     }
 
     // WhatsApp connects when Albatross starts, to tell about new messages. With
@@ -1209,17 +1226,24 @@ Window {
     // extended, or with the switch to measure it (OtherWindows.appWindows). With
     // one screen they are drawn in the main window, which costs no more memory.
     readonly property bool appsApart: Screens.extended || OtherWindows.appWindows
-    // The windows, by the app they hold ("files" for Diggy, Inks and Cells).
+    // The windows, by the app they hold ("inks" and "cells" for all the documents
+    // of each).
     property var appWindows: ({})
-    // In the window of Diggy, Inks and Cells: which of them it shows.
-    property string filesKey: "files"
+    // What the windows of Inks and Cells hold their documents in, by app.
+    property var documentHosts: ({})
     // The window of Albatross's own that has the keys, or had them last: the
     // main one or an app's. The keyboard on the screen and the notices are drawn in it.
     property Window frontWindow: window
 
-    // The window an app is drawn in: Diggy, Inks and Cells share one.
+    // The window an app is drawn in: the documents of Inks share one, as do
+    // those of Cells, with a tab for each.
     function hostOf(group) {
-        return isDocument(group) ? "files" : group
+        return group.startsWith("inks:") ? "inks" : group.startsWith("cells:") ? "cells" : group
+    }
+
+    // What a window shows: of the apps in it, the one used last.
+    function shownIn(host) {
+        return sessions.find(session => hostOf(session.group) === host)?.group ?? ""
     }
 
     function loaderOf(host) {
@@ -1253,34 +1277,49 @@ Window {
 
     // Makes a window for each open app and moves its view there, or, no longer
     // apart, moves the views back to the main window. A window whose app was
-    // closed is taken away.
-    function placeApart() {
+    // closed is taken away. A new window comes on the screen named, else where
+    // Albatross's window in front is.
+    function placeApart(screenName) {
         const wanted = appsApart ? [...new Set(sessions.map(session => hostOf(session.group)))] : []
         const made = Object.assign({}, appWindows)
         let changed = false
         for (const host of Object.keys(made)) {
-            if (wanted.includes(host) && loaderOf(host))
+            if (wanted.includes(host) && (loaderOf(host) || documentHosts[host]))
                 continue
             const loader = loaderOf(host)
             if (loader)
                 loader.parent = appsHere
+            // The documents go back to Diggy before their window goes.
+            const shelf = documentHosts[host]
+            if (shelf) {
+                const rest = Object.assign({}, documentHosts)
+                delete rest[host]
+                documentHosts = rest
+                shelf.destroy()
+            }
             if (frontWindow === made[host])
                 frontWindow = window
             made[host].destroy()
             delete made[host]
             changed = true
         }
-        const where = frontScreen()
+        const where = Qt.application.screens.find(one => one.name === screenName) ?? frontScreen()
         for (const host of wanted) {
-            const loader = loaderOf(host)
-            if (made[host] || !loader)
+            if (made[host])
+                continue
+            const document = host === "inks" || host === "cells"
+            const held = document ? documentHostMaker.createObject(window, { app: host }) : loaderOf(host)
+            if (!held)
                 continue
             const apart = appWindowMaker.createObject(window, {
-                transientParent: null, key: host, held: loader, fills: account.system,
-                screen: where, x: where ? where.virtualX : 0, y: where ? where.virtualY : 0,
+                transientParent: null, key: host, held: held, fills: account.system,
+                screen: where, madeOn: screenName || (where ? where.name : ""),
+                x: where ? where.virtualX : 0, y: where ? where.virtualY : 0,
                 width: account.system && where ? where.width : window.width,
                 height: account.system && where ? where.height : window.height })
-            loader.parent = apart.contentItem
+            held.parent = apart.contentItem
+            if (document)
+                documentHosts = Object.assign({}, documentHosts, { [host]: held })
             made[host] = apart
             changed = true
         }
@@ -1291,14 +1330,12 @@ Window {
     onSessionsChanged: {
         if (appsApart)
             placeApart()
-        // Diggy's window shows what was shown in it last, of what is still open.
-        if (!hasView(filesKey)) {
-            const next = sessions.find(session => hostOf(session.group) === "files")
-            filesKey = next ? next.group : "files"
-        }
     }
     onAppsApartChanged: {
-        placeApart()
+        // The apps open now stay on the home screen until they are moved. Not where
+        // the main window is said to be: mirrored, it is on both, and the other
+        // one was taken (seen on the stick, 2026-12-29: Settings went to it).
+        placeApart(homeScreenName)
         // The home screen stays in the main window; the app on screen is in front in its own.
         if (appsApart) {
             placeHome()
@@ -1308,10 +1345,6 @@ Window {
                     raiseApart(key)
             })
         }
-    }
-    onShownKeyChanged: {
-        if (shownKey === "files" || isDocument(shownKey))
-            filesKey = shownKey
     }
     // With the apps apart the main window has only the home screen: in front,
     // that is what is on screen.
@@ -1337,6 +1370,22 @@ Window {
         }
     }
 
+    // In the window of Inks or Cells: the documents, moved here from Diggy, of
+    // which the one used last is seen (FileManager.qml, hosts).
+    Component {
+        id: documentHostMaker
+
+        Item {
+            property string app
+            // The document shown, which has the keys when the window comes in front.
+            // qmllint disable missing-property
+            readonly property Item item: filesLoader.item ? filesLoader.item.documentView(window.shownIn(app)) : null
+            // qmllint enable missing-property
+
+            anchors.fill: parent
+        }
+    }
+
     // The home screen stays on its own screen: the main window goes back there
     // if it is elsewhere, as when it went with an app before the apps were apart.
     function placeHome() {
@@ -1351,7 +1400,7 @@ Window {
     // An app's window came in front, by a click on it or from the window
     // manager: it is the app on screen.
     function cameForward(host) {
-        const group = host === "files" ? filesKey : host
+        const group = shownIn(host)
         const session = sessions.find(found => found.group === group)
         if (!session || switcher.visible)
             return
@@ -1785,6 +1834,13 @@ Window {
         target: Notices
         property: "onHome"
         value: window.homeSeen
+    }
+
+    // The languages Inks checks the spelling in, as chosen under Regional settings.
+    Binding {
+        target: Spelling
+        property: "languages"
+        value: Prefs.spellLanguages.split(",").filter(code => code !== "")
     }
 
     // Goes to what a notice was about. It may have been pressed over another
@@ -2508,11 +2564,14 @@ Window {
             onLoaded: {
                 item.embedded = window.embeddedBrowser
                 item.openers = Qt.binding(() => window.openers)
-                // In a window of its own, it shows what was shown in it last.
-                item.shownDoc = Qt.binding(() => {
-                    const key = window.appsApart ? window.filesKey : window.shownKey
-                    return window.isDocument(key) ? key : ""
-                })
+                // In windows of their own, the documents are in those of Inks and
+                // Cells, and Diggy's shows only Diggy.
+                item.shownDoc = Qt.binding(() => !window.appsApart && window.isDocument(window.shownKey)
+                                                  ? window.shownKey : "")
+                item.apart = Qt.binding(() => window.appsApart)
+                item.hosts = Qt.binding(() => window.documentHosts)
+                item.shownIn = Qt.binding(() => ({ inks: window.shownIn("inks"), cells: window.shownIn("cells") }))
+                item.tabChosen.connect(window.showOpen)
                 item.documentAsked.connect(window.openDocument)
                 item.documentLeft.connect(window.documentLeft)
                 window.syncDocuments()

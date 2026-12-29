@@ -46,21 +46,48 @@ Done on 2026-12-26 (decisions.md): Enter, Copy and Paste on the keyboard over ot
 
 ## 2026-12-29: What is left of every app in a window of its own
 
-38. **Inks and Cells in windows of their own, with tabs.** Built on 2026-12-29 (decisions.md, "Each app in a window of its own"): each app of Albatross's own is a window of its own with the screens extended, but Diggy, Inks and Cells share one, since they are one view (`FileManager.qml`). The developer decided (2026-12-28): one window each for Inks and Cells, with the documents as tabs in it, not a window per document. Their bar at the top becomes **two rows**: the first has the albatross, the button for the open apps and the app's name (Inks or Cells); the second has the breadcrumb and the document's name, and the tabs when there are several. With tabs, the breadcrumb is not shown. Also left:
-    - **Measure the memory** with the windows on, with one, three and five apps open, in the virtual machine and on the test computer, also without a graphics card (`QT_QUICK_BACKEND=software`): `touch ~/.config/albatross/app-windows`, log in again, and `/usr/libexec/albatross/memory "what is open"`. Before: Albatross 195 MB with only the home screen, 202 MB with Settings and Files (ARM virtual machine, 2026-12-28). If it is cheap, the windows could be used with one screen too.
+38. **What is left of every app in a window of its own** (decisions.md, "Each app in a window of its own" and "Inks and Cells in windows of their own, with tabs"):
+    - **The memory, measured** on the test computer from the USB stick with 0.8.3.5.1 (2026-12-29, `/usr/libexec/albatross/memory`, 7763 MB in it), the apps opened from the ring and measured in the terminal about half a minute after: the terminal alone, then with Settings and Files, then also with Squid and the App Store. Albatross, all yours and the computer in MB:
+
+      | Open | One screen | Two screens, extended (each app in its own window) |
+      | --- | --- | --- |
+      | 1 app | 167, 279, 1076 | 305, 418, 1322 |
+      | 3 apps | 275, 387, 1182 | 367, 480, 1505 |
+      | 5 apps | 264, 376, 1167 | 425, 537, 1569 |
+
+      Albatross keeps at most three apps open (`mostOpen` in `Main.qml`), so with five two were asleep: the five measure three open apps, not five. Extended, Albatross takes 90 to 160 MB more, and the computer 250 to 400 MB more, but the second screen is part of that, not only the windows; labwc stays at 70 MB. The windows are therefore kept for extended screens, and not used with one. A first measurement at 18:04, right after logging in, gave Albatross 442 MB and is left out. Left: the windows alone, on one screen (`touch ~/.config/albatross/app-windows`, log in again), to tell what they cost apart from the second screen; and without a graphics card (`QT_QUICK_BACKEND=software`). Before, in the ARM virtual machine (2026-12-28): Albatross 195 MB with only the home screen, 202 MB with Settings and Files.
+    - **Tabs and how many are open**: each document of Inks and Cells counts as one of the three open apps, so at most three tabs (decisions.md, "Tabs with one screen, and no breadcrumb"). Measure one and three open documents; then decide whether one app's documents should count as one, with one card in the list of open apps.
     - **The portal's Open and Save** is still drawn in the main window; it belongs over the program that asked.
     - **A computer without a built-in screen**: the home screen is on the first by name, not yet the lowest or the one furthest to the left.
     - **A screen pulled out**: labwc moves its windows to the one left, and the views go back into the main window. Try it on the test computer.
     - **Tried only in the tests**: everything above, on Linux with labwc, with the keyboard, a finger and a controller.
 
+## 2026-12-29: The keyboard on the screen that can be touched
+
+46. **Only one of the screens may take touch.** The keyboard on the screen comes on the screen of the window that is written in (decisions.md, "After trying 0.8.3.5 on the stick"). With a touch screen and one that is not, as a laptop's own and a monitor, the developer (2026-12-29) may want the window on the monitor and the keyboard where the finger is. Suggestion: when a field is pressed by a finger, show the keyboard on the screen that was touched; asked by a key or the controller, on the window's screen. Left as it is for now.
+
 ## 2026-12-28: Firefox's crash reports
 
 39. **Firefox may offer to send crash reports to Mozilla**, and that is not in privacy.md. Measured in the virtual machine on 2026-12-28 with `/usr/libexec/albatross/memory`: Firefox runs a `crashhelper` beside itself. `DisableTelemetry` in `policies.json` does not cover crash reports. Whether Debian's Firefox ESR can send them at all is not known: look in `about:crashes` and under Crash reports in `about:support`. Suggestion: if it can, turn them off where Albatross starts Firefox (`MOZ_CRASHREPORTER_DISABLE=1`, and `browser.crashReports.unsubmittedCheck.autoSubmit2` false) and say in privacy.md that they are off; if it cannot, say that in privacy.md instead.
+
+## 2026-12-29: What is left of Regional settings, spell check and the gear
+
+47. **Spell check, not finished** (decisions.md, "Regional settings, with spell check"):
+    - **Measure the memory** with Inks open and one and two languages in use (`/usr/libexec/albatross/memory`).
+    - **Try on the test computer**: the wavy lines, Spelling with keys, a finger and the controller, a right-click and a long press, and downloading a language (German) with the password.
+    - **Emails** and other text fields of Albatross's own could get the same wavy lines.
+    - **Firefox**: Debian's Firefox ESR probably reads the same dictionaries (`/usr/share/hunspell`), which would give spell check in web mail and forms; check it.
+    - **A restricted profile**: whether it may choose its own spell check languages among those installed. Today it does not see Regional settings, as before.
+    - **Cells**: no spell check yet.
+    - **The word being written** is marked before it is finished. Perhaps mark a word only once the cursor has left it.
+
+50. **Try the new order of cells for a function on the test computer**, and why dragging did not mark there before.
 
 ## Suggested order
 
 - Security: try the Bluetooth codes and Trust this network on the test computer (decisions.md, "Not tried on Linux").
 - Measure in the virtual machine and on the test computer before anything is claimed in goals.md.
-- Two screens: try the apps in windows of their own on the test computer, and measure them (38).
+- Two screens: measure the windows alone, on one screen, on the test computer (38).
 - Privacy: Firefox's crash reports (39), after the screen faults.
-- Security: try removing Everything going out on the test computer with real nft (decisions.md, "Firewall rules only let through").
+- Security: try removing Allow all outgoing traffic on the test computer with real nft (decisions.md, "Firewall rules only let through").
+- Try Regional settings, spell check (47) and the order of cells for a function (50) on the test computer, and measure the memory of spell check.
