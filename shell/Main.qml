@@ -1153,6 +1153,12 @@ Window {
     // panels with it.
     readonly property bool screensApart: OtherWindows.canCover && Screens.extended
 
+    // The screen with the home screen: the built-in one, else the one Albatross is on.
+    readonly property string homeScreenName: {
+        const builtIn = Screens.list.find(one => one.internal && one.enabled)
+        return builtIn ? builtIn.name : window.screen ? window.screen.name : ""
+    }
+
     // Settings in a window of its own, to try it (docs/later.md, 38).
     readonly property bool settingsApart: OtherWindows.settingsApart
 
@@ -2649,7 +2655,12 @@ Window {
 
             leaving: !OtherWindows.locked
             screen: modelData
-            main: index === 0
+            // The password on the home screen, the others dark.
+            main: window.homeScreenName !== "" ? modelData.name === window.homeScreenName : index === 0
+            // Where its screen lies, or Qt gives it to the screen in the top left
+            // corner, and one screen stays uncovered (as with the strips).
+            x: modelData.virtualX
+            y: modelData.virtualY
             width: modelData.width
             height: modelData.height
             avatar: account.currentAvatar

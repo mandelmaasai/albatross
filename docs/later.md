@@ -19,8 +19,11 @@ Done on 2026-12-25, in 0.8.2.7 (decisions.md): the Debian store, where only owne
 
 ### Performance, with the same experience
 
-18. **Measure first:** `Acquire::GzipIndexes` saves disk but makes apt's searches slower. Check also that Xwayland only starts when an X program needs it: nothing in Albatross starts it, and labwc starts it lazily, but that has not been seen. Swap settings (`vm.swappiness` 100, `vm.page-cluster` 0, from 2026-12-25) are what zram is usually given, not measured here either.
+18. **Measure first.** Done on 2026-12-29: `Acquire::GzipIndexes` on the test computer from the USB stick, packed 71 MB and 0.60 s for a search, unpacked 169 MB and 0.59 s; it stays (decisions.md). Left, both on the test computer:
+    - **Xwayland only when an X program needs it.** Nothing in Albatross starts it, and labwc starts it lazily, but that has not been seen. Right after signing in, `pgrep -a Xwayland` should show nothing; with an X program open, such as drawio, it should show Xwayland; after closing it, note whether Xwayland stays.
+    - **The swap settings** (`vm.swappiness` 100, `vm.page-cluster` 0, from 2026-12-25), which are what zram is usually given. Check that zram is there (`zramctl`), then open much at once (Firefox with 10 to 15 tabs, Inks, Cells) and watch `vmstat 1` (si and so) and `/usr/libexec/albatross/memory "many tabs"`, and whether anything was ended (`ls /run/albatross-earlyoom`). Do the same with `sudo sysctl vm.swappiness=60`, Debian's own, which holds until a restart, and compare how slow it feels and what is ended.
 29. **Measure the memory after uBlock Origin** (2026-12-25): it takes some memory in Firefox, and should save more on pages with ads. Check also that Cloud games works with it.
+45. **No lists of Debian's source code.** The stick's `/etc/apt/sources.list` has a `deb-src` line for each of `trixie`, `trixie-security` and `trixie-updates` (seen with `grep -rn deb-src /etc/apt/`), so every `apt-get update` fetches the lists of Debian's source code as well: 14.5 MB of the 50 MB fetched (`trixie/main Sources`, `trixie-security/main Sources`), seen on the test computer 2026-12-29. Running from the stick they are kept in memory; installed, on the disk. They are only for building packages oneself (`apt-get source`, `apt-get build-dep`), which nothing in Albatross does and nobody in the family needs. Suggestion: `--apt-source-archives false` in `lb config` (`distro/iso/build.sh`), which leaves the `deb-src` lines out of the stick's sources, and so of an installed computer's, which gets the stick's system. No risk to what Albatross does: installing, updating and the stores use only the lists of packages. A developer who wants the source adds the lines again. Measure the lists and an update before and after.
 
 The ring's animation and the other timers are fine: they stop when nothing is shown.
 
@@ -105,11 +108,34 @@ Done on 2026-12-26 (decisions.md): Enter, Copy and Paste on the keyboard over ot
     - Outgoing rules that stop a port go away: only the developer can have any. The `firewall` script leaves them out and Firewall says so once.
     - The test of a rule file (`firewall`, `apply`), the rule window's help text ("Outgoing: programs on this computer can then not reach…" becomes what is let out) and the picture's words ("All let out", "Only what is let out") follow. Tried on the test computer with real nft before it is offered.
 
+43. **Screens shown by two pictures instead of "Built-in" and "External"**, as in [`design/screen-icons-sketch.png`](../design/screen-icons-sketch.png) (the developer's picture, 2026-12-29): a screen with the search box, the icons and the half circle with the bird, which is the one with the home screen, and an empty screen for the other. They take the place of the labels on the cards in the list of open apps (40), of the screens dragged about under Settings, Display, and of the screen names in the corners while arranging; Switch screen shows the two with an arrow between them. What matters to the user is where the home screen is, not which screen is built in, and a computer without a built-in screen, such as one on a desk, then needs no other word (today "Main", `Screens.roleOf`). It fits 38, where the home screen stays on the built-in screen, or the lowest or leftmost one.
+
+    The developer's answers (2026-12-29):
+    - **Albatross supports two screens, no more**, so there is never a third picture to tell apart.
+    - **The words**: "Home screen" beside the one, and the other screen's own name beside the other, as it presents itself (such as "Samsung"; `Screens.list` has it as the label). Also for screen readers.
+    - **Small**, about 20 px for the labels: drawn anew, simpler, with only the half circle at the bottom, without the bird, and a few dots above it. Larger for Display, where each screen is dragged as its picture, in its own proportions.
+    - **Switch screen's arrow** points to the screen the app is moved to, and that screen is drawn a little larger than the one it leaves, so that the eye goes where the app goes. The smaller one must still be known at the size of the button.
+    - **Mirrored**, both show the home screen.
+    - **The texts follow**: "Home screen" and the other's name instead of "Built-in" and "External" everywhere, such as "Only the home screen" and "Only Samsung" in Display, and "New screen: Samsung" when one is connected.
+    - Drawn as SVG, both sizes, in the Frosty colours.
+
+## 2026-12-29: Tests that depend on time
+
+44. **Some tests fail now and then on GitHub's amd64 machines, and pull the next ones down with them.** Seen 2026-12-29 on ea23447: arm64 passed and the whole suite passed on the Mac with Qt 6.8.3 offscreen, but on amd64 `theSecurityControlIsForOwners` did not get "Security Control" into view, and six tests after it failed (chats, the search, Inks), most likely because Settings was left open. Two things to do:
+    - **`clickTopic` in `tst_shell.cpp`** scrolls the side list of Settings and gives up after 20 tries of 50 ms, one second in all. On a slow machine the list may still be moving or laying itself out. Suggestion: wait for the row to be seen with `QTRY_VERIFY` (five seconds, as elsewhere), set `contentY` again on each try, and find out what moves the row: Security Control is the last topic, and only there for owners.
+    - **One failed test leaves the next ones in a wrong state.** There is no `init()` or `cleanup()` in `ShellTest`: each test cleans up after itself, but not when it fails half way. Suggestion: a `cleanup()` that goes home, closes what is open (Settings, sheets, the list of open apps, the search) and turns switches back, so that each test starts from the home screen whatever happened before.
+    - **The build takes about 20 minutes, 13 of them the tests** (amd64, 2026-12-29: packages 1 min, build, test and package 19.5 min; arm64 16 min). The developer wants it faster, by these two:
+      1. **The tests in four parts at the same time.** All 157 run one after the other in one program (`tst_shell`), while GitHub's machines have four cores. QtTest can run chosen tests, and CTest can run several programs at once: four groups of about equal time, run with `ctest -j4`. Each test has a home folder of its own already, but that they do not disturb each other (files in `$XDG_RUNTIME_DIR`, environment variables) must be tried. Guess: the tests from 13 to 4 or 5 minutes.
+      2. **Less waiting.** `closeWithEscape()` holds Esc for 1.2 s and is called 139 times, about 3 minutes; and 363 fixed `qWait` make at least 2 minutes more, more where they are in helpers called often. Suggestion: a shorter hold only in the tests (the 0.8 s of `HomeButton.qml` as a property the tests may lower), and fixed waits turned into waiting for what is to happen (`QTRY_*`), which also makes them less dependent on time. Guess: 3 to 4 minutes less.
+      With both, the whole build in perhaps 8 to 10 minutes instead of 20; not measured.
+    Until then, a red amd64 build where arm64 is green is tried again once ("Re-run failed jobs") before anything is looked for in the code. Also known from earlier runs: one of the update tests fails at random.
+
 ### Suggested order
 
 - Security: try the Bluetooth codes and Trust this network on the test computer (decisions.md, "Not tried on Linux").
 - Measure in the virtual machine and on the test computer before anything is claimed in goals.md.
+- Tests: steadier tests (44), before the next large piece of work such as 38, so that a red build says something.
 - Two screens: first the faults found with 0.8.3.3 and 0.8.3.4 (the strip, the black built-in screen), then 38, which takes 35 and 36 with it.
 - Privacy: Firefox's crash reports (39), after the screen faults.
-- Design: the list of open apps (40) with 38; the login screen's password field (41) can come any time.
+- Design: the list of open apps (40) and the screen pictures (43) with 38; the login screen's password field (41) can come any time.
 - Security: rules that only allow, and outgoing traffic as a rule (42), tried on the test computer with real nft.

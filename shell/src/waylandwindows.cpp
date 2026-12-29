@@ -89,6 +89,8 @@ public:
     void bindKeyboards(wl_registry *registry, uint32_t name);
     void outputGone(uint32_t name);
     void named(wl_output *output, const QString &name);
+    // Whether the screen is one this watcher bound itself, not Qt's own.
+    bool ownsOutput(wl_output *output) const;
     QString screenOf(const Toplevel *toplevel) const;
     void tellScreens();
     void move(quint64 id, const QString &direction);
@@ -127,10 +129,16 @@ const zwlr_foreign_toplevel_handle_v1_listener handleListener = {
     [](void *data, zwlr_foreign_toplevel_handle_v1 *, const char *appId) {
         toplevelOf(data)->appId = QString::fromUtf8(appId);
     },
-    // output_enter and output_leave
+    // output_enter and output_leave. The window manager tells it once for each time
+    // this program has bound the screen: Qt binds it too, and the screen Qt bound has
+    // no name here. Only this watcher's own count, or a window on the screen that was
+    // there first was said to be on no screen (tried on the test computer, 2026-12-29).
     [](void *data, zwlr_foreign_toplevel_handle_v1 *, wl_output *output) {
-        toplevelOf(data)->outputs.removeAll(output);
-        toplevelOf(data)->outputs.append(output);
+        Toplevel *toplevel = toplevelOf(data);
+        if (!toplevel->watcher->ownsOutput(output))
+            return;
+        toplevel->outputs.removeAll(output);
+        toplevel->outputs.append(output);
     },
     [](void *data, zwlr_foreign_toplevel_handle_v1 *, wl_output *output) {
         toplevelOf(data)->outputs.removeAll(output);
@@ -252,6 +260,15 @@ void Watcher::bindOutput(wl_registry *registry, uint32_t name, uint32_t version)
     m_outputs.insert(name, output);
 }
 
+bool Watcher::ownsOutput(wl_output *output) const
+{
+    for (wl_output *own : m_outputs) {
+        if (own == output)
+            return true;
+    }
+    return false;
+}
+
 // A screen's name may come after a window was told to be on it.
 void Watcher::named(wl_output *output, const QString &name)
 {
@@ -289,7 +306,13 @@ void Watcher::bindKeyboards(wl_registry *registry, uint32_t name)
 
 QString Watcher::screenOf(const Toplevel *toplevel) const
 {
-    return toplevel->outputs.isEmpty() ? QString() : m_outputNames.value(toplevel->outputs.last());
+    // The one it came to last, of those whose names are known.
+    for (auto it = toplevel->outputs.crbegin(); it != toplevel->outputs.crend(); ++it) {
+        const QString name = m_outputNames.value(*it);
+        if (!name.isEmpty())
+            return name;
+    }
+    return QString();
 }
 
 // The window is brought to the front, so that it is the one labwc moves, and the
