@@ -466,9 +466,13 @@ if(BUILD_TESTING)
     target_link_libraries(tst_shell PRIVATE albatross_ui albatross_uiplugin Qt6::Quick Qt6::Test)
     # Where the update script lies.
     target_compile_definitions(tst_shell PRIVATE ALBATROSS_SOURCE="${CMAKE_CURRENT_SOURCE_DIR}/..")
-    add_test(NAME shell COMMAND tst_shell)
-    set_tests_properties(shell PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    # In four parts that run at the same time with ctest -j4, each with a home of
+    # its own (tst_shell.cpp, partStarts).
+    foreach(part 1 2 3 4)
+        add_test(NAME shell-${part} COMMAND tst_shell)
+        set_tests_properties(shell-${part} PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;ALBATROSS_TEST_PART=${part}/4")
+    endforeach()
     if(TARGET albatross_courier)
         add_dependencies(tst_shell albatross_courier)
         add_test(NAME courier

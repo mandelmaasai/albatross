@@ -35,6 +35,7 @@
 #include "typing.h"
 
 #include <QBuffer>
+#include <QElapsedTimer>
 #include <QDir>
 #include <QFile>
 #include <QImage>
@@ -136,6 +137,7 @@ private slots:
         QVERIFY(!m_engine.rootObjects().isEmpty());
         m_window = qobject_cast<QQuickWindow *>(m_engine.rootObjects().first());
         QVERIFY(m_window);
+        m_main = m_window;
         m_window->setProperty("embeddedBrowser", false);
         if (QGuiApplication::platformName() != "offscreen") {
             // On a real screen the mouse pointer would move the highlight, so
@@ -154,6 +156,30 @@ private slots:
     }
 
     void cleanupTestCase() { QDesktopServices::unsetUrlHandler("https"); }
+
+    // A test that failed half way may have left things open or switched, which the next
+    // ones would trip over: they start from the home screen whatever happened.
+    void cleanup()
+    {
+        if (!QTest::currentTestFailed())
+            return;
+        m_window = m_main;
+        m_engine.singletonInstance<QObject *>("Albatross", "Theme")->setProperty("hold", 800);
+        if (auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows"))
+            others->setSettingsApart(false);
+        if (visible("switcher"))
+            QMetaObject::invokeMethod(m_window, "closeSwitcher");
+        if (visible("powerMenu"))
+            QMetaObject::invokeMethod(m_window, "closePowerMenu");
+        const QStringList open = m_window->property("openApps").toStringList();
+        for (const QVariant &session : m_window->property("sessions").toList())
+            QMetaObject::invokeMethod(m_window, "closeApp",
+                                      Q_ARG(QVariant, session.toMap().value("group")));
+        QMetaObject::invokeMethod(m_window, "goHome");
+        m_window->requestActivate();
+        QTest::qWait(300);
+        qWarning() << "Cleaned up after a failure; were open:" << open;
+    }
 
     // --- Home screen ---
 
@@ -223,7 +249,7 @@ private slots:
         m_window->resize(2560, 1440);
         QTRY_COMPARE(pixels->property("stage").toDouble(), 2.0);
         QTRY_COMPARE(logo->property("sourceSize").toSize().width(), 2 * qCeil(logo->width()));
-        QTest::qWait(300);
+        settle(300);
         screenshot("enlarged");
 
         m_window->resize(1920, 1080);
@@ -367,7 +393,7 @@ private slots:
         press(Qt::Key_Up);
         createFolder("Invoices");
         QTRY_VERIFY(QDir(m_root + "/Documents/Invoices").exists());
-        QTest::qWait(500);
+        settle(500);
         screenshot("files");
     }
 
@@ -508,7 +534,7 @@ private slots:
         press(Qt::Key_S, Qt::ControlModifier); // Still saves at once.
         QVERIFY(textDocument()->toPlainText().startsWith("hello world"));
         QVERIFY(savedHtml("Letter.docx").contains("data:image/"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("writer");
     }
 
@@ -913,7 +939,7 @@ private slots:
         type("7");
         press(Qt::Key_Tab);
         QCOMPARE(shown(3, 1), "7");
-        QTest::qWait(200);
+        settle(200);
         screenshot("cells");
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -1527,7 +1553,7 @@ private slots:
         screenshot("settings-app-stores");
         clickItem("store-flathub");
         QTRY_VERIFY(visible("storeSheet"));
-        QTest::qWait(250);
+        settle(250);
         screenshot("store-flathub");
         QCOMPARE(text("storeMain"), "Set up");
         QVERIFY(text("storeExplanation").contains("No account needed."));
@@ -1562,7 +1588,7 @@ private slots:
         QTRY_VERIFY(visible("member-Flathub"));
         QVERIFY(!find("member-Debian packages"));
         QTRY_VERIFY(find("new-Flathub-0"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("home-apps-stores");
         clickApp("member-Flathub");
         QCOMPARE(opened(), "Flathub");
@@ -1578,7 +1604,7 @@ private slots:
         press(Qt::Key_Return);
         QTRY_VERIFY(find("act-org.example.Paint"));
         QCOMPARE(text("act-org.example.Paint"), "Install");
-        QTest::qWait(200);
+        settle(200);
         screenshot("apps-search");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "act-org.example.Paint");
@@ -1599,7 +1625,7 @@ private slots:
         QCOMPARE(opened(), "");
         QTRY_VERIFY(find("app-Paint"));
         QTRY_VERIFY(find("new-Paint-0"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("home-with-installed-app");
         QFile::remove(log);
         clickApp("app-Paint");
@@ -1626,7 +1652,7 @@ private slots:
         QTRY_VERIFY(find("act-org.example.Paint"));
         QCOMPARE(text("act-org.example.Paint"), "Remove");
         QVERIFY(QMetaObject::invokeMethod(find("act-org.example.Paint"), "forceActiveFocus"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("settings-installed-apps");
         press(Qt::Key_Return);
         QTRY_VERIFY(visible("removeAppSheet"));
@@ -1702,7 +1728,7 @@ private slots:
         clickItem("topic-Apps");
         clickItem("store-xcloud");
         QTRY_VERIFY(visible("storeSheet"));
-        QTest::qWait(250);
+        settle(250);
         screenshot("store-xcloud");
         QVERIFY(text("storeExplanation").startsWith("A shortcut to Xbox Cloud Gaming."));
         QVERIFY(text("storeExplanation").contains("not affiliated with, endorsed by, or sponsored by"));
@@ -1717,7 +1743,7 @@ private slots:
         QTRY_VERIFY(find("app-Apps"));
         clickApp("app-Apps");
         QTRY_VERIFY(visible("member-Cloud games"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("home-apps-xcloud");
         clickApp("member-Cloud games");
         QTRY_VERIFY(asked().contains("xbox.com"));
@@ -1924,7 +1950,7 @@ private slots:
         clickApp("app-Apps");
         QTRY_VERIFY(visible("member-Steam"));
         QVERIFY(!find("member-Flathub"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("home-apps-steam");
 
         // Started, it takes a while: its small icon and Apps go round, and the bird
@@ -2066,7 +2092,7 @@ private slots:
         touch("go");
         QTRY_COMPARE(text("noticeCardText"), "Game could not be added.");
         QTRY_VERIFY(find("progress-Game") && find("progress-Game")->property("failed").toBool());
-        QTest::qWait(300);
+        settle(300);
         screenshot("install-failed");
         clickApp("app-Game");
         QTRY_COMPARE(focused(), "retryFailed");
@@ -2224,7 +2250,7 @@ private slots:
         QMetaObject::invokeMethod(find("act-org.example.Paint"), "forceActiveFocus");
         QTRY_COMPARE(text("act-org.example.Paint"), "Cancel");
         QVERIFY(find("act-org.example.Paint")->property("danger").toBool());
-        QTest::qWait(200);
+        settle(200);
         screenshot("store-queued");
         press(Qt::Key_Return);
         QTRY_COMPARE(queued(), 0);
@@ -2425,7 +2451,7 @@ private slots:
         QCOMPARE(text("preview-Width × height"), "40 × 30");
         QVERIFY(visible("openWithButton"));
         QVERIFY(!visible("openButton"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("preview-picture");
         // What only calls itself a picture is not shown as one.
         clickItem("row-not a picture.png");
@@ -2449,7 +2475,7 @@ private slots:
         QVERIFY(find("openWith-Web"));
         QVERIFY(find("openWith-Draw"));
         QVERIFY(find("openWith-Plain Editor"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("open-with");
         press(Qt::Key_Escape); // Closes the list, not Diggy.
         QCOMPARE(opened(), "Files and folders");
@@ -2580,7 +2606,7 @@ private slots:
         QVERIFY(!find("portalRow-notes.txt"));
         QVERIFY(find("portalRow-Sub"));
         QCOMPARE(text("portalOk"), "Open");
-        QTest::qWait(300);
+        settle(300);
         screenshot("portal-open");
         QVERIFY(QMetaObject::invokeMethod(find("portalType"), "pick", Q_ARG(QVariant, 1)));
         QTRY_VERIFY(visible("portalRow-notes.txt"));
@@ -2618,7 +2644,7 @@ private slots:
         QCOMPARE(finished.count(), 2);
         QVERIFY(text("portalProblem").contains("there already"));
         QCOMPARE(text("portalOk"), "Write over it");
-        QTest::qWait(300);
+        settle(300);
         screenshot("portal-save");
         QTest::qWait(600);
         clickItem("portalOk");
@@ -3036,7 +3062,7 @@ private slots:
         QVERIFY(!find("app-Office Writer"));
         const auto saved = [prefs] { return prefs->property("groups").toString(); };
         QVERIFY(saved().contains("\"members\":[\"Office Calc\",\"Office Writer\"]"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("collection-group");
 
         // A part starts as itself.
@@ -3067,7 +3093,7 @@ private slots:
         QVERIFY(says("installed-office", "25.2.3 · 1.5 GB · Debian"));
         QVERIFY(says("installed-spotify-client", "1.3.4 · 336 MB · Spotify LTD"));
         QVERIFY(!visible("icon-office"));
-        QTest::qWait(200);
+        settle(200);
         screenshot("installed-by-hand");
         closeWithEscape();
 
@@ -3172,7 +3198,7 @@ private slots:
         // The picture comes with the result, when AppStream has one.
         QVERIFY(singleton("Packages")->property("results").toList().first().toMap()
                         .value("icon").toString().endsWith("/paint.svg"));
-        QTest::qWait(200);
+        settle(200);
         screenshot("debian-search");
         // Nothing is installed without asking for the owner's password.
         QVERIFY(!asked().contains("install"));
@@ -3180,7 +3206,7 @@ private slots:
         QCOMPARE(focused(), "act-paint");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "debianPassword");
-        QTest::qWait(200);
+        settle(200);
         screenshot("debian-install");
         type("wrong");
         press(Qt::Key_Return);
@@ -3218,7 +3244,7 @@ private slots:
         QTRY_COMPARE(focused(), "appIconChooser");
         press(Qt::Key_Right);
         press(Qt::Key_Return);
-        QTest::qWait(150);
+        settle(150);
         screenshot("app-icon");
         clickItem("saveIcon");
         QTRY_COMPARE(focused(), "act-paint");
@@ -3280,7 +3306,7 @@ private slots:
         QCOMPARE(text("deckTabActive"), "Active (3)");
         QCOMPARE(text("deckTabComplete"), "Complete (1)");
         QCOMPARE(text("progress-Bravo"), "40%");
-        QTest::qWait(300);
+        settle(300);
         screenshot("deck-table");
         const auto above = [this](const char *first, const char *second) {
             return centreOf(first).y() < centreOf(second).y();
@@ -3400,7 +3426,7 @@ private slots:
         clickItem("taskSave");
         QTRY_VERIFY(visible("category-Alpha"));
         QVERIFY(!visible("category-Bravo"));
-        QTest::qWait(200);
+        settle(200);
         screenshot("deck-list-with-icons");
         clickItem("sort-category");
         QTRY_VERIFY(above("deck-Alpha", "deck-Bravo"));
@@ -3414,7 +3440,7 @@ private slots:
         QVERIFY(above("heading-Work", "deck-Alpha"));
         QVERIFY(above("deck-Alpha", "heading-No category"));
         QVERIFY(above("heading-No category", "deck-Bravo"));
-        QTest::qWait(200);
+        settle(200);
         screenshot("deck-grouped");
 
         // A section is changed, or deleted, which leaves what was in it.
@@ -4311,7 +4337,7 @@ private slots:
         QVERIFY(text("storage-apps").startsWith("Apps: "));
         QVERIFY(!text("storage-apps").contains("…"));
         QVERIFY(text("storageTotal").startsWith("Disk: "));
-        QTest::qWait(300);
+        settle(300);
         screenshot("settings-storage");
         // Only from the USB stick does it say that nothing is kept instead.
         QVERIFY(visible("storage") && !visible("storageFromStick"));
@@ -4328,7 +4354,7 @@ private slots:
         QTRY_VERIFY(visible("diskSheet"));
         QCOMPARE(focused(), "diskNext");
         QCOMPARE(text("diskNext"), "Encrypt disk");
-        QTest::qWait(300);
+        settle(300);
         screenshot("disk-encrypt");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "diskPassword");
@@ -4338,7 +4364,7 @@ private slots:
         press(Qt::Key_Escape);
         QTRY_VERIFY(!visible("diskSheet"));
         QCOMPARE(focused(), "encryptStorage");
-        QTest::qWait(300);
+        settle(300);
         screenshot("settings-storage-encryption");
 
         closeWithEscape();
@@ -4356,12 +4382,12 @@ private slots:
         QTest::qWait(300);
         QVERIFY(!find("more-Old stuff"));
         clickItem("row-Old stuff"); // A folder opens at once.
-        QTest::qWait(300);
+        settle(300);
         screenshot("diggy-tree");
         QObject *view = find("files");
         QCOMPARE(view->property("currentPath").toString(), m_root + "/Old stuff");
         QTRY_VERIFY(find("folderMenu-Old stuff"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("tree-dots");
         clickItem("folderMenu-Old stuff");
         QTRY_COMPARE(focused(), "menuRename");
@@ -4381,7 +4407,7 @@ private slots:
     {
         QVERIFY(QDir(m_root).mkpath("Bin test"));
         QTest::qWait(1100);
-        QVERIFY(QFile::copy(m_root + "/Letter.docx", m_root + "/Bin test/Gone.docx"));
+        QVERIFY(QFile::copy(letter(), m_root + "/Bin test/Gone.docx"));
         QFile copy(m_root + "/Bin test/Gone.docx");
         QVERIFY(copy.open(QIODevice::ReadWrite));
         QVERIFY(copy.setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime));
@@ -4430,8 +4456,9 @@ private slots:
         QVERIFY(!find("trashed-Gone.docx"));
 
         // For good only after asking.
+        // Old stuff, and in the whole run also what earlier tests removed.
         const int before = trashed().size();
-        QVERIFY(before >= 2);
+        QVERIFY(before >= 1);
         clickItem("trashed-Old stuff");
         clickItem("purgeButton");
         QTRY_COMPARE(focused(), "keepTrashButton");
@@ -4655,7 +4682,7 @@ private slots:
         press(Qt::Key_Down);
         press(Qt::Key_Down);
         press(Qt::Key_Down);
-        QTest::qWait(250);
+        settle(250);
         screenshot("add-mail-name");
         press(Qt::Key_Return);
         QCOMPARE(find("mailSystem")->property("value").toString(), "iCloud Mail");
@@ -4664,7 +4691,7 @@ private slots:
         QTRY_COMPARE(focused(), "field-address");
         QVERIFY(!visible("useWeb"));
         QVERIFY(!visible("useOwnApp"));
-        QTest::qWait(250);
+        settle(250);
         screenshot("add-mail-password");
 
         // The page where the password is made opens in the browser.
@@ -4694,7 +4721,7 @@ private slots:
         QCOMPARE(text("noticeCardText"), "Added to Emails.");
         // Apple is told only what is before the @.
         QVERIFY(imap.commands.contains("LOGIN \"me\" \"abcdabcdabcdabcd\""));
-        QTest::qWait(250);
+        settle(250);
         screenshot("add-mail-done");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "addMailAccount");
@@ -4728,7 +4755,7 @@ private slots:
         QCOMPARE(find(work)->property("text").toString(), "Work");
         QCOMPARE(find(work)->property("icon").toString(), "icloudmail.png");
         QVERIFY(find("tab-" + mailKey("Five")));
-        QTest::qWait(250);
+        settle(250);
         screenshot("emails");
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -4741,7 +4768,7 @@ private slots:
         QVERIFY(!Accounts::load(key).isEmpty());
         clickItem("accountMenu-Work");
         QTRY_COMPARE(focused(), "renameMail");
-        QTest::qWait(250);
+        settle(250);
         screenshot("mail-account");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "mailNewName");
@@ -4777,7 +4804,7 @@ private slots:
         // Removing asks first, and takes the password away.
         clickItem("removeMail");
         QTRY_COMPARE(focused(), "keepMail");
-        QTest::qWait(250);
+        settle(250);
         screenshot("remove-mail");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "renameMail");
@@ -4842,7 +4869,7 @@ private slots:
         QTRY_VERIFY(find("deck-buy milk"));
         QVERIFY(find("deck-answer Emails"));
         QVERIFY(find("deck-Later"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("on-deck");
 
         // Space ticks off the note, which is first. It is then complete.
@@ -5241,7 +5268,7 @@ private slots:
         QTRY_COMPARE(focused(), "signInButton");
         QVERIFY(!visible("useOwnApp"));
         QVERIFY(!visible("useWeb"));
-        QTest::qWait(250);
+        settle(250);
         screenshot("add-mail-outlook");
         m_urls.clear();
         press(Qt::Key_Return);
@@ -5457,7 +5484,7 @@ private slots:
         QCOMPARE(focused(), "signMail");
         press(Qt::Key_Return);
         QCOMPARE(focused(), "noSignatureSettings");
-        QTest::qWait(250);
+        settle(250);
         screenshot("no-signature");
         press(Qt::Key_Return);
         QTRY_COMPARE(opened(), "Settings");
@@ -5515,7 +5542,7 @@ private slots:
         QVERIFY(text("attachStatus").contains("is too large"));
         clickItem("attachRow-one.txt");
         QCOMPARE(text("attachStatus"), "2 files chosen, 21 bytes");
-        QTest::qWait(250);
+        settle(250);
         screenshot("attach");
 
         // And one from a cloud drive that is signed in to.
@@ -5532,7 +5559,7 @@ private slots:
         QTRY_VERIFY(find("attached-Cloudy.csv"));
         QVERIFY(!visible("attachSheet"));
         QCOMPARE(focused(), "attachFile");
-        QTest::qWait(250);
+        settle(250);
         screenshot("attached");
         press(Qt::Key_Up);
         QCOMPARE(focused(), "attached-Cloudy.csv");
@@ -5653,7 +5680,7 @@ private slots:
 
     void aCloudDriveIsBrowsedAndItsFilesEdited()
     {
-        QFile letter(m_root + "/Letter.docx");
+        QFile letter(this->letter());
         QVERIFY(letter.open(QIODevice::ReadOnly));
         const QByteArray document = letter.readAll();
 
@@ -5808,7 +5835,7 @@ private slots:
         // From On Deck to the file on the drive.
         openDeck();
         QTRY_VERIFY(find("deck-Report.docx"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("on-deck-cloud");
         openSource("deck-Report.docx");
         QTRY_COMPARE(opened(), "Files and folders");
@@ -6041,8 +6068,10 @@ private slots:
             return commands.isEmpty() ? QVariantMap() : commands.last().first().toMap();
         };
 
-        QVERIFY(settingsContain("whatsapp=true"));
         QObject *prefs = m_engine.singletonInstance<QObject *>("Albatross", "Prefs");
+        // Turned on in Settings by an earlier test, unless the tests run in parts (main).
+        prefs->setProperty("whatsapp", true);
+        QVERIFY(settingsContain("whatsapp=true"));
         const QString quiet = prefs->property("quietNotices").toString();
         // With its notices off it connects only for Squid.
         chatNotices(false);
@@ -6147,7 +6176,7 @@ private slots:
         QTRY_VERIFY(visible("noticeCard"));
         QCOMPARE(text("noticeCardTitle"), "Telegram");
         QCOMPARE(text("noticeCardText"), "2 new messages");
-        QTest::qWait(500);
+        settle(500);
         screenshot("notice-chat");
         clickItem("noticeCard");
         QTRY_COMPARE(opened(), "Squid");
@@ -6236,7 +6265,7 @@ private slots:
         QTRY_VERIFY(visible("noticeCard"));
         QCOMPARE(text("noticeCardTitle"), "Cy");
         QCOMPARE(text("noticeCardText"), "Tickets for Saturday");
-        QTest::qWait(500);
+        settle(500);
         screenshot("notice-mail");
         clickItem("noticeCard");
         QTRY_COMPARE(opened(), "Emails");
@@ -6251,7 +6280,7 @@ private slots:
         QVERIFY(visible("notice-flathub"));
         // The notice in the picture comes and goes by itself.
         QTRY_COMPARE_WITH_TIMEOUT(find("noticeExampleCard")->property("opacity").toReal(), 1.0, 6000);
-        QTest::qWait(500);
+        settle(500);
         screenshot("notices-settings");
         clickItem("notice-gmail");
         QVERIFY(!find("notice-gmail")->property("checked").toBool());
@@ -6397,7 +6426,7 @@ private slots:
         press(Qt::Key_Return); // The second picture, since the arrows stayed in the second place.
         QCOMPARE(find("groupChooser")->property("tint").toString(), QString("#b8692a"));
         QCOMPARE(find("groupChooser")->property("glyph").toString(), QString("heart"));
-        QTest::qWait(150);
+        settle(150);
         screenshot("group-new");
         clickItem("groupOk");
         QTRY_VERIFY(find("app-Chat"));
@@ -6405,7 +6434,7 @@ private slots:
         QVERIFY(!find("app-Emails"));
         QCOMPARE(find("groupCount")->property("visible").toBool(), true);
         QVERIFY(prefs->property("groups").toString().contains("\"Chat\""));
-        QTest::qWait(300);
+        settle(300);
         screenshot("group-closed");
 
         // A click opens it: the apps in it are small, and the others move aside.
@@ -6414,7 +6443,7 @@ private slots:
             before[name] = centreOf(name);
         clickApp("app-Chat");
         QTRY_VERIFY(visible("member-Squid") && visible("member-Emails") && visible("fan-edit"));
-        QTest::qWait(500);
+        settle(500);
         screenshot("group-open");
         for (const char *small : {"member-Squid", "member-Emails", "fan-edit"}) {
             for (const char *name : {"app-Web", "app-Files and folders", "app-On Deck", "app-Inks", "app-Terminal"}) {
@@ -6695,7 +6724,7 @@ private slots:
         QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
         qputenv("ALBATROSS_PWDUMP", program.toLocal8Bit());
         QTRY_VERIFY_WITH_TIMEOUT(find("note-Web-0"), 5000);
-        QTest::qWait(400);
+        settle(400);
         screenshot("open-and-playing");
 
         // It stops playing, and then it is closed.
@@ -6731,7 +6760,7 @@ private slots:
         press(Qt::Key_Return);
         QTRY_VERIFY2(terminal->screenText().contains(QFileInfo(QDir::homePath()).fileName()),
                      qPrintable(terminal->screenText()));
-        QTest::qWait(100);
+        settle(100);
         screenshot("terminal");
 
         // Ctrl+W is a key of the shell's: it takes a word away, and the app stays.
@@ -6750,7 +6779,7 @@ private slots:
 
         // Held, it closes.
         QTest::keyPress(m_window, Qt::Key_Escape);
-        QTest::qWait(600);
+        settle(600);
         screenshot("terminal-closing");
         QTest::qWait(1100);
         QTest::keyRelease(m_window, Qt::Key_Escape);
@@ -7114,7 +7143,7 @@ private slots:
         QCOMPARE(focused(), "firewallPasswordEye");
         press(Qt::Key_Return);
         QCOMPARE(find("firewallPassword")->property("echoMode").toInt(), 0);
-        QTest::qWait(300);
+        settle(300);
         screenshot("password-window");
         press(Qt::Key_Return);
         QCOMPARE(find("firewallPassword")->property("echoMode").toInt(), 2);
@@ -7193,7 +7222,7 @@ private slots:
         const auto *bar = qobject_cast<QQuickItem *>(find("volumeBar"));
         const QPointF corner = bar->mapToScene(QPointF(bar->width(), 0));
         QVERIFY(corner.x() > m_window->width() - 40 && corner.y() < 40);
-        QTest::qWait(200);
+        settle(200);
         screenshot("volume");
         press(Qt::Key_VolumeDown);
         press(Qt::Key_VolumeDown);
@@ -7384,7 +7413,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(control->isVisible(), 5000);
         QTRY_COMPARE(sound->level(), 40);
         QVERIFY(title->x() > before);
-        QTest::qWait(200);
+        settle(200);
         screenshot("strip-volume", strip);
         const auto middle = [&](const char *name) {
             auto *item = strip->findChild<QQuickItem *>(name);
@@ -7459,7 +7488,7 @@ private slots:
         QCOMPARE(closing.count(), 0); // A short press is not enough.
 
         QTest::mousePress(strip, Qt::LeftButton, Qt::NoModifier, middle);
-        QTest::qWait(700);
+        settle(700);
         screenshot("strip", strip);
         QTRY_COMPARE_WITH_TIMEOUT(closing.count(), 1, 3000);
         QTest::mouseRelease(strip, Qt::LeftButton, Qt::NoModifier, middle);
@@ -7590,13 +7619,13 @@ private slots:
         QVERIFY(!visible("gamepadPair"));
         QCOMPARE(find("gamepadBack")->property("detail").toString(), "B button. Hold it to close.");
         QVERIFY(find("gamepadHome")->property("detail").toString().startsWith("Xbox button."));
-        QTest::qWait(400);
+        settle(400);
         screenshot("settings-gamepad");
         const QVariantList dualSense{QVariantMap{{"name", "DualSense Wireless Controller"},
                                                  {"kind", "playstation"}}};
         QVERIFY(QMetaObject::invokeMethod(pad, "pretend", Q_ARG(QVariantList, dualSense)));
         QCOMPARE(find("gamepadChoose")->property("detail").toString(), QString::fromUtf8("Cross ✕"));
-        QTest::qWait(200);
+        settle(200);
         screenshot("settings-gamepad-playstation");
         // None: the box is greyed, and the window has a way to pair one.
         QVERIFY(QMetaObject::invokeMethod(pad, "pretend", Q_ARG(QVariantList, QVariantList())));
@@ -7953,11 +7982,10 @@ private slots:
 
         // Each app has a reddish Close under it in the list, below its card, so
         // that another program can be closed with a game controller too. The list
-        // stays, without it, and its own button is Back.
+        // stays, without it, and Esc leaves it.
         QTest::mouseClick(strip, Qt::LeftButton, Qt::NoModifier, middle);
         QTRY_VERIFY(visible("switcher"));
         QVERIFY(!find("closeApp-Home") || !visible("closeApp-Home"));
-        QCOMPARE(text("closeSwitcher"), "Back");
         QVERIFY(find("closeApp-Calculator")->property("danger").toBool());
         QVERIFY(QMetaObject::invokeMethod(find("switch-Calculator"), "forceActiveFocus"));
         press(Qt::Key_Down);
@@ -8046,7 +8074,7 @@ private slots:
                      "New external screen");
         QTRY_VERIFY(visible("noticeCard"));
         QCOMPARE(text("noticeCardText"), "Dell U2415. It shows the same as this screen. Press here for other choices.");
-        QTest::qWait(500);
+        settle(500);
         screenshot("screen-notice");
 
         // The notice leads to Settings, Display.
@@ -8883,7 +8911,7 @@ private slots:
         QTRY_COMPARE(focused(), "topicList");
         clickItem("topic-About");
         QTRY_VERIFY(visible("checkUpdates"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("update-check");
         // Nothing has been looked for by itself.
         QVERIFY(!QFile::exists(base + "/asked"));
@@ -8907,7 +8935,7 @@ private slots:
         QTRY_VERIFY(visible("updateSheet"));
         QCOMPARE(focused(), "updatePassword");
         QCOMPARE(text("installing-albatross"), "•  Albatross 0.3");
-        QTest::qWait(300);
+        settle(300);
         screenshot("update-password");
         // Esc gives up, and the keyboard is back at Install.
         press(Qt::Key_Escape);
@@ -9005,10 +9033,10 @@ private slots:
         QCOMPARE(updater->property("flathub").toInt(), 3);
         QCOMPARE(updater->property("flathubApps").toStringList(), QStringList({"VLC", "Krita"}));
         QVERIFY(!updater->property("needsPassword").toBool());
-        QTest::qWait(200);
+        settle(200);
         screenshot("update-flathub");
         QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Update automatically")));
-        QTest::qWait(300);
+        settle(300);
         screenshot("update-automatically");
         QVERIFY(QMetaObject::invokeMethod(find("installUpdate"), "forceActiveFocus"));
 
@@ -9110,7 +9138,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(singleton("Notices"), "open"));
         QTRY_VERIFY(visible("firefoxSheet"));
         QCOMPARE(focused(), "firefoxUpdate");
-        QTest::qWait(300);
+        settle(300);
         screenshot("firefox-sheet");
         // Not now: nothing is done, and the next start tells again without asking.
         press(Qt::Key_Left);
@@ -9233,11 +9261,11 @@ private slots:
         // Others are added in Settings, so there is no button for it here.
         QVERIFY(!find("addProfile"));
         QCOMPARE(find("profileList")->property("activeFocus").toBool(), true);
-        QTest::qWait(300);
+        settle(300);
         screenshot("profile-choose");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "loginPassword"); // Under the profile.
-        QTest::qWait(200);
+        settle(200);
         screenshot("profile-password");
 
         // A keyboard on the screen, from a button in the lower left corner.
@@ -9445,7 +9473,7 @@ private slots:
         QVERIFY(!visible("logIn"));
         QVERIFY(visible("logInCode"));
         QVERIFY(restarts.isEmpty());
-        QTest::qWait(300);
+        settle(300);
         screenshot("code-login-second-step");
         // Esc goes back to the profiles, and the password is asked for anew.
         press(Qt::Key_Escape);
@@ -9460,7 +9488,7 @@ private slots:
         QTRY_COMPARE(text("loginProblem"), "That code is not right.");
         QCOMPARE(focused(), "loginCode");
         QVERIFY(visible("passwordRight"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("code-login");
         type(qPrintable(codeFor(secret)));
         clickItem("logInCode");
@@ -9794,7 +9822,7 @@ private slots:
         QCOMPARE(focused(), "role-user");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "nextProfile");
-        QTest::qWait(300);
+        settle(300);
         screenshot("profile-add");
         // Then its password, and encryption, which is ticked from the start.
         press(Qt::Key_Return);
@@ -9864,7 +9892,7 @@ private slots:
         press(Qt::Key_Down);
         QCOMPARE(focused(), "encryptProfile");
         QVERIFY(find("encryptProfile")->property("checked").toBool());
-        QTest::qWait(300);
+        settle(300);
         screenshot("profile-role");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "saveRole");
@@ -9978,7 +10006,7 @@ private slots:
         type("again");
         press(Qt::Key_Down);
         type("again");
-        QTest::qWait(300);
+        settle(300);
         screenshot("profile-reset");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "approvePassword");
@@ -10169,7 +10197,7 @@ private slots:
                 break;
             }
         }
-        QTest::qWait(300);
+        settle(300);
         screenshot("security-control-privacy");
         prefs->setProperty("xcloud", false);
         QTRY_VERIFY(!find("privacyEntry-xcloud"));
@@ -10376,7 +10404,7 @@ private slots:
         QVERIFY(visible("firewallDirection"));
         QVERIFY(visible("firewallRemove"));
         QCOMPARE(text("firewallAdd"), "Save");
-        QTest::qWait(300);
+        settle(300);
         screenshot("security-control-firewall-change");
         QMetaObject::invokeMethod(find("firewallSheet"), "close");
         QTRY_VERIFY(!visible("firewallSheet"));
@@ -10425,7 +10453,7 @@ private slots:
         QVERIFY(visible("firewallThen"));
         QVERIFY(!visible("firewallAdd"));
         QVERIFY(!visible("firewallPort"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("security-control-firewall-everything");
         clickItem("firewallRemove");
         QTRY_VERIFY(visible("firewallPasswordSheet"));
@@ -10483,7 +10511,7 @@ private slots:
         // Off, the picture and the rules are greyed out and cannot be chosen.
         QVERIFY(!find("firewallIncoming")->property("enabled").toBool());
         QVERIFY(!find("firewallRow-0")->property("enabled").toBool());
-        QTest::qWait(250);
+        settle(250);
         screenshot("security-control-firewall-off");
         // On again, without asking or a password.
         press(Qt::Key_Return);
@@ -10741,7 +10769,7 @@ private slots:
         courier->deliver(QJsonDocument(QJsonObject{{"event", "media"}, {"chat", "anna"}, {"id", "p1"},
                                                    {"file", m_outside + "/arrived.jpg"}})
                                  .toJson(QJsonDocument::Compact));
-        QTest::qWait(300);
+        settle(300);
         screenshot("chat-picture");
 
         // With the keyboard: up to the picture, and Enter opens it.
@@ -10811,7 +10839,7 @@ private slots:
         }
         QTRY_VERIFY(visible("sendSheet"));
         QCOMPARE(text("captionInput"), text("chatInput"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("chat-send-picture");
         const int before = commands.size();
         press(Qt::Key_Return);
@@ -11032,7 +11060,7 @@ private slots:
         QVERIFY(find("layout-rows")->property("checked").toBool());
         QVERIFY(find("saveLayout")->property("enabled").toBool());
         QCOMPARE(prefs->property("iconLayout").toString(), "circle"); // Not yet.
-        QTest::qWait(400);
+        settle(400);
         screenshot("settings-arrange-icons");
         // Back to the circle, there is nothing to save.
         choose("layout-circle");
@@ -11166,7 +11194,7 @@ private slots:
         QCOMPARE(focused(), "toggle-bluetooth");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "bluetoothSearch");
-        QTest::qWait(300);
+        settle(300);
         screenshot("settings-bluetooth");
 
         // Search lists those nearby that tell their name and are not paired.
@@ -11180,7 +11208,7 @@ private slots:
         QCOMPARE(xbox.value("name").toString(), "Xbox Wireless Controller");
         QCOMPARE(xbox.value("kind").toString(), "gamepad");
         QVERIFY(log().contains("--timeout 30 scan on"));
-        QTest::qWait(300);
+        settle(300);
         screenshot("bluetooth-search");
         press(Qt::Key_Up);
         QCOMPARE(focused(), "found-AA:BB:CC:DD:EE:FF");
@@ -11218,7 +11246,7 @@ private slots:
                  singleton("Theme")->property("muted").value<QColor>());
         QCOMPARE(text("connect-AA:BB:CC:DD:EE:FF"), "Disconnect");
         QCOMPARE(text("connect-11:22:33:44:55:66"), "Connect");
-        QTest::qWait(300);
+        settle(300);
         screenshot("settings-bluetooth-paired");
 
         // Disconnected, and connected again.
@@ -11390,7 +11418,7 @@ private slots:
         for (const char *topic : {"About", "Appearance", "Files and folders", "Emails", "Squid",
                                   "Apps", "Notices", "Search"}) {
             clickItem(qPrintable(QStringLiteral("topic-%1").arg(topic)));
-            QTest::qWait(300);
+            settle(300);
             screenshot(qPrintable(QString("settings-%1").arg(topic).toLower().replace(' ', '-')));
         }
         // Privacy is the last block of About.
@@ -11652,7 +11680,7 @@ private slots:
         QCOMPARE(environment(), QByteArray()); // No keyboard has been chosen.
         clickItem("choice-se");
         QCOMPARE(environment(), QByteArray("XKB_DEFAULT_LAYOUT=se\nXKB_DEFAULT_VARIANT=\n"));
-        QTest::qWait(250);
+        settle(250);
         screenshot("keyboard-settings");
         closeDevice();
         closeWithEscape();
@@ -11877,6 +11905,7 @@ private slots:
             QVERIFY(visibleItem(m_window->contentItem(), "keyboardTool-deck"));
             // Touch keyboard stays among the keys.
             QVERIFY(!visibleItem(m_window->contentItem(), "keyboardTouch"));
+            // Also for Copy, which needs the choice made.
             QTest::qWait(100);
             screenshot("keyboard-copy");
             clickVisible("keyboardTool-copy");
@@ -12084,7 +12113,7 @@ private slots:
         for (int i = 0; i < 5; ++i)
             press(Qt::Key_Left);
         QCOMPARE(field->property("selectedText").toString(), "Lunch at");
-        QTest::qWait(100);
+        settle(100);
         screenshot("keyboard-select");
         // Enter on Select ends it, and the highlight goes to Copy.
         press(Qt::Key_Return);
@@ -12127,7 +12156,7 @@ private slots:
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "choiceStart"));
         QVERIFY(visibleItem(m_window->contentItem(), "choiceEnd"));
         QVERIFY(visibleItem(m_window->contentItem(), "choiceCopy"));
-        QTest::qWait(100);
+        settle(100);
         screenshot("choosing-with-a-finger");
         // The start handle dragged to the start chooses all of it.
         QQuickItem *start = visibleItem(m_window->contentItem(), "choiceStart");
@@ -12194,7 +12223,7 @@ private slots:
         QTRY_VERIFY(page->property("contentY").toReal() > 0);
         QTRY_VERIFY(find("topicBlock-Privacy")->property("shown").toBool());
         QVERIFY(!find("topicBlock-This computer")->property("shown").toBool());
-        QTest::qWait(300);
+        settle(300);
         screenshot("settings-blocks-at-the-side");
         // Up to the topic again goes to the top of the page.
         for (int i = 0; i < count; ++i)
@@ -12268,7 +12297,7 @@ private slots:
         QTRY_VERIFY(find("settings")->property("blockShown").toBool());
         // And marked at the side.
         QTRY_VERIFY(find("topicBlock-Updates")->property("shown").toBool());
-        QTest::qWait(300);
+        settle(300);
         screenshot("search-updates");
         backHome();
 
@@ -12627,11 +12656,36 @@ private:
     }
 
     // Holds Esc long enough for the circle to close.
+    // Esc held until the circle closes, with a shorter hold than the real 0.8 s, which
+    // the tests of the hold itself keep.
+    // The letter written in Inks early on (savesByItselfAndRenames), made here when the tests
+    // run in parts and its part has not run (main, ALBATROSS_TEST_PART).
+    QString letter()
+    {
+        const QString path = m_root + "/Letter.docx";
+        if (!QFile::exists(path)) {
+            QTextDocument made;
+            made.setPlainText("Dear reader\nlastwords");
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly)) {
+                file.write(Docx::write(made));
+                // Written before the tests' own documents, as in the whole run.
+                file.setFileTime(QDateTime::currentDateTime().addSecs(-3600),
+                                 QFileDevice::FileModificationTime);
+            }
+        }
+        return path;
+    }
+
     void closeWithEscape()
     {
+        QObject *theme = m_engine.singletonInstance<QObject *>("Albatross", "Theme");
+        const QVariant hold = theme->property("hold");
+        theme->setProperty("hold", 150);
         QTest::keyPress(m_window, Qt::Key_Escape);
-        QTest::qWait(1200);
+        QTest::qWait(400);
         QTest::keyRelease(m_window, Qt::Key_Escape);
+        theme->setProperty("hold", hold);
         QTest::qWait(100);
     }
 
@@ -12764,8 +12818,11 @@ private:
         QVERIFY(list);
         auto *content = list->property("contentItem").value<QQuickItem *>();
         QVERIFY(content);
+        // Up to five seconds, as QTRY_*: on a slow machine the list may still be laid out.
         bool seen = false;
-        for (int i = 0; i < 20 && !seen; ++i) {
+        QElapsedTimer waited;
+        waited.start();
+        while (!seen && waited.elapsed() < 5000) {
             const qreal top = row->mapToItem(content, QPointF(0, 0)).y();
             const qreal y = list->property("contentY").toReal();
             if (top < y)
@@ -13236,6 +13293,13 @@ private:
     }
 
     // Saves pictures when ALBATROSS_SCREENSHOTS names a folder.
+    // Waits for what moves to come to rest, before a screenshot: only when they are taken.
+    static void settle(int ms)
+    {
+        if (!qEnvironmentVariableIsEmpty("ALBATROSS_SCREENSHOTS"))
+            QTest::qWait(ms);
+    }
+
     void screenshot(const char *name, QQuickWindow *window = nullptr)
     {
         const QString folder = qEnvironmentVariable("ALBATROSS_SCREENSHOTS");
@@ -13249,7 +13313,64 @@ private:
     QStringList m_urls;
     QQmlApplicationEngine m_engine;
     QQuickWindow *m_window = nullptr;
+    // Albatross's own window, which some tests swap for another in m_window.
+    QQuickWindow *m_main = nullptr;
 };
 
-QTEST_MAIN(ShellTest)
+// The tests in parts that run at the same time, each in a program of its own
+// (CMakeLists.txt, ctest -j4): ALBATROSS_TEST_PART "2/4" runs the second of four.
+// A part is the tests in the order they are written, from the one named here to the
+// one before the next part's, so a new test goes with those around it.
+namespace {
+// Chosen 2026-12-29 so that the parts take about as long, some 3.5 minutes each.
+const char *const partStarts[] = {"theNameOfTheProcessorIsMadeShort",
+                                  "textIsInPagesAndTitlesAreNumbered",
+                                  "dropboxAndGoogleDriveSignIn",
+                                  "greetdIsGivenTheCodeWhenAskedForIt"};
+
+QStringList testsOfPart(const QString &part)
+{
+    const int which = part.section(u'/', 0, 0).toInt();
+    const int parts = part.section(u'/', 1, 1).toInt();
+    if (parts != int(std::size(partStarts)) || which < 1 || which > parts)
+        qFatal("ALBATROSS_TEST_PART is 1/%d to %d/%d, not %s", int(std::size(partStarts)),
+               int(std::size(partStarts)), int(std::size(partStarts)), qPrintable(part));
+    QStringList all;
+    const QMetaObject &meta = ShellTest::staticMetaObject;
+    for (int i = meta.methodOffset(); i < meta.methodCount(); ++i) {
+        const QMetaMethod method = meta.method(i);
+        const QString name = QString::fromLatin1(method.name());
+        if (method.methodType() != QMetaMethod::Slot || method.access() != QMetaMethod::Private
+                || method.parameterCount() != 0 || name.endsWith(QLatin1String("_data"))
+                || name == QLatin1String("initTestCase") || name == QLatin1String("cleanupTestCase")
+                || name == QLatin1String("init") || name == QLatin1String("cleanup"))
+            continue;
+        all << name;
+    }
+    QList<qsizetype> starts;
+    for (const char *start : partStarts) {
+        const qsizetype at = all.indexOf(QLatin1String(start));
+        if (at < 0)
+            qFatal("The part that begins with %s has no such test", start);
+        starts << at;
+    }
+    starts << all.size();
+    return all.mid(starts.at(which - 1), starts.at(which) - starts.at(which - 1));
+}
+} // namespace
+
+int main(int argc, char *argv[])
+{
+    QTest::Internal::callInitMain<ShellTest>();
+    QTEST_MAIN_SETUP()
+    ShellTest test;
+    QTEST_SET_MAIN_SOURCE_PATH
+    QStringList arguments;
+    for (int i = 0; i < argc; ++i)
+        arguments << QString::fromLocal8Bit(argv[i]);
+    const QString part = qEnvironmentVariable("ALBATROSS_TEST_PART");
+    if (!part.isEmpty())
+        arguments << testsOfPart(part);
+    return QTest::qExec(&test, arguments);
+}
 #include "tst_shell.moc"

@@ -1381,7 +1381,7 @@ The developer's picture (`design/switcher-sketch.png`, later.md 40 until now). `
 | What | How |
 | --- | --- |
 | Behind | The screen blurred once as the list opens (`Frost`, as the power menu): the app on screen as it was just taken, otherwise the background picture. No graphics effects. |
-| Pane | A large rounded pane of light glass with "Where do you want to go?". Touching beside the cards still closes it, and Back stays under them for the keyboard and gamepad. |
+| Pane | A large rounded pane of light glass with "Where do you want to go?". No Back, at the developer's wish: Esc, the gamepad's middle button again, or touching beside the cards goes back. |
 | Cards | Light, with icon and name at the top and, with the screens extended, the screen as a grey label with a laptop (Built-in) or a screen. The picture under: the background for Home, the app as it was left, or its icon large on a white field. "You are here" is gone. The card with the highlight has a green border and a soft glow. |
 | Buttons | Inside the card at the bottom: Switch screen (filled dark green, with a white screen) and Close (reddish). Side by side where a card is at least 300 wide, otherwise Close over Switch screen, as before. |
 | Home | Has Switch screen with the screens extended, which the picture does not show: it moves Albatross, and must be reachable with a gamepad too. |
@@ -1391,7 +1391,7 @@ Cards are 150 to 340 wide. `BarButton` got `symbol`, a plain picture before the 
 
 ## 2026-12-29: The login screen's password field as the lock screen's
 
-The developer's wish (later.md 41 until now). In `Login.qml` the password field and the field for the code are 56 high, as on the lock screen, and the arrow is the full 56 `ArrowButton`. The arrow stays filled green: the lock screen's glass arrow is made for a picture, and does not show on the white panel. No shared component: the two differ only in width and that look.
+The developer's wish (later.md 41 until now). In `Login.qml` the password field and the field for the code are 56 high, as on the lock screen, and the arrow is the full 56 `ArrowButton`. The arrow is of glass as on the lock screen, with a white rim and a white arrow (the developer, 2026-12-29: "it should look like Locked"): on the light card of the sign-in the glass is darkened, as light glass would not show there. `ArrowButton` is no longer ever filled green.
 
 ## 2026-12-29: Firewall rules only let through
 
@@ -1407,4 +1407,19 @@ Until now an incoming rule let a port in, and an outgoing rule stopped one: two 
 | Words | "Outgoing: let out …"; the picture says "All let out", or "All stopped" and "Stopped, except N" for outgoing as for incoming, with a red cross at the wall, and dots for a chosen outgoing rule now run through the wall. |
 
 Not tried on Linux with real nft: the tests check what nft is given. To try on the test computer before it is recommended to anybody.
+
+## 2026-12-29: The tests in four parts, and less waiting
+
+The build on GitHub took about 20 minutes, 13 of them the tests, and a test that failed half way pulled the next ones down with it (later.md 44 until now). The developer wanted it faster.
+
+| What | How |
+| --- | --- |
+| Four parts | `tst_shell` has its own `main`: `ALBATROSS_TEST_PART=2/4` runs the second part, the tests from the one named in `partStarts` to the one before the next part's, in the order they are written. CMake adds `shell-1` to `shell-4`, and GitHub and `./run.sh test` run them with `ctest --parallel 4`. Each part is its own program with its own home folder. A new test goes with the tests around it. |
+| Dependencies | Tests build on the ones before. Where a part needed something from an earlier part, the test now makes it itself: `letter()` writes Letter.docx when it is missing, the chats test turns WhatsApp on, and the trash test asks for at least one thing in the trash, not two. |
+| Shorter hold | `Theme.hold` (0.8 s) is what the albatross button and the strip wait for. `closeWithEscape()`, used 139 times, lowers it to 0.15 s while it holds Esc; the tests of the hold itself keep 0.8 s. |
+| Screenshots | `settle()` waits before a screenshot only when screenshots are taken (`ALBATROSS_SCREENSHOTS`), not on GitHub: 88 waits, 25 s. One wait was also needed for Copy, and stays. |
+| A failed test | `cleanup()` goes home after a test that failed: closes the list of open apps, the power menu and every app, and puts `Theme.hold` and Settings apart back. |
+| `clickTopic` | Waits up to five seconds for the topic to come into view, not one. |
+
+Measured on the Mac with Qt 6.8.3 offscreen and the software renderer: the four parts at the same time took 176 seconds, against about 13 minutes in one run; each part 150–175 s. Not yet measured on GitHub. The parts were chosen from one timed run on 2026-12-29 and may need moving when tests are added.
 

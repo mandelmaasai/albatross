@@ -185,13 +185,14 @@ FocusScope {
         }
     }
 
-    // The pane of glass the cards are on.
+    // The pane of glass the cards are on. Esc, the gamepad's B or touching beside the
+    // cards goes back to where one was.
     Rectangle {
         id: pane
 
         anchors.centerIn: parent
         width: Math.min(parent.width - 32, row.width + 64)
-        height: 96 + switcher.cardHeight + 84
+        height: 96 + switcher.cardHeight + 32
         radius: 32
         color: "#b3f5f5f4"
         border.color: "#99ffffff"
@@ -278,8 +279,6 @@ FocusScope {
                                     closer.forceActiveFocus()
                                 else if (mover.visible)
                                     mover.forceActiveFocus()
-                                else
-                                    backButton.forceActiveFocus()
                             } else if (key !== Qt.Key_Tab && key !== Qt.Key_Backtab) {
                                 return
                             }
@@ -432,7 +431,6 @@ FocusScope {
                             text: "Switch screen"
                             onClicked: switcher.moveAsked(slot.modelData)
                             Keys.onUpPressed: (!switcher.wide && closer.visible ? closer : card).forceActiveFocus()
-                            Keys.onDownPressed: backButton.forceActiveFocus()
                             Keys.onLeftPressed: slot.beside(-1, "mover")
                             Keys.onRightPressed: {
                                 if (switcher.wide && closer.visible)
@@ -457,7 +455,10 @@ FocusScope {
                             text: "Close"
                             onClicked: switcher.closeAsked(slot.modelData)
                             Keys.onUpPressed: card.forceActiveFocus()
-                            Keys.onDownPressed: (!switcher.wide && mover.visible ? mover : backButton).forceActiveFocus()
+                            Keys.onDownPressed: {
+                                if (!switcher.wide && mover.visible)
+                                    mover.forceActiveFocus()
+                            }
                             Keys.onLeftPressed: {
                                 if (switcher.wide && mover.visible)
                                     mover.forceActiveFocus()
@@ -486,19 +487,6 @@ FocusScope {
                     }
                 }
             }
-        }
-
-        // Back to where one was, as Esc and pressing beside the cards.
-        BarButton {
-            id: backButton
-
-            objectName: "closeSwitcher"
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 18
-            text: "Back"
-            Keys.onUpPressed: cards.itemAt(0).card.forceActiveFocus()
-            onClicked: switcher.dismissed()
         }
     }
 }

@@ -1,12 +1,13 @@
 import QtQuick
 
-// The round button with an arrow beside a password or a code, which goes on. On a
-// white card it is filled in Spruce Forest; on a picture, such as behind the lock,
-// it is of light glass with a white rim.
+// The round button with an arrow beside a password or a code, which goes on: of
+// glass with a white rim and a white arrow. On a picture, such as behind the lock,
+// the glass is light; on a light card, as at the sign-in, it is darkened so that it
+// shows, and looks the same.
 Rectangle {
     id: button
 
-    // It lies on a picture, not on a card.
+    // It lies on a picture, not on a light card.
     property bool onPicture: false
 
     signal clicked()
@@ -15,8 +16,8 @@ Rectangle {
     implicitHeight: 56
     radius: height / 2
     color: onPicture ? (area.containsMouse ? "#66ffffff" : "#40ffffff")
-           : area.containsMouse ? Qt.darker(Theme.accent, 1.4) : Theme.accent
-    border.color: activeFocus ? Theme.focus : onPicture ? "#b3ffffff" : Theme.accent
+           : area.containsMouse ? "#a64b4b4b" : "#804b4b4b"
+    border.color: activeFocus ? Theme.focus : "#b3ffffff"
     border.width: activeFocus ? 4 : 2
     opacity: enabled ? 1 : 0.4
     activeFocusOnTab: true

@@ -92,7 +92,7 @@ Item {
         property: "progress"
         from: 0
         to: 1
-        duration: 800
+        duration: Theme.hold
         onFinished: {
             button.stop()
             button.clicked()

@@ -68,6 +68,9 @@ QtObject {
     readonly property int cardRadius: 18
     // How long something takes to change, such as a colour under the pointer.
     readonly property int quick: 200
+    // How long the albatross, or Esc, is held to go back (CLAUDE.md). Only the
+    // tests change it, to wait less.
+    property int hold: 800
 
     // Behind a dialog, over the app.
     readonly property color scrim: "#80222222"

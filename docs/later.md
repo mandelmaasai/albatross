@@ -107,22 +107,10 @@ Done on 2026-12-26 (decisions.md): Enter, Copy and Paste on the keyboard over ot
     - **The texts follow**: "Home screen" and the other's name instead of "Built-in" and "External" everywhere, such as "Only the home screen" and "Only Samsung" in Display, and "New screen: Samsung" when one is connected.
     - Drawn as SVG, both sizes, in the Frosty colours.
 
-## 2026-12-29: Tests that depend on time
-
-44. **Some tests fail now and then on GitHub's amd64 machines, and pull the next ones down with them.** Seen 2026-12-29 on ea23447: arm64 passed and the whole suite passed on the Mac with Qt 6.8.3 offscreen, but on amd64 `theSecurityControlIsForOwners` did not get "Security Control" into view, and six tests after it failed (chats, the search, Inks), most likely because Settings was left open. Two things to do:
-    - **`clickTopic` in `tst_shell.cpp`** scrolls the side list of Settings and gives up after 20 tries of 50 ms, one second in all. On a slow machine the list may still be moving or laying itself out. Suggestion: wait for the row to be seen with `QTRY_VERIFY` (five seconds, as elsewhere), set `contentY` again on each try, and find out what moves the row: Security Control is the last topic, and only there for owners.
-    - **One failed test leaves the next ones in a wrong state.** There is no `init()` or `cleanup()` in `ShellTest`: each test cleans up after itself, but not when it fails half way. Suggestion: a `cleanup()` that goes home, closes what is open (Settings, sheets, the list of open apps, the search) and turns switches back, so that each test starts from the home screen whatever happened before.
-    - **The build takes about 20 minutes, 13 of them the tests** (amd64, 2026-12-29: packages 1 min, build, test and package 19.5 min; arm64 16 min). The developer wants it faster, by these two:
-      1. **The tests in four parts at the same time.** All 157 run one after the other in one program (`tst_shell`), while GitHub's machines have four cores. QtTest can run chosen tests, and CTest can run several programs at once: four groups of about equal time, run with `ctest -j4`. Each test has a home folder of its own already, but that they do not disturb each other (files in `$XDG_RUNTIME_DIR`, environment variables) must be tried. Guess: the tests from 13 to 4 or 5 minutes.
-      2. **Less waiting.** `closeWithEscape()` holds Esc for 1.2 s and is called 139 times, about 3 minutes; and 363 fixed `qWait` make at least 2 minutes more, more where they are in helpers called often. Suggestion: a shorter hold only in the tests (the 0.8 s of `HomeButton.qml` as a property the tests may lower), and fixed waits turned into waiting for what is to happen (`QTRY_*`), which also makes them less dependent on time. Guess: 3 to 4 minutes less.
-      With both, the whole build in perhaps 8 to 10 minutes instead of 20; not measured.
-    Until then, a red amd64 build where arm64 is green is tried again once ("Re-run failed jobs") before anything is looked for in the code. Also known from earlier runs: one of the update tests fails at random.
-
 ### Suggested order
 
 - Security: try the Bluetooth codes and Trust this network on the test computer (decisions.md, "Not tried on Linux").
 - Measure in the virtual machine and on the test computer before anything is claimed in goals.md.
-- Tests: steadier tests (44), before the next large piece of work such as 38, so that a red build says something.
 - Two screens: first the faults found with 0.8.3.3 and 0.8.3.4 (the strip, the black built-in screen), then 38, which takes 35 and 36 with it.
 - Privacy: Firefox's crash reports (39), after the screen faults.
 - Design: the screen pictures (43) with 38.

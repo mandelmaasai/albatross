@@ -128,7 +128,7 @@ Window {
             property: "homeProgress"
             from: 0
             to: 1
-            duration: 800
+            duration: Theme.hold
             onFinished: {
                 if (strip.homeProgress < 1)
                     return
