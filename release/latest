@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.3.4.5
-note Strip and background stay on their screen
-file a10d1ff7bc2b8b4fb86097f1f4d23ce433e5cb118c69568bc1ad1347905b8880 albatross_0.8.3.4.5_amd64.deb
-file 005ac49b7bfb59018395a598f09e15ed18f28ee438987a4360e9348e58f73a20 albatross_0.8.3.4.5_arm64.deb
+version 0.8.3.4.6
+note Strip stays on its screen, calmer Alt+Tab, Settings in its own window to try
+file 7485729efb6c85bd01be849910041cb6af85c2f9a0b807b2c02d67387019a25a albatross_0.8.3.4.6_amd64.deb
+file 3f41285a3f2d85617a17803617790ba25d0be7a6548e07eff228659f404d9b81 albatross_0.8.3.4.6_arm64.deb
