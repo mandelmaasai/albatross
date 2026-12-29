@@ -48,9 +48,10 @@ FocusScope {
     // Switch screen was pressed under an app.
     signal moveAsked(var entry)
 
-    // Shows the cards, with the keyboard on the one most likely to be wanted:
-    // the one used before this. "picture" is a small picture of the screen, to
-    // be seen blurred behind the glass, or nothing for the background.
+    // Shows the cards, with the keyboard on the app one is in, so that it is
+    // clear where one is (the developer's wish, 2026-12-29); by Alt+Tab, on the
+    // one used before it, as on other computers. "picture" is a small picture of
+    // the screen, to be seen blurred behind the glass, or nothing for the background.
     function begin(picture) {
         if (picture)
             shot.image = picture
@@ -58,7 +59,8 @@ FocusScope {
             plain.source = Qt.resolvedUrl(background)
         shot.visible = !!picture
         visible = true
-        let index = entries.findIndex((entry, i) => i > 0 && !entry.current)
+        let index = byAltTab ? entries.findIndex((entry, i) => i > 0 && !entry.current)
+                             : entries.findIndex(entry => entry.current)
         if (index < 0)
             index = 0
         cards.itemAt(index).card.forceActiveFocus()

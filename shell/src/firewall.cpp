@@ -33,7 +33,7 @@ QVariantMap rule(const QString &direction, const QString &protocol, const QStrin
 QVariantMap everything()
 {
     return rule(QStringLiteral("out"), QStringLiteral("all"), QStringLiteral("all"),
-                QStringLiteral("any"), QStringLiteral("Everything going out"));
+                QStringLiteral("any"), QStringLiteral("Allow all outgoing traffic"));
 }
 
 bool isEverything(const QVariant &rule)
@@ -113,6 +113,12 @@ void Firewall::refresh()
             // From before rules only let through: one going out stopped a port.
             if (!allowOnly && words.at(0) == QLatin1String("out")) {
                 dropped << name;
+                continue;
+            }
+            // The rule that lets all out goes by its name of today, also where it
+            // was written as "Everything going out" (0.8.3.4.7).
+            if (words.at(0) == QLatin1String("out") && words.at(1) == QLatin1String("all")) {
+                rules << everything();
                 continue;
             }
             rules << rule(words.at(0), words.at(1), words.at(2), words.at(3), name);

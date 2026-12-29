@@ -6764,6 +6764,26 @@ private slots:
         settle(100);
         screenshot("terminal");
 
+        // The keyboard on the screen writes in the terminal too, which is pressed
+        // together above it, as Squid is.
+        QObject *prefs = singleton("Prefs");
+        prefs->setProperty("screenKeyboard", true);
+        QTRY_VERIFY(find("autoKeyboard"));
+        QTest::qWait(300);
+        QVERIFY(centreOf("autoKeyboard").y() > m_window->height() / 2);
+        QTRY_VERIFY(terminal->mapToScene(QPointF(0, terminal->height())).y()
+                    <= qobject_cast<QQuickItem *>(find("autoKeyboard"))->mapToScene(QPointF(0, 0)).y());
+        for (const char *key : {"key-z", "key-q", "key-x"})
+            clickItem(key);
+        QTRY_VERIFY2(terminal->screenText().contains("zqx"), qPrintable(terminal->screenText()));
+        clickItem("key-back");
+        QTRY_VERIFY2(!terminal->screenText().contains("zqx"), qPrintable(terminal->screenText()));
+        clickItem("key-back");
+        clickItem("key-back");
+        prefs->setProperty("screenKeyboard", false);
+        QTRY_VERIFY(!find("autoKeyboard"));
+        QVERIFY(QMetaObject::invokeMethod(terminal, "forceActiveFocus"));
+
         // Ctrl+W is a key of the shell's: it takes a word away, and the app stays.
         type("echo one two");
 #ifdef Q_OS_MACOS
@@ -7762,6 +7782,9 @@ private slots:
         QTRY_VERIFY(switcher->isVisible());
         QCOMPARE(switcher->window(), deckWindow);
         QVERIFY(!visible("moveApp-Home"));
+        // The highlight is on the app it was asked from; Settings is beside it.
+        QTRY_VERIFY(find("switch-On Deck")->property("activeFocus").toBool());
+        QTest::keyClick(deckWindow, Qt::Key_Right);
         QTRY_VERIFY(find("switch-Settings")->property("activeFocus").toBool());
         QTest::keyClick(deckWindow, Qt::Key_Return);
         QTRY_VERIFY(!switcher->isVisible());
@@ -7946,9 +7969,9 @@ private slots:
         QCOMPARE(opened(), "Settings");
         clickVisible("switchButton");
         QTRY_VERIFY(visible("switcher"));
-        // Home, and the app that is open. The keyboard is on the one to go to.
+        // Home, and the app that is open. The keyboard is on the app it was asked from.
         QVERIFY(find("switch-Home") && find("switch-Settings"));
-        QTRY_COMPARE(focused(), "switch-Home");
+        QTRY_COMPARE(focused(), "switch-Settings");
         screenshot("switcher-two");
         press(Qt::Key_Escape);
         QTRY_VERIFY(!visible("switcher"));
@@ -7956,6 +7979,8 @@ private slots:
 
         clickVisible("switchButton");
         QTRY_VERIFY(visible("switcher"));
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "switch-Home");
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("switcher"));
         QCOMPARE(opened(), "");
@@ -7976,8 +8001,10 @@ private slots:
         screenshot("switcher");
         QVERIFY(find("switch-Home") && find("switch-On Deck") && find("switch-Wi-Fi")
                 && find("switch-Files and folders"));
-        // The one used before this one has the keyboard.
-        QTRY_COMPARE(focused(), "switch-Wi-Fi");
+        // The one on screen has the keyboard, and the ones used before are beside it.
+        QTRY_COMPARE(focused(), "switch-On Deck");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "switch-Wi-Fi");
         press(Qt::Key_Right);
         QCOMPARE(focused(), "switch-Files and folders");
         press(Qt::Key_Return);
@@ -10342,8 +10369,8 @@ private slots:
         clickTopic("topic-Security Control");
         QTRY_COMPARE(text("firewallArrow-in"), "All stopped");
         QCOMPARE(text("firewallArrow-out"), "All let out");
-        // Everything going out is there from the start, so nothing going out is stopped.
-        QCOMPARE(text("firewallRule-0"), "Everything going out");
+        // Allow all outgoing traffic is there from the start, so nothing going out is stopped.
+        QCOMPARE(text("firewallRule-0"), "Allow all outgoing traffic");
         QCOMPARE(text("firewallRule-port-0"), "All");
         QVERIFY(!visible("firewallStoppedOut"));
         QVERIFY(!visible("firewallLetEverythingOut"));
@@ -10379,7 +10406,7 @@ private slots:
         QCOMPARE(text("firewallRule-protocol-1"), "TCP");
         QCOMPARE(text("firewallRule-port-1"), "22");
         QCOMPARE(text("firewallRule-from-1"), "Home network");
-        QCOMPARE(rules(), "# allow-only\nout all all any Everything going out\nin tcp 22 local SSH\n");
+        QCOMPARE(rules(), "# allow-only\nout all all any Allow all outgoing traffic\nin tcp 22 local SSH\n");
         QCOMPARE(text("firewallArrow-in"), "Stopped, except 1");
         QCOMPARE(focused(), "firewallIncoming");
         // It is used at once: nft got the rule.
@@ -10417,7 +10444,7 @@ private slots:
         QVERIFY(visible("firewallSheetProblem"));
         press(Qt::Key_Escape);
         QTRY_VERIFY(!visible("firewallSheet"));
-        QCOMPARE(rules(), "# allow-only\nout all all any Everything going out\nin tcp 22 local SSH\nout tcp 25 any Email out (SMTP)\n");
+        QCOMPARE(rules(), "# allow-only\nout all all any Allow all outgoing traffic\nin tcp 22 local SSH\nout tcp 25 any Email out (SMTP)\n");
         screenshot("security-control-firewall");
 
         // The table sorts by a column: up, down, then as added.
@@ -10501,7 +10528,7 @@ private slots:
         QCOMPARE(text("firewallChange"), "Incoming: let in SSH, TCP 2222, from the home network (was TCP 22)");
         withPassword("a long river");
         QTRY_COMPARE(text("firewallRule-port-1"), "2222");
-        QCOMPARE(rules(), "# allow-only\nout all all any Everything going out\nin tcp 2222 local SSH\nout tcp 25 any Email out (SMTP)\n");
+        QCOMPARE(rules(), "# allow-only\nout all all any Allow all outgoing traffic\nin tcp 2222 local SSH\nout tcp 25 any Email out (SMTP)\n");
         QTRY_COMPARE(focused(), "firewallRow-1");
 
         // Only an owner: the program says no, and that is shown.
@@ -10525,11 +10552,11 @@ private slots:
         QVERIFY(!visible("firewallProblem"));
         QCOMPARE(text("firewallArrow-in"), "All stopped");
 
-        // Everything going out is only removed, after it is said what that means, with the
+        // Allow all outgoing traffic is only removed, after it is said what that means, with the
         // web let out in its place unless something else is chosen.
         choose("firewallRow-0");
         QTRY_VERIFY(visible("firewallSheet"));
-        QCOMPARE(find("firewallSheet")->property("title").toString(), "Everything going out");
+        QCOMPARE(find("firewallSheet")->property("title").toString(), "Allow all outgoing traffic");
         QCOMPARE(focused(), "firewallCancel");
         QVERIFY(visible("firewallThen"));
         QVERIFY(!visible("firewallAdd"));
@@ -10539,7 +10566,7 @@ private slots:
         clickItem("firewallRemove");
         QTRY_VERIFY(visible("firewallPasswordSheet"));
         QCOMPARE(text("firewallChange"),
-                 "Remove Everything going out, and let out the web (TCP 80, TCP and UDP 443)");
+                 "Remove Allow all outgoing traffic, and let out the web (TCP 80, TCP and UDP 443)");
         withPassword("a long river");
         QTRY_COMPARE(rules(), "# allow-only\nout tcp 25 any Email out (SMTP)\nout tcp 80 any Web (HTTP)\n"
                               "out both 443 any Web (HTTPS)\n");
@@ -10557,10 +10584,10 @@ private slots:
         // Back with one press, and the password.
         choose("firewallLetEverythingOut");
         QTRY_VERIFY(visible("firewallPasswordSheet"));
-        QCOMPARE(text("firewallChange"), "Outgoing: let out everything");
+        QCOMPARE(text("firewallChange"), "Outgoing: allow all outgoing traffic");
         withPassword("a long river");
         QTRY_COMPARE(text("firewallArrow-out"), "All let out");
-        QCOMPARE(rules(), "# allow-only\nout all all any Everything going out\nout tcp 25 any Email out (SMTP)\nout tcp 80 any Web (HTTP)\n"
+        QCOMPARE(rules(), "# allow-only\nout all all any Allow all outgoing traffic\nout tcp 25 any Email out (SMTP)\nout tcp 80 any Web (HTTP)\n"
                           "out both 443 any Web (HTTPS)\n");
         QVERIFY(!visible("firewallLetEverythingOut"));
         QVERIFY(applied.open(QIODevice::ReadOnly));
@@ -10610,7 +10637,7 @@ private slots:
                                           "refresh"));
         QTRY_VERIFY(visible("firewallDropped"));
         QVERIFY(text("firewallDropped").contains("gone: Mail."));
-        QCOMPARE(text("firewallRule-0"), "Everything going out");
+        QCOMPARE(text("firewallRule-0"), "Allow all outgoing traffic");
         QCOMPARE(text("firewallRule-1"), "SSH");
         QVERIFY(!find("firewallRule-2"));
         QCOMPARE(text("firewallArrow-out"), "All let out");
@@ -10737,7 +10764,7 @@ private slots:
                                "192.168.0.0/16, 169.254.0.0/16 } tcp dport 22 accept"));
         QVERIFY(given.contains("add rule inet albatross input ip6 saddr { fe80::/10, fc00::/7 } tcp dport 22 accept"));
         QVERIFY(given.contains("add rule inet albatross input meta l4proto { tcp, udp } th dport 1714-1764 accept"));
-        // Without Everything going out, only what is let out goes, besides what the
+        // Without Allow all outgoing traffic, only what is let out goes, besides what the
         // network needs, and the rest is refused.
         QVERIFY(given.contains("add chain inet albatross output { type filter hook output priority filter; "
                                "policy drop; }"));
@@ -10747,7 +10774,7 @@ private slots:
         QVERIFY(!given.contains("99999"));
         QCOMPARE(given.count("add rule"), 3 + 8 + 1 + 1);
         // With it, nothing going out is touched.
-        QCOMPARE(set("out all all any Everything going out\nin tcp 22 local SSH\nout udp 53 any DNS\n").first, 0);
+        QCOMPARE(set("out all all any Allow all outgoing traffic\nin tcp 22 local SSH\nout udp 53 any DNS\n").first, 0);
         QVERIFY(!apply().second.contains("output"));
         // A file from before rules only let through: what went out in it stopped a port, and is
         // left out, and everything is let out.

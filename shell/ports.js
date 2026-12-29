@@ -46,7 +46,7 @@ function lookUp(port) {
 function rule(direction, protocol, port, from, name) {
     const called = name.trim() === "" ? "port " + port : name.trim()
     if (protocol === "all")
-        return "Outgoing: let out everything"
+        return "Outgoing: allow all outgoing traffic"
     return direction === "out" ? "Outgoing: let out " + called + ", " + describe(protocol, port)
          : "Incoming: let in " + called + ", " + describe(protocol, port)
            + (from === "local" ? ", from the home network" : ", from anywhere")

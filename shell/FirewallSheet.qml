@@ -4,7 +4,7 @@ import QtQuick
 import "ports.js" as Ports
 
 // Adds a rule to the firewall, from Security Control: a port that is let in, or one that is
-// let out; or changes one, which can also be removed from here. Everything going out is
+// let out; or changes one, which can also be removed from here. Allow all outgoing traffic is
 // only removed, after it is said what that means, with the web let out in its place unless
 // the owner chooses otherwise. A port that is
 // often used gets its name and protocol suggested. Up and Down go between the choices, Left
@@ -22,9 +22,9 @@ Sheet {
     // The place of the rule that is changed, or -1 for a new one; and its name as it was.
     property int index: -1
     property string was: ""
-    // The rule is Everything going out, which is only removed.
+    // The rule is Allow all outgoing traffic, which is only removed.
     property bool everything: false
-    // Let the web out when Everything going out is removed: "web" or "none".
+    // Let the web out when Allow all outgoing traffic is removed: "web" or "none".
     property string then: "web"
 
     // The window was closed, however that happened.
@@ -36,7 +36,7 @@ Sheet {
                        string name)
     // Remove was pressed on the rule at index.
     signal removeAsked(int index)
-    // Remove was pressed on Everything going out, at index; with web, the web is let out.
+    // Remove was pressed on Allow all outgoing traffic, at index; with web, the web is let out.
     signal everythingRemoveAsked(int index, bool web)
 
     function begin(which) {
@@ -168,8 +168,8 @@ Sheet {
                         + "SSH server, can then be reached on this port."
                       : "Outgoing: programs on this computer can then reach other computers on "
                         + "this port." + (Firewall.everythingOut
-                                          ? " Everything going out is let out until that rule "
-                                            + "is removed."
+                                          ? " All outgoing traffic is allowed until Allow all "
+                                            + "outgoing traffic is removed."
                                           : "")
                 color: Theme.text
                 font.pixelSize: 16

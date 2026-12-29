@@ -849,10 +849,10 @@ Window {
         // qmllint enable missing-property
         // With the screens extended, each tells which screen it is on: an app in
         // a window of its own where that window is.
-        const own = window.screen ? window.screen.name : ""
+        const own = window.ownScreen(window)
         const screenOf = session => {
             const apart = appWindows[hostOf(session.group)]
-            return apart && apart.screen ? apart.screen.name : own
+            return apart ? window.ownScreen(apart) : own
         }
         const entries = sessions.map(session => ({
             kind: "own", key: session.group, name: nameOf(session), used: session.used,
@@ -954,11 +954,11 @@ Window {
         if (active && !front)
             return active
         const name = screenName !== "" ? screenName : front ? front.screen : ""
-        if (name === "" || (window.screen && window.screen.name === name))
+        if (name === "" || ownScreen(window) === name)
             return window
         // An app's window on that screen, the one used last.
         const there = sessions.map(session => appWindows[hostOf(session.group)])
-                              .find(one => one && one.screen && one.screen.name === name)
+                              .find(one => one && ownScreen(one) === name)
         if (there)
             return there
         const screen = Qt.application.screens.find(one => one.name === name)
@@ -1239,7 +1239,16 @@ Window {
     // The screen Albatross's own window in front is on, where an app opened from
     // it comes.
     function frontScreen() {
-        return frontWindow && frontWindow.screen ? frontWindow.screen : window.screen
+        const name = ownScreen(frontWindow ?? window)
+        return Qt.application.screens.find(one => one.name === name) ?? window.screen
+    }
+
+    // The name of the screen a window of Albatross's own is on: as the window
+    // manager says, which Qt learns only a while after the window is shown (seen
+    // on the stick, 2026-12-29: the other screen's name on the built-in one at first).
+    function ownScreen(own) {
+        const told = OtherWindows.screenOfOwn(own.title)
+        return told !== "" ? told : own.screen ? own.screen.name : ""
     }
 
     // Makes a window for each open app and moves its view there, or, no longer
@@ -1331,9 +1340,10 @@ Window {
     // The home screen stays on its own screen: the main window goes back there
     // if it is elsewhere, as when it went with an app before the apps were apart.
     function placeHome() {
-        if (!window.screen || homeScreenName === "" || window.screen.name === homeScreenName)
+        const here = ownScreen(window)
+        if (here === "" || homeScreenName === "" || here === homeScreenName)
             return
-        const way = Screens.directionFrom(window.screen.name)
+        const way = Screens.directionFrom(here)
         if (way !== "")
             OtherWindows.moveOwnToScreen("Albatross", way)
     }
@@ -1353,6 +1363,9 @@ Window {
         openedPath = session.path
         openedView = session.view
         shownKey = session.group
+        // Used now, also when its window was only clicked: first in the list.
+        sessions = [Object.assign({}, session, { used: Date.now() })]
+                   .concat(sessions.filter(found => found.group !== session.group))
     }
 
     // Brings an app's window in front.
@@ -2610,6 +2623,7 @@ Window {
             id: terminalLoader
 
             anchors.fill: parent
+            anchors.bottomMargin: autoTyping.room
             active: window.hasView("terminal")
             visible: window.shows("terminal")
             Appearing {}
@@ -2888,14 +2902,15 @@ Window {
         readonly property real written: {
             if (!field)
                 return 0
-            const cursor = field.cursorRectangle
+            // The terminal has no cursor to ask for: its foot.
+            const cursor = field.cursorRectangle ?? Qt.rect(0, field.height - 1, 0, 1)
             return field.y * 0 + field.mapToItem(null, 0, cursor.y + cursor.height).y
         }
-        // Squid writes at its foot, so it is pressed together above the keyboard
-        // instead, which then stays at the foot of the screen.
+        // Squid and the terminal write at their foot, so they are pressed together
+        // above the keyboard instead, which then stays at the foot of the screen.
         readonly property bool makesRoom: {
             for (let up = field; up; up = up.parent) {
-                if (up === squidLoader)
+                if (up === squidLoader || up === terminalLoader)
                     return true
             }
             return false
@@ -3068,7 +3083,8 @@ Window {
         const there = front ? Qt.application.screens.find(one => one.name === front.screen) : null
         return there ? there.name : window.screen ? window.screen.name : ""
     }
-    readonly property var outsideScreens: Qt.application.screens.filter(one => one.name === outsideScreenName)
+    readonly property var outsideScreens: window.screenWindowsMade >= 0
+            ? Qt.application.screens.filter(one => one.name === outsideScreenName) : []
 
     // Made anew when it moves (see the strip).
     Instantiator {
@@ -3078,6 +3094,10 @@ Window {
             required property var modelData
 
             screen: modelData
+            // Where its screen lies, or Qt gives it to the screen in the top left
+            // corner (as the strip; seen on the stick, 2026-12-29).
+            x: modelData.virtualX
+            y: modelData.virtualY
         }
     }
 
@@ -3101,6 +3121,9 @@ Window {
             required property var modelData
 
             screen: modelData
+            // As the keyboard: where its screen lies.
+            x: modelData.virtualX
+            y: modelData.virtualY
         }
     }
 

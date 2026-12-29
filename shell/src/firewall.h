@@ -22,9 +22,9 @@ class Firewall : public QObject
     Q_PROPERTY(QString state READ state NOTIFY changed)
     // Each as {direction: "in" or "out", protocol: "tcp", "udp" or "both", port:
     // "22" or "1714-1764", from: "local" or "any", name}. Rules only let through.
-    // Everything going out is one with protocol and port "all".
+    // Allow all outgoing traffic is one with protocol and port "all".
     Q_PROPERTY(QVariantList rules READ rules NOTIFY changed)
-    // Everything going out is among the rules, so nothing going out is stopped.
+    // Allow all outgoing traffic is among the rules, so nothing going out is stopped.
     Q_PROPERTY(bool everythingOut READ everythingOut NOTIFY changed)
     // The names of the rules that stopped a port going out, from before rules only
     // let through: they are left out, and said once, until the rules are changed.
@@ -55,10 +55,10 @@ public:
                             const QString &port, const QString &from, const QString &name,
                             const QString &password);
     Q_INVOKABLE void remove(int index, const QString &password);
-    // Removes Everything going out, at index, and with web lets out the web in its
+    // Removes Allow all outgoing traffic, at index, and with web lets out the web in its
     // place (TCP 80, TCP and UDP 443), unless it is already.
     Q_INVOKABLE void removeEverything(int index, bool web, const QString &password);
-    // Puts Everything going out back, first.
+    // Puts Allow all outgoing traffic back, first.
     Q_INVOKABLE void letEverythingOut(const QString &password);
     // Off needs the password; on does not.
     Q_INVOKABLE void turn(bool on, const QString &password = {});

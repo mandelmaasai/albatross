@@ -129,8 +129,15 @@ void Typing::keep()
 QString Typing::kindOf(QObject *item) const
 {
     auto *field = qobject_cast<QQuickItem *>(item);
-    if (!field || !(field->inherits("QQuickTextInput") || field->inherits("QQuickTextEdit"))
-            || field->property("readOnly").toBool() || !field->isEnabled()) {
+    if (!field || !field->isEnabled())
+        return {};
+    // Something written in that is not a field, such as the terminal, says which
+    // keyboard it wants.
+    const QString own = field->property("screenKeyboard").toString();
+    if (!own.isEmpty())
+        return own;
+    if (!(field->inherits("QQuickTextInput") || field->inherits("QQuickTextEdit"))
+            || field->property("readOnly").toBool()) {
         return {};
     }
     const auto hints = Qt::InputMethodHints(field->inputMethodQuery(Qt::ImHints).toInt());

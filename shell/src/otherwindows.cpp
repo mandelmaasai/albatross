@@ -156,6 +156,15 @@ void OtherWindows::moveOwnToScreen(const QString &title, const QString &directio
     }
 }
 
+QString OtherWindows::screenOfOwn(const QString &title) const
+{
+    for (auto it = m_windows.cbegin(); it != m_windows.cend(); ++it) {
+        if (!it->other && !it->child && it->title == title)
+            return it->screen;
+    }
+    return {};
+}
+
 void OtherWindows::setScreen(quint64 id, const QString &screen)
 {
     auto found = m_windows.find(id);

@@ -1400,7 +1400,7 @@ Until now an incoming rule let a port in, and an outgoing rule stopped one: two 
 
 | What | How |
 | --- | --- |
-| Everything going out | A rule of its own (`out all all any Everything going out`), in the list from the start. While it is there nothing going out is stopped, as before, and nft gets no output chain. |
+| Allow all outgoing traffic | A rule of its own (`out all all any Allow all outgoing traffic`), in the list from the start; called "Everything going out" until 0.8.3.5, and read under its new name from a file that has the old one. While it is there nothing going out is stopped, as before, and nft gets no output chain. |
 | Without it | An output chain with `policy drop`. Always let out: loopback, answers (`established,related`), names (53), the time (123), the address from the router (DHCP 67, DHCPv6 547) and ICMP. Then what the rules let out, and the rest is refused at once (`reject`), so that a program is not left waiting. |
 | Removing it | Only from its own window, which says what it means and offers to let out the web in its place (TCP 80, TCP and UDP 443), chosen from the start. Then the password. |
 | Putting it back | "Allow all outgoing traffic" under the picture (the developer's words, 2026-12-29), with the password. |
@@ -1456,4 +1456,16 @@ The developer's picture and answers (`design/screen-icons-sketch.png`, later.md 
 | Display | The screens dragged about are drawn as the two screens, in their own proportions. The choices are "Mirror screens", "Only Dell U2415", "Only the home screen" and "Extend", and the help says the same |
 | Connected | The notice says "New screen: Dell U2415", or "New screen" when it has no name |
 | While arranging | Each screen's corner says "Home screen" or its name |
+
+## 2026-12-29: After trying 0.8.3.5 on the stick with two screens
+
+The developer tried the apps in windows of their own on the test computer: moving Settings, Firefox and the terminal one by one works, the home screen stays on the built-in screen, the list of open apps comes where it is asked for, and going back to Mirror brings the apps back into the main window. Changed after:
+
+| What | How | Why |
+| --- | --- | --- |
+| The list of open apps highlights the app one is in | Opened by its button or the controller's middle button, the card of the app it was asked from has the highlight; by Alt+Tab, the one used before it, as on other computers. Clicking an app's window makes it the one used last | The developer found it confusing that another app was highlighted |
+| The keyboard and the notices over another program are placed where their screen lies | `x`/`y` from the screen, as the strip, and made anew when the screens move | Without them Qt gave them the screen in the top left corner: over Firefox on the built-in screen, the keyboard came on the external one |
+| The screen a window of Albatross's own is on is asked of the window manager first (`OtherWindows.screenOfOwn`) | Qt learns it only a while after the window is shown | The built-in screen's app was first labelled with the external screen's name |
+| The keyboard on the screen writes in the terminal | Something that is not a field can ask for a keyboard (`screenKeyboard` property, `Typing.kindOf`); the terminal is pressed together above it, as Squid | It showed no keyboard at all |
+| "Allow all outgoing traffic" is the rule's name too | Also in the list of rules and the windows that ask for the password; a file that has the old name is read under the new one | The button had the new name, the rule the old |
 

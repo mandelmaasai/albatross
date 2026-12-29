@@ -79,6 +79,10 @@ public:
     Q_INVOKABLE void moveToScreen(quint64 id, const QString &direction);
     // The same for a window of Albatross's own other than the main one, by its title.
     Q_INVOKABLE void moveOwnToScreen(const QString &title, const QString &direction);
+    // The screen a window of Albatross's own is on, by its title, as the window
+    // manager says: Qt knows it only a while after the window is shown. Empty
+    // when not known (not on Linux, or not yet).
+    Q_INVOKABLE QString screenOfOwn(const QString &title) const;
     // Puts a window along the top of the screen, above other programs' windows,
     // which get the room below it. To be called before it is first shown, and
     // again if its height changes.

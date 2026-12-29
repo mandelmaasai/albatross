@@ -26,6 +26,9 @@ Rectangle {
     Terminal {
         id: terminal
 
+        // The keyboard on the screen writes here too (Typing.kindOf).
+        property string screenKeyboard: available ? "letters" : ""
+
         objectName: "terminal"
         anchors.top: bar.bottom
         anchors.bottom: parent.bottom

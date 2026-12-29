@@ -446,7 +446,7 @@ Item {
         font.pixelSize: 18
         font.weight: Font.Bold
     }
-    // Where what goes out is stopped, once Everything going out is removed.
+    // Where what goes out is stopped, once Allow all outgoing traffic is removed.
     Text {
         objectName: "firewallStoppedOut"
         visible: !picture.open && picture.firewallState !== "" && !picture.everythingOut

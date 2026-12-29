@@ -32,7 +32,7 @@ Column {
     signal firewallRequested()
     // Change was chosen on a rule, at its place among the firewall's rules.
     signal changeRequested(int index, var rule)
-    // Allow all outgoing traffic was chosen, to put Everything going out back.
+    // Allow all outgoing traffic was chosen, to put Allow all outgoing traffic back.
     signal everythingRequested()
 
     // Back on the arrow, after its window.
@@ -517,11 +517,11 @@ Column {
             textFormat: Text.PlainText
             text: "Rules now only let through, so the rules that stopped ports going out are "
                   + "gone: " + Firewall.dropped.join(", ") + ". To choose what may go out, "
-                  + "remove Everything going out."
+                  + "remove Allow all outgoing traffic."
             color: Theme.caution
             font.pixelSize: 15
         }
-        // Puts Everything going out back, where it was removed.
+        // Puts Allow all outgoing traffic back, where it was removed.
         BarButton {
             objectName: "firewallLetEverythingOut"
             visible: Firewall.available && !Firewall.everythingOut
