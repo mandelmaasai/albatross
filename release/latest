@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.3.5
-note Window feature. Firewall experience updates
-file d1b1787b9ec0ee8cda1387177124ac0b311ceb60e64a7556e26d2ae4cc68ff09 albatross_0.8.3.5_amd64.deb
-file be05fe070eddf792912a467d873627ba3d3b622f6642e70238236a06f53976fb albatross_0.8.3.5_arm64.deb
+version 0.8.3.5.1
+note Highlightes apps etc …
+file 6781d623b1066c5226a0e4819412d0121e7dca209e8961aa372e9781f1b11ad0 albatross_0.8.3.5.1_amd64.deb
+file f3e7eb4e6613be266291b4b2433e1f3e7f4b07a2bca023aa49c9fca0937591ab albatross_0.8.3.5.1_arm64.deb
