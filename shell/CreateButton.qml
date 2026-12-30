@@ -1,6 +1,6 @@
 import QtQuick
 
-// The Create button of Diggy: filled in the aurora green, with a soft plus before
+// The Create button of Diggy: filled in the green of Action, with a soft plus before
 // the word. It is the one thing to press to make something new, so it is the
 // only button that is filled from the start.
 Rectangle {
@@ -16,7 +16,7 @@ Rectangle {
     implicitHeight: 48
     radius: 24
     // Darker under the pointer.
-    color: area.containsMouse ? Theme.accent : Theme.aurora
+    color: area.containsMouse ? Theme.accent : Theme.action
     opacity: enabled ? 1 : 0.4
     activeFocusOnTab: true
 

@@ -1624,3 +1624,50 @@ The first steps towards guides for the user, from the developer's concept of a w
 | No other way back | Holding the albatross or Esc stays the only way back; the guides add no close button and no alternative to holding | CLAUDE.md, principle 2 |
 
 Tried only in the tests on the Mac.
+
+## 2026-12-30: The signature in Emails, and a welcome in Squid and Emails
+
+`SignatureSheet.qml`, `ServiceBanner.qml` (was `SquidBanner.qml`), `ServiceTabs.qml`, `HelpButton.qml`, `Emails.qml`, `Squid.qml`, `MailClient.qml`, `SettingsView.qml`, `topics.js`, `Main.qml`. This replaces "The empty app" above and the signature "under Settings, Emails" (2026-12-21).
+
+| What | How | Why |
+| --- | --- | --- |
+| The signature | A window in Emails, **Signature…** under the gear, with the same text, box and Add to new emails as before. **Signature** in a mail being written, with no signature yet, opens the same window over the mail; Esc or Close goes back to the button, and the mail stays as it was. Settings has no Emails topic any more | The developer's wish: it belongs to the mail, and one is not sent away from what one writes |
+| The empty app | **Welcome to Squid** or **Welcome to Emails**, two sentences on what the app is for, and **Add account…** under them. Above, the moving picture that was at the top of Settings, Squid: bubbles between the services' icons and the squid, or the envelope for Emails | The developer's wish: a welcome that says what one gets, not how it works |
+| The words | Squid: "All your chats in one place. Add WhatsApp, Messenger, Telegram and more, and answer them without switching apps." Emails: "All your email in one place. Add up to five accounts from Gmail, Outlook, iCloud Mail or Yahoo Mail, each with a tab of its own." | At most two sentences, to the user, as the developer asked |
+| About Squid and About Emails | Under the ?, no longer grey: a window with the same picture and words. In the other apps About stays grey | The developer's wish: the welcome can be read again after the first account |
+
+Tried only in the tests on the Mac.
+
+## 2026-12-30: A tour of On Deck
+
+`Tour.qml`, `OnDeck.qml`, `AppBar.qml`, `HelpButton.qml`. The first of the guides (later.md 52). The developer's definition of Take a tour: an interactive walk that shows where things are and how the interface works, with nothing for the user to set up. This replaces "three to five steps … pressed for real" in later.md 52.
+
+| What | How | Why |
+| --- | --- | --- |
+| How a tour looks | Everything is dimmed but one thing, with a rounded hole round it, and a card beside it: "2 of 8", a title, two sentences, sometimes pictures or a made-up example, and **End tour**, **Back** and **Next** (**Done** at the end). Steps about what happens elsewhere (other apps, email) have nothing lit and the card in the middle | One thing at a time (CLAUDE.md). The lit place is not drawn in the colour of focus, which stays on the card's buttons |
+| Keys, touch and controller | Next has the keys from the start, so Enter or A walks through it; Left and Right go between the buttons; Esc or B ends it, back on the ?. Presses beside the card do nothing | The same everywhere, and the app beneath is not changed by mistake |
+| Nothing changed | The tour shows the app as it is, also empty: no tasks or categories are made, and a made-up row shows what a task looks like | The developer's definition: nothing to set up |
+| On Deck's eight steps | What On Deck is; **+ New** (tasks and categories, at most eight); the columns, with a made-up task; Group by category and sorting; Active and Complete; On Deck in Files and folders, Inks, Squid and the screen keyboard; starred and flagged email, also from the phone or the web, and that ticking it off takes the star or flag away; the ?, where the tour is again | The developer's wish: how tasks and categories are made, that things come from other apps, and that flagged email becomes part of On Deck |
+| For other apps | `Tour.qml` takes a list of steps, each with the thing to light (or none), title, text, pictures and an example. An app turns on Take a tour with `tour: true` on its `AppBar` | The next tours are made the same way |
+
+Tried only in the tests on the Mac.
+
+## 2026-12-30: A warmer look from the Nordic forest
+
+`Theme.qml`, `AppBar.qml` and the other bars, `Ring.qml`, `HomeButton.qml`, `shell/images/apps/`, `design/brand/`. The developer's design specification (`design/visual-spec.png`) and app icons (`design/brand/app-icons-sheet.png`). Replaces the six colours of 2026-12-20 in the interface.
+
+| What | How | Why |
+| --- | --- | --- |
+| The colours | Forest `#2e5d4b`, Fir `#3f7a63`, Action `#2e7d61`, Mint `#a7d6c1`, Lichen `#8baa8f`, Sand `#e7ddc8` and Wood `#d8b794`, with warm surfaces (page `#f8f6f2`, lines `#d9d2c6`, writing `#1f2a24`). Aurora Green, Granite Blue and Snow Light are gone from the interface | The developer's choice: the design's palette, warmer and calmer |
+| New names for two of them | The design's Pine is Fir, and its Moss is Lichen | Nordic Pine is the logo's colour, and Moss is one of the ten colours for telling things apart |
+| The logo stays | The mark, its Nordic Pine and Winter Night, and the login and lock screens behind it are as before. The name on the design picture is misspelled, and its logo is not used | The developer's choice |
+| Poppins stays | The design's Inter is not added | The developer's choice. It would also have cost another font on disk |
+| The ring around what the keyboard or gamepad is on | Action on light surfaces, Mint on the dark bar and on the albatross button | The design's light green as a ring is 1.5 to 1 on light surfaces, far below the 3 to 1 a ring needs. No single green works on both light and dark |
+| Red and amber | Lingonberry red is the design's `#c23b3b`. The amber is darker than the design's, `#a15c07` | The design's orange can only be read as large shapes (3.2 to 1) |
+| The design's blue | Not used | Nothing in Albatross needs it yet |
+| The bar at the top of an app | Forest, with the name in white. Buttons in it stay white, with their outline. With two rows (Inks and Cells in a window of their own), only the first is dark. Also the strip above other programs, Settings, Web and Squid and Emails | The design's bar. White buttons on it are easy to see, and no new kinds of buttons were needed |
+| The albatross button on the bar | Fir under the pointer, where it was Forest | Forest would vanish against the bar |
+| The app icons | The developer's icons, cut out as round pictures of 128 pixels by `design/brand/app-icons.py`: Files and folders, Inks, Cells, Emails, On Deck and Squid. Emails and On Deck are PNG now. The bubbles on the home screen are light green glass, and the clock is a Forest disc with the time | Pictures drawn once cost nothing to show, so their depth and shine are fine on an old computer. The rule of flat icons still holds for everything else |
+| Not changed | The toggles, the ten colours for groups and profile pictures, the profile roles' colours, the icons of Web, Terminal and Apps, and the home screen's ring | The developer asked for no new parts. What people chose before is kept |
+
+Tried only in the tests on the Mac.

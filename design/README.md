@@ -10,4 +10,4 @@ The look of Albatross, with its logo, colours, type and app icons, is in [`brand
 
 The sketch shows the direction, not the final content. Other companies' icons are placeholders.
 
-`robin.jpg` was the first picture for the mail app, which was then called Robin Email. The interface now uses `shell/images/apps/email.svg`, an envelope drawn for Albatross.
+`robin.jpg` was the first picture for the mail app, which was then called Robin Email. The interface now uses `shell/images/apps/email.png`, the envelope from the developer's icons (`brand/app-icons-sheet.png`).

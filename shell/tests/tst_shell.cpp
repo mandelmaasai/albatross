@@ -1503,6 +1503,28 @@ private slots:
             backHome();
         }
 
+        // Squid and Emails have their About: the welcome, with its picture.
+        for (const char *app : {"Squid", "Emails"}) {
+            clickApp((QByteArray("app-") + app).constData());
+            QTRY_COMPARE(opened(), app);
+            clickVisible("helpButton");
+            QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+            auto *aboutRow = visibleItem(m_window->contentItem(), "menu-about");
+            QVERIFY(aboutRow);
+            QCOMPARE(aboutRow->property("later").toBool(), false);
+            clickVisible("menu-about");
+            QTRY_VERIFY(isShown("aboutSheet"));
+            QVERIFY(isShown("aboutBanner"));
+            QVERIFY(shownText("aboutText").startsWith(QString("All your ")
+                                                      + (QString(app) == "Squid" ? "chats" : "email")));
+            settle(1600);
+            screenshot((QByteArray("about-") + app).constData());
+            press(Qt::Key_Escape);
+            QTRY_VERIFY(!isShown("aboutSheet"));
+            QCOMPARE(focused(), "helpButton");
+            backHome();
+        }
+
         // In Inks, right of the gear, and the last of the bar for the keyboard.
         writeFile("Help.txt", "Some words.");
         clickApp("app-Files and folders");
@@ -1521,6 +1543,100 @@ private slots:
         QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
         closeWithEscape(); // Leave Files.
         QCOMPARE(opened(), "");
+    }
+
+    // Take a tour in On Deck: one thing lit at a time, with a card, and nothing changed.
+    void onDeckHasATour()
+    {
+        clickApp("app-On Deck");
+        QTRY_COMPARE(opened(), "On Deck");
+        const auto deckFile = [this] {
+            return singleton("Deck")->property("store").value<QObject *>()->property("items").toString();
+        };
+        const QString before = deckFile();
+        clickVisible("helpButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "menu-tour");
+        QCOMPARE(find("menu-tour")->property("later").toBool(), false);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(isShown("deckTour"));
+        QCOMPARE(focused(), "tourNext");
+        QCOMPARE(text("tourCount"), "1 of 8");
+        QCOMPARE(text("tourTitle"), "On Deck");
+        QVERIFY(!isShown("tourHole")); // Nothing lit: the card in the middle.
+        QVERIFY(!isShown("tourBack"));
+
+        // Enter walks through it; each step lights its own thing.
+        const QStringList titles{"On Deck", "New tasks and categories", "Your tasks",
+                                 "Group by category", "Active and Complete", "From your other apps",
+                                 "Starred and flagged email", "Help"};
+        for (int i = 0; i < titles.size(); ++i) {
+            QCOMPARE(text("tourTitle"), titles[i]);
+            QCOMPARE(text("tourCount"), QString("%1 of 8").arg(i + 1));
+            QCOMPARE(focused(), "tourNext");
+            settle(300);
+            screenshot(qPrintable(QString("tour-ondeck-%1").arg(i + 1)));
+            if (i == 1) {
+                // The hole is round "+ New", and the card is below it.
+                auto *hole = visibleItem(m_window->contentItem(), "tourHole");
+                QVERIFY(hole);
+                const QPointF newAt = centreOf("deckNew");
+                const QPointF cardAt = centreOf("tourCard");
+                QVERIFY(cardAt.y() > newAt.y());
+                // Pressing beside the card does nothing to the app.
+                QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, newAt.toPoint());
+                QVERIFY(!isShown("newSheet"));
+                QCOMPARE(text("tourTitle"), titles[i]);
+            }
+            if (i == 2)
+                QVERIFY(isShown("tourSample"));
+            if (i < titles.size() - 1)
+                press(Qt::Key_Return);
+        }
+        QCOMPARE(text("tourNext"), "Done");
+        QVERIFY(!isShown("tourEnd"));
+
+        // Back, with the keys and with a press.
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "tourBack");
+        press(Qt::Key_Return);
+        QCOMPARE(text("tourTitle"), titles[6]);
+        QCOMPARE(focused(), "tourBack");
+        clickVisible("tourBack");
+        QCOMPARE(text("tourTitle"), titles[5]);
+        clickVisible("tourNext");
+        QCOMPARE(text("tourTitle"), titles[6]);
+
+        // Esc ends it, back on the ?.
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("deckTour"));
+        QCOMPARE(focused(), "helpButton");
+        QCOMPARE(opened(), "On Deck");
+
+        // Again from the start; End tour, and Done at the end, end it too.
+        clickVisible("helpButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        clickVisible("menu-tour");
+        QTRY_VERIFY(isShown("deckTour"));
+        QCOMPARE(text("tourCount"), "1 of 8");
+        clickVisible("tourEnd");
+        QTRY_VERIFY(!isShown("deckTour"));
+        QCOMPARE(focused(), "helpButton");
+        clickVisible("helpButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        clickVisible("menu-tour");
+        QTRY_VERIFY(isShown("deckTour"));
+        for (int i = 0; i < 7; ++i)
+            clickVisible("tourNext");
+        QCOMPARE(text("tourTitle"), "Help");
+        clickVisible("tourNext");
+        QTRY_VERIFY(!isShown("deckTour"));
+        QCOMPARE(focused(), "helpButton");
+
+        // Nothing on deck was changed.
+        QCOMPARE(deckFile(), before);
+        backHome();
     }
 
     // Search in Inks: under the gear, or Ctrl+F, in the left column, with every
@@ -2722,8 +2838,8 @@ private slots:
         made = RoundIcons::rounded(narrow, 64);
         QCOMPARE(made.pixelColor(2, 2).alpha(), 0);
         QCOMPARE(made.pixelColor(32, 32), QColor(Qt::red));
-        QCOMPARE(made.pixelColor(10, 32), QColor(0xec, 0xec, 0xeb));
-        QCOMPARE(made.pixelColor(32, 2), QColor(0xec, 0xec, 0xeb));
+        QCOMPARE(made.pixelColor(10, 32), QColor(0xf0, 0xec, 0xe6));
+        QCOMPARE(made.pixelColor(32, 2), QColor(0xf0, 0xec, 0xe6));
     }
 
     // To the right in Diggy is the chosen file: a picture is shown, and of every
@@ -4831,7 +4947,7 @@ private slots:
         // means, then its password. Not built yet, so the last button cannot be pressed, and
         // nothing is changed.
         QCOMPARE(text("storageEncrypted"), "Not encrypted");
-        QCOMPARE(find("storageEncrypted")->property("color").value<QColor>(), QColor("#9e413a"));
+        QCOMPARE(find("storageEncrypted")->property("color").value<QColor>(), QColor("#c23b3b"));
         QVERIFY(!visible("toggle-encryptStorage"));
         QVERIFY(visible("encryptStorage"));
         QVERIFY(QMetaObject::invokeMethod(find("encryptStorage"), "forceActiveFocus"));
@@ -5043,6 +5159,11 @@ private slots:
         QCOMPARE(opened(), "");
         clickApp("app-Squid");
         QTRY_COMPARE(focused(), "addFirstAccount");
+        // A welcome: the chats meet in the squid, and two sentences on what it is for.
+        QVERIFY(isShown("welcomeTitle", "Welcome to Squid"));
+        QVERIFY(shownText("welcomeText").startsWith("All your chats in one place."));
+        QVERIFY(isShown("welcomeBanner"));
+        settle(1600);
         screenshot("squid-empty");
         QVERIFY(!find("tab-whatsapp"));
         press(Qt::Key_Return); // Straight to what can be added, in Squid.
@@ -5151,6 +5272,10 @@ private slots:
         QTRY_COMPARE(opened(), "Emails");
         QTRY_COMPARE(focused(), "addFirstAccount");
         QVERIFY(!visible("addMail"));
+        QVERIFY(isShown("welcomeTitle", "Welcome to Emails"));
+        QVERIFY(shownText("welcomeText").startsWith("All your email in one place."));
+        QVERIFY(isShown("welcomeBanner"));
+        settle(1600);
         screenshot("emails-empty");
 
         // The gear in the corner adds it, in Emails.
@@ -5984,7 +6109,7 @@ private slots:
         Accounts::save(mailKey("Home"), {{"address", "me@example.com"},
                                          {"password", "abcdabcdabcdabcd"}});
 
-        // Without a signature one is told where it is written. The mail stays.
+        // Without a signature it is written there and then, in Emails. The mail stays.
         clickApp("app-Emails");
         QTRY_VERIFY(isShown("mail-Old news"));
         QTest::qWait(300);
@@ -5997,35 +6122,27 @@ private slots:
         press(Qt::Key_Right);
         QCOMPARE(focused(), "signMail");
         press(Qt::Key_Return);
-        QCOMPARE(focused(), "noSignatureSettings");
-        settle(250);
-        screenshot("no-signature");
-        press(Qt::Key_Return);
-        QTRY_COMPARE(opened(), "Settings");
-        QTRY_VERIFY(isShown("signatureText"));
-        QTest::qWait(300);
-        clickItem("signatureText");
+        QTRY_VERIFY(isShown("signatureSheet"));
+        QCOMPARE(focused(), "signatureText");
+        QCOMPARE(opened(), "Emails");
         type("Kind regards");
         press(Qt::Key_Return);
         type("Jo");
         QCOMPARE(prefs->property("signature").toString(), "Kind regards\nJo");
+        settle(250);
         screenshot("signature");
-        press(Qt::Key_Up);
-        press(Qt::Key_Up);
-        // Up from its first line: the topics, as the accounts are in Emails now.
-        QCOMPARE(focused(), "topicList");
-        clickItem("signatureText");
         // Down from its last line: the box that puts it in every new mail.
         for (int i = 0; i < 3 && focused() == "signatureText"; ++i)
             press(Qt::Key_Down);
         QCOMPARE(focused(), "signatureNew");
         QCOMPARE(text("signatureNew"), "Add to new emails");
-        closeWithEscape();
-        clickApp("app-Emails");
-        QTRY_VERIFY(isShown("mailBody"));
-        QTest::qWait(300);
-        press(Qt::Key_Down);
-        QCOMPARE(focused(), "mailBody");
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "signatureText");
+        // Esc puts it away, back to Signature in the mail, which is as it was.
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("signatureSheet"));
+        QCOMPARE(focused(), "signMail");
+        QCOMPARE(opened(), "Emails");
         QCOMPARE(text("mailBody"), "Hello");
 
         // It is put in, and taken away if pressed again.
@@ -8365,7 +8482,7 @@ private slots:
         QVERIFY(has("settings"));
 
         // Another app has a window of its own too.
-        const QVariantMap deck{{"name", "On Deck"}, {"view", "ondeck"}, {"icon", "ondeck.svg"}};
+        const QVariantMap deck{{"name", "On Deck"}, {"view", "ondeck"}, {"icon", "ondeck.png"}};
         QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, deck)));
         QTRY_VERIFY(appWindow("ondeck"));
         QQuickWindow *deckWindow = appWindow("ondeck");
@@ -12350,7 +12467,8 @@ private slots:
 
         // Privacy is under About.
         QVERIFY(!find("topic-Privacy"));
-        for (const char *topic : {"About", "Appearance", "Accessibility", "Files and folders", "Emails",
+        QVERIFY(!find("topic-Emails")); // The signature is in Emails.
+        for (const char *topic : {"About", "Appearance", "Accessibility", "Files and folders",
                                   "Apps", "Notices", "Search"}) {
             clickItem(qPrintable(QStringLiteral("topic-%1").arg(topic)));
             settle(300);
@@ -12872,10 +12990,12 @@ private slots:
         press(Qt::Key_Escape);
 
         // In an app, when a field gets the keys.
-        clickApp("app-Settings");
-        QTRY_COMPARE(focused(), "topicList");
+        clickApp("app-Emails");
+        QTRY_COMPARE(opened(), "Emails");
         QVERIFY(!find("autoKeyboard"));
-        clickItem("topic-Emails");
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        clickVisible("menu-signature");
         QTRY_VERIFY(isShown("signatureText"));
         find("signatureText")->setProperty("text", "");
         clickItem("signatureText");
@@ -13060,6 +13180,8 @@ private slots:
         // Turned off on the keyboard itself: it goes, also over other programs, and it is
         // said where it is turned on again.
         QVERIFY(!find("keyboardOutside"));
+        QVERIFY(QMetaObject::invokeMethod(find("signatureSheet"), "close"));
+        QTRY_VERIFY(!isShown("signatureSheet"));
         closeWithEscape();
         backHome();
         dismissNotices();

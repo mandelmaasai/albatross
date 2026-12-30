@@ -1,50 +1,43 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "chats.js" as Chats
 
-// The picture at the top of Settings, Squid: speech bubbles go to and fro between the
-// chats and the squid, so that one sees that they all meet in one place. It moves only
-// while it is shown, and never more than two small bubbles at a time.
+// The picture of an app that gathers services, at the top of its welcome and its About:
+// bubbles go to and fro between the services' icons and the app's picture in the middle,
+// so that one sees that they all meet in one place. Squid's chats and the squid, or the
+// email services and the envelope. It moves only while it is shown, and never more than
+// two small bubbles at a time.
 Item {
     id: banner
 
+    // {key, icon, color}: the services, the first half to the left, the rest to the right.
+    property var services: []
+    // {key, text, mine}, said in turn: a message comes in, and an answer goes out.
+    property var lines: []
+    // The app's picture in the middle.
+    property url center
+
     // Drawn for 900 × 288, and scaled.
     readonly property real unit: width / 900
-    // Where each chat's icon is, as parts of the width and height: four to the left,
-    // the rest to the right, in a zigzag.
-    readonly property var spots: Chats.list.map((chat, i) => {
-        const left = i < 4
-        const row = left ? i : i - 4
-        const rows = left ? 4 : Chats.list.length - 4
+    // Where each icon is, as parts of the width and height, in a zigzag on each side.
+    readonly property int leftCount: Math.ceil(services.length / 2)
+    readonly property var spots: services.map((service, i) => {
+        const left = i < leftCount
+        const row = left ? i : i - leftCount
+        const rows = left ? leftCount : services.length - leftCount
         return {
-            key: chat.key, icon: chat.icon, color: chat.color, left: left,
+            key: service.key, icon: service.icon, color: service.color, left: left,
             x: left ? (row % 2 === 0 ? 0.08 : 0.21) : (row % 2 === 0 ? 0.92 : 0.79),
             y: (row + 0.5) / rows * 0.84 + 0.08
         }
     })
-    // What is said, in turn: a message comes in, and an answer goes out.
-    readonly property var lines: [
-        { key: "whatsapp", text: "How are you?", mine: false },
-        { key: "whatsapp", text: "👍", mine: true },
-        { key: "telegram", text: "Dinner at 7?", mine: false },
-        { key: "telegram", text: "See you there", mine: true },
-        { key: "slack", text: "Meeting moved to 3", mine: false },
-        { key: "slack", text: "Thanks!", mine: true },
-        { key: "messenger", text: "Happy birthday! 🎉", mine: false },
-        { key: "messenger", text: "❤️", mine: true },
-        { key: "discord", text: "Game tonight?", mine: false },
-        { key: "discord", text: "I'm in", mine: true },
-        { key: "googlemessages", text: "On my way", mine: false },
-        { key: "googlemessages", text: "👋", mine: true },
-        { key: "element", text: "Got the photos?", mine: false },
-        { key: "element", text: "Lovely!", mine: true }
-    ]
     property int next: 0
     property int nextBubble: 0
 
     function say() {
-        const line = lines[next]
+        if (lines.length === 0)
+            return
+        const line = lines[next % lines.length]
         next = (next + 1) % lines.length
         const index = spots.findIndex(spot => spot.key === line.key)
         if (index < 0)
@@ -52,14 +45,14 @@ Item {
         const spot = spots[index]
         const bubble = bubbles.itemAt(nextBubble) as Bubble
         nextBubble = (nextBubble + 1) % bubbles.count
-        // From the icon to the squid's edge, or back.
+        // From the icon to the edge of the picture in the middle, or back.
         const iconX = spot.x * width
         const iconY = spot.y * height
-        const squidX = width / 2 + (spot.left ? -1 : 1) * squid.width * 0.42
-        const squidY = height / 2 + (spot.y - 0.5) * squid.height * 0.5
+        const middleX = width / 2 + (spot.left ? -1 : 1) * middle.width * 0.42
+        const middleY = height / 2 + (spot.y - 0.5) * middle.height * 0.5
         bubble.fly(line.text, line.mine, spot.color, index,
-                   line.mine ? squidX : iconX, line.mine ? squidY : iconY,
-                   line.mine ? iconX : squidX, line.mine ? iconY : squidY)
+                   line.mine ? middleX : iconX, line.mine ? middleY : iconY,
+                   line.mine ? iconX : middleX, line.mine ? iconY : middleY)
     }
 
     component Bubble: Rectangle {
@@ -138,13 +131,13 @@ Item {
                     easing.type: Easing.InOutCubic
                 }
             }
-            // It reaches the squid, or the chat it was sent to, which nods.
+            // It reaches the picture in the middle, or the service it was sent to, which nods.
             ScriptAction {
                 script: {
                     if (bubble.mine)
                         (icons.itemAt(bubble.spot) as ChatSpot)?.nod()
                     else
-                        squidNod.restart()
+                        middleNod.restart()
                 }
             }
             ParallelAnimation {
@@ -221,28 +214,28 @@ Item {
     }
 
     Image {
-        id: squid
+        id: middle
 
-        objectName: "squidPicture"
+        objectName: "bannerCenter"
         anchors.centerIn: parent
         width: Math.round(parent.height * 0.74)
         height: width
-        source: "images/apps/squid.png"
+        source: banner.center
         sourceSize: Qt.size(256, 256)
         smooth: true
 
         SequentialAnimation {
-            id: squidNod
+            id: middleNod
 
             NumberAnimation {
-                target: squid
+                target: middle
                 property: "scale"
                 to: 1.06
                 duration: 120
                 easing.type: Easing.OutQuad
             }
             NumberAnimation {
-                target: squid
+                target: middle
                 property: "scale"
                 to: 1
                 duration: 260
@@ -259,7 +252,7 @@ Item {
     }
 
     Timer {
-        objectName: "squidBannerTimer"
+        objectName: "bannerTimer"
         interval: 1500
         repeat: true
         triggeredOnStart: true

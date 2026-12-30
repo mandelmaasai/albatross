@@ -16,7 +16,14 @@ FocusScope {
     property var services: []
     // Whether one of them is turned on.
     property var isOn: key => Prefs[key] === true
-    property string emptyText
+    // What the app is, in two sentences to the user: shown under its picture while
+    // nothing is added, and in About.
+    property string welcome
+    // For the picture (ServiceBanner): the services as {key, icon, color}, what they say,
+    // and the app's own picture in the middle.
+    property var bannerServices: []
+    property var bannerLines: []
+    property url bannerCenter: icon
     // What On Deck calls something from here: "chat" or "mail".
     property string deckKind
     // Which of those that are on are loaded at once, unseen, to count what is unread.
@@ -50,10 +57,10 @@ FocusScope {
     property var gearMenu: []
 
     signal homeClicked()
-    // To Settings, and to the block there with this title unless it is empty.
-    signal settingsClicked(string block)
     // Chosen in the gear's list.
     signal gearChosen(string key)
+    // A mail being written asks for the signature, which there is none of yet.
+    signal signatureAsked()
     // A service has more unread than before: {key, name, icon, ...} as in chats.js.
     signal grew(var service, int count)
 
@@ -171,18 +178,11 @@ FocusScope {
         }
     }
 
-    // The white bar, as AppBar has.
+    // The dark green bar, as AppBar has.
     Rectangle {
         width: parent.width
         height: Theme.barHeight
-        color: Theme.panel
-
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 2
-            color: Theme.line
-        }
+        color: Theme.bar
     }
 
     Row {
@@ -211,7 +211,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             rightPadding: 16
             text: tabbed.title
-            color: Theme.text
+            color: Theme.onDark
             font.pixelSize: 22
             font.bold: true
         }
@@ -302,7 +302,12 @@ FocusScope {
         anchors.rightMargin: 8
         anchors.verticalCenter: heading.verticalCenter
         app: tabbed.title
+        hasAbout: tabbed.welcome !== ""
         Keys.onLeftPressed: cornerButton.forceActiveFocus()
+        onChosen: key => {
+            if (key === "about")
+                aboutSheet.begin()
+        }
     }
 
     BarButton {
@@ -312,7 +317,7 @@ FocusScope {
         property bool added: false
 
         objectName: "addToDeck"
-        picture: "images/apps/ondeck.svg"
+        picture: "images/apps/ondeck.png"
         anchors.right: cornerButton.left
         anchors.rightMargin: 8
         y: 8
@@ -406,7 +411,7 @@ FocusScope {
                         // The type differs from service to service.
                         // qmllint disable missing-property
                         item.service = key
-                        item.settingsAsked?.connect(block => tabbed.settingsClicked(block))
+                        item.signatureAsked?.connect(() => tabbed.signatureAsked())
                         if (tabbed.wantedItems[key]) {
                             item.show(tabbed.wantedItems[key])
                             delete tabbed.wantedItems[key]
@@ -435,22 +440,45 @@ FocusScope {
             }
         }
 
+        // Nothing added yet: what the app is, and the way on.
         Column {
+            objectName: "welcome"
             anchors.centerIn: parent
-            spacing: 16
+            width: Math.min(720, parent.width - 64)
+            spacing: 18
             visible: tabbed.added.length === 0
 
+            ServiceBanner {
+                objectName: "welcomeBanner"
+                width: parent.width
+                services: tabbed.bannerServices
+                lines: tabbed.bannerLines
+                center: tabbed.bannerCenter
+            }
             Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: tabbed.emptyText
-                color: Theme.muted
-                font.pixelSize: 20
+                objectName: "welcomeTitle"
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: "Welcome to " + tabbed.title
+                color: Theme.text
+                font.pixelSize: 26
+                font.bold: true
+            }
+            Text {
+                objectName: "welcomeText"
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: tabbed.welcome
+                color: Theme.label
+                font.pixelSize: 18
             }
             BarButton {
                 id: addFirstButton
 
                 objectName: "addFirstAccount"
                 anchors.horizontalCenter: parent.horizontalCenter
+                primary: true
                 text: "Add account…"
                 onClicked: tabbed.gearChosen("add")
             }
@@ -468,5 +496,48 @@ FocusScope {
             tabbed.focusCurrent()
         }
         onCancelled: tabbed.focusCurrent()
+    }
+
+    // About the app, from the ?: the same picture and words as the welcome.
+    Sheet {
+        id: aboutSheet
+
+        function begin() {
+            visible = true
+            forceActiveFocus()
+        }
+
+        objectName: "aboutSheet"
+        title: "About " + tabbed.title
+        closable: true
+        panelWidth: 640
+        panelHeight: 64 + aboutContent.implicitHeight + 24
+        onDismissed: {
+            visible = false
+            helpButton.forceActiveFocus()
+        }
+
+        Column {
+            id: aboutContent
+
+            width: parent.width
+            spacing: 16
+
+            ServiceBanner {
+                objectName: "aboutBanner"
+                width: parent.width
+                services: tabbed.bannerServices
+                lines: tabbed.bannerLines
+                center: tabbed.bannerCenter
+            }
+            Text {
+                objectName: "aboutText"
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: tabbed.welcome
+                color: Theme.text
+                font.pixelSize: 18
+            }
+        }
     }
 }

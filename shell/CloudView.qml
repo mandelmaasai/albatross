@@ -462,7 +462,7 @@ FocusScope {
             }
             BarButton {
                 objectName: "cloudDeck"
-                picture: "images/apps/ondeck.svg"
+                picture: "images/apps/ondeck.png"
                 visible: view.selected !== null
                 text: view.selected !== null && Deck.entry("cloud", view.service, view.selected.id)
                       ? "Take off deck" : "On Deck"

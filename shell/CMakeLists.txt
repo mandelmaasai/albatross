@@ -110,6 +110,8 @@ qt_add_qml_module(albatross_ui
         HelpButton.qml
         DropMenu.qml
         AccountsSheet.qml
+        SignatureSheet.qml
+        Tour.qml
         Switching.qml
         SigningIn.qml
         Pixels.qml
@@ -174,7 +176,7 @@ qt_add_qml_module(albatross_ui
         TouchKeyboardToggle.qml
         Options.qml
         Squid.qml
-        SquidBanner.qml
+        ServiceBanner.qml
         ChatSheet.qml
         ServiceTabs.qml
         Emails.qml

@@ -58,10 +58,12 @@ FocusScope {
     // How wide the columns are. The name takes what is left.
     readonly property int tickWidth: 60
     readonly property int sectionSlot: grouped ? 0 : 44
-    readonly property int lead: tickWidth + sectionSlot + 36 + 14
+    // How far the tasks under a category stand in from its heading.
+    readonly property int indent: grouped && Deck.sectionList.length > 0 ? 20 : 0
+    readonly property int lead: indent + tickWidth + sectionSlot + 36 + 14
     readonly property int sourceWidth: list.width >= 760 ? 180 : 0
-    readonly property int dueWidth: 100
-    readonly property int statusWidth: 150
+    readonly property int dueWidth: 150
+    readonly property int statusWidth: 170
     readonly property int removeWidth: 52
     readonly property int nameWidth: list.width - lead - sourceWidth - dueWidth - statusWidth
                                      - removeWidth - 8
@@ -86,7 +88,7 @@ FocusScope {
     // Where it is from.
     function place(item) {
         if (item.kind === "note")
-            return item.source ? "Note from " + item.source : "Note"
+            return item.source ? "Note from " + item.source : "On Deck"
         if (item.kind === "cloud")
             return [service(item)?.name ?? item.service]
                     .concat((item.trail ?? []).map(step => step.name)).join(" › ")
@@ -197,8 +199,18 @@ FocusScope {
         return entry.type === "section" ? (entry.section?.id ?? "") : (entry.item.section ?? "")
     }
 
+    // The picture of where a task is from: the icon of the service, of the file, or a
+    // page for a task written here.
+    function sourcePicture(item) {
+        if (["mail", "chat", "cloud"].includes(item.kind))
+            return { service: service(item)?.icon ?? "" }
+        if (item.kind === "file")
+            return { image: item.folder ? "images/apps/files.svg" : Paths.fileIcon(title(item)) }
+        return { image: "images/deck/note.svg" }
+    }
+
     function openTask(item) {
-        taskSheet.begin(item, place(item), canGo(item))
+        taskSheet.begin(item, place(item), canGo(item), sourcePicture(item))
     }
 
     function editSection(section) {
@@ -228,10 +240,23 @@ FocusScope {
             topBar.homeButton.startClosing()
     }
 
+    // Warm, light paper, with a forest of hills and spruces along the bottom.
     Rectangle {
         anchors.fill: parent
-        color: Theme.page
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#fbfaf7" }
+            GradientStop { position: 1; color: "#f2f0e9" }
+        }
 
+        Image {
+            objectName: "deckForest"
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: width * 280 / 1600
+            source: "images/deck/forest.svg"
+            sourceSize: Qt.size(width, height)
+            asynchronous: true
+        }
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
@@ -243,14 +268,19 @@ FocusScope {
 
         width: parent.width
         title: "On Deck"
-        icon: "images/apps/ondeck.svg"
+        icon: "images/apps/ondeck.png"
         homeObjectName: "homeButton"
         following: newButton
         previous: list
         help: title
+        tour: true
         helpPrevious: clearButton.visible ? clearButton : newButton
         helpNext: activeTab
         onHomeClicked: onDeck.homeClicked()
+        onHelpChosen: key => {
+            if (key === "tour")
+                tour.begin(topBar.helpButton)
+        }
 
         BarButton {
             id: newButton
@@ -258,6 +288,7 @@ FocusScope {
             objectName: "deckNew"
             anchors.verticalCenter: parent.verticalCenter
             text: "+ New"
+            checked: true
             KeyNavigation.tab: clearButton.visible ? clearButton : topBar.helpButton
             KeyNavigation.backtab: topBar.switchButton
             KeyNavigation.down: activeTab
@@ -291,6 +322,8 @@ FocusScope {
         height: 44
 
         Row {
+            id: tabs
+
             spacing: 8
 
             BarButton {
@@ -515,7 +548,7 @@ FocusScope {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.margins: 16
         anchors.topMargin: 4
-        width: Math.min(1000, parent.width - 32)
+        width: Math.min(1100, parent.width - 32)
         clip: true
         spacing: 8
         boundsBehavior: Flickable.StopAtBounds
@@ -566,17 +599,46 @@ FocusScope {
             // The section of a thing, for its icon when they are not grouped.
             readonly property var own: isSection ? section : onDeck.sectionOf(item)
 
+            readonly property bool current: ListView.isCurrentItem
+
             objectName: isSection ? "heading-" + name : "deck-" + name
             width: ListView.view.width
-            height: isSection ? 52 : 68
-            radius: 12
-            color: ListView.isCurrentItem ? Theme.accentSoft
-                   : isSection ? Theme.hover : Theme.panel
-            border.color: ListView.isCurrentItem && list.activeFocus ? Theme.focus : Theme.line
-            border.width: ListView.isCurrentItem && list.activeFocus ? 3 : 2
+            height: isSection ? 56 : 68
+            color: "transparent"
 
+            // A category is a band in its own colour, faint; a task is a white card,
+            // a little darker under the pointer, that stands in a little from the heading.
+            Rectangle {
+                objectName: row.isSection ? "" : "card-" + row.name
+                x: row.isSection ? 0 : onDeck.indent
+                width: parent.width - x
+                height: parent.height
+                radius: 14
+                color: row.current ? Theme.accentSoft
+                       : row.isSection ? Qt.alpha(row.section ? row.section.tint : Theme.edge, 0.16)
+                       : rowMouse.containsMouse ? "#f7f6f2" : Theme.panel
+                border.color: row.current && list.activeFocus ? Theme.focus
+                              : row.isSection ? "transparent" : "#e8e6e0"
+                border.width: row.current && list.activeFocus ? 3 : row.isSection ? 0 : 1
+
+                // A faint shadow just under a card.
+                Rectangle {
+                    y: 2
+                    z: -1
+                    width: parent.width
+                    height: parent.height
+                    radius: parent.radius
+                    visible: !row.isSection
+                    color: "#0d000000"
+                }
+            }
             MouseArea {
+                id: rowMouse
+
                 anchors.fill: parent
+                hoverEnabled: true
+                // A task opens and a category is changed: the hand says so.
+                cursorShape: row.isSection && !row.section ? Qt.ArrowCursor : Qt.PointingHandCursor
                 onClicked: {
                     list.currentIndex = row.index
                     list.forceActiveFocus()
@@ -594,15 +656,15 @@ FocusScope {
 
                     x: 14
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 34
-                    height: 34
-                    radius: 17
-                    color: row.section ? row.section.tint : Theme.edge
+                    width: 36
+                    height: 36
+                    radius: 18
+                    color: row.section ? row.section.tint : Theme.fir
 
                     Image {
                         anchors.centerIn: parent
-                        visible: row.section !== null && row.section !== undefined
-                        source: row.section ? "images/glyphs/" + row.section.glyph + ".svg" : ""
+                        source: row.section ? "images/glyphs/" + row.section.glyph + ".svg"
+                                            : "images/glyphs/folder.svg"
                         sourceSize: Qt.size(22, 22)
                     }
                 }
@@ -627,11 +689,10 @@ FocusScope {
                     height: parent.height
                     visible: row.section !== null && row.section !== undefined
 
-                    Text {
+                    Image {
                         anchors.centerIn: parent
-                        text: "✎"
-                        color: Theme.muted
-                        font.pixelSize: 20
+                        source: "images/deck/pencil.svg"
+                        sourceSize: Qt.size(22, 22)
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -643,7 +704,8 @@ FocusScope {
                 }
             }
 
-            // A thing to do.
+            // A thing to do. Its columns are placed as in the whole list, so that they
+            // stand under the headings also when the card stands in.
             Item {
                 anchors.fill: parent
                 visible: !row.isSection
@@ -653,6 +715,7 @@ FocusScope {
                     id: tick
 
                     objectName: row.isSection ? "" : "done-" + row.name
+                    x: onDeck.indent
                     width: onDeck.tickWidth
                     height: parent.height
 
@@ -703,7 +766,7 @@ FocusScope {
                 Item {
                     id: picture
 
-                    x: onDeck.tickWidth + onDeck.sectionSlot
+                    x: onDeck.indent + onDeck.tickWidth + onDeck.sectionSlot
                     anchors.verticalCenter: parent.verticalCenter
                     width: 36
                     height: 36
@@ -712,7 +775,7 @@ FocusScope {
                     Image {
                         anchors.centerIn: parent
                         visible: !row.isSection && (row.item.kind === "file" || row.item.kind === "note")
-                        source: row.isSection || row.item.kind !== "file" ? "images/apps/ondeck.svg"
+                        source: row.isSection || row.item.kind !== "file" ? "images/apps/ondeck.png"
                                 : row.item.folder ? "images/apps/files.svg"
                                 : Paths.fileIcon(row.name)
                         sourceSize: Qt.size(34, 34)
@@ -756,7 +819,8 @@ FocusScope {
                     textFormat: Text.PlainText
                     text: row.name
                     color: row.complete ? Theme.muted : Theme.text
-                    font.pixelSize: 18
+                    // Smaller than the heading of its category, which stands above it.
+                    font.pixelSize: 16
                     font.strikeout: row.complete
                 }
                 // Where it comes from, a link if there is somewhere to go to.
@@ -773,27 +837,51 @@ FocusScope {
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                     text: row.isSection ? "" : onDeck.place(row.item)
-                    color: linked ? Theme.focus : Theme.muted
-                    font.pixelSize: 14
-                    font.underline: linked
+                    color: linked ? Theme.action : Theme.muted
+                    font.pixelSize: 15
+                    font.weight: linked ? Font.Medium : Font.Normal
+                    font.underline: linked && sourceMouse.containsMouse
 
                     MouseArea {
+                        id: sourceMouse
+
                         anchors.fill: parent
                         enabled: source.linked
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: onDeck.goTo(row.item)
                     }
                 }
+                // When it is due, beside a calendar; a dash when it has no date.
+                Image {
+                    id: calendar
+
+                    x: onDeck.lead + onDeck.nameWidth + onDeck.sourceWidth
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "images/deck/calendar.svg"
+                    sourceSize: Qt.size(22, 22)
+                    opacity: row.complete ? 0.5 : 1
+                }
                 Text {
                     objectName: row.isSection ? "" : "due-" + row.name
-                    x: onDeck.lead + onDeck.nameWidth + onDeck.sourceWidth
-                    width: onDeck.dueWidth - 8
+                    anchors.left: calendar.right
+                    anchors.leftMargin: 8
+                    width: onDeck.dueWidth - 38
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
                     text: row.isSection ? "" : onDeck.dueText(row.item.due)
                     color: !row.isSection && onDeck.overdue(row.item) ? Theme.danger : Theme.label
                     font.pixelSize: 15
                     font.bold: !row.isSection && onDeck.overdue(row.item)
+                }
+                Text {
+                    anchors.left: calendar.right
+                    anchors.leftMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: !row.isSection && !row.item.due
+                    text: "–"
+                    color: Theme.muted
+                    font.pixelSize: 15
                 }
                 // How far it has come.
                 Item {
@@ -805,16 +893,16 @@ FocusScope {
                         id: bar
 
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 80
-                        height: 8
-                        radius: 4
+                        width: 110
+                        height: 6
+                        radius: 3
                         color: Theme.line
 
                         Rectangle {
                             width: parent.width * row.progress / 100
                             height: parent.height
-                            radius: 4
-                            color: row.complete ? Theme.accent : Theme.button
+                            radius: 3
+                            color: Theme.accent
                         }
                     }
                     Text {
@@ -959,6 +1047,114 @@ FocusScope {
         onVisibleChanged: {
             if (!visible)
                 list.forceActiveFocus()
+        }
+    }
+
+    // Take a tour, under the ?: what On Deck is, how tasks and categories are made, and
+    // what comes here from the other apps by itself or with a press.
+    Tour {
+        id: tour
+
+        objectName: "deckTour"
+        steps: [
+            { target: null, title: "On Deck", pictures: ["images/apps/ondeck.png"],
+              text: "Everything you want to deal with, in one list: tasks you write yourself, "
+                    + "and files, messages and email from your other apps." },
+            { target: newButton, title: "New tasks and categories",
+              text: "Write a task here, or make a category: a name, a colour and a picture to "
+                    + "group tasks under. You can have up to eight categories." },
+            { target: headers, title: "Your tasks", sample: sampleTask,
+              text: "Each row shows a task's category, name, where it comes from, due date and "
+                    + "progress. Open a task to change these or add comments; the circle ticks it off." },
+            { target: groupBox, title: "Group by category",
+              text: "Ticked, tasks are listed under their categories. Unticked, they are one list: "
+                    + "press a column name to sort by it." },
+            { target: tabs, title: "Active and Complete",
+              text: "Ticked-off tasks move to Complete. Clear complete takes them off the list." },
+            { target: null, title: "From your other apps",
+              pictures: ["images/apps/folders.png", "images/apps/inks.png", "images/apps/squid.png",
+                         "images/keyboard.svg"],
+              text: "Press On Deck in Files and folders, Inks or Squid to add a file, a passage or a "
+                    + "message. Text you choose with the screen keyboard can be added the same way." },
+            { target: null, title: "Starred and flagged email",
+              pictures: ["images/apps/email.png", "images/badges/star.svg", "images/badges/flag.svg"],
+              text: "Star or flag an email, in Emails, on your phone or on the web, and it appears "
+                    + "here. Tick it off here and the star or flag goes away there too." },
+            { target: topBar.helpButton, title: "Help",
+              text: "Take this tour again from here whenever you like." }
+        ]
+    }
+
+    // A made-up task in the tour, as a row in the list looks.
+    Component {
+        id: sampleTask
+
+        Rectangle {
+            height: 60
+            radius: 14
+            color: Theme.panel
+            border.color: "#e8e6e0"
+            border.width: 1
+
+            Row {
+                x: 14
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 12
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 26
+                    height: 26
+                    radius: 13
+                    color: "transparent"
+                    border.color: Theme.button
+                    border.width: 2
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 28
+                    height: 28
+                    radius: 14
+                    color: Theme.action
+
+                    Image {
+                        anchors.centerIn: parent
+                        source: "images/glyphs/home.svg"
+                        sourceSize: Qt.size(18, 18)
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Pay the electricity bill"
+                    color: Theme.text
+                    font.pixelSize: 16
+                }
+                Image {
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: "images/deck/calendar.svg"
+                    sourceSize: Qt.size(20, 20)
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Friday"
+                    color: Theme.label
+                    font.pixelSize: 14
+                }
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 60
+                    height: 6
+                    radius: 3
+                    color: Theme.line
+
+                    Rectangle {
+                        width: parent.width * 0.4
+                        height: parent.height
+                        radius: 3
+                        color: Theme.accent
+                    }
+                }
+            }
         }
     }
 

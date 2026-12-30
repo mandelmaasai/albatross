@@ -543,7 +543,7 @@ Item {
             radius: width / 2
             // An icon with a colour of its own: a group, or an app that was given one.
             readonly property bool tinted: modelData.glyph !== undefined
-            color: tinted ? modelData.tint : selected ? Theme.panel : "#d9f5f5f4"
+            color: tinted ? modelData.tint : selected ? Theme.panel : "#d9e6f1eb"
             border.color: selected ? Theme.focus : Theme.edge
             border.width: selected ? 4 : 1
             scale: lifted ? 1.35 : holding.pressed ? 0.94 : selected ? 1.18 : 1
@@ -671,7 +671,7 @@ Item {
                 width: 56
                 height: width
                 radius: width / 2
-                color: Theme.button
+                color: Theme.forest
 
                 Column {
                     anchors.centerIn: parent
@@ -804,7 +804,7 @@ Item {
             visible: ring.spread > 0
             enabled: ring.fanOpen
             opacity: ring.spread
-            color: tinted ? modelData.tint : selected ? Theme.panel : "#e6f5f5f4"
+            color: tinted ? modelData.tint : selected ? Theme.panel : "#e6e6f1eb"
             border.color: selected ? Theme.focus : Theme.edge
             border.width: selected ? 4 : 1
             scale: selected ? 1.18 : 1

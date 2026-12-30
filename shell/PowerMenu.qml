@@ -135,7 +135,7 @@ FocusScope {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
         height: 300
-        color: "#e6f5f5f4"
+        color: "#e6f8f6f2"
 
         // A press on the band beside the buttons does nothing.
         MouseArea {

@@ -82,11 +82,11 @@ QtObject {
             const service = serviceOf(item)
             if (service)
                 return "images/services/" + service.icon
-            return item.kind === "mail" ? "images/apps/email.svg"
+            return item.kind === "mail" ? "images/apps/email.png"
                    : item.kind === "chat" ? "images/apps/squid.png" : "images/apps/folders.png"
         }
         if (item.kind === "note")
-            return "images/apps/ondeck.svg"
+            return "images/apps/ondeck.png"
         if (item.folder)
             return "images/apps/files.svg"
         if (isPicture(item))

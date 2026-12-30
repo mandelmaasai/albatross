@@ -1,7 +1,7 @@
 import QtQuick
 
 // The volume in the strip over a program that plays sound: minus, the loudspeaker,
-// the line with the circle, and plus.
+// the line with the circle, and plus. The strip is dark green, so the loudspeaker is white.
 Row {
     id: control
 
@@ -24,7 +24,7 @@ Row {
     }
     Image {
         anchors.verticalCenter: parent.verticalCenter
-        source: Sound.silent || Sound.level < 0 ? "images/muted.svg" : "images/volume.svg"
+        source: Sound.silent || Sound.level < 0 ? "images/muted-light.svg" : "images/volume-light.svg"
         sourceSize: Qt.size(28, 28)
         width: 28
         height: 28

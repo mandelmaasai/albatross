@@ -263,7 +263,7 @@ FocusScope {
                         objectName: "switch-" + modelData.name
                         anchors.fill: parent
                         radius: 20
-                        color: area.containsMouse ? "#f2ececeb" : "#f2f7f6f4"
+                        color: area.containsMouse ? "#f2f0ece6" : "#f2f8f6f2"
                         // The ring is where the keyboard or gamepad is, and only one has it.
                         border.color: activeFocus ? Theme.focus : "#ccffffff"
                         border.width: activeFocus ? 4 : 1

@@ -89,48 +89,33 @@ write(os.path.join(IMAGES, 'watermark.svg'), '<svg xmlns="http://www.w3.org/2000
 print('lockup', round(W), 'x', D)
 
 # The palette, as one picture.
-CORE = [('Nordic Pine', '#E8C9A8', '#06283B'), ('Aurora Green', '#397B70', '#FFFFFF'),
-        ('Granite Blue', '#829BB8', '#06283B'), ('Winter Night', '#06283B', '#FFFFFF'),
-        ('Snow Light', '#D5E4E8', '#06283B'), ('Spruce Forest', '#174F43', '#FFFFFF')]
-GREYS = [('#FFFFFF', 'panel'), ('#F5F5F4', 'page'), ('#ECECEB', 'hover'), ('#E0E0E1', 'line'),
-         ('#C4C4C5', 'edge'), ('#6B6B6B', 'muted'), ('#4B4B4B', 'button'), ('#222222', 'text')]
+CORE = [('Forest', '#2E5D4B', '#FFFFFF'), ('Fir', '#3F7A63', '#FFFFFF'), ('Action', '#2E7D61', '#FFFFFF'),
+        ('Mint', '#A7D6C1', '#1F2A24'), ('Lichen', '#8BAA8F', '#1F2A24'), ('Sand', '#E7DDC8', '#1F2A24'),
+        ('Wood', '#D8B794', '#1F2A24')]
+GREYS = [('#FFFFFF', 'panel'), ('#F8F6F2', 'page'), ('#F0ECE6', 'hover'), ('#D9D2C6', 'line'),
+         ('#C2B9AB', 'edge'), ('#5E6862', 'muted'), ('#4A524D', 'button'), ('#1F2A24', 'text')]
 EXTRA = [('Lingonberry', '#9E413A'), ('Cloudberry', '#B8692A'), ('Pine Bark', '#8C6A48'), ('Moss', '#5B7536'),
          ('Spruce Forest', '#174F43'), ('Aurora Green', '#397B70'), ('Fjord', '#466B8F'),
          ('Winter Night', '#06283B'), ('Heather', '#7B5A8E'), ('Stone', '#5B6475')]
 F = 'font-family="Poppins, Helvetica, Arial, sans-serif"'
 s = ['<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">',
      '<title>The Albatross colours</title>', '<rect width="960" height="540" fill="#FFFFFF"/>',
-     f'<text x="0" y="22" {F} font-size="15" fill="#4B4B4B">The six colours</text>']
+     f'<text x="0" y="22" {F} font-size="15" fill="#46504A">The colours</text>']
 for i, (n, c, on) in enumerate(CORE):
-    x = i * 160
-    s.append(f'<rect x="{x}" y="36" width="152" height="200" rx="14" fill="{c}"/>')
-    s.append(f'<text x="{x+16}" y="196" {F} font-size="15" font-weight="500" fill="{on}">{n}</text>')
-    s.append(f'<text x="{x+16}" y="218" {F} font-size="13" fill="{on}" opacity="0.85">{c}</text>')
-s.append(f'<text x="0" y="280" {F} font-size="15" fill="#4B4B4B">The greys of today stay</text>')
+    x = i * 137
+    s.append(f'<rect x="{x}" y="36" width="129" height="200" rx="14" fill="{c}"/>')
+    s.append(f'<text x="{x+14}" y="196" {F} font-size="15" font-weight="500" fill="{on}">{n}</text>')
+    s.append(f'<text x="{x+14}" y="218" {F} font-size="13" fill="{on}" opacity="0.85">{c}</text>')
+s.append(f'<text x="0" y="280" {F} font-size="15" fill="#46504A">Surfaces, lines and writing</text>')
 for i, (c, n) in enumerate(GREYS):
     x = i * 120
-    s.append(f'<rect x="{x}" y="294" width="112" height="56" rx="10" fill="{c}" stroke="#E0E0E1"/>')
-    s.append(f'<text x="{x+2}" y="370" {F} font-size="12" fill="#4B4B4B">{n} {c}</text>')
-s.append(f'<text x="0" y="414" {F} font-size="15" fill="#4B4B4B">For telling things apart: groups, categories, profile pictures</text>')
+    s.append(f'<rect x="{x}" y="294" width="112" height="56" rx="10" fill="{c}" stroke="#D9D2C6"/>')
+    s.append(f'<text x="{x+2}" y="370" {F} font-size="12" fill="#46504A">{n} {c}</text>')
+s.append(f'<text x="0" y="414" {F} font-size="15" fill="#46504A">For telling things apart: groups, categories, profile pictures</text>')
 for i, (n, c) in enumerate(EXTRA):
     x = i * 96
     s.append(f'<rect x="{x}" y="428" width="88" height="56" rx="10" fill="{c}"/>')
-    s.append(f'<text x="{x+2}" y="504" {F} font-size="11" fill="#4B4B4B">{n}</text>')
-    s.append(f'<text x="{x+2}" y="520" {F} font-size="11" fill="#6B6B6B">{c}</text>')
+    s.append(f'<text x="{x+2}" y="504" {F} font-size="11" fill="#46504A">{n}</text>')
+    s.append(f'<text x="{x+2}" y="520" {F} font-size="11" fill="#5E6862">{c}</text>')
 s.append('</svg>\n')
 write('palette.svg', '\n'.join(s))
-
-# App icons: a tile in one colour, a symbol in one other. Three examples, as in the sketch.
-FOLDER = 'M13 20Q13 17 16 17H27L32 22H48Q51 22 51 25V44Q51 47 48 47H16Q13 47 13 44Z'
-HOUSE = 'M12 33L32 15L52 33H46V49H36V38H28V49H18V33Z'
-NOTE = 'M9 3l12-2v15a3.5 3 0 1 1-2-2.5V6L11 7.5V18a3.5 3 0 1 1-2-2.5z'
-tiles = [('#E8C9A8', '#06283B', FOLDER, ''), ('#174F43', '#FFFFFF', HOUSE, ''),
-         ('#CDD7E3', '#174F43', NOTE, 'translate(12 12) scale(1.667)')]
-s = ['<svg xmlns="http://www.w3.org/2000/svg" width="420" height="140" viewBox="0 0 420 140">',
-     '<title>App icons in the Albatross colours</title>']
-for i, (bg, fg, d, t) in enumerate(tiles):
-    tr = f' transform="{t}"' if t else ''
-    s.append(f'<g transform="translate({i*140+6} 6) scale(2)"><rect x="4" y="4" width="56" height="56" rx="14" fill="{bg}"/>'
-             f'<path d="{d}" fill="{fg}"{tr}/></g>')
-s.append('</svg>\n')
-write('app-icons.svg', '\n'.join(s))

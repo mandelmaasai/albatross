@@ -19,8 +19,8 @@ FocusScope {
     readonly property bool star: (Mail.find(box.provider)?.mark ?? "star") === "star"
     property bool listed: false
 
-    // The user wants to write a signature, which is done in Settings.
-    signal settingsAsked(string block)
+    // The user wants to add a signature and has none yet: Emails opens it to be written.
+    signal signatureAsked()
 
     function enter() {
         // A mail was being written when Emails was left.
@@ -129,7 +129,7 @@ FocusScope {
         }
     }
 
-    // Signed in to again in Settings.
+    // Signed in to again under the gear.
     Connections {
         target: Mails
 
@@ -479,8 +479,6 @@ FocusScope {
             const files = attaching.item as AttachSheet
             if (files?.visible)
                 files.forceActiveFocus()
-            else if (noSignature.visible)
-                noSignature.enter()
             else if (toField.text === "")
                 toField.forceActiveFocus()
             else
@@ -491,8 +489,7 @@ FocusScope {
         // what is answered. Pressed again, it is taken away.
         function sign() {
             if (signature === "") {
-                noSignature.visible = true
-                noSignature.enter()
+                client.signatureAsked()
                 return
             }
             if (signedAt >= 0) {
@@ -963,59 +960,6 @@ FocusScope {
                 attachButton.forceActiveFocus()
             }
             onDismissed: attachButton.forceActiveFocus()
-        }
-    }
-
-    Sheet {
-        id: noSignature
-
-        function enter() {
-            toSettings.forceActiveFocus()
-        }
-
-        function close() {
-            visible = false
-            signButton.forceActiveFocus()
-        }
-
-        objectName: "noSignature"
-        title: "You have no signature yet"
-        panelWidth: 560
-        panelHeight: 240
-        onDismissed: close()
-
-        Text {
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: "Write your sign-off in Settings. This email stays here."
-            color: Theme.text
-            font.pixelSize: 17
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            spacing: 8
-
-            BarButton {
-                id: notNow
-
-                objectName: "noSignatureCancel"
-                text: "Cancel"
-                onClicked: noSignature.close()
-                Keys.onRightPressed: toSettings.forceActiveFocus()
-            }
-            BarButton {
-                id: toSettings
-
-                objectName: "noSignatureSettings"
-                primary: true
-                text: "Open Settings"
-                onClicked: {
-                    noSignature.visible = false
-                    client.settingsAsked("Signature")
-                }
-                Keys.onLeftPressed: notNow.forceActiveFocus()
-            }
         }
     }
 }

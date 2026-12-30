@@ -2,24 +2,39 @@ import QtQuick
 import "mail.js" as Mail
 
 // Emails: a tab for each email account, in Albatross's own view. They are added and
-// removed under the gear in the corner, which also leads to the signature in Settings.
+// removed under the gear in the corner, where the signature is written too.
 ServiceTabs {
     id: emails
 
     objectName: "emails"
     deckKind: "mail"
     title: "Emails"
-    icon: "images/apps/email.svg"
+    icon: "images/apps/email.png"
     services: Mails.list
     isOn: key => Mails.find(key) !== null
-    emptyText: "No email yet."
+    welcome: "All your email in one place. Add up to five accounts from Gmail, Outlook, iCloud Mail "
+             + "or Yahoo Mail, each with a tab of its own."
+    bannerServices: Mail.list.map(entry => ({ key: entry.key, icon: entry.icon,
+                                               color: ({ gmail: "#c5221f", outlook: "#0f6cbd",
+                                                         icloudmail: "#1a73e8", yahoomail: "#6001d2" })[entry.key] }))
+    // A mail comes in, and an answer goes out.
+    bannerLines: [
+        { key: "gmail", text: "Your parcel is on its way", mine: false },
+        { key: "gmail", text: "Thanks!", mine: true },
+        { key: "outlook", text: "Agenda for Monday", mine: false },
+        { key: "outlook", text: "Looks good", mine: true },
+        { key: "icloudmail", text: "Photos from the trip", mine: false },
+        { key: "icloudmail", text: "Lovely ❤️", mine: true },
+        { key: "yahoomail", text: "Dinner on Friday?", mine: false },
+        { key: "yahoomail", text: "I'm in", mine: true }
+    ]
     clientFor: key => "MailClient.qml"
     hasClient: key => true
     gearMenu: [{ key: "add", label: "Add account…" }, { key: "manage", label: "Manage accounts…" },
                { key: "signature", label: "Signature…" }]
     onGearChosen: key => {
         if (key === "signature")
-            settingsClicked("Signature")
+            signatureSheet.begin(null)
         else if (key === "add" && !Mails.full)
             addMailSheet.begin()
         else
@@ -38,6 +53,15 @@ ServiceTabs {
         actionText: "•••"
         actionDanger: false
         onActed: key => mailAccountSheet.begin(Mails.find(key))
+        onClosed: emails.focusCurrent()
+    }
+
+    // From a mail being written, which stays as it was.
+    onSignatureAsked: signatureSheet.begin(Window.activeFocusItem)
+
+    SignatureSheet {
+        id: signatureSheet
+
         onClosed: emails.focusCurrent()
     }
 

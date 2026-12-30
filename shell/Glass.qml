@@ -9,7 +9,7 @@ Frost {
     property point center
     property real radius
     property bool highlighted: false
-    property color tint: "#d9f5f5f4"
+    property color tint: "#d9f8f6f2"
     // The thin rim, where it is not highlighted.
     property color rim: Theme.edge
 

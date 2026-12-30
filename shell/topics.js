@@ -7,15 +7,14 @@
 // "Security Control" comes last, only for an owner who has logged in.
 function list(loggedIn, role) {
     return ["About"].concat(loggedIn ? ["Profile"] : [])
-            .concat(["Appearance", "Accessibility", "Devices", "Display", "Bluetooth", "Regional settings", "Files and folders", "Emails", "Apps",
+            .concat(["Appearance", "Accessibility", "Devices", "Display", "Bluetooth", "Regional settings", "Files and folders", "Apps",
                      "Notices", "Search"])
             .filter(topic => topic !== "Apps" || role !== "restricted")
             .concat(loggedIn && role === "owner" ? ["Security Control"] : [])
 }
 
 // Some topics have the picture of an app.
-const apps = { "Files and folders": "folders.png", "Emails": "email.svg",
-               "Apps": "apps.png" }
+const apps = { "Files and folders": "folders.png", "Apps": "apps.png" }
 
 function icon(topic) {
     return apps[topic] ? "images/apps/" + apps[topic]
@@ -58,7 +57,6 @@ const inside = [
       also: ["clock", "time format", "date format", "24-hour", "am/pm", "wrong time", "time and date", "date"] },
     { name: "Storage", topic: "Files and folders",
       also: ["disk", "hard drive", "space", "free space", "full"] },
-    { name: "Signature", topic: "Emails" },
     { name: "App stores", topic: "Apps",
       also: ["store", "shop", "install apps", "get apps", "flathub", "debian", "debian packages",
              "steam", "valve", "games", "cloud games", "xbox", "xbox games", "xcloud", "game pass",

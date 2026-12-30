@@ -314,14 +314,7 @@ FocusScope {
 
         width: parent.width
         height: Theme.barHeight
-        color: Theme.panel
-
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 2
-            color: Theme.line
-        }
+        color: Theme.bar
 
         Row {
             x: 8
@@ -341,7 +334,7 @@ FocusScope {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Settings"
-                color: Theme.text
+                color: Theme.onDark
                 font.pixelSize: 22
                 font.bold: true
             }
@@ -436,9 +429,9 @@ FocusScope {
                             width: topicList.width
                             // Lower when all the topics would not fit, as on a small screen.
                             height: sidebar.topicHeight
-                            // The chosen topic is filled in Spruce Forest, round at the ends.
+                            // The chosen topic is filled in Mint, round at the ends.
                             radius: height / 2
-                            color: topicEntry.current ? Theme.accent : "transparent"
+                            color: topicEntry.current ? Theme.mint : "transparent"
 
                             Behavior on color {
                                 ColorAnimation {
@@ -481,7 +474,7 @@ FocusScope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 elide: Text.ElideRight
                                 text: topicEntry.modelData
-                                color: topicEntry.current ? Theme.onDark : Theme.label
+                                color: topicEntry.current ? Theme.text : Theme.label
                                 font.pixelSize: 18
                                 font.weight: topicEntry.current ? Font.Medium : Font.Normal
                             }
@@ -896,7 +889,7 @@ FocusScope {
                             height: 160
                             radius: 8
                             clip: true
-                            color: Theme.aurora
+                            color: Theme.fir
 
                             readonly property real middleX: width / 2
                             readonly property real middleY: 64
@@ -1607,7 +1600,7 @@ FocusScope {
                         readonly property var parts: [
                             { name: "Free", key: "free", color: "#d4d4d6" },
                             { name: "Albatross", key: "albatross", color: Theme.night },
-                            { name: "Files and folders", key: "diggy", color: Theme.aurora },
+                            { name: "Files and folders", key: "diggy", color: Theme.fir },
                             { name: "Apps", key: "apps", color: "#b8692a" }
                         ]
 
@@ -1718,98 +1711,6 @@ FocusScope {
                               + "Flathub, with what they need."
                         color: Theme.muted
                         font.pixelSize: 15
-                    }
-                }
-            }
-
-            Column {
-                width: parent.width
-                spacing: 16
-                visible: settings.topic === "Emails"
-
-                SettingsBlock {
-                    width: parent.width
-                    title: "Signature"
-                    icon: "images/settings/signature.svg"
-
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Your sign-off, ready to add to any email."
-                        color: Theme.label
-                        font.pixelSize: 17
-                    }
-                    Rectangle {
-                        width: parent.width
-                        height: Math.max(130, signature.height + 24)
-                        radius: 8
-                        color: Theme.panel
-                        border.color: signature.activeFocus ? Theme.focus : Theme.edge
-                        border.width: signature.activeFocus ? 3 : 2
-
-                        Text {
-                            anchors.fill: parent
-                            anchors.margins: 12
-                            visible: signature.text === ""
-                            wrapMode: Text.Wrap
-                            text: "Name, phone number…"
-                            color: Theme.muted
-                            font.pixelSize: 17
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.IBeamCursor
-                            onClicked: signature.forceActiveFocus()
-                        }
-                        TextEdit {
-                            id: signature
-
-                            objectName: "signatureText"
-                            x: 12
-                            y: 12
-                            width: parent.width - 24
-                            wrapMode: TextEdit.Wrap
-                            textFormat: TextEdit.PlainText
-                            color: Theme.text
-                            selectionColor: Theme.selection
-                            selectedTextColor: Theme.text
-                            selectByMouse: true
-                            activeFocusOnTab: true
-                            font.pixelSize: 17
-                            Component.onCompleted: text = Prefs.signature
-                            onTextChanged: Prefs.signature = text
-                            // Tab is not a letter here: it goes on.
-                            Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus()
-                            Keys.onBacktabPressed: topicList.forceActiveFocus()
-                            Keys.onUpPressed: event => {
-                                event.accepted = cursorRectangle.y < 4
-                                if (event.accepted)
-                                    topicList.forceActiveFocus()
-                            }
-                            // Down from the last line goes on to the box below.
-                            Keys.onDownPressed: event => {
-                                event.accepted = cursorRectangle.y + cursorRectangle.height
-                                                 >= contentHeight - 4
-                                if (event.accepted)
-                                    signatureNew.forceActiveFocus()
-                            }
-                        }
-                    }
-                    Text {
-                        width: parent.width
-                        text: "Saved automatically."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                    CheckBox {
-                        id: signatureNew
-
-                        objectName: "signatureNew"
-                        width: parent.width
-                        text: "Add to new emails"
-                        about: "Replies too. Signature takes it away again."
-                        checked: Prefs.signatureNew
-                        onToggled: Prefs.signatureNew = !Prefs.signatureNew
                     }
                 }
             }
@@ -2416,8 +2317,8 @@ FocusScope {
                     objectName: "installedBlock"
                     width: parent.width
                     title: "Installed apps"
-                    // Granite, without a picture; the apps keep their white boxes.
-                    color: Theme.granite
+                    // Lichen, without a picture; the apps keep their white boxes.
+                    color: Theme.lichen
 
                     InstalledApps {
                         objectName: "installedApps"

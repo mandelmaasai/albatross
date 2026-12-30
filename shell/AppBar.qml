@@ -17,6 +17,8 @@ Rectangle {
     // What the keyboard goes to after and before the ?.
     property Item helpNext: null
     property Item helpPrevious: null
+    // Whether the app has a tour, chosen under the ? (helpChosen("tour")).
+    property bool tour: false
     // As big as the gear beside it.
     property int helpSize: 52
     // What the app puts at its right edge ends here, left of the ?.
@@ -31,11 +33,25 @@ Rectangle {
     property bool twoRows: false
 
     signal homeClicked()
+    // Something there was chosen under the ?, such as "tour".
+    signal helpChosen(string key)
+
+    // Whether what the app puts in the bar lies on its dark green: in one row it
+    // does, and in two the row below is white.
+    readonly property bool contentOnDark: !twoRows
 
     implicitHeight: twoRows ? Theme.barHeight * 2 - 8 : Theme.barHeight
-    color: Theme.panel
+    // The first row is dark green, with the albatross and the ? on it.
+    color: twoRows ? Theme.panel : Theme.bar
 
     Rectangle {
+        visible: bar.twoRows
+        width: parent.width
+        height: Theme.barHeight - 5
+        color: Theme.bar
+    }
+    Rectangle {
+        visible: bar.twoRows
         anchors.bottom: parent.bottom
         width: parent.width
         height: 2
@@ -74,7 +90,7 @@ Rectangle {
             // Makes room in a narrow window.
             visible: bar.twoRows || bar.width > 760
             text: bar.title
-            color: Theme.text
+            color: Theme.onDark
             font.pixelSize: 22
             font.bold: true
         }
@@ -102,6 +118,8 @@ Rectangle {
         implicitWidth: bar.helpSize
         implicitHeight: bar.helpSize
         app: bar.help
+        hasTour: bar.tour
+        onChosen: key => bar.helpChosen(key)
         KeyNavigation.tab: bar.helpNext
         KeyNavigation.backtab: bar.helpPrevious
     }

@@ -42,7 +42,7 @@ Window {
     height: Math.round(Theme.barHeight * unit)
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     transientParent: null
-    color: Theme.panel
+    color: Theme.bar
     visible: false
 
     // In the journal, to see how windows go between screens.
@@ -170,16 +170,8 @@ Window {
             // A web page chooses its title, which must not be read as anything else.
             textFormat: Text.PlainText
             elide: Text.ElideRight
-            color: Theme.text
+            color: Theme.onDark
             font.pixelSize: 20
-        }
-
-        // The same line as under the bar of an app.
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 2
-            color: Theme.line
         }
 
         // The thumb covers the button and its circle, so how far it has come is
@@ -189,7 +181,7 @@ Window {
             anchors.bottom: parent.bottom
             width: parent.width * Math.max(button.progress, strip.homeProgress)
             height: 5
-            color: Theme.aurora
+            color: Theme.mint
         }
     }
 }

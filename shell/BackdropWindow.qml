@@ -12,7 +12,7 @@ Window {
     title: "Albatross"
     flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     transientParent: null
-    color: Theme.granite
+    color: Theme.lichen
     visible: false
 
     // In the journal: whether it is shown, and where.

@@ -1,7 +1,8 @@
 import QtQuick
 
-// The window for one thing on deck: its name, where it comes from, when it is
-// due, in which section it is, how far it has come, and comments.
+// The window for one thing on deck: its name in the middle of things, comments under it,
+// and then when it is due, in which category it is, how far it has come and where it
+// comes from, each with its label. A thing from another app can be opened from here.
 Sheet {
     id: sheet
 
@@ -9,6 +10,8 @@ Sheet {
     // is changed until it is saved.
     property var item: null
     property string place: ""
+    // The picture of where it comes from: { image } or { service }.
+    property var picture: ({})
     // Whether there is somewhere to go to from here.
     property bool linked: false
     // "", or the id of a section.
@@ -16,6 +19,8 @@ Sheet {
     property string problem: ""
     // The way to write a date.
     readonly property var dateForm: /^\d{4}-\d{2}-\d{2}$/
+    // How wide the labels in front of the choices are.
+    readonly property int labelWidth: 110
 
     // The changes to make to one thing.
     signal saved(string id, var changes)
@@ -28,10 +33,11 @@ Sheet {
         return Qt.formatDate(day, "yyyy-MM-dd")
     }
 
-    function begin(thing, where, canGo) {
+    function begin(thing, where, canGo, from) {
         item = thing
         place = where
         linked = canGo
+        picture = from ?? {}
         nameField.text = Deck.titleOf(thing)
         dueField.text = thing.due ?? ""
         comments.text = thing.comments ?? ""
@@ -81,6 +87,15 @@ Sheet {
         closed()
     }
 
+    // Saves what has been changed and goes to the mail, file or message itself.
+    function goToOriginal() {
+        const thing = item
+        visible = false
+        saved(thing.id, changes())
+        closed()
+        goRequested(thing)
+    }
+
     // What the list says for a thing with no category.
     readonly property string noCategory: "No category"
 
@@ -104,13 +119,15 @@ Sheet {
 
     objectName: "taskSheet"
     title: "Task"
-    panelWidth: 640
-    panelHeight: 580
+    panelWidth: 720
+    panelHeight: form.implicitHeight + 64 + 24 + 20 + cancelButton.height + 24
     onDismissed: cancel()
 
     Column {
-        anchors.fill: parent
-        spacing: 12
+        id: form
+
+        width: parent.width
+        spacing: 14
 
         Field {
             id: nameField
@@ -118,75 +135,84 @@ Sheet {
             inputName: "taskName"
             width: parent.width
             placeholder: "Name"
-            KeyNavigation.down: sheet.linked ? sourceLink : dueField
+            KeyNavigation.down: comments
             onAccepted: sheet.save()
         }
-        // Where it comes from. A link, if there is somewhere to go to.
-        FocusScope {
-            id: sourceLink
-
-            objectName: "taskGo"
+        Column {
             width: parent.width
-            height: 36
-            activeFocusOnTab: sheet.linked
-            KeyNavigation.up: nameField
-            KeyNavigation.down: dueField
+            spacing: 6
 
-            function go() {
-                const thing = sheet.item
-                sheet.visible = false
-                sheet.saved(thing.id, sheet.changes())
-                sheet.closed()
-                sheet.goRequested(thing)
-            }
-
-            Keys.onPressed: event => {
-                if (sheet.linked && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                                     || event.key === Qt.Key_Space)) {
-                    if (!event.isAutoRepeat)
-                        sourceLink.go()
-                    event.accepted = true
-                }
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                radius: 8
-                color: "transparent"
-                border.color: sourceLink.activeFocus ? Theme.focus : "transparent"
-                border.width: sourceLink.activeFocus ? 3 : 0
-            }
             Text {
-                objectName: "taskPlace"
-                anchors.left: parent.left
-                anchors.leftMargin: 8
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                elide: Text.ElideRight
-                textFormat: Text.PlainText
-                text: sheet.place
-                color: sheet.linked ? Theme.focus : Theme.muted
+                text: "Comments"
+                color: Theme.label
                 font.pixelSize: 16
-                font.underline: sheet.linked
             }
-            MouseArea {
-                anchors.fill: parent
-                enabled: sheet.linked
-                cursorShape: Qt.PointingHandCursor
-                onClicked: sourceLink.go()
+            Rectangle {
+                width: parent.width
+                height: 90
+                radius: Theme.fieldRadius
+                color: Theme.panel
+                border.color: comments.activeFocus ? Theme.focus : Theme.edge
+                border.width: comments.activeFocus ? 3 : 2
+
+                Flickable {
+                    id: commentsView
+
+                    anchors.fill: parent
+                    anchors.margins: 12
+                    clip: true
+                    contentHeight: comments.contentHeight
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    TextEdit {
+                        id: comments
+
+                        objectName: "taskComments"
+                        width: parent.width
+                        wrapMode: TextEdit.Wrap
+                        color: Theme.text
+                        selectionColor: Theme.selection
+                        selectByMouse: true
+                        font.pixelSize: 16
+                        // Tab is not a letter here: it goes on. Up on the first line and Down
+                        // on the last leave too, so that a gamepad is not caught here.
+                        Keys.onTabPressed: dueField.forceActiveFocus()
+                        Keys.onBacktabPressed: nameField.forceActiveFocus()
+                        Keys.onUpPressed: event => {
+                            if (cursorRectangle.y < 1)
+                                nameField.forceActiveFocus()
+                            else
+                                event.accepted = false
+                        }
+                        Keys.onDownPressed: event => {
+                            if (cursorRectangle.y + cursorRectangle.height >= contentHeight - 1)
+                                dueField.forceActiveFocus()
+                            else
+                                event.accepted = false
+                        }
+                        Keys.onEscapePressed: sheet.cancel()
+                    }
+                }
             }
         }
         Row {
             width: parent.width
             spacing: 8
 
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: sheet.labelWidth
+                text: "Due date"
+                color: Theme.label
+                font.pixelSize: 16
+            }
             Field {
                 id: dueField
 
                 inputName: "taskDue"
-                width: 180
-                placeholder: "Due: 2026-12-31"
-                KeyNavigation.up: sheet.linked ? sourceLink : nameField
+                width: 170
+                placeholder: "2026-12-31"
+                KeyNavigation.up: comments
                 KeyNavigation.right: todayButton
                 KeyNavigation.down: categoryChoice.visible ? categoryChoice : lever
                 onAccepted: sheet.save()
@@ -197,6 +223,7 @@ Sheet {
                 objectName: "taskToday"
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Today"
+                KeyNavigation.up: comments
                 KeyNavigation.left: dueField
                 KeyNavigation.right: tomorrowButton
                 KeyNavigation.down: categoryChoice.visible ? categoryChoice : lever
@@ -208,6 +235,7 @@ Sheet {
                 objectName: "taskTomorrow"
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Tomorrow"
+                KeyNavigation.up: comments
                 KeyNavigation.left: todayButton
                 KeyNavigation.right: noDueButton
                 KeyNavigation.down: categoryChoice.visible ? categoryChoice : lever
@@ -219,6 +247,7 @@ Sheet {
                 objectName: "taskNoDue"
                 anchors.verticalCenter: parent.verticalCenter
                 text: "No date"
+                KeyNavigation.up: comments
                 KeyNavigation.left: tomorrowButton
                 KeyNavigation.down: categoryChoice.visible ? categoryChoice : lever
                 onClicked: dueField.text = ""
@@ -227,13 +256,13 @@ Sheet {
         // The category: one of at most eight, in a list that rolls down.
         Row {
             width: parent.width
-            height: 44
-            spacing: 12
+            spacing: 8
             visible: Deck.sectionList.length > 0
             z: 5
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
+                width: sheet.labelWidth
                 text: "Category"
                 color: Theme.label
                 font.pixelSize: 16
@@ -242,7 +271,7 @@ Sheet {
                 id: categoryChoice
 
                 objectName: "taskCategory"
-                width: 280
+                width: 300
                 options: [sheet.noCategory].concat(Deck.sectionList.map(entry => entry.name))
                 value: sheet.sectionNow ? sheet.sectionNow.name : sheet.noCategory
                 KeyNavigation.up: dueField
@@ -253,58 +282,75 @@ Sheet {
                 }
             }
         }
-        Text {
-            text: "Progress"
-            color: Theme.label
-            font.pixelSize: 16
-            font.bold: true
-        }
-        DeckLever {
-            id: lever
-
-            objectName: "taskStatus"
+        Row {
             width: parent.width
-            KeyNavigation.up: categoryChoice.visible ? categoryChoice : dueField
-            KeyNavigation.down: comments
-            KeyNavigation.tab: comments
-        }
-        Rectangle {
-            width: parent.width
-            height: 110
-            radius: 8
-            color: Theme.panel
-            border.color: comments.activeFocus ? Theme.focus : Theme.edge
-            border.width: comments.activeFocus ? 3 : 2
+            spacing: 8
 
             Text {
-                anchors.fill: parent
-                anchors.margins: 12
-                visible: comments.text === ""
-                text: "Comments"
-                color: Theme.muted
+                anchors.verticalCenter: parent.verticalCenter
+                width: sheet.labelWidth
+                text: "Progress"
+                color: Theme.label
+                font.pixelSize: 16
+                font.bold: true
+            }
+            DeckLever {
+                id: lever
+
+                objectName: "taskStatus"
+                width: parent.width - sheet.labelWidth - 8
+                KeyNavigation.up: categoryChoice.visible ? categoryChoice : dueField
+                KeyNavigation.down: sheet.linked ? goButton : saveButton
+                KeyNavigation.tab: sheet.linked ? goButton : cancelButton
+            }
+        }
+        // Where it comes from, with its picture.
+        Row {
+            width: parent.width
+            spacing: 8
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: sheet.labelWidth
+                text: "Source"
+                color: Theme.label
                 font.pixelSize: 16
             }
-            Flickable {
-                anchors.fill: parent
-                anchors.margins: 12
-                clip: true
-                contentHeight: comments.contentHeight
-                boundsBehavior: Flickable.StopAtBounds
+            Rectangle {
+                width: Math.min(origin.implicitWidth + 36, parent.width - sheet.labelWidth - 8)
+                height: 40
+                radius: 20
+                color: Theme.accentSoft
 
-                TextEdit {
-                    id: comments
+                Row {
+                    id: origin
 
-                    objectName: "taskComments"
-                    width: parent.width
-                    wrapMode: TextEdit.Wrap
-                    color: Theme.text
-                    selectionColor: Theme.selection
-                    selectByMouse: true
-                    font.pixelSize: 16
-                    // Tab is not a letter here: it goes on to the buttons.
-                    Keys.onTabPressed: cancelButton.forceActiveFocus()
-                    Keys.onBacktabPressed: lever.forceActiveFocus()
-                    Keys.onEscapePressed: sheet.cancel()
+                    x: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 10
+
+                    Image {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !!sheet.picture.image
+                        source: sheet.picture.image ?? ""
+                        sourceSize: Qt.size(24, 24)
+                    }
+                    ServiceIcon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: !!sheet.picture.service
+                        icon: sheet.picture.service ?? ""
+                        size: 24
+                    }
+                    Text {
+                        objectName: "taskPlace"
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, sheet.panelWidth - 48 - sheet.labelWidth - 90)
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: sheet.place
+                        color: Theme.text
+                        font.pixelSize: 16
+                    }
                 }
             }
         }
@@ -318,6 +364,22 @@ Sheet {
             font.pixelSize: 15
         }
     }
+    // Goes to the mail, file or message itself, or the document a note was written in.
+    BarButton {
+        id: goButton
+
+        objectName: "taskGo"
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        visible: sheet.linked
+        activeFocusOnTab: sheet.linked
+        text: "Open original"
+        symbol: "images/deck/open.svg"
+        KeyNavigation.up: lever
+        KeyNavigation.right: cancelButton
+        KeyNavigation.tab: cancelButton
+        onClicked: sheet.goToOriginal()
+    }
     Row {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -328,8 +390,10 @@ Sheet {
 
             objectName: "taskCancel"
             text: "Cancel"
-            KeyNavigation.up: comments
+            KeyNavigation.up: lever
+            KeyNavigation.left: sheet.linked ? goButton : null
             KeyNavigation.right: saveButton
+            KeyNavigation.backtab: sheet.linked ? goButton : lever
             onClicked: sheet.cancel()
         }
         BarButton {
@@ -338,7 +402,7 @@ Sheet {
             objectName: "taskSave"
             checked: true
             text: "Save"
-            KeyNavigation.up: comments
+            KeyNavigation.up: lever
             KeyNavigation.left: cancelButton
             KeyNavigation.tab: nameField
             onClicked: sheet.save()

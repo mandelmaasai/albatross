@@ -108,7 +108,7 @@ Sheet {
             id: deck
 
             objectName: "viewerDeck"
-            picture: "images/apps/ondeck.svg"
+            picture: "images/apps/ondeck.png"
             text: viewer.onDeck ? "Take off deck" : "On Deck"
             KeyNavigation.tab: close
             KeyNavigation.backtab: close

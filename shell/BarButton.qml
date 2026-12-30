@@ -21,7 +21,7 @@ Rectangle {
     // The keyboard or gamepad is on it, when that is kept by what holds it.
     property bool highlighted: false
     // The dark colour of its outline, and of its fill when it is primary or under the pointer:
-    // Spruce Forest in the windows that ask for a password.
+    // Forest in the windows that ask for a password.
     property color strong: Theme.button
     // The pointer is over it.
     readonly property bool pointedAt: area.containsMouse
@@ -34,7 +34,7 @@ Rectangle {
     radius: 24
     // A dark outline says that it can be pressed. It fills under the pointer,
     // turns green when it is the chosen one, and gets a thick green ring when
-    // the keyboard or gamepad is on it. The one thing to do is filled in Spruce Forest.
+    // the keyboard or gamepad is on it. The one thing to do is filled in Forest.
     color: danger && (area.containsMouse || primary) ? Theme.danger
            : primary ? (area.containsMouse ? Qt.darker(Theme.accent, 1.4) : Theme.accent)
            : area.containsMouse ? button.strong

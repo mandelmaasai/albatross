@@ -8,9 +8,9 @@ const webHome = "https://duckduckgo.com/"
 // has a place of its own by the bird.
 const list = [
     { name: "Web", icon: "firefox.png", view: "web", url: webHome },
-    { name: "Emails", icon: "email.svg", view: "mail" },
+    { name: "Emails", icon: "email.png", view: "mail" },
     { name: "Squid", icon: "squid.png", view: "chat" },
-    { name: "On Deck", icon: "ondeck.svg", view: "ondeck" },
+    { name: "On Deck", icon: "ondeck.png", view: "ondeck" },
     { name: "Tick Tock", icon: "clock" },
     { name: "Files and folders", icon: "folders.png", view: "files" },
     { name: "Terminal", icon: "terminal.svg", view: "terminal" },

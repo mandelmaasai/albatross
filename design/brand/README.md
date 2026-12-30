@@ -1,6 +1,8 @@
 # The Albatross look
 
-Albatross takes its colours from Nordic nature: light pine wood, spruce forest, granite, clear winter nights and the northern lights. The look is calm. Most of a screen is white and light grey, a few dark colours give it weight, and one colour at a time draws the eye.
+Albatross takes its colours from the Nordic forest: deep green, lichen, sand and light wood. The look is warm and calm. Most of a screen is warm white, the bar at the top of each app is dark green, and one colour at a time draws the eye.
+
+The model is the developer's design specification, [`../visual-spec.png`](../visual-spec.png). Its name on that picture is misspelled, and its logo, typeface and desktop are not used: the logo below stays, the type is Poppins, and the home screen is the ring.
 
 The interface follows it: see [In the interface](#in-the-interface).
 
@@ -45,18 +47,35 @@ Rules:
 
 ![The colours](palette.svg)
 
-### The six colours
+### The colours
 
 | Name | Colour | What it is for |
 |---|---|---|
-| Nordic Pine | `#E8C9A8` | Warmth. The logo on dark, soft backgrounds, highlights |
-| Aurora Green | `#397B70` | The one thing that draws the eye: what the keyboard or gamepad is on |
-| Granite Blue | `#829BB8` | Calm surfaces, the plain background of the home screen |
-| Winter Night | `#06283B` | Dark surfaces: the login screen, the logo on light, deep backgrounds |
-| Snow Light | `#D5E4E8` | Light, cool surfaces: what is marked, writing on dark |
-| Spruce Forest | `#174F43` | What is chosen, and that something went well |
+| Forest | `#2E5D4B` | The bar at the top of every app, what is chosen, and that something went well |
+| Fir | `#3F7A63` | Calm green surfaces, and the albatross under the pointer. The design calls it Pine; Nordic Pine is the logo's |
+| Action | `#2E7D61` | What is pressed to go on, such as Create, and the ring around what the keyboard or gamepad is on |
+| Mint | `#A7D6C1` | What is chosen in a list, chosen text, and the ring on a dark surface |
+| Lichen | `#8BAA8F` | Large surfaces only: the home screen without a picture. The design calls it Moss; Moss is one of the ten colours |
+| Sand | `#E7DDC8` | Warm, soft surfaces |
+| Wood | `#D8B794` | Warmth, as in the folder of Files and folders |
 
-The greys of today stay as they are, and so does the reddish **Lingonberry** (`#9E413A`) for buttons that take something away.
+**Lingonberry red** `#C23B3B` is for buttons that take something away, and a darker **amber** `#A15C07` for what is between good and bad, such as a fair password. The design's orange `#D97706` is too light for writing (3.2 to 1). The design's blue is not used: nothing in Albatross needs it yet.
+
+The logo keeps its own two colours, **Nordic Pine** `#E8C9A8` and **Winter Night** `#06283B`. Winter Night is also the login and lock screens, which have the logo on them.
+
+### Surfaces, lines and writing
+
+| Role | Colour |
+|---|---|
+| `page`, what an app lies on | `#F8F6F2` |
+| `panel`, cards, dialogs and boxes | `#FFFFFF` |
+| `hover`, behind what the pointer is on | `#F0ECE6` |
+| `line`, borders | `#D9D2C6` |
+| `edge`, around small buttons | `#C2B9AB` |
+| `muted`, secondary writing | `#5E6862` |
+| `label` | `#46504A` |
+| `button`, the outline of a button | `#4A524D` |
+| `text` | `#1F2A24` |
 
 ### Which colour on which
 
@@ -64,28 +83,27 @@ Writing has to be easy to read (at least 4.5 to 1), and lines and shapes that ma
 
 | On | Writing can be | Only for large shapes | Never |
 |---|---|---|---|
-| White and light grey | Winter Night (15:1), Spruce Forest (9.4:1), Lingonberry (6.4:1), Aurora Green (5.0:1) | Granite Blue (2.9:1) | Nordic Pine, Snow Light |
-| Winter Night | White, Snow Light (11.7:1), Nordic Pine (9.7:1), Granite Blue (5.3:1) | Aurora Green (3.1:1) | Spruce Forest |
-| Nordic Pine | Winter Night (9.7:1), Spruce Forest (6.0:1) | | White |
-| Aurora Green, Spruce Forest, Lingonberry | White | | Winter Night |
+| White and the page | Text (13.8:1), Forest (7.0:1), muted (5.4:1), Lingonberry (4.9:1), Fir (4.7:1), Action (4.6:1), amber (4.8:1) | Lichen, Mint | Sand, Wood |
+| Forest, the bar | White (7.5:1), Mint (4.7:1) | | Action, Fir |
+| Mint | Text (9.2:1), Forest (4.7:1) | | White |
+| Action, Fir, Forest, Lingonberry | White | | Text |
 
-On a dark surface, a ring or writing in green uses the light Aurora, `#7EA9A2` (5.9:1 on Winter Night).
+The ring around what the keyboard or gamepad is on is Action on light surfaces and Mint on dark ones. The design's Mint alone would be too faint on light (1.5 to 1).
 
 ### Soft colours
 
-For backgrounds behind what is chosen or marked, each colour is mixed with white:
+Behind what is chosen or marked:
 
-| Colour | Soft | Softer |
-|---|---|---|
-| Nordic Pine | `#F6E9DC` | `#FCF7F2` |
-| Aurora Green | `#B0CAC6` | `#E1EBEA` |
-| Granite Blue | `#CDD7E3` | `#ECF0F4` |
-| Spruce Forest | `#A2B9B4` | `#DCE5E3` |
-| Lingonberry | `#D8B3B0` | `#F0E2E1` |
+| Use | Colour |
+|---|---|
+| `accentSoft`, `okSoft`: chosen, done | `#DCEDE5` |
+| `dangerSoft` | `#FBEDEB` |
+| `mark`, a marked cell | `#F3EDE1` |
+| `selection`, chosen text and rows | Mint `#A7D6C1` |
 
 ### Colours for telling things apart
 
-Groups on the home screen, categories in On Deck and profile pictures have one of ten colours, with a white symbol on them. All ten are easy to see against white (at least 4 to 1).
+Groups on the home screen, categories in On Deck and profile pictures have one of ten colours, with a white symbol on them. All ten are easy to see against white (at least 4 to 1). They are kept as they were, so that nobody loses a choice.
 
 | Lingonberry | Cloudberry | Pine Bark | Moss | Spruce Forest | Aurora Green | Fjord | Winter Night | Heather | Stone |
 |---|---|---|---|---|---|---|---|---|---|
@@ -103,32 +121,18 @@ Writing is in sentence case: "Put back", not "Put Back". The logo is the only pl
 
 ## Icons
 
-![Three icons in the Albatross colours](app-icons.svg)
+![The app icons](app-icons-sheet.png)
 
-Every icon drawn for Albatross follows one pattern, and stays simple:
+**The apps of Albatross** have the developer's icons: a symbol with depth and soft light, on a round, light green bubble. `app-icons.py` cuts them out of `app-icons-sheet.png` as round pictures of 128 pixels (`shell/images/apps/`): Files and folders, Inks, Cells, Emails, On Deck and Squid. They are pictures, drawn once, so the shine costs nothing on an old computer. The clock is not a picture: the home screen draws a Forest disc with the time in white.
 
-- **One colour behind, one in front.** The background is one of the colours on this page, and the symbol is white, or Winter Night on a light background (Nordic Pine, Granite Blue). At most one small part has a third colour, mostly Nordic Pine: the drop of ink, the sun, the filled cell.
-- **Simple, filled shapes.** No shadows, shine or fades, and no faces, except for the two apps that are animals: the squid in Squid and the mole in Diggy.
-- **Apps** are round (`shell/images/apps/`), since they lie in the round bubbles of the home screen: a circle filling the 64-pixel picture, with the symbol in the middle nine tenths.
-- **Topics in Settings** are round in the same way (`shell/images/settings/`).
-- **Small symbols** in bars and lists (`editor/`, `glyphs/`, `network/`, `power/`) are dark grey (`#4b4b4b`) or white, with no background.
-- Icons beside each other have different colours, so that they can be told apart. Programs that are downloaded, and services such as Google, keep their own icons.
+The apps without a new icon yet keep their old ones: Web, Terminal, Apps and the rest.
 
-| App | Colour |
-|---|---|
-| Files | Nordic Pine, folder in Winter Night |
-| Documents, Inks | Fjord |
-| Photos | Granite Blue, hills in Winter Night |
-| Cells | Moss |
-| On Deck | Aurora Green |
-| Software | Cloudberry |
-| Squid | Spruce Forest |
-| Emails | Lingonberry |
-| Music | Heather |
-| Diggy | Pine Bark |
-| Settings | Stone |
-| Terminal | Dark grey `#222222` |
-| Video, Tick Tock | Winter Night |
+Everything else stays simple and flat:
+
+- **One colour behind, one in front.** The background is one of the colours on this page, and the symbol is white, or dark on a light background. At most one small part has a third colour.
+- **Topics in Settings** are round (`shell/images/settings/`).
+- **Small symbols** in bars and lists (`editor/`, `glyphs/`, `network/`, `power/`) are dark grey or white, with no background.
+- Programs that are downloaded, and services such as Google, keep their own icons.
 
 **Open apps** have a ring of three arcs that turns slowly: Nordic Pine, with a thin Winter Night edge so that it is seen on any picture (`shell/images/open-ring.svg`). It is warm where the ring around what the keyboard or gamepad is on is green, so the two are not taken for each other.
 
@@ -140,7 +144,9 @@ Soft and light, with nothing that costs more to draw:
 
 - **Cards and dialogs** have corners of 18 and a soft shadow, a little below them: Winter Night at 12 %, blurred 16 pixels. The shadow is one picture, `shell/images/shadow.png`, made by `shadow.py`, stretched under each card.
 - **Boxes to write in** have corners of 14.
-- **Buttons** are wholly round at the ends. The one thing to do is filled in Spruce Forest; the others have a dark grey outline.
+- **Buttons** are wholly round at the ends. The one thing to do is filled in Forest; the others have a dark grey outline.
+- **The bar at the top** of every app is Forest, with white writing. Its buttons are white on it. When an app has two rows, only the first is dark.
+- **Spacing** follows steps of 8: 8, 16, 24, 32 and 48 pixels.
 - **Colours change** in 200 milliseconds, such as under the pointer.
 - **Glass** is the background picture blurred once, never live.
 
@@ -150,24 +156,23 @@ Backgrounds and pictures show the same nature: northern lights, snowy mountains 
 
 ## In the interface
 
-The six colours are named in `shell/Theme.qml` (`pine`, `aurora`, `granite`, `night`, `snow`, `forest`, and `auroraLight`), and the roles use them:
+The colours are named in `shell/Theme.qml` (`forest`, `fir`, `action`, `mint`, `lichen`, `sand`, `wood`, and the logo's `pine` and `night`), and the roles use them:
 
 | Where | Colour |
 |---|---|
-| `accent`, what is chosen | Spruce Forest |
-| `accentSoft` | `#dce5e3` |
-| `focus`, the ring around what the keyboard or gamepad is on | Aurora Green |
-| `selection` | Snow Light |
-| `mark` | `#f6e9dc` |
-| `ok` / `okSoft` | Spruce Forest / `#dce5e3` |
-| `danger` / `dangerSoft` | Lingonberry, as before |
-| The greys | As before |
-| The albatross button | The mark in Nordic Pine on a Winter Night disc, Spruce Forest under the pointer |
-| The circle around it, the progress circle and the update bar | Winter Night |
-| The circle closing while the button is held, and the bar in the strip of other programs | Aurora Green |
-| The login screen | Winter Night, with the whole logo |
-| The foot of the circle on the home screen | Winter Night, with the mark in Nordic Pine in the middle |
-| The home screen without a picture | Granite Blue |
+| `bar`, the top of every app and the strip above other programs | Forest, writing white |
+| `accent`, what is chosen | Forest |
+| `focus`, the ring around what the keyboard or gamepad is on | Action; `focusOnDark` Mint |
+| `selection` | Mint |
+| `ok` / `okSoft` | Forest / `#dcede5` |
+| `danger` / `dangerSoft` | Lingonberry red `#c23b3b` / `#fbedeb` |
+| `caution` | Amber `#a15c07` |
+| The albatross button | The mark in Nordic Pine on a Winter Night disc, Fir under the pointer, a Mint ring when the keyboard is on it |
+| The circle around it | Winter Night, closed by Action while it is held |
+| The progress circle, the update bar and the volume handle | Forest |
+| The login and lock screens, the foot of the circle on the home screen | Winter Night, with the logo |
+| The bubbles on the home screen | Light green glass, white when highlighted |
+| The home screen without a picture | Lichen |
 | The ten colours for groups, categories and profile pictures, and the parts of the disk in Settings | The colours for telling things apart, above |
 
 Chosen (dark green fill) and highlighted (a thick ring in a lighter green) are told apart by the shape as well as the colour, as before. Groups and profile pictures that were given a colour before keep it.
@@ -178,6 +183,9 @@ The pictures here, and the logo in `shell/images` (`bird.svg`, `logo.svg`, `wate
 
     python3 design/brand/make.py
 
-The shadow needs only Python:
+The shadow and the app icons need only Python:
 
     python3 design/brand/shadow.py
+    python3 design/brand/app-icons.py
+
+Without fontTools, the palette can be drawn alone by running the part of `make.py` that starts at "The palette".

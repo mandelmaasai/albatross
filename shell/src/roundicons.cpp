@@ -111,7 +111,7 @@ QImage RoundIcons::rounded(const QImage &picture, int size)
         painter.drawEllipse(QRectF(0, 0, size, size));
     } else {
         // The light grey of the pages, which is seen on white and on dark.
-        painter.setBrush(QColor(0xec, 0xec, 0xeb));
+        painter.setBrush(QColor(0xf0, 0xec, 0xe6));
         painter.drawEllipse(QRectF(0, 0, size, size));
         const qreal smaller = qMin(1.0, middle * 0.78 / qMax(far, 1.0));
         painter.translate(middle, middle);

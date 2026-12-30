@@ -34,7 +34,7 @@ Item {
         width: track.upright ? 6 : track.along
         height: track.upright ? track.along : 6
         radius: 3
-        color: Sound.muted ? Theme.edge : Theme.aurora
+        color: Sound.muted ? Theme.edge : Theme.action
     }
 
     Rectangle {
@@ -44,7 +44,7 @@ Item {
         width: 24
         height: 24
         radius: 12
-        color: Sound.muted ? Theme.muted : Theme.night
+        color: Sound.muted ? Theme.muted : Theme.forest
         border.color: Theme.panel
         border.width: 3
         scale: area.pressed ? 1.2 : 1

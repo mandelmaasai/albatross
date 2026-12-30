@@ -13,7 +13,7 @@ Window {
     minimumHeight: 360
     visible: true
     title: "Albatross"
-    color: Theme.granite
+    color: Theme.lichen
 
     function readJson(text, fallback) {
         try {
@@ -931,7 +931,7 @@ Window {
         if (session.icon !== "")
             return "images/apps/" + session.icon
         return ({ settings: "images/gear.svg", wifi: "images/network/wifi-3.svg",
-                  ondeck: "images/apps/ondeck.svg" })[session.group] ?? ""
+                  ondeck: "images/apps/ondeck.png" })[session.group] ?? ""
     }
 
     // A small picture of each app as it was left, for the list. Taken when one
@@ -1907,7 +1907,7 @@ Window {
         function onAdded(item, count) {
             if (window.openedApp === "On Deck" && !OtherWindows.inFront)
                 return
-            Notices.post({ source: "", picture: "images/apps/ondeck.svg", title: "On Deck",
+            Notices.post({ source: "", picture: "images/apps/ondeck.png", title: "On Deck",
                            text: count === 1 ? Deck.titleOf(item) + " is on deck."
                                              : count + " emails are on deck.",
                            target: { kind: "deck" } })
@@ -2473,7 +2473,7 @@ Window {
             anchors.centerIn: parent
             width: parent.width * 2
             height: parent.height * 2
-            color: "#f2f5f5f4"
+            color: "#f2f8f6f2"
             // Not behind an app in a window of its own: the main window is the home screen.
             visible: window.openedApp !== "" && !(window.appsApart && window.shownKey !== "")
 
@@ -2699,12 +2699,6 @@ Window {
             onLoaded: {
                 item.embedded = window.embeddedBrowser
                 item.homeClicked.connect(() => window.leave("mail"))
-                item.settingsClicked.connect(block => {
-                    // A mail that is being written stays open, to come back to.
-                    if (block === "")
-                        window.goHome()
-                    window.open({ name: "Settings", view: "settings", topic: "Emails", block: block })
-                })
                 item.open()
             }
             onVisibleChanged: {

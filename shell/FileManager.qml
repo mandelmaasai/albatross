@@ -1290,7 +1290,7 @@ FocusScope {
 
                 objectName: "deckButton"
                 visible: files.targets.length > 0
-                picture: "images/apps/ondeck.svg"
+                picture: "images/apps/ondeck.png"
                 text: files.targets.length === 1 && Deck.has(files.targets[0])
                       ? "Take off deck" : "On Deck"
                 KeyNavigation.tab: crumbs
@@ -1594,7 +1594,7 @@ FocusScope {
             anchors.rightMargin: list.dates ? 170 : 40
             anchors.verticalCenter: parent.verticalCenter
             visible: Deck.has(fileRow.filePath)
-            source: "images/apps/ondeck.svg"
+            source: "images/apps/ondeck.png"
             sourceSize: Qt.size(24, 24)
         }
     }

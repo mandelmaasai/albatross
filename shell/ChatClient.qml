@@ -624,7 +624,7 @@ FocusScope {
                         id: deck
 
                         objectName: "messageDeck-" + line.modelData.id
-                        picture: "images/apps/ondeck.svg"
+                        picture: "images/apps/ondeck.png"
                         x: line.modelData.mine ? line.width - width : 0
                         y: bubble.height + 6
                         visible: line.pointed

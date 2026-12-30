@@ -46,18 +46,11 @@ FocusScope {
         }
     }
 
-    // The white bar, as AppBar has.
+    // The dark green bar, as AppBar has.
     Rectangle {
         width: parent.width
         height: Theme.barHeight
-        color: Theme.panel
-
-        Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width
-            height: 2
-            color: Theme.line
-        }
+        color: Theme.bar
     }
 
     Row {

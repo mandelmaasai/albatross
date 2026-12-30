@@ -31,9 +31,9 @@ Item {
     ]
     // Albatross's colours, and the edge that keeps each one readable on any picture.
     readonly property var colours: [
-        { fill: Theme.aurora, edge: "#ccffffff" }, { fill: Theme.forest, edge: "#ccffffff" },
-        { fill: Theme.granite, edge: "#ccffffff" }, { fill: Theme.night, edge: "#ccffffff" },
-        { fill: Theme.pine, edge: "#b306283b" }, { fill: Theme.snow, edge: "#b306283b" }
+        { fill: Theme.action, edge: "#ccffffff" }, { fill: Theme.forest, edge: "#ccffffff" },
+        { fill: Theme.fir, edge: "#ccffffff" }, { fill: Theme.night, edge: "#ccffffff" },
+        { fill: Theme.wood, edge: "#b306283b" }, { fill: Theme.sand, edge: "#b306283b" }
     ]
 
     anchors.fill: parent

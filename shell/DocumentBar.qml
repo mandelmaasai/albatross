@@ -87,7 +87,7 @@ AppBar {
         textFormat: Text.PlainText
         elide: Text.ElideMiddle
         text: bar.name
-        color: Theme.text
+        color: bar.contentOnDark ? Theme.onDark : Theme.text
         font.pixelSize: 19
         font.bold: true
     }
@@ -101,8 +101,8 @@ AppBar {
         width: 44
         height: 44
         radius: 8
-        color: area.containsMouse ? Theme.hover : "transparent"
-        border.color: Theme.focus
+        color: area.containsMouse ? (bar.contentOnDark ? Theme.fir : Theme.hover) : "transparent"
+        border.color: bar.contentOnDark ? Theme.focusOnDark : Theme.focus
         border.width: activeFocus ? 3 : 0
         activeFocusOnTab: true
         KeyNavigation.tab: gear.visible ? gear : bar.helpButton
@@ -120,7 +120,7 @@ AppBar {
         Text {
             anchors.centerIn: parent
             text: "✎"
-            color: Theme.muted
+            color: bar.contentOnDark ? Theme.onDark : Theme.muted
             font.pixelSize: 22
         }
         MouseArea {

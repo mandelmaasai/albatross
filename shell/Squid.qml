@@ -17,7 +17,26 @@ ServiceTabs {
     title: "Squid"
     icon: "images/apps/squid.png"
     services: Chats.list
-    emptyText: "No chats yet."
+    welcome: "All your chats in one place. Add WhatsApp, Messenger, Telegram and more, and answer "
+             + "them without switching apps."
+    bannerServices: Chats.list
+    // A message comes in, and an answer goes out.
+    bannerLines: [
+        { key: "whatsapp", text: "How are you?", mine: false },
+        { key: "whatsapp", text: "👍", mine: true },
+        { key: "telegram", text: "Dinner at 7?", mine: false },
+        { key: "telegram", text: "See you there", mine: true },
+        { key: "slack", text: "Meeting moved to 3", mine: false },
+        { key: "slack", text: "Thanks!", mine: true },
+        { key: "messenger", text: "Happy birthday! 🎉", mine: false },
+        { key: "messenger", text: "❤️", mine: true },
+        { key: "discord", text: "Game tonight?", mine: false },
+        { key: "discord", text: "I'm in", mine: true },
+        { key: "googlemessages", text: "On my way", mine: false },
+        { key: "googlemessages", text: "👋", mine: true },
+        { key: "element", text: "Got the photos?", mine: false },
+        { key: "element", text: "Lovely!", mine: true }
+    ]
     // A chat with notices on (Settings, Notices) stays connected, to count new messages.
     keep: key => Notices.allowed(key)
     clientFor: key => key === "whatsapp" && WhatsApp.available && !Prefs.whatsappWeb

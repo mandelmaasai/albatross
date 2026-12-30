@@ -107,8 +107,8 @@ Item {
         anchors.fill: parent
         anchors.margins: 4
         radius: width / 2
-        color: button.bare ? "transparent" : button.pointedAt ? Theme.forest : Theme.night
-        border.color: Theme.focus
+        color: button.bare ? "transparent" : button.pointedAt ? Theme.fir : Theme.night
+        border.color: Theme.focusOnDark
         border.width: button.activeFocus && !button.closing && !button.bare ? 3 : 0
 
         Image {
@@ -119,7 +119,7 @@ Item {
     }
 
     // The circle in the colours of Albatross: Winter Night shows where it goes,
-    // and Aurora Green closes it. The white underneath makes both show on dark
+    // and the green of the buttons closes it. The white underneath makes both show on dark
     // and light bars alike.
     component Circle: ShapePath {
         id: circle
@@ -157,7 +157,7 @@ Item {
         }
         Circle {
             size: button.width
-            strokeColor: button.closing ? Theme.aurora : "transparent"
+            strokeColor: button.closing ? Theme.action : "transparent"
             strokeWidth: 5
             degrees: button.sweep
         }

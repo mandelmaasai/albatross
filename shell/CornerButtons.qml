@@ -291,7 +291,7 @@ FocusScope {
     }
 
     // Red with a crossed out loudspeaker while the sound is off, so that it is
-    // seen at once. Spruce Forest while plus, minus and the line are out.
+    // seen at once. Forest while plus, minus and the line are out.
     Glass {
         objectName: "volumeGlass"
         picture: corner.backdrop

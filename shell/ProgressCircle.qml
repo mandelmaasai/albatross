@@ -49,7 +49,7 @@ Item {
         visible: !circle.turning && (circle.failed || circle.percent > 0)
 
         Arc {
-            strokeColor: circle.failed ? Theme.danger : Theme.night
+            strokeColor: circle.failed ? Theme.danger : Theme.forest
             strokeWidth: 5
             degrees: circle.failed ? 360 : 3.6 * circle.percent
         }
@@ -60,7 +60,7 @@ Item {
         visible: circle.turning
 
         Arc {
-            strokeColor: Theme.night
+            strokeColor: Theme.forest
             strokeWidth: 5
             degrees: 90
         }

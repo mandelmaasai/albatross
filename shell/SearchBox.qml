@@ -240,7 +240,7 @@ FocusScope {
         width: search.expanded ? 440 : 220
         height: search.expanded ? 48 : 40
         radius: height / 2
-        color: search.expanded || activeFocus ? Theme.panel : "#d9f5f5f4"
+        color: search.expanded || activeFocus ? Theme.panel : "#d9f8f6f2"
         // With results it is one of them that is highlighted.
         readonly property bool selected: activeFocus
                                          || (input.activeFocus && search.results.length === 0)

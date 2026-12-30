@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-<!-- An envelope. Lingonberry. -->
-<circle cx="32" cy="32" r="32" fill="#9e413a"/>
-<g transform="translate(3.2 3.2) scale(0.9)">
-<rect x="11" y="18" width="42" height="30" rx="4" fill="#fff"/>
-<path d="M13 21L32 35L51 21" fill="none" stroke="#9e413a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-</g>
-</svg>

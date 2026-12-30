@@ -59,7 +59,7 @@ Item {
             width: index === 0 ? 22 : 19
             height: width
             radius: width / 2
-            color: Theme.aurora
+            color: Theme.action
         }
     }
     Repeater {
