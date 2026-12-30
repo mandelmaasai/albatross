@@ -133,6 +133,11 @@ public:
     // to the beginning, and the one at a place, each {start, end, word}, or empty.
     Q_INVOKABLE QVariantMap nextMisspelt(int from) const;
     Q_INVOKABLE QVariantMap misspeltAt(int position) const;
+    // Every misspelt word from one place to another, each {start, end}, at most 400:
+    // what is seen of the page, where Editor.qml draws the wavy lines.
+    Q_INVOKABLE QVariantList misspeltBetween(int from, int to) const;
+    // The room before a numbered title, where Editor.qml draws its number, in pixels.
+    Q_INVOKABLE qreal numberRoom(int level) const;
     // Puts a word in place of what is there, in the same look, as one step to undo.
     Q_INVOKABLE void replaceText(int start, int end, const QString &text);
 
@@ -159,6 +164,10 @@ private:
     bool m_onDisk = false;
     int m_revision = 0;
     bool m_numbered = false;
+    // Numbered titles start after their number, as in Word, and the rest at the margin.
+    // Kept in step whenever the text changes, joined to the step that changed it.
+    void indentHeadings(bool joined);
+    bool m_indenting = false;
     QVariantMap m_pending;
     QVariantList m_tables;
     QVariantList m_images;

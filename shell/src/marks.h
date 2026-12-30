@@ -3,8 +3,10 @@
 #include <QSyntaxHighlighter>
 
 // What is drawn over the text in Inks without being part of it, and so never
-// saved or undone: a red wavy line under each misspelt word (spelling.h), and
-// every match of what is searched for, the one at hand more strongly.
+// saved or undone: every match of what is searched for, the one at hand more
+// strongly, and the word at hand in Spelling. The wavy lines under misspelt
+// words are drawn by Editor.qml (Document::misspeltBetween): Qt Quick before 6.12
+// draws no wavy or coloured underline.
 class Marks : public QSyntaxHighlighter
 {
 public:

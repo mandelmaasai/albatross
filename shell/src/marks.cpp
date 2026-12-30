@@ -1,7 +1,6 @@
 #include "marks.h"
 
 #include <algorithm>
-#include "spelling.h"
 
 #include <QRegularExpression>
 #include <QTextBlock>
@@ -13,16 +12,12 @@ namespace {
 // both readable under black text.
 const QColor found(0xff, 0xe8, 0xa3);
 const QColor atHand(0xff, 0xc1, 0x4d);
-// The red of misspelt words, as in other programs.
-const QColor misspelt(0xd0, 0x2b, 0x2b);
 
 }
 
 Marks::Marks(QTextDocument *document)
     : QSyntaxHighlighter(document)
 {
-    if (Spelling *spelling = Spelling::instance())
-        connect(spelling, &Spelling::changed, this, &QSyntaxHighlighter::rehighlight);
 }
 
 void Marks::setSearch(const QString &text)
@@ -67,17 +62,6 @@ QList<std::pair<int, int>> Marks::words(const QString &text)
 
 void Marks::highlightBlock(const QString &text)
 {
-    const Spelling *spelling = Spelling::instance();
-    if (spelling && spelling->active()) {
-        for (const auto &[start, length] : words(text)) {
-            if (spelling->correct(text.mid(start, length)))
-                continue;
-            QTextCharFormat format;
-            format.setUnderlineStyle(QTextCharFormat::SpellCheckUnderline);
-            format.setUnderlineColor(misspelt);
-            setFormat(start, length, format);
-        }
-    }
     const int offset = currentBlock().position();
     if (m_search.isEmpty()) {
         // Without a search, the word at hand in Spelling.

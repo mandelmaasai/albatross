@@ -1511,6 +1511,10 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
                                           Q_ARG(QVariant, m_root + "/Spelt.txt"), Q_ARG(QVariant, false)));
         QTRY_COMPARE(focused(), "editorText");
+        // A red wavy line under each misspelt word, drawn over the text.
+        QTRY_VERIFY(visible("spellMark-0"));
+        QTRY_VERIFY(visible("spellMark-12")); // Moleant
+        QVERIFY(qobject_cast<QQuickItem *>(find("spellMark-0"))->width() > 10);
 
         clickItem("documentGear");
         QTRY_VERIFY(visible("documentMenu"));
@@ -1522,8 +1526,10 @@ private slots:
         press(Qt::Key_Return);
         // The next one, which is one's own word.
         QTRY_COMPARE(text("spellingWord"), "Moleant");
+        QTRY_VERIFY(!find("spellMark-0"));
         clickItem("spellingAdd");
         QTRY_COMPARE(text("spellingWord"), "writen");
+        QTRY_VERIFY(!find("spellMark-13"));
 
         // A short press on Esc closes it; the right button on the word opens it again.
         press(Qt::Key_Escape);
@@ -3744,6 +3750,30 @@ private slots:
         QTRY_VERIFY(visible("headingNumber-1.1.1"));
         QVERIFY(visible("headingNumber-1.1"));
         screenshot("inks-numbered");
+        // As in Word: the number at the margin, the title after it, the rest at the margin.
+        {
+            auto *editor = qobject_cast<QQuickItem *>(find("editorText"));
+            const auto sceneX = [editor](int position) {
+                QRectF place;
+                QMetaObject::invokeMethod(editor, "positionToRectangle", Q_RETURN_ARG(QRectF, place),
+                                          Q_ARG(int, position));
+                return editor->mapToScene(place.topLeft()).x();
+            };
+            for (const QVariant &title : numbered) {
+                const QVariantMap heading = title.toMap();
+                auto *number = qobject_cast<QQuickItem *>(
+                        find(qPrintable("headingNumber-" + heading.value("number").toString())));
+                QVERIFY(number);
+                QTRY_VERIFY2(number->mapToScene(QPointF(number->width(), 0)).x()
+                                     < sceneX(heading.value("position").toInt()),
+                             qPrintable(heading.value("number").toString()));
+                const QTextBlock body = written->findBlock(heading.value("position").toInt()).next();
+                if (body.isValid() && body.blockFormat().headingLevel() == 0) {
+                    QCOMPARE(body.blockFormat().leftMargin(), 0.0);
+                    QVERIFY(qAbs(number->mapToScene(QPointF(0, 0)).x() - sceneX(body.position())) < 2);
+                }
+            }
+        }
 
         // Written as Word numbers titles, with the page number in the footer.
         const QString path = doc()->property("path").toString();
@@ -3780,6 +3810,9 @@ private slots:
         press(Qt::Key_Return);
         QVERIFY(!doc()->property("numbered").toBool());
         QTRY_VERIFY(!visible("headingNumber-1.1"));
+        // The titles are back at the margin.
+        for (QTextBlock block = textDocument()->begin(); block.isValid(); block = block.next())
+            QCOMPARE(block.blockFormat().leftMargin(), 0.0);
         QVERIFY(QFile::remove(path));
         closeWithEscape();
         QCOMPARE(opened(), "Files and folders");

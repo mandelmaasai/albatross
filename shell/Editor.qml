@@ -142,6 +142,65 @@ FocusScope {
             editor.forceActiveFocus()
     }
 
+    // The misspelt words in what is seen of the page, each {start, end}, which get a
+    // wavy line. Looked for again when the text, the languages or the view change.
+    property var spellMarks: []
+
+    function markSpelling() {
+        if (!Spelling.active || !writer.visible) {
+            if (spellMarks.length > 0)
+                spellMarks = []
+            return
+        }
+        const top = page.contentY - editor.y
+        const from = editor.positionAt(0, Math.max(0, top))
+        const to = editor.positionAt(editor.width, top + page.height)
+        spellMarks = doc.misspeltBetween(from, to)
+    }
+
+    Timer {
+        id: spellLater
+
+        interval: 150
+        onTriggered: writer.markSpelling()
+    }
+
+    Connections {
+        target: Spelling
+
+        function onChanged() {
+            spellLater.restart()
+        }
+    }
+    Connections {
+        target: doc
+
+        function onContentChanged() {
+            spellLater.restart()
+        }
+    }
+    Connections {
+        target: page
+
+        function onContentYChanged() {
+            spellLater.restart()
+        }
+        function onHeightChanged() {
+            spellLater.restart()
+        }
+    }
+    Connections {
+        target: editor
+
+        function onWidthChanged() {
+            spellLater.restart()
+        }
+        function onContentHeightChanged() {
+            spellLater.restart()
+        }
+    }
+    onVisibleChanged: spellLater.restart()
+
     // Spelling, under the gear when spell check is on (src/spelling.h), in the same
     // column: one misspelt word at a time, from where one is writing.
     property bool spelling: false
@@ -1282,8 +1341,34 @@ FocusScope {
                 font.pointSize: editor.font.pointSize
             }
 
-            // The numbers of the titles, in the margin beside them. They are not part of the
-            // text, so that they follow the titles when these change.
+            // A red wavy line under each misspelt word that is seen, drawn here rather
+            // than by the text, as Qt Quick before 6.12 draws no wavy or coloured underline.
+            Repeater {
+                model: writer.spellMarks
+
+                delegate: Image {
+                    required property var modelData
+
+                    readonly property rect from: editor.positionToRectangle(modelData.start)
+                    readonly property rect to: editor.positionToRectangle(modelData.end)
+
+                    objectName: "spellMark-" + modelData.start
+                    // A word does not break over two lines; if it seems to, it is not drawn.
+                    visible: to.y === from.y && to.x > from.x
+                    x: editor.x + from.x
+                    y: editor.y + from.y + from.height - 2
+                    width: to.x - from.x
+                    height: 4
+                    source: "images/spell-wave.svg"
+                    sourceSize: Qt.size(6, 4)
+                    fillMode: Image.Tile
+                    horizontalAlignment: Image.AlignLeft
+                }
+            }
+
+            // The numbers of the titles, at the margin, in the room the titles leave before
+            // them (Document::numberRoom), as in Word. They are not part of the text, so that
+            // they follow the titles when these change.
             Repeater {
                 model: doc.numbered ? writer.contents : []
 
@@ -1295,7 +1380,7 @@ FocusScope {
                     objectName: "headingNumber-" + modelData.number
                     readonly property rect place: doc.revision + editor.contentHeight + editor.width >= 0
                             ? editor.positionToRectangle(modelData.position) : Qt.rect(0, 0, 0, 0)
-                    x: editor.x + editor.textMargin - 12 - width
+                    x: editor.x + editor.textMargin
                     y: editor.y + place.y + (place.height - height) / 2
                     text: modelData.number
                     color: Theme.label

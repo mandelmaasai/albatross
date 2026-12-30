@@ -19,6 +19,9 @@
 #include <QSaveFile>
 #include <QStringConverter>
 #include <QTextBlock>
+#include <QFontMetricsF>
+#include <QtMath>
+#include <QTimer>
 #include <QTextDocument>
 #include <QTextFrame>
 #include <QTextList>
@@ -173,6 +176,19 @@ void Document::setTextDocument(QQuickTextDocument *textDocument)
         });
         connect(doc, &QTextDocument::modificationChanged, this, &Document::modifiedChanged);
         connect(doc, &QTextDocument::contentsChange, this, &Document::applyPending);
+        // A title made, unmade or numbered gets its room, after the change is done.
+        connect(doc, &QTextDocument::contentsChanged, this, [this] {
+            if (m_indenting)
+                return;
+            m_indenting = true;
+            QTimer::singleShot(0, this, [this] {
+                m_indenting = false;
+                // Not right after an undo, which a new step would keep from being redone;
+                // the next change puts it right.
+                if (document() && document()->availableRedoSteps() == 0)
+                    indentHeadings(true);
+            });
+        });
     }
     emit textDocumentChanged();
 }
@@ -246,6 +262,7 @@ void Document::setNumbered(bool numbered)
     if (numbered == m_numbered || (numbered && !tablesAllowed()))
         return;
     m_numbered = numbered;
+    indentHeadings(false);
     if (document())
         document()->setModified(true);
     ++m_revision;
@@ -427,6 +444,9 @@ QString Document::load(const QString &path)
     m_images = isHtml(path) ? QVariantList() : Docx::images(bytes);
     emit imagesChanged();
     m_numbered = !isHtml(path) && Docx::numberedHeadings(bytes);
+    indentHeadings(false);
+    document()->clearUndoRedoStacks();
+    document()->setModified(false);
     emit numberedChanged();
     m_path = path;
     m_onDisk = true;
@@ -849,6 +869,88 @@ QVariantMap Document::nextMisspelt(int from) const
         }
     }
     return {};
+}
+
+QVariantList Document::misspeltBetween(int from, int to) const
+{
+    const Spelling *spelling = Spelling::instance();
+    QTextDocument *doc = document();
+    QVariantList found;
+    if (!doc || !spelling || !spelling->active())
+        return found;
+    for (QTextBlock block = doc->findBlock(std::max(0, from)); block.isValid() && block.position() <= to;
+         block = block.next()) {
+        const QString text = block.text();
+        for (const auto &[start, length] : Marks::words(text)) {
+            const int at = block.position() + start;
+            if (at + length < from || at > to || spelling->correct(text.mid(start, length)))
+                continue;
+            found.append(QVariantMap{{QStringLiteral("start"), at}, {QStringLiteral("end"), at + length}});
+            if (found.size() >= 400)
+                return found;
+        }
+    }
+    return found;
+}
+
+namespace {
+// Marks the left margin of a title as the room for its number, so that only that is taken away.
+constexpr int numberRoomProperty = QTextFormat::UserProperty + 10;
+}
+
+qreal Document::numberRoom(int level) const
+{
+    if (!document() || level < 1 || level > Headings::highest)
+        return 0;
+    QFont font = document()->defaultFont();
+    const double normal = font.pointSizeF() > 0 ? font.pointSizeF() : 14;
+    font.setPointSizeF(Headings::size(level, normal));
+    font.setBold(true);
+    const QFontMetricsF metrics(font);
+    // As wide as "88.8.8", and a space after; at least as in the DOCX file
+    // (docx.cpp: 432 twips and 144 more a level, at 96 to the inch).
+    QString widest = QStringLiteral("88");
+    for (int more = 1; more < level; ++more)
+        widest += QStringLiteral(".8");
+    const qreal word = (432 + 144 * (level - 1)) / 15.0;
+    return qCeil(qMax(word, metrics.horizontalAdvance(widest) + metrics.height() * 0.5));
+}
+
+void Document::indentHeadings(bool joined)
+{
+    QTextDocument *doc = document();
+    if (!doc)
+        return;
+    QTextCursor edit(doc);
+    bool begun = false;
+    for (QTextBlock block = doc->begin(); block.isValid(); block = block.next()) {
+        QTextBlockFormat format = block.blockFormat();
+        const int level = format.headingLevel();
+        const qreal wanted = m_numbered ? numberRoom(level) : 0;
+        const bool marked = format.boolProperty(numberRoomProperty);
+        if (wanted > 0 && marked && qFuzzyCompare(format.leftMargin(), wanted))
+            continue;
+        if (wanted <= 0 && !marked)
+            continue;
+        if (!begun) {
+            // One step for undo with what made it so.
+            if (joined)
+                edit.joinPreviousEditBlock();
+            else
+                edit.beginEditBlock();
+            begun = true;
+        }
+        if (wanted > 0) {
+            format.setLeftMargin(wanted);
+            format.setProperty(numberRoomProperty, true);
+        } else {
+            format.setLeftMargin(0);
+            format.clearProperty(numberRoomProperty);
+        }
+        QTextCursor(block).setBlockFormat(format);
+    }
+    if (begun)
+        edit.endEditBlock();
 }
 
 QVariantMap Document::misspeltAt(int position) const
