@@ -4,11 +4,15 @@ import QtQuick
 import "functions.js" as Functions
 
 // A table in a document in Inks. It works like Cells, with the same functions,
-// and floats over the page, so that it can be dragged to where it is wanted.
+// and lies over a paragraph of its own (Document, inkobjects.h), so that text is
+// above it or below it. It is dragged to between other paragraphs.
 FocusScope {
     id: table
 
-    // Where it lies: from the left edge of the sheet and the top of the text.
+    // Its paragraph in the document.
+    property int anchor: -1
+    // How far from the left edge of the sheet, and how far it is being dragged
+    // from its paragraph; let go of, it goes between the paragraphs there.
     property real relX: 0
     property real relY: 0
     // The widest the table may be put, from the left edge of the sheet.
@@ -31,7 +35,7 @@ FocusScope {
     readonly property int mostRows: 99
     readonly property int mostColumns: 26
     // The toolbar is above the table, unless it would not fit there.
-    readonly property bool toolsBelow: relY < 90
+    property bool toolsBelow: false
 
     // The chosen cell, and the corner that several are marked to.
     property int row: 0
@@ -74,6 +78,9 @@ FocusScope {
     // The cells that were marked, or empty if nothing was.
     signal picks(string key, string cells)
     signal removeRequested()
+    // To the paragraph above (-1) or below (1), or to where it was let go of.
+    signal stepped(int by)
+    signal dropped()
     // Cells were chosen with the pointer, or with Enter, while the brush waited.
     signal chosen()
 
@@ -189,8 +196,8 @@ FocusScope {
     // What is saved: the place, the size and what was typed.
     function snapshot() {
         return {
+            anchor: anchor,
             x: relX,
-            y: relY,
             rows: rows,
             columns: columns,
             widths: Array.from({length: columns}, (unused, index) => colWidth(index)),
@@ -324,7 +331,7 @@ FocusScope {
     // Moves the table, but not out of the sheet.
     function moveTo(atX, atY) {
         relX = Math.max(0, Math.min(Math.max(0, room - width), atX))
-        relY = Math.max(0, atY)
+        relY = atY
     }
 
     Component.onCompleted: {
@@ -485,7 +492,7 @@ FocusScope {
                 width: table.colWidth(column) + 1
                 height: table.rowHeight(row) + 1
                 color: marked ? Theme.mark : (inSelection || chosen) && (table.activeFocus || table.holding)
-                       ? Theme.accentSoft : Theme.panel
+                       ? Theme.accentSoft : cell.look.fill ? cell.look.fill : Theme.panel
                 border.color: Theme.edge
 
                 Text {
@@ -499,7 +506,7 @@ FocusScope {
                     textFormat: Text.PlainText
                     text: cell.shown
                     color: cell.shown.startsWith("#") && cell.shown === cell.shown.toUpperCase()
-                           && cell.shown.length > 2 ? Theme.danger : Theme.text
+                           && cell.shown.length > 2 ? Theme.danger : cell.look.color ? cell.look.color : Theme.text
                     font.family: cell.look.family
                     font.pixelSize: Math.round(cell.look.pointSize * 4 / 3)
                     font.bold: cell.look.bold
@@ -751,8 +758,12 @@ FocusScope {
     Row {
         id: tools
 
+        // Beside the table where the page has room for them, so that they cover no text;
+        // otherwise above it, or below it at the top of what is seen.
+        readonly property bool beside: table.relX + table.width + 16 + width <= table.room + 40
         visible: table.activeFocus && !table.picking
-        y: table.toolsBelow ? table.height + 8 : -tools.height - 24
+        x: beside ? table.width + 16 : 0
+        y: beside ? 0 : table.toolsBelow ? table.height + 8 : -tools.height - 24
         spacing: 2
         z: 2
 
@@ -761,19 +772,20 @@ FocusScope {
 
             objectName: "tableMove-" + table.number
             icon: "images/editor/move.svg"
-            // The arrow keys move it, Shift and an arrow move it far.
+            // Left and right move it, Shift and an arrow far; up and down past a paragraph.
             Keys.onPressed: event => {
                 const step = event.modifiers & Qt.ShiftModifier ? 48 : 12
-                if (event.key === Qt.Key_Left)
+                if (event.key === Qt.Key_Left) {
                     table.moveTo(table.relX - step, table.relY)
-                else if (event.key === Qt.Key_Right)
+                } else if (event.key === Qt.Key_Right) {
                     table.moveTo(table.relX + step, table.relY)
-                else if (event.key === Qt.Key_Up)
-                    table.moveTo(table.relX, table.relY - step)
-                else if (event.key === Qt.Key_Down)
-                    table.moveTo(table.relX, table.relY + step)
-                else
+                } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                    table.stepped(event.key === Qt.Key_Up ? -1 : 1)
+                    event.accepted = true
                     return
+                } else {
+                    return
+                }
                 table.edited()
                 event.accepted = true
             }
@@ -788,7 +800,10 @@ FocusScope {
                 fromY = table.relY
             }
             onDragged: (across, down) => table.moveTo(fromX + across, fromY + down)
-            onDragEnded: table.edited()
+            onDragEnded: {
+                table.dropped()
+                table.edited()
+            }
         }
         ToolButton {
             objectName: "tableFunctions-" + table.number

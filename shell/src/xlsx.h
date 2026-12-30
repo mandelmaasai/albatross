@@ -15,12 +15,16 @@ struct CellFormat
     // In points, or 0.
     int size = 0;
     QString family;
+    // The colour of the letters and behind the cell, as #rrggbb, or empty for the usual.
+    QString color;
+    QString fill;
 
     bool isPlain() const { return *this == CellFormat(); }
     bool operator==(const CellFormat &other) const
     {
         return bold == other.bold && italic == other.italic && underline == other.underline
-                && alignment == other.alignment && size == other.size && family == other.family;
+                && alignment == other.alignment && size == other.size && family == other.family
+                && color == other.color && fill == other.fill;
     }
 };
 

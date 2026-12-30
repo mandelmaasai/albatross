@@ -8,11 +8,14 @@ import QtQuick.Shapes
 // changed, and nothing has to be set up. Next is chosen from the start, so Enter (or A
 // on the controller) walks through it; Left and Right go between End tour, Back and
 // Next. Esc ends it. A step with nothing to light, such as what is done in another app,
-// has its card in the middle, with pictures.
+// has its card in the middle, with pictures. A step may light several things side by
+// side as one, and may have a link that ends the tour and goes somewhere, such as to
+// Settings; Up goes to it from the buttons.
 FocusScope {
     id: tour
 
-    // {target: Item or null, title, text, pictures: [url], sample: Component}
+    // {target: Item, [Item] or null, title, text, pictures: [url], sample: Component,
+    //  link: text, follow: function}
     property var steps: []
     property int at: 0
     readonly property var step: steps[at] ?? ({})
@@ -23,15 +26,25 @@ FocusScope {
     // Found again when the window changes size or the step changes.
     readonly property rect hole: {
         void (width + height + at)
-        const target = step.target
-        if (!visible || !target || !target.visible)
+        const targets = [].concat(step.target ?? []).filter(target => target && target.visible)
+        if (!visible || targets.length === 0)
             return Qt.rect(0, 0, 0, 0)
+        let left = width
+        let top = height
+        let right = 0
+        let bottom = 0
+        for (const target of targets) {
+            const corner = target.mapToItem(tour, 0, 0)
+            left = Math.min(left, corner.x)
+            top = Math.min(top, corner.y)
+            right = Math.max(right, corner.x + target.width)
+            bottom = Math.max(bottom, corner.y + target.height)
+        }
         // Kept inside the window, by a little.
-        const corner = target.mapToItem(tour, 0, 0)
-        const left = Math.max(4, corner.x - 8)
-        const top = Math.max(4, corner.y - 8)
-        const right = Math.min(width - 4, corner.x + target.width + 8)
-        const bottom = Math.min(height - 4, corner.y + target.height + 8)
+        left = Math.max(4, left - 8)
+        top = Math.max(4, top - 8)
+        right = Math.min(width - 4, right + 8)
+        bottom = Math.min(height - 4, bottom + 8)
         return Qt.rect(left, top, right - left, bottom - top)
     }
     readonly property bool lit: hole.width > 0
@@ -203,6 +216,20 @@ FocusScope {
                 visible: active
                 sourceComponent: tour.step.sample ?? null
             }
+            LinkButton {
+                id: link
+
+                objectName: "tourLink"
+                x: -12
+                visible: (tour.step.link ?? "") !== ""
+                text: tour.step.link ?? ""
+                KeyNavigation.down: next
+                onClicked: {
+                    const follow = tour.step.follow
+                    tour.end()
+                    follow?.()
+                }
+            }
             Item {
                 width: parent.width
                 height: next.height + 8
@@ -215,6 +242,7 @@ FocusScope {
                     visible: !tour.last
                     text: "End tour"
                     KeyNavigation.right: backButton.visible ? backButton : next
+                    KeyNavigation.up: link.visible ? link : null
                     onClicked: tour.end()
                 }
                 Row {
@@ -230,6 +258,7 @@ FocusScope {
                         text: "Back"
                         KeyNavigation.left: endButton.visible ? endButton : null
                         KeyNavigation.right: next
+                        KeyNavigation.up: link.visible ? link : null
                         onClicked: {
                             tour.go(-1)
                             // Stays on Back, to go back again.
@@ -245,6 +274,7 @@ FocusScope {
                         text: tour.last ? "Done" : "Next"
                         KeyNavigation.left: backButton.visible ? backButton
                                             : endButton.visible ? endButton : null
+                        KeyNavigation.up: link.visible ? link : null
                         onClicked: tour.last ? tour.end() : tour.go(1)
                     }
                 }

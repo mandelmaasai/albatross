@@ -2,12 +2,16 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-// A picture in a document in Inks, floating over the page. It is chosen with a
-// click, which puts a frame around it with a handle for moving it, as for a table.
+// A picture in a document in Inks, over a paragraph of its own (Document,
+// inkobjects.h), so that text is above it or below it. It is chosen with a click,
+// which puts a frame around it with a handle for moving it, as for a table.
 FocusScope {
     id: picture
 
-    // Where it lies: from the left edge of the sheet and the top of the text.
+    // Its paragraph in the document.
+    property int anchor: -1
+    // How far from the left edge of the sheet, and how far it is being dragged
+    // from its paragraph; let go of, it goes between the paragraphs there.
     property real relX: 0
     property real relY: 0
     // The widest the picture may be put, from the left edge of the sheet.
@@ -18,13 +22,16 @@ FocusScope {
     property real pictureHeight: 100
     property int number: 0
     // The toolbar is above the picture, unless it would not fit there.
-    readonly property bool toolsBelow: relY < 70
+    property bool toolsBelow: false
 
     // The place or the size changed, which the page must have room for.
     signal moved()
     // The place or the size was decided.
     signal edited()
     signal removeRequested()
+    // To the paragraph above (-1) or below (1), or to where it was let go of.
+    signal stepped(int by)
+    signal dropped()
 
     objectName: "picture-" + number
     activeFocusOnTab: true
@@ -36,8 +43,8 @@ FocusScope {
 
     function snapshot() {
         return {
+            anchor: anchor,
             x: relX,
-            y: relY,
             width: Math.round(pictureWidth),
             height: Math.round(pictureHeight),
             source: source.toString()
@@ -54,7 +61,7 @@ FocusScope {
 
     function moveTo(atX, atY) {
         relX = Math.max(0, Math.min(Math.max(0, room - width), atX))
-        relY = Math.max(0, atY)
+        relY = atY
     }
 
     // The same shape, as wide as wanted but not too small.
@@ -71,11 +78,11 @@ FocusScope {
             moveTo(relX - step, relY)
         else if (event.key === Qt.Key_Right)
             moveTo(relX + step, relY)
-        else if (event.key === Qt.Key_Up)
-            moveTo(relX, relY - step)
-        else if (event.key === Qt.Key_Down)
-            moveTo(relX, relY + step)
-        else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
+        else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+            stepped(event.key === Qt.Key_Up ? -1 : 1)
+            event.accepted = true
+            return
+        } else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
             if (!event.isAutoRepeat)
                 removeRequested()
             event.accepted = true
@@ -119,6 +126,7 @@ FocusScope {
                     fromX = picture.relX
                     fromY = picture.relY
                 } else {
+                    picture.dropped()
                     picture.edited()
                 }
             }
@@ -183,8 +191,12 @@ FocusScope {
     Row {
         id: tools
 
+        // Beside the picture where the page has room for them, so that they cover no
+        // text; otherwise above it, or below it at the top of what is seen.
+        readonly property bool beside: picture.relX + picture.width + 20 + width <= picture.room + 40
         visible: picture.activeFocus
-        y: picture.toolsBelow ? picture.height + 12 : -tools.height - 10
+        x: beside ? picture.width + 20 : 0
+        y: beside ? 0 : picture.toolsBelow ? picture.height + 12 : -tools.height - 10
         spacing: 2
         z: 2
 
@@ -201,7 +213,10 @@ FocusScope {
                 fromY = picture.relY
             }
             onDragged: (across, down) => picture.moveTo(fromX + across, fromY + down)
-            onDragEnded: picture.edited()
+            onDragEnded: {
+                picture.dropped()
+                picture.edited()
+            }
         }
         ToolButton {
             objectName: "pictureRemove-" + picture.number

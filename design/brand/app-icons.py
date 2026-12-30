@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 # Cuts the app icons out of the developer's picture of them, app-icons-sheet.png:
 # each bubble, as a round picture of 128 pixels with a soft edge, without the
-# white around it. Needs only Python.
+# white around it. An icon drawn later on its own, on a clear background, is cut
+# from its own picture in the same way. An icon with a shape of its own, not round,
+# is made small as it is, inside the circle that the home screen draws around it.
+# Needs only Python.
 #
 #     python3 design/brand/app-icons.py
 #
@@ -18,7 +21,13 @@ OUT = os.path.join(HERE, '..', '..', 'shell', 'images', 'apps')
 
 # The bubbles from the left, near the middle of each. They lie on one line.
 ICONS = [('folders', 181), ('inks', 483), ('cells', 780), ('email', 1083),
-         ('ondeck', 1385), ('squid', 1686)]
+         ('squid', 1686)]
+# Icons with a picture of their own, in place of their bubble in the sheet.
+SINGLE = [('ondeck', 'ondeck-icon.png'), ('apps', 'apps-icon.png')]
+# Icons with a shape of their own, on a clear background: none at the moment.
+SHAPED = []
+# Covered enough to count as solid: such a drawing may not go all the way to 255.
+SOLID = 250
 MIDDLE_Y = 345
 # How much of the bubble is kept: the outermost pixels touch the next bubble.
 RADIUS = 146.0
@@ -93,19 +102,8 @@ def colour_at(x, y):
     return c
 
 
-for name, cx in ICONS:
-    cy = MIDDLE_Y
-    # The middle of the bubble, from where its edges are a little above the middle.
-    for _ in range(3):
-        y = int(cy - 100)
-        left = int(cx - 135)
-        while not tinted(left, y):
-            left += 1
-        right = int(cx + 135)
-        while not tinted(right, y):
-            right -= 1
-        cx = (left + right) / 2
-    scale, steps, out = RADIUS / (SIZE / 2), 4, bytearray()
+def cut(name, cx, cy, radius):
+    scale, steps, out = radius / (SIZE / 2), 4, bytearray()
     for oy in range(SIZE):
         for ox in range(SIZE):
             c, covered = [0.0, 0.0, 0.0], 0
@@ -125,3 +123,97 @@ for name, cx in ICONS:
                 out += b'\0\0\0\0'
     write_png(os.path.join(OUT, name + '.png'), SIZE, SIZE, out)
     print(name + '.png')
+
+
+for name, cx in ICONS:
+    cy = MIDDLE_Y
+    # The middle of the bubble, from where its edges are a little above the middle.
+    for _ in range(3):
+        y = int(cy - 100)
+        left = int(cx - 135)
+        while not tinted(left, y):
+            left += 1
+        right = int(cx + 135)
+        while not tinted(right, y):
+            right -= 1
+        cx = (left + right) / 2
+    cut(name, cx, cy, RADIUS)
+
+for name, picture in SINGLE:
+    width, height, bpp, pixels = read_png(os.path.join(HERE, picture))
+
+    def solid(x, y):
+        return pixels[(y * width + x) * bpp + 3] > 200
+
+    # The round icon is what is not clear: its edges along the middle row and column.
+    xs = [x for x in range(width) if solid(x, height // 2)]
+    cx = (xs[0] + xs[-1]) / 2
+    ys = [y for y in range(height) if solid(int(cx), y)]
+    cy = (ys[0] + ys[-1]) / 2
+    # A little inside the soft edge, so that nothing clear is mixed in.
+    cut(name, cx, cy, min(xs[-1] - xs[0], ys[-1] - ys[0]) / 2 - 3)
+
+
+def shaped(name, picture):
+    w, h, depth, px = read_png(os.path.join(HERE, picture))
+    assert depth == 4
+    alpha = lambda x, y: px[(y * w + x) * 4 + 3]
+    # The half-clear pixels along the edge carry stray colours from the drawing: they
+    # take the colour of the nearest solid pixel, and the faintest are cleared.
+    clean = bytearray(px)
+    for y in range(h):
+        for x in range(w):
+            a = alpha(x, y)
+            if a >= SOLID or a == 0:
+                continue
+            o = (y * w + x) * 4
+            if a < 16:
+                clean[o + 3] = 0
+                continue
+            best = None
+            for r in range(1, 9):
+                for dy in range(-r, r + 1):
+                    for dx in (-r, r) if abs(dy) < r else range(-r, r + 1):
+                        nx, ny = x + dx, y + dy
+                        if 0 <= nx < w and 0 <= ny < h and alpha(nx, ny) >= SOLID:
+                            best = (ny * w + nx) * 4
+                            break
+                    if best is not None:
+                        break
+                if best is not None:
+                    break
+            if best is None:
+                clean[o + 3] = 0
+            else:
+                clean[o:o + 3] = px[best:best + 3]
+    # The middle of the shape, and how far its farthest corner is from it, so that it
+    # all fits inside the circle with a little room.
+    solid = [(x, y) for y in range(0, h, 2) for x in range(0, w, 2) if clean[(y * w + x) * 4 + 3] > 128]
+    cx = (min(x for x, _ in solid) + max(x for x, _ in solid)) / 2
+    cy = (min(y for _, y in solid) + max(y for _, y in solid)) / 2
+    reach = max(math.hypot(x - cx, y - cy) for x, y in solid) * 1.04
+    scale, steps, out = 2 * reach / SIZE, 8, bytearray()
+    for oy in range(SIZE):
+        for ox in range(SIZE):
+            c, total = [0.0, 0.0, 0.0], 0.0
+            for sy in range(steps):
+                for sx in range(steps):
+                    x = int(cx + (ox + (sx + 0.5) / steps - SIZE / 2) * scale)
+                    y = int(cy + (oy + (sy + 0.5) / steps - SIZE / 2) * scale)
+                    if 0 <= x < w and 0 <= y < h:
+                        o = (y * w + x) * 4
+                        a = clean[o + 3]
+                        total += a
+                        for k in range(3):
+                            c[k] += clean[o + k] * a
+            if total:
+                out += bytes(int(round(c[k] / total)) for k in range(3))
+                out += bytes([int(round(total / steps / steps))])
+            else:
+                out += b'\0\0\0\0'
+    write_png(os.path.join(OUT, name + '.png'), SIZE, SIZE, out)
+    print(name + '.png')
+
+
+for name, picture in SHAPED:
+    shaped(name, picture)

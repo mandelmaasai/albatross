@@ -1,12 +1,14 @@
 #include "document.h"
 #include "created.h"
 #include "headings.h"
+#include "inkobjects.h"
 #include "docx.h"
 #include "foldermodel.h"
 #include "marks.h"
 #include "spelling.h"
 
 #include <QBuffer>
+#include <QColor>
 #include <QClipboard>
 #include <QDirIterator>
 #include <QFile>
@@ -25,8 +27,11 @@
 #include <QTextDocument>
 #include <QTextFrame>
 #include <QTextList>
+#include <QAbstractTextDocumentLayout>
+#include <QSet>
 
 #include <algorithm>
+#include <climits>
 #include <QUrl>
 
 namespace {
@@ -102,7 +107,36 @@ QTextCharFormat charFormat(const QString &name, const QVariant &value)
         format.setFontFamilies({value.toString()});
     else if (name == QLatin1String("pointSize"))
         format.setFontPointSize(value.toInt());
+    else if (name == QLatin1String("color") && QColor::isValidColorName(value.toString()))
+        format.setForeground(QColor::fromString(value.toString()));
     return format;
+}
+
+// The usual colour of the letters again: none of their own, piece by piece.
+void clearColor(const QTextCursor &range)
+{
+    QTextDocument *document = range.document();
+    const int start = range.selectionStart();
+    const int end = range.selectionEnd();
+    QTextCursor edit(document);
+    edit.joinPreviousEditBlock();
+    for (QTextBlock block = document->findBlock(start); block.isValid() && block.position() < end;
+         block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            const int from = qMax(start, fragment.position());
+            const int to = qMin(end, fragment.position() + fragment.length());
+            QTextCharFormat format = fragment.charFormat();
+            if (from >= to || !format.hasProperty(QTextFormat::ForegroundBrush) || format.isAnchor())
+                continue;
+            format.clearForeground();
+            QTextCursor piece(document);
+            piece.setPosition(from);
+            piece.setPosition(to, QTextCursor::KeepAnchor);
+            piece.setCharFormat(format);
+        }
+    }
+    edit.endEditBlock();
 }
 
 bool isHtml(const QString &path)
@@ -170,6 +204,13 @@ void Document::setTextDocument(QQuickTextDocument *textDocument)
     m_marks = nullptr;
     if (QTextDocument *doc = document()) {
         m_marks = new Marks(doc);
+        // The paragraphs of tables and pictures are as high as these are.
+        const auto handle = [this, doc] {
+            if (QAbstractTextDocumentLayout *layout = doc->documentLayout())
+                layout->registerHandler(InkObjects::type, this);
+        };
+        handle();
+        connect(doc, &QTextDocument::documentLayoutChanged, this, handle);
         connect(doc, &QTextDocument::contentsChanged, this, [this] {
             ++m_revision;
             emit contentChanged();
@@ -192,8 +233,10 @@ void Document::setTextDocument(QQuickTextDocument *textDocument)
                 m_indenting = false;
                 // Not right after an undo, which a new step would keep from being redone;
                 // the next change puts it right.
-                if (document() && document()->availableRedoSteps() == 0)
+                if (document() && document()->availableRedoSteps() == 0) {
+                    keepObjectsApart(true);
                     indentHeadings(true);
+                }
             });
         });
     }
@@ -389,6 +432,7 @@ void Document::begin(const QString &folder)
         m_numbered = false;
         emit numberedChanged();
     }
+    m_heights.clear();
     document()->setHtml(withoutExternalContent(emptyHtml, document()->defaultFont()));
     setPageHeight(m_pageHeight);
     document()->clearUndoRedoStacks();
@@ -437,22 +481,48 @@ QString Document::load(const QString &path)
     }
 
     QString html;
+    QList<Docx::Place> places;
     if (isHtml(path)) {
         html = QString::fromUtf8(bytes);
     } else {
         QTextDocument read;
         read.setDefaultFont(document()->defaultFont());
-        if (!Docx::read(bytes, &read))
+        if (!Docx::read(bytes, &read, &places))
             return tr("Albatross cannot open this file.");
         html = read.toHtml();
     }
+    m_heights.clear();
     document()->setHtml(withoutExternalContent(html, document()->defaultFont()));
     setPageHeight(m_pageHeight);
+    m_tables = isHtml(path) ? QVariantList() : Docx::tables(bytes);
+    m_images = isHtml(path) ? QVariantList() : Docx::images(bytes);
+    // Each table and picture gets its paragraph where the file has it; one that the
+    // file has nowhere comes at the end.
+    QList<std::array<int, 3>> put;
+    qsizetype table = 0;
+    qsizetype image = 0;
+    const auto anchored = [this](QVariantList &list, qsizetype at) {
+        QVariantMap one = list.at(at).toMap();
+        const int anchor = m_nextAnchor++;
+        one.insert(QStringLiteral("anchor"), anchor);
+        one.remove(QStringLiteral("y"));
+        list[at] = one;
+        return anchor;
+    };
+    for (const Docx::Place &place : std::as_const(places)) {
+        if (place.kind == InkObjects::Table && table < m_tables.size())
+            put.append({place.before, InkObjects::Table, anchored(m_tables, table++)});
+        else if (place.kind == InkObjects::Picture && image < m_images.size())
+            put.append({place.before, InkObjects::Picture, anchored(m_images, image++)});
+    }
+    for (; table < m_tables.size(); ++table)
+        put.append({INT_MAX, InkObjects::Table, anchored(m_tables, table)});
+    for (; image < m_images.size(); ++image)
+        put.append({INT_MAX, InkObjects::Picture, anchored(m_images, image)});
+    placeObjects(put);
     document()->clearUndoRedoStacks();
     document()->setModified(false);
-    m_tables = isHtml(path) ? QVariantList() : Docx::tables(bytes);
     emit tablesChanged();
-    m_images = isHtml(path) ? QVariantList() : Docx::images(bytes);
     emit imagesChanged();
     m_numbered = !isHtml(path) && Docx::numberedHeadings(bytes);
     indentHeadings(false);
@@ -654,7 +724,14 @@ void Document::format(int start, int end, const QString &name, const QVariant &v
     if (!document())
         return;
     if (start != end) {
-        cursor(start, end).mergeCharFormat(charFormat(name, value));
+        QTextCursor range = cursor(start, end);
+        if (name == QLatin1String("color") && value.toString().isEmpty()) {
+            range.beginEditBlock();
+            clearColor(range);
+            range.endEditBlock();
+        } else {
+            range.mergeCharFormat(charFormat(name, value));
+        }
         return;
     }
     if (start != m_pendingPosition)
@@ -676,6 +753,8 @@ void Document::applyPending(int position, int removed, int added)
     QTextCharFormat format;
     for (auto it = m_pending.cbegin(); it != m_pending.cend(); ++it)
         format.merge(charFormat(it.key(), it.value()));
+    const bool usualColor = m_pending.contains(QStringLiteral("color"))
+            && m_pending.value(QStringLiteral("color")).toString().isEmpty();
     const int start = m_pendingPosition;
     m_pending.clear();
     m_pendingPosition = -1;
@@ -684,7 +763,19 @@ void Document::applyPending(int position, int removed, int added)
     typed.joinPreviousEditBlock();
     typed.mergeCharFormat(format);
     typed.endEditBlock();
+    if (usualColor)
+        clearColor(typed);
     emit pendingChanged();
+}
+
+QString Document::colorAt(int position) const
+{
+    if (!document())
+        return QString();
+    QTextCursor at = cursor(position, position);
+    const QTextCharFormat format = at.charFormat();
+    return format.hasProperty(QTextFormat::ForegroundBrush) && !format.isAnchor()
+            ? format.foreground().color().name() : QString();
 }
 
 void Document::setAlignment(int start, int end, int alignment)
@@ -999,4 +1090,347 @@ void Document::replaceText(int start, int end, const QString &text)
     place.beginEditBlock();
     place.insertText(text, look);
     place.endEditBlock();
+}
+
+// ---- Tables and pictures, each in a paragraph of its own ----
+
+namespace {
+
+// The room above what is shown over the paragraph, as Editor.qml puts it there: more
+// for a table, which has the letters of its columns above it; and below it.
+constexpr qreal tableAbove = 32;
+constexpr qreal pictureAbove = 12;
+constexpr qreal objectBelow = 12;
+
+QTextCharFormat objectFormat(int anchor, int kind)
+{
+    QTextCharFormat format;
+    format.setObjectType(InkObjects::type);
+    format.setProperty(InkObjects::idProperty, anchor);
+    format.setProperty(InkObjects::kindProperty, kind);
+    return format;
+}
+
+// Where the first table or picture in a paragraph is, or -1.
+int objectIn(const QTextBlock &block, QTextCharFormat *format = nullptr)
+{
+    for (auto it = block.begin(); !it.atEnd(); ++it) {
+        const QTextFragment fragment = it.fragment();
+        if (fragment.charFormat().objectType() == InkObjects::type) {
+            if (format)
+                *format = fragment.charFormat();
+            return fragment.position();
+        }
+    }
+    return -1;
+}
+
+bool isObjectBlock(const QTextBlock &block)
+{
+    return block.isValid() && block.length() == 2 && objectIn(block) == block.position();
+}
+
+int anchorOf(const QTextBlock &block)
+{
+    QTextCharFormat format;
+    return isObjectBlock(block) && objectIn(block, &format) >= 0
+            ? format.intProperty(InkObjects::idProperty) : -1;
+}
+
+// Takes a paragraph away whole, keeping the look of those around it.
+void removeBlock(const QTextBlock &block)
+{
+    QTextCursor cut(const_cast<QTextDocument *>(block.document()));
+    const QTextBlock before = block.previous();
+    const QTextBlock after = block.next();
+    if (before.isValid()) {
+        // Into the one before, which keeps its look.
+        cut.setPosition(before.position() + before.length() - 1);
+        cut.setPosition(block.position() + block.length() - 1, QTextCursor::KeepAnchor);
+        cut.removeSelectedText();
+    } else if (after.isValid()) {
+        const QTextBlockFormat look = after.blockFormat();
+        const QTextCharFormat letters = after.charFormat();
+        cut.setPosition(block.position());
+        cut.setPosition(after.position(), QTextCursor::KeepAnchor);
+        cut.removeSelectedText();
+        cut.setBlockFormat(look);
+        cut.setBlockCharFormat(letters);
+    } else {
+        cut.setPosition(block.position());
+        cut.movePosition(QTextCursor::EndOfBlock, QTextCursor::KeepAnchor);
+        cut.removeSelectedText();
+        cut.setBlockFormat(QTextBlockFormat());
+    }
+}
+
+} // namespace
+
+QSizeF Document::intrinsicSize(QTextDocument *, int, const QTextFormat &format)
+{
+    // As narrow as can be: only the height makes room, and what is shown is over it.
+    const int anchor = format.intProperty(InkObjects::idProperty);
+    const qreal above = format.intProperty(InkObjects::kindProperty) == InkObjects::Table
+            ? tableAbove : pictureAbove;
+    return QSizeF(1, m_heights.value(anchor, 0) + above + objectBelow);
+}
+
+void Document::drawObject(QPainter *, const QRectF &, QTextDocument *, int, const QTextFormat &)
+{
+}
+
+QTextBlock Document::blockOf(int anchor) const
+{
+    const int at = objectAt(anchor);
+    return at >= 0 ? document()->findBlock(at) : QTextBlock();
+}
+
+int Document::objectAt(int anchor) const
+{
+    QTextDocument *doc = document();
+    if (!doc)
+        return -1;
+    if (m_placesRevision != m_revision) {
+        m_places.clear();
+        for (QTextBlock block = doc->begin(); block.isValid(); block = block.next()) {
+            QTextCharFormat format;
+            const int at = objectIn(block, &format);
+            if (at >= 0 && !m_places.contains(format.intProperty(InkObjects::idProperty)))
+                m_places.insert(format.intProperty(InkObjects::idProperty), at);
+        }
+        m_placesRevision = m_revision;
+    }
+    return m_places.value(anchor, -1);
+}
+
+void Document::insertObject(QTextCursor &at, bool before, int anchor, int kind)
+{
+    QTextDocument *doc = document();
+    const QTextBlock block = at.block();
+    int where;
+    if (before) {
+        // The text moves into a new paragraph after the one that is left empty.
+        where = block.position();
+        at.setPosition(where);
+        at.insertBlock(block.blockFormat(), block.charFormat());
+    } else {
+        at.setPosition(block.position() + block.length() - 1);
+        at.insertBlock(QTextBlockFormat(), QTextCharFormat());
+        where = at.position();
+    }
+    QTextCursor put(doc);
+    put.setPosition(where);
+    if (QTextList *list = put.block().textList())
+        list->remove(put.block());
+    put.setBlockFormat(QTextBlockFormat());
+    put.setBlockCharFormat(QTextCharFormat());
+    put.insertText(QString(QChar::ObjectReplacementCharacter), objectFormat(anchor, kind));
+}
+
+void Document::placeObjects(const QList<std::array<int, 3>> &places)
+{
+    QTextDocument *doc = document();
+    if (!doc || places.isEmpty())
+        return;
+    const int count = doc->blockCount();
+    QTextCursor edit(doc);
+    edit.beginEditBlock();
+    // Those after the last paragraph first, in order; then the rest from the last,
+    // so that the numbers of the paragraphs before them stay right.
+    for (const auto &[before, kind, anchor] : places) {
+        if (before >= count) {
+            QTextCursor at(doc);
+            at.movePosition(QTextCursor::End);
+            insertObject(at, false, anchor, kind);
+        }
+    }
+    for (auto place = places.crbegin(); place != places.crend(); ++place) {
+        const auto &[before, kind, anchor] = *place;
+        if (before < count) {
+            QTextCursor at(doc->findBlockByNumber(before));
+            insertObject(at, true, anchor, kind);
+        }
+    }
+    edit.endEditBlock();
+    keepObjectsApart(false);
+}
+
+int Document::addObject(int position, int kind)
+{
+    QTextDocument *doc = document();
+    if (!doc || !tablesAllowed() || (kind != InkObjects::Table && kind != InkObjects::Picture))
+        return -1;
+    const QTextBlock block = doc->findBlock(qBound(0, position, doc->characterCount() - 1));
+    // In place of an empty line, which then comes after it, and otherwise after the
+    // paragraph, also after a table or a picture.
+    const bool before = block.length() == 1;
+    const int anchor = m_nextAnchor++;
+    QTextCursor at(block);
+    at.beginEditBlock();
+    insertObject(at, before, anchor, kind);
+    at.endEditBlock();
+    return anchor;
+}
+
+void Document::setObjectHeight(int anchor, qreal height)
+{
+    height = qMax<qreal>(0, height);
+    if (m_heights.contains(anchor) && qFuzzyCompare(m_heights.value(anchor) + 1, height + 1))
+        return;
+    m_heights.insert(anchor, height);
+    const int at = objectAt(anchor);
+    if (at >= 0)
+        document()->markContentsDirty(at, 1);
+    ++m_layoutRevision;
+    emit layoutChanged();
+}
+
+void Document::moveObject(int anchor, int position, bool before)
+{
+    QTextDocument *doc = document();
+    const QTextBlock own = blockOf(anchor);
+    if (!own.isValid())
+        return;
+    const QTextBlock target = doc->findBlock(qBound(0, position, doc->characterCount() - 1));
+    if (!target.isValid() || target == own || (before && target.previous() == own)
+            || (!before && target.next() == own))
+        return;
+    QTextCharFormat format;
+    objectIn(own, &format);
+    const int kind = format.intProperty(InkObjects::kindProperty);
+
+    QTextCursor edit(doc);
+    edit.beginEditBlock();
+    QTextCursor place(doc);
+    place.setPosition(before ? target.position() : target.position() + target.length() - 1);
+    removeBlock(own);
+    insertObject(place, before, anchor, kind);
+    edit.endEditBlock();
+}
+
+void Document::stepObject(int anchor, int by)
+{
+    const QTextBlock own = blockOf(anchor);
+    if (!own.isValid() || by == 0)
+        return;
+    const QTextBlock target = by < 0 ? own.previous() : own.next();
+    // Not past the empty line at the end, which is there to write after it.
+    if (!target.isValid() || (by > 0 && !target.next().isValid() && target.length() == 1))
+        return;
+    moveObject(anchor, target.position(), by < 0);
+}
+
+void Document::removeObject(int anchor)
+{
+    const QTextBlock own = blockOf(anchor);
+    if (!own.isValid())
+        return;
+    QTextCursor edit(document());
+    edit.beginEditBlock();
+    removeBlock(own);
+    edit.endEditBlock();
+}
+
+int Document::objectBeside(int position, bool before) const
+{
+    QTextDocument *doc = document();
+    if (!doc)
+        return -1;
+    const QTextBlock block = doc->findBlock(qBound(0, position, doc->characterCount() - 1));
+    if (before)
+        return position == block.position() ? anchorOf(block.previous()) : -1;
+    return position == block.position() + block.length() - 1 ? anchorOf(block.next()) : -1;
+}
+
+int Document::outsideObject(int position, int from) const
+{
+    QTextDocument *doc = document();
+    if (!doc)
+        return -1;
+    const QTextBlock block = doc->findBlock(qBound(0, position, doc->characterCount() - 1));
+    if (!isObjectBlock(block))
+        return -1;
+    const QTextBlock above = block.previous();
+    const QTextBlock below = block.next();
+    const int end = above.isValid() ? above.position() + above.length() - 1 : -1;
+    // On in the way it was going.
+    if (from < block.position())
+        return below.isValid() ? below.position() : end;
+    return above.isValid() ? end : below.isValid() ? below.position() : -1;
+}
+
+void Document::keepObjectsApart(bool joined)
+{
+    QTextDocument *doc = document();
+    if (!doc || !tablesAllowed())
+        return;
+    QTextCursor edit(doc);
+    bool begun = false;
+    const auto begin = [&] {
+        if (begun)
+            return;
+        // One step for undo with what made it so.
+        if (joined)
+            edit.joinPreviousEditBlock();
+        else
+            edit.beginEditBlock();
+        begun = true;
+    };
+    // One thing at a time, then from the top again, as the paragraphs change.
+    for (int round = 0; round < 10000; ++round) {
+        bool changed = false;
+        QSet<int> seen;
+        for (QTextBlock block = doc->begin(); block.isValid() && !changed; block = block.next()) {
+            QTextCharFormat format;
+            const int at = objectIn(block, &format);
+            if (at < 0)
+                continue;
+            const int anchor = format.intProperty(InkObjects::idProperty);
+            QTextCursor fix(doc);
+            if (seen.contains(anchor)) {
+                // The same one twice, as from pasting: only the first is kept.
+                begin();
+                fix.setPosition(at);
+                fix.setPosition(at + 1, QTextCursor::KeepAnchor);
+                fix.removeSelectedText();
+                changed = true;
+            } else if (at > block.position()) {
+                // Text before it: that stays a paragraph above.
+                begin();
+                fix.setPosition(at);
+                fix.insertBlock(QTextBlockFormat(), QTextCharFormat());
+                changed = true;
+            } else if (block.length() > 2) {
+                // Text after it: a paragraph below.
+                begin();
+                QTextCursor next(doc);
+                next.setPosition(at + 2);
+                fix.setPosition(at + 1);
+                fix.insertBlock(block.blockFormat(), next.charFormat());
+                fix.setPosition(at);
+                fix.setBlockFormat(QTextBlockFormat());
+                changed = true;
+            } else if (block.blockFormat().headingLevel() != 0 || block.textList()) {
+                // Not a title, nor in a list.
+                begin();
+                fix.setPosition(at);
+                if (QTextList *list = block.textList())
+                    list->remove(block);
+                fix.setBlockFormat(QTextBlockFormat());
+                changed = true;
+            }
+            seen.insert(anchor);
+        }
+        if (!changed)
+            break;
+    }
+    // A paragraph after the last one, to write after it.
+    if (isObjectBlock(doc->lastBlock())) {
+        begin();
+        QTextCursor end(doc);
+        end.movePosition(QTextCursor::End);
+        end.insertBlock(QTextBlockFormat(), QTextCharFormat());
+    }
+    if (begun)
+        edit.endEditBlock();
 }

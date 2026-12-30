@@ -1,9 +1,14 @@
 #pragma once
 
+#include <array>
+
 #include <QObject>
 #include <QPointer>
+#include <QHash>
+#include <QTextBlock>
 #include <QQuickTextDocument>
 #include <QTextCursor>
+#include <QTextObjectInterface>
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
@@ -13,9 +18,10 @@ class Marks;
 // program are never written over: changes are saved in a copy. HTML documents
 // from earlier versions of Albatross are still opened and kept as HTML. A TXT
 // file is plain text with no formatting, tables or pictures.
-class Document : public QObject
+class Document : public QObject, public QTextObjectInterface
 {
     Q_OBJECT
+    Q_INTERFACES(QTextObjectInterface)
     QML_ELEMENT
     Q_PROPERTY(QQuickTextDocument *textDocument READ textDocument WRITE setTextDocument NOTIFY textDocumentChanged)
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
@@ -23,11 +29,15 @@ class Document : public QObject
     Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged)
     // What the user should know about the file, or empty.
     Q_PROPERTY(QString notice READ notice NOTIFY pathChanged)
-    // The tables that float over the page, each as {x, y, rows, columns, cells}.
-    // Changing them counts as a change of the document, so that it is saved.
+    // The tables, each as {anchor, x, rows, columns, cells}, and the pictures, each as
+    // {anchor, x, width, height, source}. Each has a paragraph of its own in the text
+    // (inkobjects.h), found by its anchor, and is shown over it; x is from the left
+    // edge of the page. Changing them counts as a change of the document, so that it
+    // is saved. One whose paragraph has been taken away is not shown or saved.
     Q_PROPERTY(QVariantList tables READ tables WRITE setTables NOTIFY tablesChanged)
-    // The pictures that float over the page, each as {x, y, width, height, source}.
     Q_PROPERTY(QVariantList images READ images WRITE setImages NOTIFY imagesChanged)
+    // Changes when the paragraphs of tables and pictures get another height.
+    Q_PROPERTY(int layoutRevision READ layoutRevision NOTIFY layoutChanged)
     // Old HTML documents and TXT files cannot keep tables or floating pictures.
     Q_PROPERTY(bool tablesAllowed READ tablesAllowed NOTIFY pathChanged)
     // "docx", "txt" or "html": what the file is kept as.
@@ -97,9 +107,12 @@ public:
     QVariantMap pending() const { return m_pending; }
     int pendingPosition() const { return m_pendingPosition; }
 
-    // Sets "bold", "italic", "underline", "family" or "pointSize" on the text
-    // between start and end, or on what is typed next if they are the same.
+    // Sets "bold", "italic", "underline", "family", "pointSize" or "color" (#rrggbb,
+    // or empty for the usual) on the text between start and end, or on what is
+    // typed next if they are the same.
     Q_INVOKABLE void format(int start, int end, const QString &name, const QVariant &value);
+    // The colour of the letters at a place, as #rrggbb, or empty for the usual.
+    Q_INVOKABLE QString colorAt(int position) const;
     Q_INVOKABLE void setAlignment(int start, int end, int alignment);
     Q_INVOKABLE void toggleList(int start, int end, bool numbered);
     Q_INVOKABLE bool inList(int position, bool numbered) const;
@@ -145,6 +158,31 @@ public:
     // Puts a word in place of what is there, in the same look, as one step to undo.
     Q_INVOKABLE void replaceText(int start, int end, const QString &text);
 
+    // Tables and pictures (inkobjects.h). A paragraph for one, after the paragraph
+    // at a place, as one step to undo; its anchor, or -1.
+    Q_INVOKABLE int addObject(int position, int kind);
+    // Where the paragraph of one is in the text, or -1 if it is not there.
+    Q_INVOKABLE int objectAt(int anchor) const;
+    // The height of what is shown over it, which its paragraph makes room for.
+    Q_INVOKABLE void setObjectHeight(int anchor, qreal height);
+    // Moves one before or after the paragraph at a place, as one step to undo.
+    Q_INVOKABLE void moveObject(int anchor, int position, bool before);
+    // Moves one past the paragraph above it (-1) or below it (1).
+    Q_INVOKABLE void stepObject(int anchor, int by);
+    // Takes the paragraph of one away, as one step to undo.
+    Q_INVOKABLE void removeObject(int anchor);
+    // The one right before a place at the start of a paragraph (before), or right
+    // after a place at its end, as Backspace and Delete would join them; or -1.
+    Q_INVOKABLE int objectBeside(int position, bool before) const;
+    // The cursor does not stay in the paragraph of one: where it goes instead, coming
+    // from a place, or -1 if a place is not in such a paragraph.
+    Q_INVOKABLE int outsideObject(int position, int from) const;
+    int layoutRevision() const { return m_layoutRevision; }
+
+    QSizeF intrinsicSize(QTextDocument *doc, int position, const QTextFormat &format) override;
+    void drawObject(QPainter *painter, const QRectF &rect, QTextDocument *doc, int position,
+                    const QTextFormat &format) override;
+
 signals:
     void textDocumentChanged();
     void pathChanged();
@@ -154,6 +192,7 @@ signals:
     void tablesChanged();
     void imagesChanged();
     void numberedChanged();
+    void layoutChanged();
 
 private:
     QTextDocument *document() const;
@@ -177,6 +216,22 @@ private:
     QVariantMap m_pending;
     QVariantList m_tables;
     QVariantList m_images;
+    // Text is never beside a table or a picture, and there is a paragraph after the
+    // last; joined to the step that changed it.
+    void keepObjectsApart(bool joined);
+    // Puts a paragraph for a table or a picture at the start of a paragraph (before)
+    // or at its end.
+    void insertObject(QTextCursor &at, bool before, int anchor, int kind);
+    // The paragraphs of the tables and pictures from a file, each {before, kind,
+    // anchor}: before the paragraph with that number.
+    void placeObjects(const QList<std::array<int, 3>> &places);
+    QTextBlock blockOf(int anchor) const;
+    QHash<int, qreal> m_heights;
+    // Where each one is, as found at m_placesRevision.
+    mutable QHash<int, int> m_places;
+    mutable int m_placesRevision = -1;
+    int m_nextAnchor = 1;
+    int m_layoutRevision = 0;
     int m_pendingPosition = -1;
     qreal m_pageHeight = 0;
 };

@@ -112,6 +112,8 @@ qt_add_qml_module(albatross_ui
         AccountsSheet.qml
         SignatureSheet.qml
         Tour.qml
+        Welcome.qml
+        AboutSheet.qml
         Switching.qml
         SigningIn.qml
         Pixels.qml
@@ -163,6 +165,8 @@ qt_add_qml_module(albatross_ui
         InkTable.qml
         InkPicture.qml
         ToolButton.qml
+        Tip.qml
+        ColorChoice.qml
         Choice.qml
         AlignChoice.qml
         Sheet.qml
@@ -225,6 +229,7 @@ qt_add_qml_module(albatross_ui
         chats.js
         apps.js
         address.js
+        welcome.js
     SOURCES
         src/roundicons.h
         src/roundicons.cpp

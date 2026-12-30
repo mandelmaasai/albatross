@@ -1,8 +1,10 @@
 #include "docx.h"
 #include "headings.h"
+#include "inkobjects.h"
 #include "office.h"
 
 #include <QBuffer>
+#include <QColor>
 #include <QAbstractTextDocumentLayout>
 #include <QImage>
 #include <QJsonArray>
@@ -581,6 +583,8 @@ private:
                 reader.skipCurrentElement();
             }
         }
+        if (ours && depth == 1 && m_places)
+            m_places->append({InkObjects::Table, m_count});
     }
 
     void paragraph(QXmlStreamReader &reader)
@@ -592,6 +596,8 @@ private:
         inside(reader, QString(), 0);
         if (m_style != QLatin1String(ownPicture))
             start();
+        else if (m_places)
+            m_places->append({InkObjects::Picture, m_count});
     }
 
     // Begins the paragraph in the document, once its properties are known.
@@ -600,6 +606,7 @@ private:
         if (m_started)
             return;
         m_started = true;
+        ++m_count;
 
         QTextBlockFormat block = m_styles.block;
         m_text = m_styles.text;
@@ -774,6 +781,12 @@ private:
     QHash<std::pair<int, int>, bool> m_numbering;
     QHash<std::pair<int, int>, QTextList *> m_lists;
     bool m_first = true;
+public:
+    // Where the tables and pictures of Albatross come, and how many paragraphs
+    // have been begun.
+    QList<Docx::Place> *m_places = nullptr;
+    int m_count = 0;
+private:
     // The paragraph being read.
     bool m_started = false;
     QString m_style;
@@ -837,10 +850,17 @@ void writeTable(QXmlStreamWriter &writer, const QVariantMap &table)
             writer.writeEmptyElement(QStringLiteral("w:tcW"));
             writer.writeAttribute(QStringLiteral("w:w"), QString::number(width(c)));
             writer.writeAttribute(QStringLiteral("w:type"), QStringLiteral("dxa"));
+            const QVariantMap look = looks.value({r, c});
+            const QColor fill = QColor::fromString(look.value(QStringLiteral("fill")).toString());
+            if (fill.isValid()) {
+                writer.writeEmptyElement(QStringLiteral("w:shd"));
+                writer.writeAttribute(QStringLiteral("w:val"), QStringLiteral("clear"));
+                writer.writeAttribute(QStringLiteral("w:color"), QStringLiteral("auto"));
+                writer.writeAttribute(QStringLiteral("w:fill"), fill.name().mid(1).toUpper());
+            }
             writer.writeEndElement();
             writer.writeStartElement(QStringLiteral("w:p"));
             const QString text = Office::clean(shown.value({r, c}));
-            const QVariantMap look = looks.value({r, c});
             const int alignment = look.value(QStringLiteral("alignment")).toInt();
             if (alignment == Qt::AlignHCenter || alignment == Qt::AlignRight
                     || alignment == Qt::AlignJustify) {
@@ -863,6 +883,9 @@ void writeTable(QXmlStreamWriter &writer, const QVariantMap &table)
                 const int size = look.value(QStringLiteral("pointSize")).toInt();
                 if (size >= 6 && size <= 96)
                     format.setFontPointSize(size);
+                const QColor color = QColor::fromString(look.value(QStringLiteral("color")).toString());
+                if (color.isValid())
+                    format.setForeground(color);
                 writeRunProperties(writer, format, 12);
                 writer.writeStartElement(QStringLiteral("w:t"));
                 writer.writeAttribute(QStringLiteral("xml:space"), QStringLiteral("preserve"));
@@ -939,6 +962,8 @@ QByteArray Docx::write(const QTextDocument &document, const QVariantList &tables
         return true;
     };
     QJsonArray floating;
+    // The tables as they are written, in the order of the text.
+    QVariantList written;
     QHash<QString, QString> addresses;
     QHash<const QTextList *, int> numbered;
     int drawn = 0;
@@ -952,50 +977,88 @@ QByteArray Docx::write(const QTextDocument &document, const QVariantList &tables
         writer.writeAttribute(QStringLiteral("xmlns:pic"), pictureSpace);
         writer.writeStartElement(QStringLiteral("w:body"));
 
-        // The tables, in the order of the paragraphs that they come before.
-        QList<std::pair<int, QVariantMap>> placed;
-        for (const QVariant &found : tables.mid(0, mostTables)) {
+        // The tables and pictures with a paragraph of their own in the text, by their anchor.
+        QHash<int, QVariantMap> tableOf;
+        for (const QVariant &found : tables) {
             const QVariantMap table = found.toMap();
-            placed.append({paragraphAfter(document, table.value(QStringLiteral("y")).toDouble()),
-                           table});
+            if (table.contains(QStringLiteral("anchor")))
+                tableOf.insert(table.value(QStringLiteral("anchor")).toInt(), table);
+        }
+        QHash<int, QVariantMap> imageOf;
+        for (const QVariant &found : images) {
+            const QVariantMap image = found.toMap();
+            if (image.contains(QStringLiteral("anchor")))
+                imageOf.insert(image.value(QStringLiteral("anchor")).toInt(), image);
+        }
+        // Those without, before the paragraph at their place.
+        QList<std::pair<int, QVariantMap>> placed;
+        for (const QVariant &found : tables) {
+            const QVariantMap table = found.toMap();
+            if (!table.contains(QStringLiteral("anchor")))
+                placed.append({paragraphAfter(document, table.value(QStringLiteral("y")).toDouble()),
+                               table});
         }
         std::stable_sort(placed.begin(), placed.end(),
                          [](const auto &a, const auto &b) { return a.first < b.first; });
-        // The pictures that float, in the same way.
         QList<std::pair<int, QVariantMap>> afloat;
-        for (const QVariant &found : images.mid(0, mostImages)) {
+        for (const QVariant &found : images) {
             const QVariantMap image = found.toMap();
-            afloat.append({paragraphAfter(document, image.value(QStringLiteral("y")).toDouble()),
-                           image});
+            if (!image.contains(QStringLiteral("anchor")))
+                afloat.append({paragraphAfter(document, image.value(QStringLiteral("y")).toDouble()),
+                               image});
         }
         std::stable_sort(afloat.begin(), afloat.end(),
                          [](const auto &a, const auto &b) { return a.first < b.first; });
+
+        const auto putTable = [&](const QVariantMap &table) {
+            if (written.size() >= mostTables)
+                return;
+            writeTable(writer, table);
+            written.append(table);
+        };
+        const auto putPicture = [&](const QVariantMap &image) {
+            const QString source = image.value(QStringLiteral("source")).toString();
+            if (floating.size() >= mostImages || !keepPicture(source))
+                return;
+            Picture picture = pictures.value(source);
+            picture.width = qBound(16, image.value(QStringLiteral("width")).toInt(), largestPicture);
+            picture.height = qBound(16, image.value(QStringLiteral("height")).toInt(), largestPicture);
+            writer.writeStartElement(QStringLiteral("w:p"));
+            writer.writeStartElement(QStringLiteral("w:pPr"));
+            element(writer, "w:pStyle", QLatin1String(ownPicture));
+            writer.writeEndElement();
+            writePicture(writer, picture, ++drawn);
+            writer.writeEndElement();
+            // In the order of the text, which y now tells.
+            floating.append(QJsonObject{{QStringLiteral("x"), image.value(QStringLiteral("x")).toDouble()},
+                                        {QStringLiteral("y"), double(floating.size())},
+                                        {QStringLiteral("width"), picture.width},
+                                        {QStringLiteral("height"), picture.height},
+                                        {QStringLiteral("media"), picture.file}});
+        };
+
         int number = 0;
         for (QTextBlock block = document.begin(); block.isValid(); block = block.next(), ++number) {
             for (const auto &[before, table] : std::as_const(placed)) {
                 if (before == number)
-                    writeTable(writer, table);
+                    putTable(table);
             }
             for (const auto &[before, image] : std::as_const(afloat)) {
-                if (before != number)
-                    continue;
-                const QString source = image.value(QStringLiteral("source")).toString();
-                if (!keepPicture(source))
-                    continue;
-                Picture picture = pictures.value(source);
-                picture.width = qBound(16, image.value(QStringLiteral("width")).toInt(), largestPicture);
-                picture.height = qBound(16, image.value(QStringLiteral("height")).toInt(), largestPicture);
-                writer.writeStartElement(QStringLiteral("w:p"));
-                writer.writeStartElement(QStringLiteral("w:pPr"));
-                element(writer, "w:pStyle", QLatin1String(ownPicture));
-                writer.writeEndElement();
-                writePicture(writer, picture, ++drawn);
-                writer.writeEndElement();
-                floating.append(QJsonObject{{QStringLiteral("x"), image.value(QStringLiteral("x")).toDouble()},
-                                            {QStringLiteral("y"), image.value(QStringLiteral("y")).toDouble()},
-                                            {QStringLiteral("width"), picture.width},
-                                            {QStringLiteral("height"), picture.height},
-                                            {QStringLiteral("media"), picture.file}});
+                if (before == number)
+                    putPicture(image);
+            }
+            // A paragraph that holds a table or a picture is that, and nothing more.
+            const QTextCharFormat first = block.begin().atEnd() ? QTextCharFormat()
+                                                                : block.begin().fragment().charFormat();
+            if (first.objectType() == InkObjects::type) {
+                const int anchor = first.intProperty(InkObjects::idProperty);
+                if (first.intProperty(InkObjects::kindProperty) == InkObjects::Table
+                        && tableOf.contains(anchor))
+                    putTable(tableOf.value(anchor));
+                else if (first.intProperty(InkObjects::kindProperty) == InkObjects::Picture
+                         && imageOf.contains(anchor))
+                    putPicture(imageOf.value(anchor));
+                continue;
             }
             writer.writeStartElement(QStringLiteral("w:p"));
             writer.writeStartElement(QStringLiteral("w:pPr"));
@@ -1046,6 +1109,8 @@ QByteArray Docx::write(const QTextDocument &document, const QVariantList &tables
                         writer.writeAttribute(QStringLiteral("r:id"), addresses.value(open));
                     }
                 }
+                if (text.objectType() == InkObjects::type)
+                    continue;
                 if (!text.isImageFormat()) {
                     writeRun(writer, fragment.text(), text, usual, standard);
                     continue;
@@ -1156,9 +1221,9 @@ QByteArray Docx::write(const QTextDocument &document, const QVariantList &tables
     if (!floating.isEmpty())
         files.append({QString::fromLatin1(imagesPart), QJsonDocument(floating).toJson(QJsonDocument::Compact)});
     // Exactly as they are, for Albatross to read again.
-    if (!tables.isEmpty()) {
+    if (!written.isEmpty()) {
         QJsonArray all;
-        for (const QVariant &found : tables.mid(0, mostTables)) {
+        for (const QVariant &found : std::as_const(written)) {
             const QVariantMap table = found.toMap();
             QJsonArray cells;
             const QVariantList list = table.value(QStringLiteral("cells")).toList();
@@ -1178,14 +1243,19 @@ QByteArray Docx::write(const QTextDocument &document, const QVariantList &tables
                 }
                 if (!cell.value(QStringLiteral("family")).toString().isEmpty())
                     kept.insert(QStringLiteral("family"), cell.value(QStringLiteral("family")).toString());
+                for (const char *color : {"color", "fill"}) {
+                    if (!cell.value(QLatin1String(color)).toString().isEmpty())
+                        kept.insert(QLatin1String(color), cell.value(QLatin1String(color)).toString());
+                }
                 cells.append(kept);
             }
             QJsonArray widths;
             for (const QVariant &width : table.value(QStringLiteral("widths")).toList())
                 widths.append(width.toInt());
+            // In the order of the text, which y now tells.
             all.append(QJsonObject{{QStringLiteral("x"), table.value(QStringLiteral("x")).toDouble()},
                                    {QStringLiteral("widths"), widths},
-                                   {QStringLiteral("y"), table.value(QStringLiteral("y")).toDouble()},
+                                   {QStringLiteral("y"), double(all.size())},
                                    {QStringLiteral("rows"), table.value(QStringLiteral("rows")).toInt()},
                                    {QStringLiteral("columns"), table.value(QStringLiteral("columns")).toInt()},
                                    {QStringLiteral("cells"), cells}});
@@ -1257,6 +1327,13 @@ QVariantList Docx::tables(const QByteArray &bytes)
                 one.insert(QStringLiteral("family"), family);
                 looks = true;
             }
+            for (const char *name : {"color", "fill"}) {
+                const QColor color = QColor::fromString(cell.value(QLatin1String(name)).toString());
+                if (color.isValid()) {
+                    one.insert(QLatin1String(name), color.name());
+                    looks = true;
+                }
+            }
             if (!text.isEmpty() || looks)
                 cells.append(one);
         }
@@ -1271,10 +1348,15 @@ QVariantList Docx::tables(const QByteArray &bytes)
                                   {QStringLiteral("columns"), columns},
                                   {QStringLiteral("cells"), cells}});
     }
+    // In the order of the text: older files have them in another order, with y
+    // in pixels from the top.
+    std::stable_sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("y")).toDouble() < b.toMap().value(QStringLiteral("y")).toDouble();
+    });
     return result;
 }
 
-bool Docx::read(const QByteArray &bytes, QTextDocument *document)
+bool Docx::read(const QByteArray &bytes, QTextDocument *document, QList<Place> *places)
 {
     const Zip::Reader zip(bytes);
     const QString part = Office::mainPart(zip, QStringLiteral("word/document.xml"));
@@ -1285,6 +1367,7 @@ bool Docx::read(const QByteArray &bytes, QTextDocument *document)
     if (!reader.readNextStartElement() || !is(reader, "document"))
         return false;
     Body body(zip, part, document);
+    body.m_places = places;
     while (reader.readNextStartElement()) {
         if (is(reader, "body"))
             body.blocks(reader);
@@ -1363,5 +1446,8 @@ QVariantList Docx::images(const QByteArray &bytes)
             {QStringLiteral("source"), QStringLiteral("data:image/%1;base64,").arg(QLatin1String(type))
                     + QString::fromLatin1(picture.toBase64())}});
     }
+    std::stable_sort(result.begin(), result.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(QStringLiteral("y")).toDouble() < b.toMap().value(QStringLiteral("y")).toDouble();
+    });
     return result;
 }

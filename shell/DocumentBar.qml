@@ -10,6 +10,8 @@ AppBar {
     // The name of the document, shown but not edited here.
     property string name
     property alias renameButton: pencil
+    // The gear, for a tour to point at.
+    readonly property alias menuButton: gear
     // The last of the bar for the keyboard: the ? for help.
     readonly property Item lastButton: bar.helpButton
     // The gear's list at the top right, {key, label}, such as Search; empty for no gear.
@@ -43,10 +45,24 @@ AppBar {
 
     following: tabbed && tabItems.count > 0 ? tabItems.itemAt(0) : pencil
 
+    // Between the name of the app and that of the document, on the dark green.
+    Rectangle {
+        id: divider
+
+        visible: bar.contentOnDark
+        anchors.verticalCenter: parent.verticalCenter
+        width: visible ? 2 : 0
+        height: 30
+        radius: 1
+        color: Theme.onDark
+        opacity: 0.45
+    }
+
     Row {
         id: tabRow
 
         visible: bar.tabbed
+        x: divider.width > 0 ? divider.width + 16 : 0
         anchors.verticalCenter: parent.verticalCenter
         spacing: 10
 
@@ -79,6 +95,7 @@ AppBar {
 
         objectName: "documentName"
         visible: !bar.tabbed
+        x: divider.width > 0 ? divider.width + 16 : 0
         anchors.verticalCenter: parent.verticalCenter
         width: Math.min(implicitWidth, Math.max(80, bar.width - x - pencil.width - 24
                                                      - (extras.width > 0 ? extras.width + 12 : 0)

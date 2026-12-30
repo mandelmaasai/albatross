@@ -1,6 +1,7 @@
 #include "xlsx.h"
 #include "office.h"
 
+#include <QColor>
 #include <QDate>
 #include <QHash>
 #include <QRegularExpression>
@@ -114,8 +115,9 @@ QString errorInFile(const QString &code)
 
 QString keyOf(const CellFormat &format)
 {
-    return QStringLiteral("%1%2%3 %4 %5 %6").arg(int(format.bold)).arg(int(format.italic))
-            .arg(int(format.underline)).arg(format.alignment).arg(format.size).arg(format.family);
+    return QStringLiteral("%1%2%3 %4 %5 %6 %7 %8").arg(int(format.bold)).arg(int(format.italic))
+            .arg(int(format.underline)).arg(format.alignment).arg(format.size).arg(format.family,
+                                                                                   format.color, format.fill);
 }
 
 QByteArray styleSheet(const QList<CellFormat> &formats)
@@ -129,11 +131,11 @@ QByteArray styleSheet(const QList<CellFormat> &formats)
             writer.writeStartElement(QLatin1String(name));
             writer.writeAttribute(QStringLiteral("count"), QString::number(count));
         };
-        auto xf = [&writer](int font, bool base) {
+        auto xf = [&writer](int font, bool base, int fill = 0) {
             writer.writeStartElement(QStringLiteral("xf"));
             writer.writeAttribute(QStringLiteral("numFmtId"), QStringLiteral("0"));
             writer.writeAttribute(QStringLiteral("fontId"), QString::number(font));
-            writer.writeAttribute(QStringLiteral("fillId"), QStringLiteral("0"));
+            writer.writeAttribute(QStringLiteral("fillId"), QString::number(fill));
             writer.writeAttribute(QStringLiteral("borderId"), QStringLiteral("0"));
             if (!base)
                 writer.writeAttribute(QStringLiteral("xfId"), QStringLiteral("0"));
@@ -155,16 +157,37 @@ QByteArray styleSheet(const QList<CellFormat> &formats)
             if (format.underline)
                 writer.writeEmptyElement(QStringLiteral("u"));
             value("sz", QString::number(format.size > 0 ? format.size : standardSize));
+            if (!format.color.isEmpty()) {
+                writer.writeEmptyElement(QStringLiteral("color"));
+                writer.writeAttribute(QStringLiteral("rgb"), QStringLiteral("FF") + format.color.mid(1).toUpper());
+            }
             value("name", format.family.isEmpty() ? standardFamily : Office::clean(format.family));
             writer.writeEndElement();
         }
         writer.writeEndElement();
 
-        counted("fills", 2);
+        // The two that every file has, then each colour behind cells once.
+        QStringList fills;
+        for (const CellFormat &format : formats) {
+            if (!format.fill.isEmpty() && !fills.contains(format.fill))
+                fills << format.fill;
+        }
+        counted("fills", fills.size() + 2);
         for (const char *pattern : {"none", "gray125"}) {
             writer.writeStartElement(QStringLiteral("fill"));
             writer.writeEmptyElement(QStringLiteral("patternFill"));
             writer.writeAttribute(QStringLiteral("patternType"), QLatin1String(pattern));
+            writer.writeEndElement();
+        }
+        for (const QString &fill : std::as_const(fills)) {
+            writer.writeStartElement(QStringLiteral("fill"));
+            writer.writeStartElement(QStringLiteral("patternFill"));
+            writer.writeAttribute(QStringLiteral("patternType"), QStringLiteral("solid"));
+            writer.writeEmptyElement(QStringLiteral("fgColor"));
+            writer.writeAttribute(QStringLiteral("rgb"), QStringLiteral("FF") + fill.mid(1).toUpper());
+            writer.writeEmptyElement(QStringLiteral("bgColor"));
+            writer.writeAttribute(QStringLiteral("indexed"), QStringLiteral("64"));
+            writer.writeEndElement();
             writer.writeEndElement();
         }
         writer.writeEndElement();
@@ -181,8 +204,11 @@ QByteArray styleSheet(const QList<CellFormat> &formats)
         writer.writeEndElement();
         for (int i = 0; i < formats.size(); ++i) {
             const CellFormat &format = formats.at(i);
-            xf(i + 1, false);
+            const int fill = format.fill.isEmpty() ? 0 : int(fills.indexOf(format.fill)) + 2;
+            xf(i + 1, false, fill);
             writer.writeAttribute(QStringLiteral("applyFont"), QStringLiteral("1"));
+            if (fill != 0)
+                writer.writeAttribute(QStringLiteral("applyFill"), QStringLiteral("1"));
             if (format.alignment != 0) {
                 writer.writeAttribute(QStringLiteral("applyAlignment"), QStringLiteral("1"));
                 writer.writeEmptyElement(QStringLiteral("alignment"));
@@ -243,6 +269,19 @@ Shows showsAs(int format, const QString &code)
     return date ? (time ? Shows::Both : Shows::Date) : time ? Shows::Time : Shows::Number;
 }
 
+// A colour written as rgb="FFRRGGBB", as #rrggbb; colours of a theme or an
+// index are left out, as is black, the usual colour of letters.
+QString colorOf(const QXmlStreamReader &reader)
+{
+    const QString rgb = Office::attribute(reader, "rgb");
+    if (rgb.size() != 8 && rgb.size() != 6)
+        return QString();
+    const QColor color = QColor::fromString(QLatin1Char('#') + rgb.right(6));
+    if (!color.isValid() || color == Qt::black)
+        return QString();
+    return color.name();
+}
+
 struct Style
 {
     CellFormat format;
@@ -253,6 +292,7 @@ QList<Style> readStyles(const QByteArray &data)
 {
     QHash<int, QString> codes;
     QList<CellFormat> fonts;
+    QStringList fills;
     QList<Style> styles;
     QString usualFamily;
     int usualSize = 0;
@@ -280,6 +320,8 @@ QList<Style> readStyles(const QByteArray &data)
                         font.size = qBound(0, qRound(value.toDouble()), 400);
                     else if (is(reader, "name"))
                         font.family = value;
+                    else if (is(reader, "color"))
+                        font.color = colorOf(reader);
                     reader.skipCurrentElement();
                 }
                 // The first font is the usual one, which needs no formatting.
@@ -293,10 +335,26 @@ QList<Style> readStyles(const QByteArray &data)
                     font.size = 0;
                 fonts << font;
             }
+        } else if (is(reader, "fills")) {
+            // Only plain colours: patterns and gradients are left out.
+            while (reader.readNextStartElement()) {
+                QString color;
+                while (reader.readNextStartElement()) {
+                    const bool solid = is(reader, "patternFill")
+                            && Office::attribute(reader, "patternType") == QLatin1String("solid");
+                    while (reader.readNextStartElement()) {
+                        if (solid && is(reader, "fgColor"))
+                            color = colorOf(reader);
+                        reader.skipCurrentElement();
+                    }
+                }
+                fills << color;
+            }
         } else if (is(reader, "cellXfs")) {
             while (reader.readNextStartElement()) {
                 Style style;
                 style.format = fonts.value(Office::attribute(reader, "fontId").toInt());
+                style.format.fill = fills.value(Office::attribute(reader, "fillId").toInt());
                 const int number = Office::attribute(reader, "numFmtId").toInt();
                 style.shows = showsAs(number, codes.value(number));
                 while (reader.readNextStartElement()) {

@@ -45,11 +45,12 @@ FocusScope {
         return found
     }
 
-    // The tables that float over the page: each as {x, y, rows, columns, cells}.
-    // The tables themselves are made from this when a document is opened and when
-    // one is added or removed. Changes in them go the other way, to the document.
+    // The tables, each as {anchor, x, rows, columns, cells}, over paragraphs of their
+    // own in the text (Document). The tables themselves are made from this when a
+    // document is opened and when one is added or removed. Changes in them go the
+    // other way, to the document.
     property var tableList: []
-    // The pictures that float over the page: each as {x, y, width, height, source}.
+    // The pictures, each as {anchor, x, width, height, source}, in the same way.
     property var pictureList: []
     property bool focusNewPicture: false
     // The table that has the keyboard, or null.
@@ -70,8 +71,6 @@ FocusScope {
     property bool doomedPicture: false
     // Set while the tables are handing their state to the document.
     property bool handingOver: false
-    // How far down the tables reach, from the top of the text.
-    property real lowest: 0
     property bool focusNewTable: false
     // Shown for a moment after a task was made from the text.
     property bool addedToDeck: false
@@ -88,12 +87,11 @@ FocusScope {
     readonly property real pageHeight: pageWidth * 297 / 210
     readonly property real pageMargin: pageWidth * 20 / 210
     readonly property real pageGap: 16
-    // Where the text begins on the sheet, as the tables and pictures are placed from it.
-    readonly property real textTop: paged ? pageMargin : 0
+    // Where the text begins on the sheet, where a new table or picture is put.
     readonly property real textLeft: paged ? pageMargin : editor.x - sheet.x
-    // How many pages the text, the tables and the pictures need.
+    // How many pages the text needs, with the tables and the pictures in it.
     readonly property int pageCount: paged
-            ? Math.max(1, Math.ceil((Math.max(editor.contentHeight, lowest + pageMargin) - 1) / pageHeight))
+            ? Math.max(1, Math.ceil((editor.contentHeight - 1) / pageHeight))
             : 0
     // The page that each title is on, in the order of the table of content. Asking where
     // the title is must be repeated when the text has been laid out again.
@@ -114,6 +112,8 @@ FocusScope {
     property string tabKey: ""
     // Another tab was chosen.
     signal tabChosen(string key)
+    // A topic of Settings is wanted, such as "Regional settings" from the tour.
+    signal settingsWanted(string topic)
 
     // Search, under the gear: in the left column in place of the table of
     // contents while it is open. Every match is marked in the text (doc.search),
@@ -417,7 +417,11 @@ FocusScope {
         // Reading the revision makes bindings ask again after every edit.
         const chosen = doc.revision >= 0 && editor.selectionStart === editor.selectionEnd
                      && doc.pendingPosition === editor.cursorPosition
-        return (chosen ? doc.pending[name] : undefined) ?? editor.cursorSelection.font[name]
+        const waiting = chosen ? doc.pending[name] : undefined
+        if (name === "color")
+            return waiting ?? doc.colorAt(editor.selectionStart === editor.selectionEnd
+                                          ? editor.cursorPosition : editor.selectionStart + 1)
+        return waiting ?? editor.cursorSelection.font[name]
     }
 
     // Whether the cursor is at the end of its line.
@@ -472,7 +476,9 @@ FocusScope {
             pointSize: current("pointSize"),
             bold: current("bold") === true,
             italic: current("italic") === true,
-            underline: current("underline") === true
+            underline: current("underline") === true,
+            color: current("color") ?? "",
+            fill: cellTable ? (cellTable.look.fill ?? "") : ""
         }
         painting = true
     }
@@ -486,7 +492,7 @@ FocusScope {
         if (brush.level >= 0)
             doc.setHeading(start, end, brush.level)
         doc.setAlignment(start, end, brush.alignment)
-        for (const name of ["family", "pointSize", "bold", "italic", "underline"])
+        for (const name of ["family", "pointSize", "bold", "italic", "underline", "color"])
             doc.format(start, end, name, brush[name])
         painting = false
     }
@@ -495,7 +501,7 @@ FocusScope {
     function paintCells(table) {
         if (!painting)
             return
-        for (const name of ["alignment", "family", "pointSize", "bold", "italic", "underline"])
+        for (const name of ["alignment", "family", "pointSize", "bold", "italic", "underline", "color", "fill"])
             table.setFormat(name, brush[name])
         painting = false
     }
@@ -552,28 +558,15 @@ FocusScope {
         return list
     }
 
-    function measure() {
-        let bottom = 0
-        for (let i = 0; i < tables.count; ++i) {
-            const item = tables.itemAt(i)
-            if (item)
-                bottom = Math.max(bottom, item.relY + item.height + 80)
-        }
-        for (let i = 0; i < pictures.count; ++i) {
-            const item = pictures.itemAt(i)
-            if (item)
-                bottom = Math.max(bottom, item.relY + item.height + 80)
-        }
-        lowest = bottom
-    }
-
-    // A table just below the line that the cursor is on.
+    // A table below the paragraph that the cursor is in, or in place of an empty line.
     function addTable() {
         if (!doc.tablesAllowed)
             return
         const made = collectTables()
-        const line = editor.cursorRectangle
-        made.push({x: writer.textLeft, y: Math.max(0, line.y - writer.textTop + line.height + 32), rows: 3, columns: 3, cells: []})
+        const anchor = doc.addObject(editor.cursorPosition, 1)
+        if (anchor < 0)
+            return
+        made.push({anchor: anchor, x: writer.textLeft, rows: 3, columns: 3, cells: []})
         focusNewTable = true
         handingOver = true
         doc.tables = made
@@ -588,24 +581,12 @@ FocusScope {
         keepTable.forceActiveFocus()
     }
 
+    // The table or picture keeps its place in the list but loses its paragraph,
+    // so Ctrl+Z brings it back; one without a paragraph is not shown or saved.
     function confirmRemoveTable() {
-        const number = doomed ? doomed.number : -1
+        if (doomed)
+            doc.removeObject(doomed.anchor)
         removeSheet.visible = false
-        if (doomedPicture) {
-            const pictures = collectPictures()
-            pictures.splice(number, 1)
-            handingOver = true
-            doc.images = pictures
-            handingOver = false
-            pictureList = pictures
-        } else {
-            const list = collectTables()
-            list.splice(number, 1)
-            handingOver = true
-            doc.tables = list
-            handingOver = false
-            tableList = list
-        }
         doomed = null
         editor.forceActiveFocus()
     }
@@ -643,9 +624,11 @@ FocusScope {
         }
         problem = ""
         const list = collectPictures()
-        const line = editor.cursorRectangle
-        list.push({x: writer.textLeft, y: Math.max(0, line.y - writer.textTop + line.height + 12),
-                   width: made.width, height: made.height, source: made.source})
+        const anchor = doc.addObject(editor.cursorPosition, 2)
+        if (anchor < 0)
+            return
+        list.push({anchor: anchor, x: writer.textLeft, width: made.width, height: made.height,
+                   source: made.source})
         focusNewPicture = true
         handingOver = true
         doc.images = list
@@ -659,6 +642,31 @@ FocusScope {
         removeSheet.visible = true
         keepTable.forceActiveFocus()
     }
+
+    // A table or a picture that was dragged goes between the paragraphs nearest its
+    // top edge, and is back where it should be at once.
+    function dropObject(item) {
+        const top = item.y - editor.y + 8
+        const at = editor.positionAt(editor.width / 2, top)
+        const line = editor.positionToRectangle(at)
+        item.relY = 0
+        doc.moveObject(item.anchor, at, top < line.y + line.height / 2)
+    }
+
+    // The table or picture over a paragraph, as an item, or null.
+    function objectItem(anchor) {
+        for (const repeater of [tables, pictures]) {
+            for (let i = 0; i < repeater.count; ++i) {
+                const item = repeater.itemAt(i)
+                if (item && item.anchor === anchor)
+                    return item
+            }
+        }
+        return null
+    }
+
+    // Where the cursor was last, to know which way it was going.
+    property int lastCursor: 0
 
     function openFunctions(item, likely, current) {
         functionTable = item
@@ -736,6 +744,7 @@ FocusScope {
         showPictures()
         editor.cursorPosition = 0
         editor.forceActiveFocus()
+        welcome.showIfDue()
     }
 
     Keys.onPressed: event => {
@@ -860,8 +869,17 @@ FocusScope {
         width: parent.width
         title: "Inks"
         icon: "images/apps/inks.png"
+        scenery: "images/scenery/lake.svg"
         homeObjectName: "writerHomeButton"
         name: doc.name
+        tour: true
+        about: true
+        onHelpChosen: key => {
+            if (key === "tour")
+                tour.begin(header.helpButton)
+            else if (key === "about")
+                aboutSheet.begin(header.helpButton)
+        }
         next: writer.plain ? undoButton : styleChoice
         previous: deckButton
         onHomeClicked: writer.requestClose()
@@ -883,11 +901,11 @@ FocusScope {
     }
 
     component Divider: Item {
-        width: 13
+        width: 15
         height: 44
 
         Rectangle {
-            x: 6
+            x: 7
             y: 4
             width: 1
             height: 36
@@ -901,9 +919,9 @@ FocusScope {
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: 12
-        anchors.topMargin: 0
-        spacing: 2
+        anchors.margins: 16
+        anchors.topMargin: 14
+        spacing: 3
         z: 5
 
         Choice {
@@ -913,7 +931,7 @@ FocusScope {
             objectName: "styleChoice"
             // The cells of a table have no titles.
             enabled: !writer.cellTable
-            width: 120
+            width: 112
             options: writer.styleNames
             value: writer.cellTable ? "" : writer.styleNames[writer.level]
             // Only DOCX keeps the numbering.
@@ -931,7 +949,7 @@ FocusScope {
             id: fontChoice
 
             visible: !writer.plain
-            width: 180
+            width: 164
             options: ["Arial", "Times New Roman", "Courier New"]
             value: writer.current("family")
             KeyNavigation.tab: sizeChoice
@@ -989,9 +1007,39 @@ FocusScope {
             textFont.pixelSize: 22
             textFont.underline: true
             checked: writer.current("underline")
-            KeyNavigation.tab: brushButton
+            KeyNavigation.tab: colorButton
             KeyNavigation.backtab: italicButton
             onClicked: writer.toggleStyle("underline")
+        }
+        ColorChoice {
+            id: colorButton
+
+            objectName: "textColor"
+            visible: !writer.plain
+            overlay: writer
+            value: writer.current("color") ?? ""
+            KeyNavigation.tab: fillButton.visible ? fillButton : brushButton
+            KeyNavigation.backtab: underlineButton
+            onChosen: color => {
+                writer.setFormat("color", color)
+                writer.backToText()
+            }
+        }
+        // Only for the cells of a table.
+        ColorChoice {
+            id: fillButton
+
+            objectName: "cellFill"
+            kind: "fill"
+            visible: !writer.plain && writer.cellTable !== null
+            overlay: writer
+            value: writer.cellTable ? (writer.cellTable.look.fill ?? "") : ""
+            KeyNavigation.tab: brushButton
+            KeyNavigation.backtab: colorButton
+            onChosen: color => {
+                writer.setFormat("fill", color)
+                writer.backToText()
+            }
         }
         // Takes the look of what the cursor is in, to give it to what is chosen next.
         ToolButton {
@@ -1002,7 +1050,7 @@ FocusScope {
             icon: "images/editor/brush.svg"
             checked: writer.painting
             KeyNavigation.tab: alignChoice
-            KeyNavigation.backtab: underlineButton
+            KeyNavigation.backtab: fillButton.visible ? fillButton : colorButton
             onClicked: writer.startBrush()
         }
         Divider { visible: !writer.plain }
@@ -1100,9 +1148,10 @@ FocusScope {
             id: deckButton
 
             objectName: "addToDeck"
-            text: "On Deck"
-            textFont.pixelSize: 15
-            implicitWidth: 112
+            icon: "images/apps/ondeck.png"
+            iconSize: 34
+            tip: "Add to On Deck"
+            border.color: activeFocus ? Theme.focus : enabled ? Theme.action : Theme.edge
             enabled: writer.hasSelection
             KeyNavigation.tab: editor
             KeyNavigation.backtab: linkButton
@@ -1118,16 +1167,20 @@ FocusScope {
         anchors.bottom: statusBar.top
         anchors.left: writer.searching ? finder.right : writer.spelling ? speller.right : contentsPanel.right
         anchors.right: parent.right
-        anchors.margins: 12
+        anchors.margins: 16
+        anchors.topMargin: 14
         anchors.bottomMargin: 0
-        radius: 12
-        color: Theme.page
+        radius: Theme.cardRadius
+        color: Theme.panel
         border.color: Theme.line
 
         Flickable {
             id: page
 
             function reveal(area) {
+                // Not before the page has its size, as while it is being made.
+                if (height <= 0)
+                    return
                 const top = editor.y + area.y
                 const bottom = top + area.height
                 if (contentY > top - 12)
@@ -1141,7 +1194,7 @@ FocusScope {
             contentWidth: width
             contentHeight: writer.paged
                            ? editor.y + writer.pageCount * writer.pageHeight + 4
-                           : Math.max(editor.height, writer.lowest) + 2 * editor.y
+                           : editor.height + 2 * editor.y
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
@@ -1152,25 +1205,22 @@ FocusScope {
                 acceptedButtons: Qt.LeftButton
             }
 
-            Rectangle {
+            // Where the text is written on the white panel. Plain text is one long
+            // sheet, and the rest pages, each as wide as A4.
+            Item {
                 id: sheet
 
                 objectName: "sheet"
-                // Plain text is on one long sheet, and the rest on one sheet for each page.
-                visible: !writer.paged
                 x: (page.width - width) / 2
                 y: 12
                 width: writer.paged ? writer.pageWidth : Math.min(900, page.width - 24)
                 height: page.contentHeight - 24
-                radius: 6
-                color: Theme.panel
-                border.color: Theme.line
             }
 
             Repeater {
                 model: writer.pageCount
 
-                delegate: Rectangle {
+                delegate: Item {
                     id: sheetPage
 
                     required property int index
@@ -1180,9 +1230,17 @@ FocusScope {
                     y: editor.y + index * writer.pageHeight + writer.pageGap / 2
                     width: sheet.width
                     height: writer.pageHeight - writer.pageGap
-                    radius: 4
-                    color: Theme.panel
-                    border.color: Theme.line
+
+                    // Where one page ends and the next begins, across the panel.
+                    Rectangle {
+                        objectName: "pageBreak-" + (sheetPage.index + 1)
+                        visible: sheetPage.index > 0
+                        x: -sheet.x + 24
+                        y: -writer.pageGap / 2
+                        width: page.width - 48
+                        height: 1
+                        color: Theme.line
+                    }
 
                     // The same at the bottom of every page, and nothing to change.
                     Text {
@@ -1236,6 +1294,18 @@ FocusScope {
                 KeyNavigation.backtab: deckButton
 
                 onCursorRectangleChanged: page.reveal(cursorRectangle)
+                // The cursor does not stay on the line of a table or a picture, but
+                // goes on past it.
+                onCursorPositionChanged: {
+                    if (selectionStart === selectionEnd) {
+                        const past = doc.outsideObject(cursorPosition, writer.lastCursor)
+                        if (past >= 0) {
+                            cursorPosition = past
+                            return
+                        }
+                    }
+                    writer.lastCursor = cursorPosition
+                }
                 // The buttons are for the text again.
                 onActiveFocusChanged: {
                     if (activeFocus)
@@ -1247,7 +1317,15 @@ FocusScope {
                 onSelectionEndChanged: if (writer.painting) paintTimer.restart()
 
                 Keys.onPressed: event => {
-                    if (event.matches(StandardKey.Paste)) {
+                    // Backspace after a table or a picture, or Delete before it, chooses
+                    // it, rather than joining the text to it.
+                    const beside = selectionStart !== selectionEnd ? -1
+                            : event.key === Qt.Key_Backspace ? doc.objectBeside(cursorPosition, true)
+                            : event.key === Qt.Key_Delete ? doc.objectBeside(cursorPosition, false) : -1
+                    if (beside >= 0) {
+                        writer.objectItem(beside)?.takeFocus()
+                        event.accepted = true
+                    } else if (event.matches(StandardKey.Paste)) {
                         doc.paste(selectionStart, selectionEnd)
                         event.accepted = true
                     } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -1272,17 +1350,31 @@ FocusScope {
                     required property int index
                     required property var modelData
 
+                    // Where its paragraph is, asked again after every change of the
+                    // text and of the layout.
+                    readonly property int place: doc.revision >= 0 ? doc.objectAt(anchor) : -1
+                    readonly property rect line: place >= 0 && doc.layoutRevision + editor.contentHeight
+                                                 + editor.width + writer.pageHeight >= 0
+                                                 ? editor.positionToRectangle(place) : Qt.rect(0, 0, 0, 0)
+
                     number: index
+                    anchor: modelData.anchor
                     room: sheet.width
                     source: modelData.source
                     pictureWidth: modelData.width
                     pictureHeight: modelData.height
                     relX: modelData.x
-                    relY: modelData.y
+                    visible: place >= 0
                     x: sheet.x + relX
-                    y: editor.y + writer.textTop + relY
+                    // As high as Document makes room for it above.
+                    y: editor.y + line.y + 12 + relY
+                    // Below when there is no room above in what is seen of the page.
+                    toolsBelow: y - page.contentY < 80
+                    onHeightChanged: doc.setObjectHeight(anchor, height)
+                    Component.onCompleted: doc.setObjectHeight(anchor, height)
                     onEdited: writer.collectPictures()
-                    onMoved: writer.measure()
+                    onStepped: by => doc.stepObject(anchor, by)
+                    onDropped: writer.dropObject(inkPicture)
                     onRemoveRequested: writer.removePicture(inkPicture)
                     onActiveFocusChanged: {
                         if (activeFocus) {
@@ -1294,13 +1386,11 @@ FocusScope {
                     }
                 }
                 onItemAdded: (index, item) => {
-                    writer.measure()
                     if (writer.focusNewPicture && index === count - 1) {
                         writer.focusNewPicture = false
                         item.takeFocus()
                     }
                 }
-                onItemRemoved: writer.measure()
             }
             Repeater {
                 id: tables
@@ -1313,18 +1403,28 @@ FocusScope {
                     required property int index
                     required property var modelData
 
+                    readonly property int place: doc.revision >= 0 ? doc.objectAt(anchor) : -1
+                    readonly property rect line: place >= 0 && doc.layoutRevision + editor.contentHeight
+                                                 + editor.width + writer.pageHeight >= 0
+                                                 ? editor.positionToRectangle(place) : Qt.rect(0, 0, 0, 0)
+
                     number: index
+                    anchor: modelData.anchor
                     room: sheet.width
                     start: modelData.cells
                     rows: modelData.rows
                     columns: modelData.columns
                     columnWidths: modelData.widths ?? []
                     relX: modelData.x
-                    relY: modelData.y
+                    visible: place >= 0
                     x: sheet.x + relX
-                    y: editor.y + writer.textTop + relY
+                    y: editor.y + line.y + 32 + relY
+                    toolsBelow: y - page.contentY < 100
+                    onHeightChanged: doc.setObjectHeight(anchor, height)
+                    Component.onCompleted: doc.setObjectHeight(anchor, height)
                     onEdited: writer.collectTables()
-                    onMoved: writer.measure()
+                    onStepped: by => doc.stepObject(anchor, by)
+                    onDropped: writer.dropObject(inkTable)
                     onFunctionsRequested: (likely, current) => writer.openFunctions(inkTable, likely, current)
                     onSizeRequested: writer.askForSize(inkTable)
                     onPicks: (key, cells) => functions.resume(key, cells)
@@ -1342,13 +1442,11 @@ FocusScope {
                     }
                 }
                 onItemAdded: (index, item) => {
-                    writer.measure()
                     if (writer.focusNewTable && index === count - 1) {
                         writer.focusNewTable = false
                         item.takeFocus()
                     }
                 }
-                onItemRemoved: writer.measure()
             }
 
             Text {
@@ -1422,12 +1520,13 @@ FocusScope {
         anchors.top: toolbar.bottom
         anchors.bottom: statusBar.top
         anchors.left: parent.left
-        anchors.margins: 12
+        anchors.margins: 16
+        anchors.topMargin: 14
         anchors.bottomMargin: 0
         // A TXT file has no titles. Search takes its place while it is open.
         visible: !writer.plain && !writer.searching && !writer.spelling
-        width: writer.plain || writer.searching || writer.spelling ? 0 : Math.min(260, Math.max(160, writer.width * 0.22))
-        radius: 12
+        width: writer.plain || writer.searching || writer.spelling ? 0 : Math.min(280, Math.max(160, writer.width * 0.2))
+        radius: Theme.cardRadius
         color: Theme.panel
         border.color: Theme.line
 
@@ -1436,9 +1535,9 @@ FocusScope {
         Text {
             id: contentsTitle
 
-            x: 18
-            y: 14
-            text: "Table of content"
+            x: 22
+            y: 20
+            text: "Table of contents"
             color: Theme.label
             font.pixelSize: 13
             font.bold: true
@@ -1451,8 +1550,8 @@ FocusScope {
             anchors.top: contentsTitle.bottom
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.margins: 12
-            anchors.topMargin: 10
+            anchors.margins: 18
+            anchors.topMargin: 12
             height: 1
             color: Theme.line
         }
@@ -1462,11 +1561,11 @@ FocusScope {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: contentsLine.bottom
-            anchors.margins: 16
-            anchors.topMargin: 10
+            anchors.margins: 22
+            anchors.topMargin: 14
             visible: writer.contents.length === 0
             wrapMode: Text.Wrap
-            text: "Titles show up here, so that you can see where you are and go there."
+            text: "Your headings will appear here."
             color: Theme.muted
             font.pixelSize: 15
         }
@@ -1556,7 +1655,8 @@ FocusScope {
         anchors.top: toolbar.bottom
         anchors.bottom: statusBar.top
         anchors.left: parent.left
-        anchors.margins: 12
+        anchors.margins: 16
+        anchors.topMargin: 14
         anchors.bottomMargin: 0
         visible: writer.searching
         width: visible ? Math.min(280, Math.max(250, writer.width * 0.22)) : 0
@@ -1573,7 +1673,8 @@ FocusScope {
         anchors.top: toolbar.bottom
         anchors.bottom: statusBar.top
         anchors.left: parent.left
-        anchors.margins: 12
+        anchors.margins: 16
+        anchors.topMargin: 14
         anchors.bottomMargin: 0
         visible: writer.spelling
         width: visible ? Math.min(280, Math.max(250, writer.width * 0.22)) : 0
@@ -1957,5 +2058,216 @@ FocusScope {
             if (!visible)
                 editor.forceActiveFocus()
         }
+    }
+
+    // Take a tour, under the ?: titles and the table of contents, search and spelling,
+    // pictures and tables, and plain text.
+    Tour {
+        id: tour
+
+        objectName: "writerTour"
+        steps: [
+            { target: null, title: "Inks", pictures: ["images/apps/inks.png"],
+              text: "A word processor for letters, notes and reports, with what you need most. "
+                    + "Your writing is saved automatically." },
+            { target: [styleChoice, fontChoice, sizeChoice], title: "Titles and text",
+              text: "Choose Title 1 to 4 for headings, and the font and size of your text. "
+                    + "The buttons beside them make text bold, coloured or a list." },
+            { target: contentsPanel, title: "Table of contents", sample: sampleContents,
+              text: "Your titles are listed here as you write, with the page each is on. "
+                    + "Press one to go to it." },
+            { target: header.menuButton, title: "Search and spelling", sample: sampleSpelling,
+              link: "Add a spell check language",
+              follow: () => writer.settingsWanted("Regional settings"),
+              text: "Under the gear. Search finds words in the document. Spelling goes through "
+                    + "words that may be misspelt: they have a wavy line, and a right-click or a "
+                    + "long press on one shows suggestions." },
+            { target: [imageButton, tableButton], title: "Pictures and tables", sample: sampleObjects,
+              text: "Add a picture from your files, or a table. Drag them into place and pull a "
+                    + "corner to resize a picture. A table works like Cells: colours, sums and "
+                    + "the other functions." },
+            { target: header.renameButton, title: "Plain text",
+              text: "The pencil changes the name and the kind of file. Plain text (TXT) is only "
+                    + "the words, without formatting, pictures or tables, and opens in any program." },
+            { target: header.helpButton, title: "Help",
+              text: "Take this tour again from here whenever you like." }
+        ]
+    }
+
+    // A made-up table of contents in the tour, as the list looks.
+    Component {
+        id: sampleContents
+
+        Column {
+            spacing: 2
+
+            Repeater {
+                model: [{ level: 1, text: "1  Introduction", page: "1" },
+                        { level: 2, text: "1.1  Background", page: "1" },
+                        { level: 1, text: "2  The plan", page: "2" }]
+
+                delegate: Rectangle {
+                    id: sampleEntry
+
+                    required property var modelData
+                    required property int index
+
+                    width: 280
+                    height: 34
+                    radius: 8
+                    color: index === 0 ? Theme.accentSoft : "transparent"
+
+                    Text {
+                        x: 10 + (sampleEntry.modelData.level - 1) * 14
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: sampleEntry.modelData.text
+                        color: Theme.text
+                        font.pixelSize: sampleEntry.modelData.level === 1 ? 17 : 16
+                        font.bold: sampleEntry.modelData.level === 1
+                    }
+                    Text {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: sampleEntry.modelData.page
+                        color: Theme.label
+                        font.pixelSize: 15
+                    }
+                }
+            }
+        }
+    }
+
+    // A made-up picture and table in the tour: the picture chosen, with its corner to
+    // pull, and a table with a sum.
+    Component {
+        id: sampleObjects
+
+        Row {
+            spacing: 18
+
+            Item {
+                width: 132
+                height: 102
+
+                Rectangle {
+                    x: 6
+                    y: 6
+                    width: 120
+                    height: 90
+                    radius: 4
+                    clip: true
+                    color: Theme.sand
+                    border.color: Theme.focus
+                    border.width: 2
+
+                    Image {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        source: "images/scenery/lake.svg"
+                        sourceSize.height: 90
+                        fillMode: Image.PreserveAspectCrop
+                        horizontalAlignment: Image.AlignRight
+                    }
+                }
+                Rectangle {
+                    x: 116
+                    y: 86
+                    width: 18
+                    height: 18
+                    radius: 9
+                    color: Theme.focus
+                    border.color: Theme.panel
+                    border.width: 3
+                }
+            }
+            Grid {
+                anchors.verticalCenter: parent.verticalCenter
+                columns: 2
+                spacing: -1
+
+                Repeater {
+                    model: ["Coffee", "4.50", "Bread", "3.20", "Total", "7.70"]
+
+                    delegate: Rectangle {
+                        id: sampleCell
+
+                        required property string modelData
+                        required property int index
+
+                        width: index % 2 === 0 ? 86 : 70
+                        height: 30
+                        color: index === 5 ? Theme.accentSoft : Theme.panel
+                        border.color: Theme.line
+                        border.width: 1
+
+                        Text {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            verticalAlignment: Text.AlignVCenter
+                            horizontalAlignment: sampleCell.index % 2 === 1 ? Text.AlignRight : Text.AlignLeft
+                            text: sampleCell.modelData
+                            color: Theme.text
+                            font.pixelSize: 15
+                            font.bold: sampleCell.index >= 4
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // A made-up sentence in the tour, with a word marked as misspelt.
+    Component {
+        id: sampleSpelling
+
+        Row {
+            spacing: 5
+
+            Text {
+                text: "Thank you for the"
+                color: Theme.text
+                font.pixelSize: 18
+            }
+            Text {
+                id: wrongWord
+
+                text: "lettre"
+                color: Theme.text
+                font.pixelSize: 18
+
+                Image {
+                    y: wrongWord.baselineOffset + 3
+                    width: wrongWord.width
+                    height: 4
+                    source: "images/spell-wave.svg"
+                    sourceSize: Qt.size(6, 4)
+                    fillMode: Image.Tile
+                    horizontalAlignment: Image.AlignLeft
+                }
+            }
+        }
+    }
+
+    // About Inks, from the ?.
+    AboutSheet {
+        id: aboutSheet
+
+        app: "Inks"
+        picture: "images/welcome/inks-about.jpg"
+        text: "A word processor for letters, notes and reports. It opens and saves Word "
+              + "documents (DOCX) and plain text (TXT), and saves your writing automatically."
+    }
+
+    // As Inks is started, until it is turned off.
+    Welcome {
+        id: welcome
+
+        objectName: "writerWelcome"
+        picture: "images/welcome/inks.jpg"
+        app: "inks"
+        onTourWanted: tour.begin(editor)
+        onDismissed: editor.forceActiveFocus()
     }
 }

@@ -110,6 +110,29 @@ Settings {
     // apps by their key ("flatpak:id", "debian:id") and app stores ("store:flathub",
     // "store:debian", "store:xcloud"), as ["flatpak:org.example.Game"].
     property string newApps: "[]"
+    // The apps that no longer greet with their picture when opened (Welcome.qml,
+    // "Don't show this again"), as ["inks"].
+    property string quietWelcomes: "[]"
+
+    function welcomeQuiet(app) {
+        try {
+            const found = JSON.parse(quietWelcomes)
+            return Array.isArray(found) && found.includes(app)
+        } catch (error) {
+            return false
+        }
+    }
+
+    function quietWelcome(app) {
+        if (welcomeQuiet(app))
+            return
+        let found = []
+        try {
+            found = JSON.parse(quietWelcomes)
+        } catch (error) {
+        }
+        quietWelcomes = JSON.stringify((Array.isArray(found) ? found : []).concat([app]))
+    }
 
     function newKeys() {
         try {

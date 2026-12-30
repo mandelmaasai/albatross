@@ -1671,3 +1671,44 @@ Tried only in the tests on the Mac.
 | Not changed | The toggles, the ten colours for groups and profile pictures, the profile roles' colours, the icons of Web, Terminal and Apps, and the home screen's ring | The developer asked for no new parts. What people chose before is kept |
 
 Tried only in the tests on the Mac.
+
+## 2026-12-31: Inks and Cells freshened up; tables and pictures between paragraphs
+
+`Editor.qml`, `Cells.qml`, `AppBar.qml`, `DocumentBar.qml`, `ColorChoice.qml`, `Tip.qml`, `InkTable.qml`, `InkPicture.qml`, `src/document.cpp`, `src/docx.cpp`, `src/xlsx.cpp`, `src/inkobjects.h`, `shell/images/scenery/`. From the developer's pictures of Inks and Cells. Replaces "A table floats over the text" (2026-12-15) and the floating pictures.
+
+| What | How | Why |
+| --- | --- | --- |
+| A landscape in the bar | Inks has a still lake, Cells a forest of firs, at the right of the dark green row, fading into it at the left. Drawn once as SVG at the bar's height (`AppBar.scenery`), shown at its own size, no effects | The developer's pictures. A picture drawn once costs little on an old computer |
+| The bar | A thin line between the app's name and the document's | As in the pictures |
+| An airier toolbar | More room above it and between the groups, and the panels further from the edges | As in the pictures. The toolbar still fits in one row at 1280 pixels, also with a table chosen |
+| Inks: the page | One large white panel with round corners, without the frame of each sheet. Where a page ends there is a thin line across the panel, and the page number stays at the bottom right | "The extra inner frame is removed." The text is still as wide as A4, so it breaks lines as it will on paper |
+| Inks: the table of contents | "Table of contents", and "Your headings will appear here." while there are none | The developer's wording |
+| Inks: On Deck | An icon, On Deck's own, in place of the word. It is lit when text is chosen. Its tip says "Add to On Deck" | The developer's wish |
+| Tips | `Tip.qml`: a short word below a button, half a second after the pointer comes to rest on it, and at once while the keyboard or controller is on it. On On Deck and the two colour buttons | An icon alone must be explained, and without a mouse too |
+| Colours | A button for the colour of letters (Inks: the text and the cells of a table; Cells), and one for the colour behind a cell (Cells, and in Inks while a table is chosen). Each opens a grid of eight: none and seven colours that can be read on white, or light enough to read black on. The arrows move in the grid, Enter chooses, and the name of the colour is shown | The developer's wish. Few colours, chosen to be read, rather than any colour |
+| Colours in the files | DOCX: `w:color` for letters, `w:shd` behind a cell of a table. XLSX: the font's colour and a solid fill. CSV keeps none, as before | Other programs show them. Colours of a theme in other people's files are left out |
+| Cells | The chosen cell's name in a field of its own, then the field for its contents with fx in front. Fainter lines between the cells, soft headers, the chosen column and row in light green, round outer corners | As in the pictures. The field with the name has no arrow, as there is no list behind it |
+| Tables and pictures in Inks | Each has a paragraph of its own in the text: one character as high as the table or picture, which is shown over it (`inkobjects.h`). Text is above it or below it, never beside it, and it moves with the text. Dragged, it goes between the paragraphs nearest its top edge when let go of; up and down on its handle (or on the picture) move it past a paragraph; left and right still move it across. Its buttons are beside it when the page has room | The developer's rule: a paragraph is above or below a picture or table, never broken by it. As a character in the text, it is laid out with the pages, undone and redone with the text, and nothing is ever under it |
+| The cursor | Goes past the line of a table or picture. Backspace after one, or Delete before it, chooses it rather than joining text to it; a chosen one is removed with Delete or its cross, after a yes. Text typed where it is goes into a paragraph of its own | Writing never ends up beside it |
+| In the file | The table or picture is written in its place among the paragraphs, as before for other programs. Albatross's own copy (`albatross-tables.json`, `albatross-images.json`) is in the order of the text, and the place is read from where it is among the paragraphs. Older files, with places in pixels, are read in the same way | The place is the paragraph, not a number of pixels |
+| Removed | A removed table or picture loses its paragraph and is no longer shown or saved, but Ctrl+Z brings it back where it was | Removing is undone like the rest of the text |
+| Below the last | There is always an empty paragraph after a table or picture at the end, to write on | As in Word |
+
+Tried only in the tests on the Mac.
+
+## 2026-12-31: Tours and a welcome picture in Inks and Cells
+
+`Tour.qml`, `Welcome.qml`, `welcome.js`, `AboutSheet.qml`, `AppBar.qml`, `Editor.qml`, `Cells.qml`, `DocumentBar.qml`, `FileManager.qml`, `Main.qml`, `Prefs.qml`, `images/welcome/`, `design/welcome/`. The next guides after On Deck's tour (later.md 52), from the developer's pictures.
+
+| What | How | Why |
+| --- | --- | --- |
+| Inks' seven steps | What Inks is; titles, font and size; the table of contents, with a made-up one; Search and Spelling under the gear, with a made-up misspelt word and a link to Regional settings; pictures and tables, lit together, with a made-up picture and table; the pencil and plain text (TXT); the ? | The developer's wish: the table of contents, search and spelling, more languages in Settings, pictures and tables, and plain text |
+| Cells' seven steps | What Cells is; the cell's name and the formula field; fx, with a made-up sum; formatting, and that CSV keeps none; Search and Spelling, with the same link; the pencil and CSV; the ? | "The same way, roughly" |
+| More in `Tour.qml` | A step may light several things as one (`target: [a, b]`), and may have a link (`link`, `follow`) that ends the tour and goes somewhere. Up goes to the link from the card's buttons | Picture and table are two buttons side by side. Adding a language is done in Settings, not in the tour |
+| Going to Settings from a document | `settingsWanted(topic)` from Inks and Cells, through Files and folders, opens Settings at the topic | The documents live inside Files and folders, which Main connects to |
+| The welcome picture | The developer's picture, whole, as the app is opened: name, words, **Take a tour**, **Skip** and **Don't show this again** are drawn in it. What can be pressed lies over the drawing, at the same places, with a veil under the pointer and the ring of focus; the tick is drawn into its box. Up and Down move, Enter (A) chooses, Esc skips | The picture as the developer drew it. Real buttons over it keep keyboard, mouse, touch and controller working |
+| When it comes | Each time Inks or Cells is started, that is with its first open document, until **Don't show this again** is ticked (`Prefs.quietWelcomes`). Not for a second document while the app is open. Take a tour begins the tour, and afterwards the keys are in the document | The developer expected it to come back until the box is ticked. A second document is not a new start |
+| About Inks and About Cells | Under the ?: the same picture, cut to the icon, the name and the words, without the buttons (`AboutSheet.qml`, `images/welcome/*-about.jpg`), and one sentence on what the app is and which files it opens. In a window like About in Squid and Emails | The developer's wish. Cutting the picture keeps the developer's drawing as it is |
+| Lighter pictures | JPEG at 220–290 kB instead of PNG at about 2 MB (`design/welcome/make.swift`). Read only while shown and not kept afterwards. The logo is painted out of the picture and drawn in the corner over it, so that a narrow screen, which cuts off the picture's sides, does not cut it off | The developer's wish to cut the cost. The picture fills the window and keeps its shape |
+
+Tried only in the tests on the Mac.

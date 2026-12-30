@@ -2574,6 +2574,8 @@ Window {
                 item.tabChosen.connect(window.showOpen)
                 item.documentAsked.connect(window.openDocument)
                 item.documentLeft.connect(window.documentLeft)
+                item.settingsWanted.connect(topic => window.open({ name: "Settings", view: "settings",
+                                                                   topic: topic }))
                 window.syncDocuments()
                 item.homeClicked.connect(() => window.leave("files"))
                 window.arrive("files")

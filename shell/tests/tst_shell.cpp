@@ -156,6 +156,8 @@ private slots:
         // New mail is looked for only when the tests ask.
         find("mailWatch")->setProperty("first", 1000000000);
         find("mailWatch")->setProperty("every", 1000000000);
+        // Inks and Cells greet with their picture only in the test of it.
+        singleton("Prefs")->setProperty("quietWelcomes", R"(["inks","cells"])");
     }
 
     void cleanupTestCase() { QDesktopServices::unsetUrlHandler("https"); }
@@ -1183,6 +1185,22 @@ private slots:
         press(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
         QCOMPARE(cellHas("cell-A1", "pointSize").toInt(), 14);
 
+        // The letters and the cell get a colour from a grid, also with the keys; the
+        // button says what it is for when the keys are on it.
+        QVERIFY(QMetaObject::invokeMethod(find("cellTextColor"), "forceActiveFocus"));
+        QVERIFY(visible("cellTextColorTip"));
+        press(Qt::Key_Return);
+        QVERIFY(visible("cellTextColorList"));
+        press(Qt::Key_Right);
+        press(Qt::Key_Right);
+        press(Qt::Key_Return);
+        QCOMPARE(cellHas("cell-A1", "textColor").toString(), "#c23b3b");
+        QCOMPARE(focused(), "cellGrid");
+        clickItem("cellFill");
+        clickItem("cellFill-Yellow");
+        QCOMPARE(cellHas("cell-A1", "fillColor").toString(), "#fff1b8");
+        QCOMPARE(cellHas("cell-B1", "fillColor").toString(), "");
+
         setName("Format");
         screenshot("cells-format");
         closeWithEscape();
@@ -1198,6 +1216,8 @@ private slots:
         QVERIFY(!cellHas("cell-A1", "underline").toBool());
         QCOMPARE(cellHas("cell-A1", "alignment").toInt(), int(Qt::AlignHCenter));
         QCOMPARE(cellHas("cell-A1", "pointSize").toInt(), 14);
+        QCOMPARE(cellHas("cell-A1", "textColor").toString(), "#c23b3b");
+        QCOMPARE(cellHas("cell-A1", "fillColor").toString(), "#fff1b8");
     }
 
     // CSV cannot keep formatting, so that is asked about first.
@@ -1637,6 +1657,212 @@ private slots:
         // Nothing on deck was changed.
         QCOMPARE(deckFile(), before);
         backHome();
+    }
+
+    // Take a tour in Inks: titles, the table of contents, search and spelling with
+    // a link to the languages, pictures and tables, and plain text.
+    void inksHasATour()
+    {
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "editorText");
+        QVERIFY(!isShown("writerWelcome"));
+        documentTour();
+        QTRY_VERIFY(isShown("writerTour"));
+        QCOMPARE(focused(), "tourNext");
+
+        const QStringList titles{"Inks", "Titles and text", "Table of contents",
+                                 "Search and spelling", "Pictures and tables", "Plain text", "Help"};
+        for (int i = 0; i < titles.size(); ++i) {
+            QCOMPARE(text("tourTitle"), titles[i]);
+            QCOMPARE(text("tourCount"), QString("%1 of 7").arg(i + 1));
+            QCOMPARE(isShown("tourHole"), i > 0); // All but the first light their thing.
+            QCOMPARE(isShown("tourLink"), i == 3);
+            settle(300);
+            screenshot(qPrintable(QString("tour-inks-%1").arg(i + 1)));
+            if (i == 4) {
+                // The picture and the table buttons, lit together.
+                auto *hole = visibleItem(m_window->contentItem(), "tourHole");
+                QVERIFY(hole);
+                const auto lit = [hole] {
+                    return QRectF(hole->property("holeX").toReal(), hole->property("holeY").toReal(),
+                                  hole->property("holeWidth").toReal(),
+                                  hole->property("holeHeight").toReal());
+                };
+                QTRY_VERIFY(lit().contains(hole->mapFromScene(centreOf("addPicture")))
+                            && lit().contains(hole->mapFromScene(centreOf("addTable"))));
+                QVERIFY(isShown("tourSample"));
+            }
+            if (i < titles.size() - 1)
+                press(Qt::Key_Return);
+        }
+        clickVisible("tourNext");
+        QTRY_VERIFY(!isShown("writerTour"));
+        QCOMPARE(focused(), "helpButton");
+
+        // The link: Up from the buttons, and it opens Regional settings.
+        documentTour();
+        QTRY_VERIFY(isShown("writerTour"));
+        for (int i = 0; i < 3; ++i)
+            press(Qt::Key_Return);
+        QCOMPARE(text("tourTitle"), "Search and spelling");
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "tourLink");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "tourNext");
+        press(Qt::Key_Up);
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!isShown("writerTour"));
+        QTRY_COMPARE(opened(), "Settings");
+        QTRY_COMPARE(find("settings")->property("topic").toString(), "Regional settings");
+        // The document is still open; closed here, with Settings.
+        QVERIFY(m_window->findChild<QObject *>("writer"));
+        for (const QVariant &session : m_window->property("sessions").toList())
+            QVERIFY(QMetaObject::invokeMethod(m_window, "closeApp",
+                                              Q_ARG(QVariant, session.toMap().value("group"))));
+        QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
+        backHome();
+    }
+
+    // Take a tour in Cells, as in Inks.
+    void cellsHasATour()
+    {
+        writeFile("Tour.csv", "Rent,650\nFood,320\n");
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
+                                          Q_ARG(QVariant, m_root + "/Tour.csv"), Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "cellGrid");
+        documentTour();
+        QTRY_VERIFY(isShown("cellsTour"));
+        const QStringList titles{"Cells", "Cells and formulas", "Functions", "Formatting",
+                                 "Search and spelling", "Kind of file", "Help"};
+        for (int i = 0; i < titles.size(); ++i) {
+            QCOMPARE(text("tourTitle"), titles[i]);
+            QCOMPARE(text("tourCount"), QString("%1 of 7").arg(i + 1));
+            QCOMPARE(isShown("tourHole"), i > 0);
+            QCOMPARE(isShown("tourSample"), i == 2 || i == 4);
+            settle(300);
+            screenshot(qPrintable(QString("tour-cells-%1").arg(i + 1)));
+            press(Qt::Key_Return);
+        }
+        QTRY_VERIFY(!isShown("cellsTour"));
+        QCOMPARE(focused(), "helpButton");
+        QCOMPARE(readFile("Tour.csv"), QString("Rent,650\nFood,320\n")); // Nothing changed.
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("cells"));
+        closeWithEscape(); // Leave Files.
+        QCOMPARE(opened(), "");
+    }
+
+    // The picture that Inks and Cells greet with: each time the app is started (not for
+    // a second document while it is open), until "Don't show this again" is ticked;
+    // Take a tour begins the tour. About under the ? shows it without its buttons.
+    void inksAndCellsGreetWithAPicture()
+    {
+        QObject *prefs = singleton("Prefs");
+        prefs->setProperty("quietWelcomes", "[]");
+        writeFile("Greeting.txt", "Hello.");
+        writeFile("Second.txt", "Again.");
+        writeFile("Greeting.csv", "a,1\n");
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(focused(), "folderTree");
+        const auto open = [this](const char *name) {
+            QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
+                                              Q_ARG(QVariant, m_root + "/" + name), Q_ARG(QVariant, false)));
+        };
+
+        open("Greeting.txt");
+        QTRY_VERIFY(isShown("writerWelcome"));
+        QCOMPARE(focused(), "welcomeTour");
+        QTRY_COMPARE(find("welcomePicture")->property("status").toInt(), 1); // Image.Ready
+        settle(400);
+        screenshot("welcome-inks");
+        // Up and Down go between the three; Skip leaves it, and the text has the keys.
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "welcomeSkip");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "welcomeNever");
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "welcomeSkip");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!isShown("writerWelcome"));
+        QCOMPARE(focused(), "editorText");
+        QCOMPARE(prefs->property("quietWelcomes").toString(), "[]");
+        QVERIFY(!isShown("writerTour"));
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
+        // Started again, it greets again; Esc skips.
+        open("Greeting.txt");
+        QTRY_VERIFY(isShown("writerWelcome"));
+        QCOMPARE(focused(), "welcomeTour");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("writerWelcome"));
+        QCOMPARE(focused(), "editorText");
+        QVERIFY(m_window->findChild<QObject *>("writer"));
+        // Not for a second document while Inks is open.
+        open("Second.txt");
+        QTRY_COMPARE(m_window->findChildren<QObject *>("writer").size(), 2);
+        QTRY_COMPARE(focused(), "editorText");
+        QVERIFY(!isShown("writerWelcome"));
+
+        // About Inks: the picture without its buttons, and a few words.
+        documentAbout();
+        QTRY_VERIFY(isShown("aboutSheet"));
+        QVERIFY(isShown("aboutPicture"));
+        QVERIFY(shownText("aboutText").startsWith("A word processor"));
+        QTRY_COMPARE(visibleItem(m_window->contentItem(), "aboutPicture")->property("status").toInt(), 1);
+        settle(400);
+        screenshot("about-inks");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("aboutSheet"));
+        QCOMPARE(focused(), "helpButton");
+        for (const QVariant &session : m_window->property("sessions").toList())
+            QVERIFY(QMetaObject::invokeMethod(m_window, "closeApp",
+                                              Q_ARG(QVariant, session.toMap().value("group"))));
+        QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
+        backHome();
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(focused(), "folderTree");
+
+        // Cells: ticked, and Take a tour.
+        open("Greeting.csv");
+        QTRY_VERIFY(isShown("cellsWelcome"));
+        QCOMPARE(focused(), "welcomeTour");
+        clickVisible("welcomeNever");
+        QCOMPARE(find("cellsWelcome")->property("never").toBool(), true);
+        QCOMPARE(focused(), "welcomeNever");
+        settle(300);
+        screenshot("welcome-cells");
+        clickVisible("welcomeTour");
+        QTRY_VERIFY(!isShown("cellsWelcome"));
+        QTRY_VERIFY(isShown("cellsTour"));
+        QCOMPARE(text("tourTitle"), "Cells");
+        QCOMPARE(prefs->property("quietWelcomes").toString(), R"(["cells"])");
+        // Esc ends the tour, back in the cells.
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("cellsTour"));
+        QCOMPARE(focused(), "cellGrid");
+        documentAbout();
+        QTRY_VERIFY(isShown("aboutSheet"));
+        QVERIFY(shownText("aboutText").startsWith("A spreadsheet"));
+        settle(400);
+        screenshot("about-cells");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("aboutSheet"));
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("cells"));
+        // Ticked, it does not greet again.
+        open("Greeting.csv");
+        QTRY_COMPARE(focused(), "cellGrid");
+        QVERIFY(!isShown("cellsWelcome"));
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("cells"));
+        closeWithEscape(); // Leave Files.
+        prefs->setProperty("quietWelcomes", R"(["inks","cells"])");
     }
 
     // Search in Inks: under the gear, or Ctrl+F, in the left column, with every
@@ -4438,34 +4664,64 @@ private slots:
         QCOMPARE(find("tableCell-0-B1")->property("width").toInt(), 101);
         QCOMPARE(table()->property("columns").toInt(), 3);
 
-        // Moved with the arrow keys on the button, and with the mouse.
+        // The table has a paragraph of its own: the text is above it or below it,
+        // never beside it, and it moves with the text.
+        const auto place = [this, &table] {
+            int at = -1;
+            QMetaObject::invokeMethod(doc(), "objectAt", Q_RETURN_ARG(int, at),
+                                      Q_ARG(int, table()->property("anchor").toInt()));
+            return at;
+        };
+        const int below = int(QStringLiteral("Before the table").size()) + 1;
+        QCOMPARE(place(), below);
+        // Moved across with the arrow keys on the button, and past a paragraph up and down.
         QVERIFY(QMetaObject::invokeMethod(find("tableMove-0"), "forceActiveFocus"));
         const double x0 = table()->property("relX").toDouble();
-        const double y0 = table()->property("relY").toDouble();
         press(Qt::Key_Right);
-        press(Qt::Key_Down);
         QCOMPARE(table()->property("relX").toDouble(), x0 + 12);
-        QCOMPARE(table()->property("relY").toDouble(), y0 + 12);
+        press(Qt::Key_Up);
+        QTRY_COMPARE(place(), 0);
+        press(Qt::Key_Down);
+        QTRY_COMPARE(place(), below);
+        press(Qt::Key_Down); // Not past the empty line at the end, which is for writing on.
+        QCOMPARE(place(), below);
+        // Dragged with the mouse: across as far as wanted, and up to between paragraphs.
+        const double tableTop = table()->property("y").toDouble();
         const QPoint grip = centreOf("tableMove-0");
         QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, grip);
         for (int step = 1; step <= 10; ++step)
-            QTest::mouseMove(m_window, grip + QPoint(step * 10, step * 8));
-        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, grip + QPoint(100, 80));
+            QTest::mouseMove(m_window, grip + QPoint(step * 10, -step * 6));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, grip + QPoint(100, -60));
         QTest::qWait(200);
         // The numbers are in the message, so that a failure on another computer says why.
-        const QByteArray where = QStringLiteral("from %1,%2 to %3,%4, room %5, width %6, grip at %7,%8")
-                .arg(x0).arg(y0).arg(table()->property("relX").toDouble()).arg(table()->property("relY").toDouble())
+        const QByteArray where = QStringLiteral("from %1 to %2, room %3, width %4, grip at %5,%6")
+                .arg(x0).arg(table()->property("relX").toDouble())
                 .arg(table()->property("room").toDouble()).arg(table()->property("width").toDouble())
                 .arg(grip.x()).arg(grip.y()).toUtf8();
         QVERIFY2(table()->property("relX").toDouble() > x0 + 60, where.constData());
-        QVERIFY2(table()->property("relY").toDouble() > y0 + 40, where.constData());
+        QCOMPARE(table()->property("relY").toDouble(), 0.0); // Let go of, it is in its place.
+        QTRY_COMPARE(place(), 0);
+        QVERIFY(table()->property("y").toDouble() < tableTop);
+        QVERIFY(QMetaObject::invokeMethod(find("tableMove-0"), "forceActiveFocus"));
+        press(Qt::Key_Down);
+        QTRY_COMPARE(place(), below);
         const double x1 = table()->property("relX").toDouble();
-        const double y1 = table()->property("relY").toDouble();
+        // The cursor goes past the line of the table, and Delete before it chooses it
+        // rather than joining the text to it.
+        QObject *text = editorText();
+        QVERIFY(QMetaObject::invokeMethod(text, "forceActiveFocus"));
+        text->setProperty("cursorPosition", below - 1);
+        press(Qt::Key_Down);
+        QTRY_COMPARE(text->property("cursorPosition").toInt(), below + 2);
+        press(Qt::Key_Up);
+        QTRY_COMPARE(text->property("cursorPosition").toInt(), below - 1);
+        press(Qt::Key_Delete);
+        QTRY_COMPARE(focused(), "table-0");
+        QCOMPARE(place(), below);
         // It cannot be put outside the sheet.
-        QVERIFY(QMetaObject::invokeMethod(table(), "moveTo", Q_ARG(QVariant, -50), Q_ARG(QVariant, -50)));
+        QVERIFY(QMetaObject::invokeMethod(table(), "moveTo", Q_ARG(QVariant, -50), Q_ARG(QVariant, 0)));
         QCOMPARE(table()->property("relX").toDouble(), 0.0);
-        QCOMPARE(table()->property("relY").toDouble(), 0.0);
-        QVERIFY(QMetaObject::invokeMethod(table(), "moveTo", Q_ARG(QVariant, x1), Q_ARG(QVariant, y1)));
+        QVERIFY(QMetaObject::invokeMethod(table(), "moveTo", Q_ARG(QVariant, x1), Q_ARG(QVariant, 0)));
         QVERIFY(QMetaObject::invokeMethod(table(), "edited"));
         screenshot("inks-table");
 
@@ -4489,13 +4745,13 @@ private slots:
         QCOMPARE(saved.value("widths").toList().value(0).toInt(), 140);
         QCOMPARE(saved.value("widths").toList().value(1).toInt(), 100);
         QCOMPARE(saved.value("x").toDouble(), x1);
-        QCOMPARE(saved.value("y").toDouble(), y1);
         bool formula = false;
         for (const QVariant &cell : saved.value("cells").toList())
             formula |= cell.toMap().value("text").toString() == "=SUM(A1:A2)";
         QVERIFY(formula);
         const QByteArray body = Zip::Reader(bytes).read("word/document.xml");
         QVERIFY(body.contains("<w:tbl>"));
+        QVERIFY(body.indexOf("Before the table") < body.indexOf("<w:tbl>")); // Where it is in the text.
         QVERIFY(body.contains(">9<")); // What the cell shows, for other programs.
         QVERIFY(body.contains("w:w=\"2100\"")); // 140 pixels wide.
         // Read as text it is not there twice.
@@ -4514,7 +4770,7 @@ private slots:
         QTRY_COMPARE(focused(), "editorText");
         QTRY_VERIFY(find("table-0"));
         QCOMPARE(table()->property("relX").toDouble(), x1);
-        QCOMPARE(table()->property("relY").toDouble(), y1);
+        QCOMPARE(place(), below);
         QCOMPARE(shown(3, 0), "9");
         QCOMPARE(shown(0, 1), "5");
         QCOMPARE(find("tableCell-0-A1")->property("width").toInt(), 141);
@@ -4530,12 +4786,20 @@ private slots:
         QVERIFY(find("table-0"));
         clickItem("tableRemove-0");
         clickItem("deleteTable");
-        QTRY_VERIFY(!find("table-0"));
+        QTRY_VERIFY(!visible("table-0"));
+        QCOMPARE(place(), -1);
         QTRY_VERIFY_WITH_TIMEOUT(!doc()->property("modified").toBool(), 5000);
         QVERIFY(Docx::tables([&path] {
             QFile again(path);
             return again.open(QIODevice::ReadOnly) ? again.readAll() : QByteArray();
         }()).isEmpty());
+
+        // Ctrl+Z brings it back where it was.
+        QCOMPARE(focused(), "editorText");
+        press(Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(visible("table-0"));
+        QCOMPARE(place(), below);
+        QCOMPARE(shown(3, 0), "9");
 
         closeWithEscape();
         QCOMPARE(opened(), "Files and folders");
@@ -4636,6 +4900,16 @@ private slots:
         QTest::qWait(700);
         QVERIFY(!writer()->property("painting").toBool());
 
+        // The letters get a colour, and the button shows it; none is the usual black.
+        QCOMPARE(find("textColor")->property("value").toString(), "");
+        QVERIFY(!visible("cellFill")); // Only for the cells of a table.
+        clickItem("textColor");
+        clickItem("textColor-Blue");
+        QCOMPARE(focused(), "editorText");
+        QCOMPARE(formatOf("Chap").foreground().color(), QColor("#1f5fae"));
+        QTRY_COMPARE(find("textColor")->property("value").toString(), "#1f5fae");
+        QVERIFY(!formatOf("ter").hasProperty(QTextFormat::ForegroundBrush));
+
         // A table has no titles and no lists, but letters and placing.
         press(Qt::Key_End, Qt::ControlModifier);
         clickItem("addTable");
@@ -4671,6 +4945,15 @@ private slots:
         clickItem("align-Right");
         QCOMPARE(look(0, 0).value("alignment").toInt(), int(Qt::AlignRight));
         QCOMPARE(focused(), "table-0");
+        // Colours for the letters of a cell and behind it.
+        QVERIFY(visible("cellFill"));
+        clickItem("cellFill");
+        clickItem("cellFill-Green");
+        clickItem("textColor");
+        clickItem("textColor-Red");
+        QCOMPARE(look(0, 0).value("fill").toString(), "#dcede5");
+        QCOMPARE(look(0, 0).value("color").toString(), "#c23b3b");
+        QCOMPARE(focused(), "table-0");
         screenshot("inks-table-look");
 
         // The brush gives it to another cell, once.
@@ -4702,7 +4985,9 @@ private slots:
             const QVariantMap cell = found.toMap();
             if (cell.value("row").toInt() == 0 && cell.value("column").toInt() == 0)
                 first = cell.value("bold").toBool() && cell.value("pointSize").toInt() == 24
-                        && cell.value("alignment").toInt() == int(Qt::AlignRight);
+                        && cell.value("alignment").toInt() == int(Qt::AlignRight)
+                        && cell.value("fill").toString() == "#dcede5"
+                        && cell.value("color").toString() == "#c23b3b";
             if (cell.value("row").toInt() == 1 && cell.value("column").toInt() == 1)
                 empty = cell.value("text").toString().isEmpty() && cell.value("bold").toBool();
         }
@@ -4712,6 +4997,9 @@ private slots:
         QVERIFY(body.contains("<w:b/>"));
         QVERIFY(body.contains("<w:sz w:val=\"48\"/>"));
         QVERIFY(body.contains("<w:jc w:val=\"right\"/>"));
+        QVERIFY(body.contains("<w:color w:val=\"1F5FAE\"/>")); // The blue letters,
+        QVERIFY(body.contains("<w:color w:val=\"C23B3B\"/>")); // the red in the cell,
+        QVERIFY(body.contains("w:fill=\"DCEDE5\"")); // and the green behind it.
 
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -4748,6 +5036,13 @@ private slots:
         QObject *editor = find("editorText");
         QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 0), Q_ARG(int, 16)));
         QTRY_VERIFY(find("addToDeck")->property("enabled").toBool());
+        // An icon, which says what it does when the pointer rests on it.
+        QVERIFY(!visible("addToDeckTip"));
+        QTest::mouseMove(m_window, centreOf("addToDeck"));
+        QTRY_VERIFY(visible("addToDeckTip"));
+        QCOMPARE(find("addToDeckTip")->property("text").toString(), "Add to On Deck");
+        QTest::mouseMove(m_window, centreOf("editorText"));
+        QTRY_VERIFY(!visible("addToDeckTip"));
         press(Qt::Key_D, Qt::ControlModifier | Qt::ShiftModifier);
         QTRY_COMPARE(focused(), "deckInput");
         QCOMPARE(find("deckInput")->property("text").toString(), "Call the plumber");
@@ -4781,7 +5076,8 @@ private slots:
     }
 
     // A picture in Inks is chosen with a click, and moved and sized by its frame.
-    void picturesFloatAndAreKept()
+    // A picture has a paragraph of its own, as a table: text above it or below it.
+    void picturesSitBetweenParagraphsAndAreKept()
     {
         QImage image(200, 100, QImage::Format_RGB32);
         image.fill(Qt::blue);
@@ -4805,21 +5101,32 @@ private slots:
         QTRY_COMPARE(find("pictureImage-0")->property("status").toInt(), 1); // Ready.
         screenshot("inks-picture");
 
-        // Arrow keys move it, and so does the handle.
+        const auto place = [this, &picture] {
+            int at = -1;
+            QMetaObject::invokeMethod(doc(), "objectAt", Q_RETURN_ARG(int, at),
+                                      Q_ARG(int, picture()->property("anchor").toInt()));
+            return at;
+        };
+        const int below = int(QStringLiteral("Above the picture").size()) + 1;
+        QCOMPARE(place(), below);
+
+        // Arrow keys move it across and past a paragraph, and the handle across.
         const double x0 = picture()->property("relX").toDouble();
-        const double y0 = picture()->property("relY").toDouble();
         press(Qt::Key_Right);
-        press(Qt::Key_Down, Qt::ShiftModifier);
         QCOMPARE(picture()->property("relX").toDouble(), x0 + 12);
-        QCOMPARE(picture()->property("relY").toDouble(), y0 + 48);
+        press(Qt::Key_Up);
+        QTRY_COMPARE(place(), 0);
+        press(Qt::Key_Down);
+        QTRY_COMPARE(place(), below);
         const QPoint grip = centreOf("pictureMove-0");
         QTest::mousePress(m_window, Qt::LeftButton, Qt::NoModifier, grip);
         for (int step = 1; step <= 10; ++step)
-            QTest::mouseMove(m_window, grip + QPoint(step * 10, step * 5));
-        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, grip + QPoint(100, 50));
+            QTest::mouseMove(m_window, grip + QPoint(step * 10, 0));
+        QTest::mouseRelease(m_window, Qt::LeftButton, Qt::NoModifier, grip + QPoint(100, 0));
         QTest::qWait(200);
         QVERIFY(picture()->property("relX").toDouble() > x0 + 80);
-        QVERIFY(picture()->property("relY").toDouble() > y0 + 80);
+        QCOMPARE(picture()->property("relY").toDouble(), 0.0);
+        QCOMPARE(place(), below);
 
         // The corner makes it larger, in the same shape.
         const QPoint corner = centreOf("pictureCorner-0");
@@ -4831,11 +5138,14 @@ private slots:
         QCOMPARE(picture()->property("width").toInt(), 300);
         QCOMPARE(picture()->property("height").toInt(), 150);
         const double x1 = picture()->property("relX").toDouble();
-        const double y1 = picture()->property("relY").toDouble();
 
         // A click on the text chooses the text, and one on the picture the picture.
+        // What is written at the end comes below it.
         QVERIFY(QMetaObject::invokeMethod(find("editorText"), "forceActiveFocus"));
         QVERIFY(!visible("pictureMove-0"));
+        press(Qt::Key_End, Qt::ControlModifier);
+        type("Below");
+        QCOMPARE(place(), below);
         clickItem("pictureImage-0");
         QCOMPARE(focused(), "picture-0");
 
@@ -4849,12 +5159,16 @@ private slots:
         const QVariantList kept = Docx::images(bytes);
         QCOMPARE(kept.size(), 1);
         QCOMPARE(kept.first().toMap().value("x").toDouble(), x1);
-        QCOMPARE(kept.first().toMap().value("y").toDouble(), y1);
         QCOMPARE(kept.first().toMap().value("width").toInt(), 300);
-        QVERIFY(Zip::Reader(bytes).read("word/document.xml").contains("AlbatrossImage"));
+        const QByteArray body = Zip::Reader(bytes).read("word/document.xml");
+        QVERIFY(body.indexOf("Above the picture") < body.indexOf("AlbatrossImage"));
+        QVERIFY(body.indexOf("AlbatrossImage") < body.indexOf("Below"));
         QTextDocument read;
-        QVERIFY(Docx::read(bytes, &read));
-        QCOMPARE(read.blockCount(), 1); // Not a second time, in the text.
+        QList<Docx::Place> places;
+        QVERIFY(Docx::read(bytes, &read, &places));
+        QCOMPARE(read.blockCount(), 2); // Not a second time, in the text.
+        QCOMPARE(places.size(), 1);
+        QCOMPARE(places.first().before, 1);
         QVERIFY(!read.toHtml().contains("<img"));
 
         closeWithEscape();
@@ -4866,7 +5180,9 @@ private slots:
         QTRY_COMPARE(focused(), "editorText");
         QTRY_VERIFY(find("picture-0"));
         QCOMPARE(picture()->property("relX").toDouble(), x1);
-        QCOMPARE(picture()->property("relY").toDouble(), y1);
+        QCOMPARE(place(), below);
+        QCOMPARE(textDocument()->toPlainText().remove(QChar::ObjectReplacementCharacter),
+                 "Above the picture\n\nBelow");
         QCOMPARE(picture()->property("width").toInt(), 300);
         QVERIFY(!doc()->property("modified").toBool());
 
@@ -4879,11 +5195,18 @@ private slots:
         QVERIFY(find("picture-0"));
         clickItem("pictureRemove-0");
         clickItem("deleteTable");
-        QTRY_VERIFY(!find("picture-0"));
+        QTRY_VERIFY(!visible("picture-0"));
+        QCOMPARE(place(), -1);
         QTRY_VERIFY_WITH_TIMEOUT(!doc()->property("modified").toBool(), 5000);
         QFile again(path);
         QVERIFY(again.open(QIODevice::ReadOnly));
         QVERIFY(Docx::images(again.readAll()).isEmpty());
+
+        // Ctrl+Z brings it back where it was.
+        QCOMPARE(focused(), "editorText");
+        press(Qt::Key_Z, Qt::ControlModifier);
+        QTRY_VERIFY(visible("picture-0"));
+        QCOMPARE(place(), below);
 
         closeWithEscape();
         QCOMPARE(opened(), "Files and folders");
@@ -13785,6 +14108,34 @@ private:
         const QVariantMap home{{"kind", "home"}};
         QVERIFY(QMetaObject::invokeMethod(m_window, "goTo", Q_ARG(QVariant, home)));
         QTest::qWait(200);
+    }
+
+    // Take a tour, under the ? of the document that is open: from the gear, by the keys.
+    void documentTour()
+    {
+        QQuickItem *gear = visibleItem(m_window->contentItem(), "documentGear");
+        QVERIFY(gear);
+        gear->forceActiveFocus();
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "helpButton");
+        press(Qt::Key_Down);
+        QTRY_COMPARE(focused(), "menu-start");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "menu-tour");
+        press(Qt::Key_Return);
+    }
+
+    // About the app, under the ? of the document that is open.
+    void documentAbout()
+    {
+        QQuickItem *gear = visibleItem(m_window->contentItem(), "documentGear");
+        QVERIFY(gear);
+        gear->forceActiveFocus();
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "helpButton");
+        press(Qt::Key_Down);
+        QTRY_COMPARE(focused(), "menu-start");
+        clickVisible("menu-about");
     }
 
     void backHome()

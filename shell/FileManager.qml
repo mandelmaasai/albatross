@@ -96,6 +96,8 @@ FocusScope {
     signal documentLeft(string key, bool toFiles)
     // A document's tab was chosen in its app's window.
     signal tabChosen(string key)
+    // A document's app wants a topic of Settings, such as "Regional settings".
+    signal settingsWanted(string topic)
 
     onCurrentPathChanged: clearSelection()
 
@@ -2502,6 +2504,7 @@ FocusScope {
                     tabs: files.tabsOf(slot.app)
                     tabKey: slot.key
                     onTabChosen: key => files.tabChosen(key)
+                    onSettingsWanted: topic => files.settingsWanted(topic)
                     onClosed: files.documentClosed(slot.key)
                 }
             }
@@ -2519,6 +2522,7 @@ FocusScope {
                     tabs: files.tabsOf(slot.app)
                     tabKey: slot.key
                     onTabChosen: key => files.tabChosen(key)
+                    onSettingsWanted: topic => files.settingsWanted(topic)
                     onClosed: files.documentClosed(slot.key)
                 }
             }

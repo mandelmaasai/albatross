@@ -39,6 +39,10 @@ QtObject {
     readonly property color hover: "#f0ece6"
     // Borders between parts, and around cards.
     readonly property color line: "#d9d2c6"
+    // The lines between the cells of a spreadsheet, fainter than the borders.
+    readonly property color gridLine: "#e8e3da"
+    // Behind the letter and the number of the chosen cell's column and row.
+    readonly property color headerChosen: "#cde6d8"
     // Around small buttons, where the dark outline would be too much.
     readonly property color edge: "#c2b9ab"
 

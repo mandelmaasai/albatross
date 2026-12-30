@@ -65,6 +65,8 @@ FocusScope {
     property string tabKey: ""
     // Another tab was chosen.
     signal tabChosen(string key)
+    // A topic of Settings is wanted, such as "Regional settings" from the tour.
+    signal settingsWanted(string topic)
 
     // Search, under the gear: a column at the left that comes out while it is
     // open. It looks in what the cells show; Next chooses the next cell.
@@ -484,6 +486,7 @@ FocusScope {
         }
         grid.forceActiveFocus()
         select(0, 0)
+        welcome.showIfDue()
     }
 
     Keys.onPressed: event => {
@@ -561,8 +564,17 @@ FocusScope {
         width: parent.width
         title: "Cells"
         icon: "images/apps/cells.png"
+        scenery: "images/scenery/forest.svg"
         homeObjectName: "cellsHomeButton"
         name: sheet.name
+        tour: true
+        about: true
+        onHelpChosen: key => {
+            if (key === "tour")
+                tour.begin(header.helpButton)
+            else if (key === "about")
+                aboutSheet.begin(header.helpButton)
+        }
         next: fontChoice
         previous: grid
         // Above the toolbar, so that the open list is on top of it.
@@ -584,11 +596,11 @@ FocusScope {
     }
 
     component Divider: Item {
-        width: 13
+        width: 17
         height: 44
 
         Rectangle {
-            x: 6
+            x: 8
             y: 4
             width: 1
             height: 36
@@ -619,9 +631,9 @@ FocusScope {
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.margins: 12
-        anchors.topMargin: 8
-        spacing: 2
+        anchors.margins: 16
+        anchors.topMargin: 14
+        spacing: 4
         enabled: !cells.covered && !cells.picking
         z: 5
 
@@ -682,8 +694,37 @@ FocusScope {
             style: "underline"
             text: "U"
             textFont.underline: true
-            KeyNavigation.tab: leftButton
+            KeyNavigation.tab: colorButton
             KeyNavigation.backtab: italicButton
+        }
+        ColorChoice {
+            id: colorButton
+
+            objectName: "cellTextColor"
+            enabled: cells.formattable
+            overlay: cells
+            value: cells.look.color ?? ""
+            KeyNavigation.tab: fillButton
+            KeyNavigation.backtab: underlineButton
+            onChosen: color => {
+                cells.setFormat("color", color)
+                cells.backToCells()
+            }
+        }
+        ColorChoice {
+            id: fillButton
+
+            objectName: "cellFill"
+            kind: "fill"
+            enabled: cells.formattable
+            overlay: cells
+            value: cells.look.fill ?? ""
+            KeyNavigation.tab: leftButton
+            KeyNavigation.backtab: colorButton
+            onChosen: color => {
+                cells.setFormat("fill", color)
+                cells.backToCells()
+            }
         }
         Divider {}
         AlignButton {
@@ -693,7 +734,7 @@ FocusScope {
             icon: "images/editor/align-left.svg"
             alignment: Qt.AlignLeft
             KeyNavigation.tab: centerButton
-            KeyNavigation.backtab: underlineButton
+            KeyNavigation.backtab: fillButton
         }
         AlignButton {
             id: centerButton
@@ -761,39 +802,76 @@ FocusScope {
         id: line
 
         anchors.top: toolbar.bottom
-        anchors.topMargin: 8
+        anchors.topMargin: 14
         width: parent.width
-        height: 48
+        height: 46
         enabled: !cells.covered
 
-        Text {
-            objectName: "cellName"
-            x: 12
-            width: 84
-            anchors.verticalCenter: parent.verticalCenter
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
-            text: sheet.revision >= 0 ? cells.rangeName(cells.selection) : ""
-            color: Theme.text
-            font.pixelSize: 16
-            font.bold: true
-        }
+        // The chosen cell, or the cells marked, in a field of its own.
         Rectangle {
-            x: 104
-            width: parent.width - x - 12
+            id: nameBox
+
+            x: 16
+            width: Math.max(104, nameText.implicitWidth + 32)
             height: parent.height
-            radius: 8
+            radius: Theme.fieldRadius
             color: Theme.panel
-            border.color: formula.activeFocus ? Theme.focus : Theme.edge
+            border.color: Theme.line
+            border.width: 1
+
+            Text {
+                id: nameText
+
+                objectName: "cellName"
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: sheet.revision >= 0 ? cells.rangeName(cells.selection) : ""
+                color: Theme.text
+                font.pixelSize: 17
+                font.bold: true
+            }
+        }
+        // What is in the chosen cell, after fx: a function or what was typed.
+        Rectangle {
+            x: nameBox.x + nameBox.width + 12
+            width: parent.width - x - 16
+            height: parent.height
+            radius: Theme.fieldRadius
+            color: Theme.panel
+            border.color: formula.activeFocus ? Theme.focus : Theme.line
             border.width: formula.activeFocus ? 3 : 1
+
+            Text {
+                id: fxSign
+
+                width: 52
+                anchors.verticalCenter: parent.verticalCenter
+                horizontalAlignment: Text.AlignHCenter
+                text: "fx"
+                color: Theme.label
+                font.pixelSize: 19
+                font.italic: true
+                font.bold: true
+            }
+            Rectangle {
+                x: fxSign.width
+                y: 8
+                width: 1
+                height: parent.height - 16
+                color: Theme.line
+            }
 
             TextInput {
                 id: formula
 
                 objectName: "formulaField"
                 anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
+                anchors.leftMargin: fxSign.width + 14
+                anchors.rightMargin: 14
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
                 color: Theme.text
@@ -819,9 +897,9 @@ FocusScope {
     // Takes the place of the line above while cells are being marked.
     Rectangle {
         anchors.fill: line
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        radius: 8
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
+        radius: Theme.fieldRadius
         color: Theme.mark
         visible: cells.picking
 
@@ -868,10 +946,10 @@ FocusScope {
         id: finder
 
         anchors.top: line.bottom
-        anchors.topMargin: 8
+        anchors.topMargin: 14
         anchors.bottom: statusBar.top
         anchors.left: parent.left
-        anchors.leftMargin: 12
+        anchors.leftMargin: 16
         visible: cells.searching
         enabled: !cells.covered
         width: visible ? Math.min(280, Math.max(250, cells.width * 0.22)) : 0
@@ -888,7 +966,7 @@ FocusScope {
         anchors.top: finder.top
         anchors.bottom: finder.bottom
         anchors.left: parent.left
-        anchors.leftMargin: 12
+        anchors.leftMargin: 16
         visible: cells.spelling
         enabled: !cells.covered
         width: visible ? Math.min(280, Math.max(250, cells.width * 0.22)) : 0
@@ -909,12 +987,12 @@ FocusScope {
 
         objectName: "cellGrid"
         anchors.top: line.bottom
-        anchors.topMargin: 8
+        anchors.topMargin: 14
         anchors.bottom: statusBar.top
         anchors.left: cells.searching ? finder.right : cells.spelling ? speller.right : parent.left
         anchors.right: parent.right
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
+        anchors.leftMargin: 16
+        anchors.rightMargin: 16
         activeFocusOnTab: true
         enabled: !cells.covered
 
@@ -997,6 +1075,7 @@ FocusScope {
             width: grid.numberWidth
             height: cells.cellHeight
             color: Theme.hover
+            border.color: Theme.gridLine
         }
 
         // The letters above the columns.
@@ -1013,17 +1092,20 @@ FocusScope {
             delegate: Rectangle {
                 required property int index
 
+                readonly property bool chosen: index >= cells.selection.x
+                                               && index <= cells.selection.x + cells.selection.width
+
                 width: cells.cellWidth
                 height: cells.cellHeight
-                color: index >= cells.selection.x && index <= cells.selection.x + cells.selection.width
-                       ? Theme.selection : Theme.hover
-                border.color: Theme.line
+                color: chosen ? Theme.headerChosen : Theme.hover
+                border.color: Theme.gridLine
 
                 Text {
                     anchors.centerIn: parent
                     text: sheet.columnName(parent.index)
-                    color: Theme.label
+                    color: parent.chosen ? Theme.text : Theme.label
                     font.pixelSize: 15
+                    font.weight: parent.chosen ? Font.Bold : Font.DemiBold
                 }
             }
         }
@@ -1041,17 +1123,20 @@ FocusScope {
             delegate: Rectangle {
                 required property int index
 
+                readonly property bool chosen: index >= cells.selection.y
+                                               && index <= cells.selection.y + cells.selection.height
+
                 width: grid.numberWidth
                 height: cells.cellHeight
-                color: index >= cells.selection.y && index <= cells.selection.y + cells.selection.height
-                       ? Theme.selection : Theme.hover
-                border.color: Theme.line
+                color: chosen ? Theme.headerChosen : Theme.hover
+                border.color: Theme.gridLine
 
                 Text {
                     anchors.centerIn: parent
                     text: parent.index + 1
-                    color: Theme.label
+                    color: parent.chosen ? Theme.text : Theme.label
                     font.pixelSize: 15
+                    font.weight: parent.chosen ? Font.Bold : Font.DemiBold
                 }
             }
         }
@@ -1084,6 +1169,8 @@ FocusScope {
                 required property int alignment
                 required property int pointSize
                 required property string family
+                required property string textColor
+                required property string fillColor
                 readonly property bool chosen: row === cells.row && column === cells.column
                 readonly property bool inSelection: cells.multiple && !cells.picking
                         && column >= cells.selection.x && column <= cells.selection.x + cells.selection.width
@@ -1101,8 +1188,9 @@ FocusScope {
                         && input !== "" && input === display && !input.startsWith("=")
                         ? Spelling.misspeltIn(input) : []
 
-                color: marked ? Theme.mark : inSelection || chosen ? Theme.accentSoft : Theme.panel
-                border.color: Theme.line
+                color: marked ? Theme.mark : inSelection || chosen ? Theme.accentSoft
+                       : fillColor !== "" ? fillColor : Theme.panel
+                border.color: Theme.gridLine
 
                 Text {
                     id: label
@@ -1115,7 +1203,7 @@ FocusScope {
                             : cell.isNumber ? Text.AlignRight : Text.AlignLeft
                     elide: Text.ElideRight
                     text: cell.display
-                    color: cell.isError ? Theme.danger : Theme.text
+                    color: cell.isError ? Theme.danger : cell.textColor !== "" ? cell.textColor : Theme.text
                     font.family: cell.family
                     font.pixelSize: Math.round(cell.pointSize * 4 / 3)
                     font.bold: cell.bold
@@ -1342,6 +1430,18 @@ FocusScope {
                 }
             }
         }
+
+        // The sheet has round outer corners and a soft edge, as the cards do.
+        CornerCaps {
+            radius: 12
+            color: Theme.page
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: "transparent"
+            border.color: Theme.line
+        }
     }
 
     Item {
@@ -1452,5 +1552,132 @@ FocusScope {
             if (!visible)
                 grid.forceActiveFocus()
         }
+    }
+
+    // Take a tour, under the ?: cells and functions, formatting, search and spelling,
+    // and the kinds of file.
+    Tour {
+        id: tour
+
+        objectName: "cellsTour"
+        steps: [
+            { target: null, title: "Cells", pictures: ["images/apps/cells.png"],
+              text: "A spreadsheet for budgets, lists and sums, with what you need most. "
+                    + "Your work is saved automatically." },
+            { target: line, title: "Cells and formulas",
+              text: "The chosen cell is named here, with what it holds. Write a number or text, "
+                    + "or start with = to calculate, as in =A1+A2." },
+            { target: functionsButton, title: "Functions", sample: sampleSum,
+              text: "fx lists functions such as SUM, AVERAGE and IF. Choose one, then drag over "
+                    + "the cells it should use." },
+            { target: [fontChoice, rightButton], title: "Formatting",
+              text: "Font, size, bold, colours and alignment for the chosen cells. XLSX files "
+                    + "keep the formatting; CSV files keep only what the cells hold." },
+            { target: header.menuButton, title: "Search and spelling", sample: sampleSpelling,
+              link: "Add a spell check language",
+              follow: () => cells.settingsWanted("Regional settings"),
+              text: "Under the gear. Search finds what the cells show. Spelling goes through "
+                    + "words that may be misspelt: they have a wavy line, and a right-click or a "
+                    + "long press on one shows suggestions." },
+            { target: header.renameButton, title: "Kind of file",
+              text: "The pencil changes the name and the kind of file. CSV is only what the "
+                    + "cells hold, and opens in any program." },
+            { target: header.helpButton, title: "Help",
+              text: "Take this tour again from here whenever you like." }
+        ]
+    }
+
+    // A made-up sum in the tour, as the cells look.
+    Component {
+        id: sampleSum
+
+        Grid {
+            columns: 2
+            spacing: -1
+
+            Repeater {
+                model: ["Rent", "650", "Food", "320", "Travel", "85", "Total", "1055"]
+
+                delegate: Rectangle {
+                    id: sampleCell
+
+                    required property string modelData
+                    required property int index
+
+                    readonly property bool total: index >= 6
+
+                    width: index % 2 === 0 ? 120 : 150
+                    height: 34
+                    color: total && index % 2 === 1 ? Theme.accentSoft : Theme.panel
+                    border.color: total && index % 2 === 1 ? Theme.accent : Theme.gridLine
+                    border.width: total && index % 2 === 1 ? 2 : 1
+
+                    Text {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        verticalAlignment: Text.AlignVCenter
+                        horizontalAlignment: sampleCell.index % 2 === 1 ? Text.AlignRight : Text.AlignLeft
+                        text: sampleCell.modelData
+                        color: Theme.text
+                        font.pixelSize: 16
+                        font.bold: sampleCell.total
+                    }
+                }
+            }
+        }
+    }
+
+    // A made-up cell in the tour, with a word marked as misspelt.
+    Component {
+        id: sampleSpelling
+
+        Row {
+            spacing: 5
+
+            Text {
+                text: "Monthly"
+                color: Theme.text
+                font.pixelSize: 18
+            }
+            Text {
+                id: wrongWord
+
+                text: "bugdet"
+                color: Theme.text
+                font.pixelSize: 18
+
+                Image {
+                    y: wrongWord.baselineOffset + 3
+                    width: wrongWord.width
+                    height: 4
+                    source: "images/spell-wave.svg"
+                    sourceSize: Qt.size(6, 4)
+                    fillMode: Image.Tile
+                    horizontalAlignment: Image.AlignLeft
+                }
+            }
+        }
+    }
+
+    // About Cells, from the ?.
+    AboutSheet {
+        id: aboutSheet
+
+        app: "Cells"
+        picture: "images/welcome/cells-about.jpg"
+        text: "A spreadsheet for budgets, lists and sums. It opens and saves Excel "
+              + "workbooks (XLSX) and CSV files, and saves your work automatically."
+    }
+
+    // As Cells is started, until it is turned off.
+    Welcome {
+        id: welcome
+
+        objectName: "cellsWelcome"
+        picture: "images/welcome/cells.jpg"
+        app: "cells"
+        onTourWanted: tour.begin(grid)
+        onDismissed: grid.forceActiveFocus()
     }
 }

@@ -4,6 +4,7 @@
 #include "spelling.h"
 
 #include <QClipboard>
+#include <QColor>
 #include <QDate>
 #include <QFile>
 #include <QFileInfo>
@@ -671,7 +672,7 @@ QHash<int, QByteArray> Spreadsheet::roleNames() const
     return {{Qt::DisplayRole, "display"}, {InputRole, "input"}, {NumberRole, "isNumber"},
             {ErrorRole, "isError"}, {BoldRole, "bold"}, {ItalicRole, "italic"},
             {UnderlineRole, "underline"}, {AlignmentRole, "alignment"}, {SizeRole, "pointSize"},
-            {FamilyRole, "family"}};
+            {FamilyRole, "family"}, {ColorRole, "textColor"}, {FillRole, "fillColor"}};
 }
 
 QVariant Spreadsheet::data(const QModelIndex &index, int role) const
@@ -686,6 +687,11 @@ QVariant Spreadsheet::data(const QModelIndex &index, int role) const
         return value(index.row(), index.column()).kind == Value::Number;
     if (role == ErrorRole)
         return value(index.row(), index.column()).kind == Value::Error;
+    // In the delegate, which is a rectangle with a colour of its own.
+    if (role == ColorRole)
+        return format(index.row(), index.column()).value(QStringLiteral("color"));
+    if (role == FillRole)
+        return format(index.row(), index.column()).value(QStringLiteral("fill"));
     if (role >= BoldRole && role <= FamilyRole)
         return format(index.row(), index.column()).value(QString::fromLatin1(roleNames().value(role)));
     return QVariant();
@@ -815,8 +821,19 @@ QVariantMap Spreadsheet::format(int row, int column) const
             {QStringLiteral("underline"), format.underline},
             {QStringLiteral("alignment"), format.alignment},
             {QStringLiteral("pointSize"), format.size > 0 ? format.size : usualSize},
-            {QStringLiteral("family"), format.family.isEmpty() ? usualFamily : format.family}};
+            {QStringLiteral("family"), format.family.isEmpty() ? usualFamily : format.family},
+            {QStringLiteral("color"), format.color},
+            {QStringLiteral("fill"), format.fill}};
 }
+
+namespace {
+// A colour as #rrggbb, or empty for one that is not a colour.
+QString colorName(const QVariant &value)
+{
+    const QColor color = QColor::fromString(value.toString());
+    return value.toString().isEmpty() || !color.isValid() ? QString() : color.name();
+}
+} // namespace
 
 void Spreadsheet::setFormat(int top, int left, int bottom, int right, const QString &name,
                             const QVariant &value)
@@ -841,6 +858,10 @@ void Spreadsheet::setFormat(int top, int left, int bottom, int right, const QStr
                 after.size = value.toInt() == usualSize ? 0 : value.toInt();
             else if (name == QLatin1String("family"))
                 after.family = value.toString() == usualFamily ? QString() : value.toString();
+            else if (name == QLatin1String("color"))
+                after.color = colorName(value);
+            else if (name == QLatin1String("fill"))
+                after.fill = colorName(value);
             if (after == before)
                 continue;
             const QString text = m_cells.value(cell);
@@ -949,6 +970,10 @@ QVariantList Spreadsheet::contents() const
             one.insert(QStringLiteral("pointSize"), format.size);
         if (!format.family.isEmpty())
             one.insert(QStringLiteral("family"), format.family);
+        if (!format.color.isEmpty())
+            one.insert(QStringLiteral("color"), format.color);
+        if (!format.fill.isEmpty())
+            one.insert(QStringLiteral("fill"), format.fill);
         list.append(one);
     }
     return list;
@@ -979,6 +1004,8 @@ void Spreadsheet::fill(const QVariantList &cells)
         const int size = cell.value(QStringLiteral("pointSize")).toInt();
         format.size = size >= 6 && size <= 96 ? size : 0;
         format.family = cell.value(QStringLiteral("family")).toString().left(60);
+        format.color = colorName(cell.value(QStringLiteral("color")));
+        format.fill = colorName(cell.value(QStringLiteral("fill")));
         if (!format.isPlain())
             m_formats.insert(key(row, column), format);
     }

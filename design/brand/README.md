@@ -123,9 +123,11 @@ Writing is in sentence case: "Put back", not "Put Back". The logo is the only pl
 
 ![The app icons](app-icons-sheet.png)
 
-**The apps of Albatross** have the developer's icons: a symbol with depth and soft light, on a round, light green bubble. `app-icons.py` cuts them out of `app-icons-sheet.png` as round pictures of 128 pixels (`shell/images/apps/`): Files and folders, Inks, Cells, Emails, On Deck and Squid. They are pictures, drawn once, so the shine costs nothing on an old computer. The clock is not a picture: the home screen draws a Forest disc with the time in white.
+**The apps of Albatross** have the developer's icons: a symbol with depth and soft light, on a round, light green bubble. `app-icons.py` cuts them out of `app-icons-sheet.png` as round pictures of 128 pixels (`shell/images/apps/`): Files and folders, Inks, Cells, Emails, On Deck and Squid. On Deck's icon, stacked cards with a tick on a pine green bubble, was drawn later on its own, so it is cut from `ondeck-icon.png` instead of from the sheet. They are pictures, drawn once, so the shine costs nothing on an old computer. The clock is not a picture: the home screen draws a Forest disc with the time in white.
 
-The apps without a new icon yet keep their old ones: Web, Terminal, Apps and the rest.
+**Apps** has a shopping bag in light wood with the Albatross mark in deep blue, on a light green bubble (`apps-icon.png`), cut out in the same way as On Deck's. It replaces a bag without a bubble that looked too much like an old phone maker's logo.
+
+The apps without a new icon yet keep their old ones: Web, Terminal and the rest.
 
 Everything else stays simple and flat:
 

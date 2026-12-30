@@ -19,6 +19,8 @@ Rectangle {
     property Item helpPrevious: null
     // Whether the app has a tour, chosen under the ? (helpChosen("tour")).
     property bool tour: false
+    // Whether it has an About of its own (helpChosen("about")).
+    property bool about: false
     // As big as the gear beside it.
     property int helpSize: 52
     // What the app puts at its right edge ends here, left of the ?.
@@ -31,6 +33,9 @@ Rectangle {
     // What the app puts in a row of its own below the albatross, as Inks and Cells
     // do in a window of their own.
     property bool twoRows: false
+    // A landscape at the right of the dark green row, fading into it at the left,
+    // as the forest for Cells and the lake for Inks; empty for none.
+    property url scenery: ""
 
     signal homeClicked()
     // Something there was chosen under the ?, such as "tour".
@@ -49,6 +54,19 @@ Rectangle {
         width: parent.width
         height: Theme.barHeight - 5
         color: Theme.bar
+    }
+    // At its own size, aligned to the right: the picture is dark green at its left
+    // edge, as the bar is, so a wider bar shows more of the bar.
+    Image {
+        visible: bar.scenery.toString() !== ""
+        width: parent.width
+        height: bar.twoRows ? Theme.barHeight - 5 : bar.height
+        source: bar.scenery
+        sourceSize.height: height
+        fillMode: Image.Pad
+        horizontalAlignment: Image.AlignRight
+        clip: true
+        cache: false
     }
     Rectangle {
         visible: bar.twoRows
@@ -119,6 +137,7 @@ Rectangle {
         implicitHeight: bar.helpSize
         app: bar.help
         hasTour: bar.tour
+        hasAbout: bar.about
         onChosen: key => bar.helpChosen(key)
         KeyNavigation.tab: bar.helpNext
         KeyNavigation.backtab: bar.helpPrevious

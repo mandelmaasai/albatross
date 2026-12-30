@@ -34,7 +34,7 @@ class Spreadsheet : public QAbstractTableModel
 
 public:
     enum Role { InputRole = Qt::UserRole + 1, NumberRole, ErrorRole, BoldRole, ItalicRole,
-                UnderlineRole, AlignmentRole, SizeRole, FamilyRole };
+                UnderlineRole, AlignmentRole, SizeRole, FamilyRole, ColorRole, FillRole };
 
     explicit Spreadsheet(QObject *parent = nullptr);
 

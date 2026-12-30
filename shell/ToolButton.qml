@@ -16,6 +16,9 @@ Rectangle {
     property bool handle: false
     // The item in whose measures the drag is told, such as the page.
     property Item ground: null
+    // A short word on what it does, below it (Tip.qml), for a button with only an icon.
+    property string tip: ""
+    property int iconSize: 24
 
     signal clicked()
     signal dragStarted()
@@ -55,7 +58,7 @@ Rectangle {
 
             anchors.verticalCenter: parent.verticalCenter
             visible: source.toString() !== ""
-            sourceSize: Qt.size(24, 24)
+            sourceSize: Qt.size(button.iconSize, button.iconSize)
         }
         Text {
             id: label
@@ -66,6 +69,11 @@ Rectangle {
             font.pixelSize: 18
             font.weight: Font.Medium
         }
+    }
+
+    Tip {
+        text: button.tip
+        hovered: area.containsMouse
     }
 
     MouseArea {
