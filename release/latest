@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.3.5.1
-note Highlight the app you are in, keyboard on the right screen and in the terminal
-file 6781d623b1066c5226a0e4819412d0121e7dca209e8961aa372e9781f1b11ad0 albatross_0.8.3.5.1_amd64.deb
-file f3e7eb4e6613be266291b4b2433e1f3e7f4b07a2bca023aa49c9fca0937591ab albatross_0.8.3.5.1_arm64.deb
+version 0.8.3.6.1
+note Inks and Cells updates
+file d9121f6da2abe669466a8e5fccc5085e3c18e1f7e6da4a76a626c1d3db9642c6 albatross_0.8.3.6.1_amd64.deb
+file 95949a9d1ee7e7d52bdb154655e643e7d97f2d9ab087a171608ebd6083992038 albatross_0.8.3.6.1_arm64.deb
