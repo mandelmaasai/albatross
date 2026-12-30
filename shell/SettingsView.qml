@@ -90,26 +90,6 @@ FocusScope {
         return null
     }
 
-    // The three dots of an account, after its window has closed.
-    function accountButton(key) {
-        for (let i = 0; i < mailRows.count; ++i) {
-            const row = mailRows.itemAt(i)
-            if (row?.modelData.key === key) {
-                row.menuButton.forceActiveFocus()
-                return
-            }
-        }
-        mailButton()
-    }
-
-    // Where the keyboard goes when a window about email accounts has closed.
-    function mailButton() {
-        if (Mails.full)
-            topicList.forceActiveFocus()
-        else
-            addMailButton.forceActiveFocus()
-    }
-
     // Set when a block that was searched for is in view.
     property bool blockShown: false
 
@@ -284,22 +264,6 @@ FocusScope {
             bluetoothSearch.forceActiveFocus()
         else
             bluetoothToggle.forceActiveFocus()
-    }
-
-    // Back on a chat's switch in Settings, Squid, after a window about it.
-    function focusChat(key) {
-        const toggle = chatToggles.itemAt(Chats.list.findIndex(chat => chat.key === key))
-        if (toggle)
-            toggle.forceActiveFocus()
-        else
-            topicList.forceActiveFocus()
-    }
-
-    // A chat is turned off in Settings, Squid.
-    function chatRemoved(key) {
-        Prefs[key] = false
-        const chat = Chats.list.find(entry => entry.key === key)
-        Notices.post({ source: "", icon: chat?.icon ?? "", title: chat?.name ?? "", text: "Removed from Squid." })
     }
 
     // Moves the keyboard to the first choice on the page, if there is one.
@@ -1256,7 +1220,8 @@ FocusScope {
 
             // The time zone and the clock are the same for every profile on the computer;
             // the keyboard, the spell check and how time and dates are written are the
-            // profile's own.
+            // profile's own. A restricted profile sees only Spell check, and chooses among
+            // the languages on the computer.
             Column {
                 id: timePage
 
@@ -1317,6 +1282,7 @@ FocusScope {
 
                 SettingsBlock {
                     width: parent.width
+                    visible: account.role !== "restricted"
                     title: "Time zone"
                     icon: "images/settings/regional-settings.svg"
 
@@ -1405,6 +1371,7 @@ FocusScope {
                 }
                 SettingsBlock {
                     width: parent.width
+                    visible: account.role !== "restricted"
                     title: "Keyboard"
                     icon: "images/settings/keyboard.svg"
 
@@ -1440,8 +1407,8 @@ FocusScope {
                     Text {
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "Inks marks misspelt words in all of these languages at once. Nothing "
-                              + "leaves the computer."
+                        text: "Inks, Cells, Emails and Firefox mark misspelt words in all of these "
+                              + "languages at once. Nothing leaves the computer."
                         color: Theme.muted
                         font.pixelSize: 15
                     }
@@ -1517,6 +1484,7 @@ FocusScope {
                 }
                 SettingsBlock {
                     width: parent.width
+                    visible: account.role !== "restricted"
                     title: "Clock and date"
                     icon: "images/apps/clock.svg"
 
@@ -1588,40 +1556,6 @@ FocusScope {
                 spacing: 16
                 visible: settings.topic === "Files and folders"
 
-                SettingsBlock {
-                    width: parent.width
-                    title: "Cloud drives"
-                    icon: "images/apps/folders.png"
-
-                    Repeater {
-                        model: Drives.list
-
-                        delegate: Toggle {
-                            required property var modelData
-
-                            objectName: "toggle-" + modelData.key
-                            width: parent.width
-                            text: modelData.name
-                            icon: modelData.icon
-                            checked: Prefs[modelData.key]
-                            onToggled: {
-                                const on = !Prefs[modelData.key]
-                                Prefs[modelData.key] = on
-                                Notices.post({ source: "", icon: modelData.icon, title: modelData.name,
-                                               text: on ? "Added to Files and folders."
-                                                        : "Removed from Files and folders." })
-                            }
-                        }
-                    }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "A drive that is on appears in Files and folders, where it shows the service's own web "
-                              + "page. Nothing is contacted until you open it there."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                }
                 SettingsBlock {
                     width: parent.width
                     title: "Storage"
@@ -1795,108 +1729,6 @@ FocusScope {
 
                 SettingsBlock {
                     width: parent.width
-                    title: "Email accounts"
-                    icon: "images/apps/email.svg"
-
-                    Repeater {
-                        id: mailRows
-
-                        model: Mails.list
-
-                        delegate: Rectangle {
-                            id: mailRow
-
-                            required property var modelData
-                            readonly property alias menuButton: accountMenuButton
-
-                            objectName: "account-" + modelData.name
-                            width: parent.width
-                            height: 72
-                            radius: 12
-                            color: Theme.panel
-                            border.color: Theme.line
-                            border.width: 2
-
-                            MailBox {
-                                id: mailRowBox
-
-                                provider: mailRow.modelData.service
-                                account: mailRow.modelData.key
-                            }
-                            Connections {
-                                target: Mails
-
-                                function onRenewed(key) {
-                                    if (key === mailRow.modelData.key)
-                                        mailRowBox.reload()
-                                }
-                            }
-                            ServiceIcon {
-                                x: 12
-                                anchors.verticalCenter: parent.verticalCenter
-                                icon: mailRow.modelData.icon
-                                size: 32
-                            }
-                            Column {
-                                x: 56
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: accountMenuButton.x - x - 12
-
-                                Text {
-                                    width: parent.width
-                                    elide: Text.ElideRight
-                                    text: mailRow.modelData.name
-                                    textFormat: Text.PlainText
-                                    color: Theme.text
-                                    font.pixelSize: 18
-                                }
-                                Text {
-                                    width: parent.width
-                                    elide: Text.ElideRight
-                                    text: Mail.find(mailRow.modelData.service).name
-                                          + (mailRowBox.address !== "" ? ", " + mailRowBox.address : "")
-                                    textFormat: Text.PlainText
-                                    color: Theme.muted
-                                    font.pixelSize: 15
-                                }
-                            }
-                            // Rename, Sign in again and Remove.
-                            BarButton {
-                                id: accountMenuButton
-
-                                objectName: "accountMenu-" + mailRow.modelData.name
-                                anchors.right: parent.right
-                                anchors.rightMargin: 12
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 72
-                                text: "•••"
-                                onClicked: mailAccountSheet.begin(mailRow.modelData)
-                            }
-                        }
-                    }
-                    BarButton {
-                        id: addMailButton
-
-                        objectName: "addMailAccount"
-                        enabled: !Mails.full
-                        text: "Add Email Account"
-                        onClicked: addMailSheet.begin()
-                        Keys.onDownPressed: signature.forceActiveFocus()
-                    }
-                    Text {
-                        objectName: "mailHelp"
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: (Mails.full ? "You have " + Mails.most + " accounts, which is the most. "
-                                            + "Remove one to add another."
-                                          : "Each account has a tab in Emails. You can have up to "
-                                            + Mails.most + ".")
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                }
-                SettingsBlock {
-                    width: parent.width
                     title: "Signature"
                     icon: "images/settings/signature.svg"
 
@@ -1948,11 +1780,11 @@ FocusScope {
                             onTextChanged: Prefs.signature = text
                             // Tab is not a letter here: it goes on.
                             Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus()
-                            Keys.onBacktabPressed: addMailButton.forceActiveFocus()
+                            Keys.onBacktabPressed: topicList.forceActiveFocus()
                             Keys.onUpPressed: event => {
                                 event.accepted = cursorRectangle.y < 4
                                 if (event.accepted)
-                                    mailButton()
+                                    topicList.forceActiveFocus()
                             }
                             // Down from the last line goes on to the box below.
                             Keys.onDownPressed: event => {
@@ -1978,99 +1810,6 @@ FocusScope {
                         about: "Replies too. Signature takes it away again."
                         checked: Prefs.signatureNew
                         onToggled: Prefs.signatureNew = !Prefs.signatureNew
-                    }
-                }
-            }
-
-            Column {
-                width: parent.width
-                spacing: 16
-                visible: settings.topic === "Squid"
-
-                // What Squid is: the chats' bubbles meeting in the squid, and one line.
-                SettingsBlock {
-                    objectName: "squidBlock"
-                    width: parent.width
-
-                    SquidBanner {
-                        objectName: "squidBanner"
-                        width: parent.width
-                    }
-                    Text {
-                        objectName: "squidAbout"
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "The squid keeps all your conversations in one place."
-                        color: Theme.text
-                        font.pixelSize: 17
-                    }
-                }
-                SettingsBlock {
-                    width: parent.width
-                    title: "Chats"
-                    icon: "images/settings/chats.svg"
-
-                    // Two columns, so that the chats are seen together.
-                    Grid {
-                        width: parent.width
-                        columns: 2
-                        spacing: 10
-
-                        Repeater {
-                            id: chatToggles
-
-                            model: Chats.list
-
-                            // On opens a window that leads through turning it on; off for a
-                            // linked WhatsApp asks first, as it unlinks the computer. Left and
-                            // Right go along a row, Up and Down between the rows and out.
-                            delegate: Toggle {
-                                required property var modelData
-                                required property int index
-
-                                function go(to) {
-                                    if (to >= 0 && to < chatToggles.count) {
-                                        chatToggles.itemAt(to).forceActiveFocus()
-                                    } else {
-                                        const edge = chatToggles.itemAt(to < 0 ? 0 : chatToggles.count - 1)
-                                        // Only to a choice on the page.
-                                        const next = edge.nextItemInFocusChain(to >= 0)
-                                        for (let item = next; item; item = item.parent) {
-                                            if (item === pages) {
-                                                next.forceActiveFocus()
-                                                break
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Keys.onLeftPressed: event => {
-                                    // From the left column, out to the topics.
-                                    event.accepted = index % 2 === 1
-                                    if (event.accepted)
-                                        go(index - 1)
-                                }
-                                Keys.onRightPressed: go(index + 1)
-                                Keys.onUpPressed: go(index - 2)
-                                Keys.onDownPressed: go(index + 2)
-
-                                objectName: "toggle-" + modelData.key
-                                width: (parent.width - 10) / 2
-                                text: modelData.name
-                                icon: modelData.icon
-                                checked: Prefs[modelData.key]
-                                onToggled: {
-                                    const key = modelData.key
-                                    if (!Prefs[key])
-                                        chatSheet.begin(key)
-                                    else if (key === "whatsapp" && WhatsApp.available && !Prefs.whatsappWeb
-                                             && WhatsApp.state !== "unlinked")
-                                        unlinkSheet.ask()
-                                    else
-                                        settings.chatRemoved(key)
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -2333,6 +2072,28 @@ FocusScope {
                               + "uses more memory. With them off, it connects when Squid is opened."
                         color: Theme.muted
                         font.pixelSize: 15
+                    }
+                }
+            }
+
+            Column {
+                width: parent.width
+                spacing: 16
+                visible: settings.topic === "Accessibility"
+
+                // Settings for seeing, hearing and steering come here, one at a time.
+                SettingsBlock {
+                    objectName: "accessibilityBlock"
+                    width: parent.width
+                    title: "Accessibility"
+                    icon: "images/settings/accessibility.svg"
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Nothing to set yet."
+                        color: Theme.muted
+                        font.pixelSize: 17
                     }
                 }
             }
@@ -2912,64 +2673,6 @@ FocusScope {
             }
         }
     }
-    // Turning WhatsApp off unlinks it, which removes what is kept of it on this computer.
-    Sheet {
-        id: unlinkSheet
-
-        objectName: "unlinkSheet"
-
-        function ask() {
-            visible = true
-            keepChat.forceActiveFocus()
-        }
-
-        function close() {
-            visible = false
-            settings.focusChat("whatsapp")
-        }
-
-        title: "Turn off WhatsApp?"
-        panelHeight: 200
-        onDismissed: close()
-
-        Text {
-            width: parent.width
-            wrapMode: Text.Wrap
-            text: "This computer is unlinked, and the messages kept on it are removed. They stay on "
-                  + "your phone."
-            color: Theme.text
-            font.pixelSize: 16
-        }
-        Row {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            spacing: 8
-
-            BarButton {
-                id: keepChat
-
-                objectName: "keepChat"
-                text: "Cancel"
-                KeyNavigation.tab: confirmUnlink
-                Keys.onRightPressed: confirmUnlink.forceActiveFocus()
-                onClicked: unlinkSheet.close()
-            }
-            BarButton {
-                id: confirmUnlink
-
-                objectName: "confirmUnlink"
-                danger: true
-                text: "Turn off"
-                KeyNavigation.tab: keepChat
-                Keys.onLeftPressed: keepChat.forceActiveFocus()
-                onClicked: {
-                    WhatsApp.unlink()
-                    settings.chatRemoved("whatsapp")
-                    unlinkSheet.close()
-                }
-            }
-        }
-    }
     // A rule for the firewall, from Security Control.
     FirewallSheet {
         id: firewallSheet
@@ -3087,13 +2790,6 @@ FocusScope {
             }
         }
     }
-    // Leads through turning a chat on.
-    ChatSheet {
-        id: chatSheet
-
-        onClosed: settings.focusChat(key)
-    }
-
     // Over the whole of Settings, which the page cannot be.
     DeviceSheet {
         id: deviceSheet
@@ -3167,21 +2863,6 @@ FocusScope {
         profiles: account
         onClosed: profilePage.focusProfile(profileId)
     }
-    AddMailSheet {
-        id: addMailSheet
-
-        onClosed: mailButton()
-    }
-    MailAccountSheet {
-        id: mailAccountSheet
-
-        onClosed: removed => {
-            if (removed)
-                mailButton()
-            else
-                accountButton(mailAccountSheet.account?.key ?? "")
-        }
-    }
     TimeZoneSheet {
         id: timeZoneSheet
 
@@ -3190,6 +2871,7 @@ FocusScope {
     SpellLanguageSheet {
         id: spellLanguageSheet
 
+        downloads: account.role !== "restricted"
         onClosed: addSpellButton.forceActiveFocus()
     }
     TimeSetSheet {

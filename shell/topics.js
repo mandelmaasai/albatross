@@ -2,18 +2,19 @@
 
 // The topics of Settings, which the search on the home screen also looks in.
 // About comes first, and Settings opens on it. "Profile" is there when somebody
-// has logged in, and "Apps" and "Regional settings" not for a restricted profile.
+// has logged in, and "Apps" not for a restricted profile, which sees only Spell check
+// in "Regional settings".
 // "Security Control" comes last, only for an owner who has logged in.
 function list(loggedIn, role) {
     return ["About"].concat(loggedIn ? ["Profile"] : [])
-            .concat(["Appearance", "Devices", "Display", "Bluetooth", "Regional settings", "Files and folders", "Emails", "Squid", "Apps",
+            .concat(["Appearance", "Accessibility", "Devices", "Display", "Bluetooth", "Regional settings", "Files and folders", "Emails", "Apps",
                      "Notices", "Search"])
-            .filter(topic => !["Apps", "Regional settings"].includes(topic) || role !== "restricted")
+            .filter(topic => topic !== "Apps" || role !== "restricted")
             .concat(loggedIn && role === "owner" ? ["Security Control"] : [])
 }
 
 // Some topics have the picture of an app.
-const apps = { "Files and folders": "folders.png", "Emails": "email.svg", "Squid": "squid.png",
+const apps = { "Files and folders": "folders.png", "Emails": "email.svg",
                "Apps": "apps.png" }
 
 function icon(topic) {
@@ -47,20 +48,17 @@ const inside = [
              "duplicate", "arrange screens", "switch screen"] },
     { name: "Paired devices", topic: "Bluetooth",
       also: ["pair", "pairing", "wireless", "connect", "headphones", "headset", "earbuds", "airpods", "speaker"] },
-    { name: "Time zone", topic: "Regional settings",
+    { name: "Time zone", topic: "Regional settings", restricted: false,
       also: ["timezone", "country", "region", "locale", "location", "city", "where I live", "daylight saving", "summer time", "utc", "gmt", "time and date"] },
-    { name: "Keyboard", topic: "Regional settings",
+    { name: "Keyboard", topic: "Regional settings", restricted: false,
       also: ["keyboard layout", "layout", "language of the keyboard", "touch keyboard", "on-screen keyboard"] },
     { name: "Spell check", topic: "Regional settings",
       also: ["spelling", "spellcheck", "spell checking", "dictionary", "dictionaries", "misspelt", "misspelled", "language", "languages", "hunspell"] },
-    { name: "Clock and date", topic: "Regional settings",
+    { name: "Clock and date", topic: "Regional settings", restricted: false,
       also: ["clock", "time format", "date format", "24-hour", "am/pm", "wrong time", "time and date", "date"] },
-    { name: "Cloud drives", topic: "Files and folders" },
     { name: "Storage", topic: "Files and folders",
       also: ["disk", "hard drive", "space", "free space", "full"] },
-    { name: "Email accounts", topic: "Emails" },
     { name: "Signature", topic: "Emails" },
-    { name: "Chats", topic: "Squid" },
     { name: "App stores", topic: "Apps",
       also: ["store", "shop", "install apps", "get apps", "flathub", "debian", "debian packages",
              "steam", "valve", "games", "cloud games", "xbox", "xbox games", "xcloud", "game pass",
@@ -83,8 +81,10 @@ const inside = [
              "incoming", "ssh", "nftables", "iptables"] }
 ]
 
-// Those that are on a page that is shown to this person.
+// Those that are on a page that is shown to this person. "restricted: false" are
+// not shown to a restricted profile.
 function blocks(loggedIn, role) {
     const shown = list(loggedIn, role)
-    return inside.filter(block => shown.includes(block.topic))
+    return inside.filter(block => shown.includes(block.topic)
+                         && (role !== "restricted" || block.restricted !== false))
 }

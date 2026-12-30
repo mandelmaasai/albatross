@@ -8,10 +8,14 @@
 // themselves, without the file's first line, is left alone.
 //
 // It also writes a user.js with a limit of 100 MB for the pages that Firefox saves, which
-// is otherwise up to a gigabyte, with the same care for one that is somebody's own.
+// is otherwise up to a gigabyte, with the same care for one that is somebody's own, and
+// the spell check languages in use (spelling.h), from Debian's dictionaries. The words
+// one has added go both ways between Albatross and Firefox's own list (persdict.dat), so
+// that a word added in one is right in the other.
 //
-// Done when Albatross starts and when a Firefox window appears, so that a Firefox
-// profile made just now has it from its next start.
+// Done when Albatross starts, when a Firefox window appears, so that a Firefox
+// profile made just now has it from its next start, and when the spell check
+// languages or words change.
 namespace FirefoxLook {
 
 // Where Firefox keeps its profiles: ~/.mozilla/firefox, and the folder it uses when

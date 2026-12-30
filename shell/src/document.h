@@ -134,8 +134,12 @@ public:
     Q_INVOKABLE QVariantMap nextMisspelt(int from) const;
     Q_INVOKABLE QVariantMap misspeltAt(int position) const;
     // Every misspelt word from one place to another, each {start, end}, at most 400:
-    // what is seen of the page, where Editor.qml draws the wavy lines.
-    Q_INVOKABLE QVariantList misspeltBetween(int from, int to) const;
+    // what is seen of the page, where Editor.qml draws the wavy lines. The word at
+    // "writing", where somebody is writing, is left out until the cursor has left it.
+    Q_INVOKABLE QVariantList misspeltBetween(int from, int to, int writing = -1) const;
+    // Whether a place is in what the last change of the text put there, or where it
+    // took something away: where the cursor is while somebody writes. Not after opening.
+    Q_INVOKABLE bool editedAround(int position) const;
     // The room before a numbered title, where Editor.qml draws its number, in pixels.
     Q_INVOKABLE qreal numberRoom(int level) const;
     // Puts a word in place of what is there, in the same look, as one step to undo.
@@ -163,6 +167,8 @@ private:
     QString m_notice;
     bool m_onDisk = false;
     int m_revision = 0;
+    int m_editedFrom = -1;
+    int m_editedTo = -1;
     bool m_numbered = false;
     // Numbered titles start after their number, as in Word, and the rest at the margin.
     // Kept in step whenever the text changes, joined to the step that changed it.

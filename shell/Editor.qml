@@ -145,6 +145,9 @@ FocusScope {
     // The misspelt words in what is seen of the page, each {start, end}, which get a
     // wavy line. Looked for again when the text, the languages or the view change.
     property var spellMarks: []
+    // Where somebody is writing a word, which is marked only once the cursor has left
+    // it; -1 when nobody is.
+    property int writingAt: -1
 
     function markSpelling() {
         if (!Spelling.active || !writer.visible) {
@@ -155,7 +158,14 @@ FocusScope {
         const top = page.contentY - editor.y
         const from = editor.positionAt(0, Math.max(0, top))
         const to = editor.positionAt(editor.width, top + page.height)
-        spellMarks = doc.misspeltBetween(from, to)
+        spellMarks = doc.misspeltBetween(from, to, writingAt)
+    }
+
+    // After a change of the text: written where the cursor is, or not.
+    function noteWriting() {
+        const at = editor.cursorPosition
+        writingAt = editor.activeFocus && editor.selectionStart === editor.selectionEnd
+                && doc.editedAround(at) ? at : -1
     }
 
     Timer {
@@ -177,6 +187,7 @@ FocusScope {
 
         function onContentChanged() {
             spellLater.restart()
+            Qt.callLater(writer.noteWriting)
         }
     }
     Connections {
@@ -197,6 +208,15 @@ FocusScope {
         }
         function onContentHeightChanged() {
             spellLater.restart()
+        }
+        // The word that was being written is marked once the cursor has left it.
+        function onCursorPositionChanged() {
+            const at = editor.cursorPosition
+            if (writer.writingAt >= 0 && !Spelling.inOneWord(editor.getText(Math.min(at, writer.writingAt),
+                                                                            Math.max(at, writer.writingAt)))) {
+                writer.writingAt = -1
+                spellLater.restart()
+            }
         }
     }
     onVisibleChanged: spellLater.restart()

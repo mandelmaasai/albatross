@@ -13,3 +13,6 @@ if [ -r /etc/albatross/environment ]; then
     set +a
 fi
 export ALBATROSS_SYSTEM=1 XDG_CURRENT_DESKTOP=Albatross
+# No crash reports to Mozilla: Debian's Firefox ESR can send them, and asks with
+# the box ticked. Turned off here so it holds however Firefox is started.
+export MOZ_CRASHREPORTER_DISABLE=1

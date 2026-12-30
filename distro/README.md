@@ -90,6 +90,7 @@ The settings are in `config/includes.chroot/etc/firefox/policies/policies.json`.
 - Larger icons (24 pixels instead of 16), higher tabs and favourites, and no Firefox View, list of tabs, extensions button or buttons that close the window: `shell/firefox/userChrome.css`, which Albatross puts in each Firefox profile (`shell/src/firefoxlook.cpp`) and `toolkit.legacyUserProfileCustomizations.stylesheets` turns on. A brand new Firefox profile has it from its second start. Firefox's touch size (`browser.uidensity` 2) is on as well, but alone it makes a button only 2 pixels larger.
 - A shorter menu: no Firefox account, import from other browsers, feedback or desktop background.
 - No tips, suggestions or AI from Mozilla.
+- No crash reports to Mozilla: `MOZ_CRASHREPORTER_DISABLE=1` for the whole session (`package/environment.sh`), and sending them locked off in the policies.
 
 Debian 13 has Firefox ESR 153. The policies are read from `/etc/firefox/policies/policies.json`; `about:policies` shows them.
 

@@ -2576,11 +2576,6 @@ Window {
                 item.documentLeft.connect(window.documentLeft)
                 window.syncDocuments()
                 item.homeClicked.connect(() => window.leave("files"))
-                item.settingsClicked.connect(() => {
-                    window.goHome()
-                    window.open({ name: "Settings", view: "settings", topic: "Files and folders",
-                                  block: "Cloud drives" })
-                })
                 window.arrive("files")
             }
             onVisibleChanged: {
@@ -2737,10 +2732,6 @@ Window {
                 item.embedded = window.embeddedBrowser
                 item.homeClicked.connect(() => window.leave("chat"))
                 item.grew.connect(window.noticeChat)
-                item.settingsClicked.connect(() => {
-                    window.goHome()
-                    window.open({ name: "Settings", view: "settings", topic: "Squid", block: "Chats" })
-                })
                 if (visible)
                     item.open()
             }

@@ -23,13 +23,12 @@ Done on 2026-12-25, in 0.8.2.7 (decisions.md): the Debian store, where only owne
     - **Xwayland only when an X program needs it.** Nothing in Albatross starts it, and labwc starts it lazily, but that has not been seen. Right after signing in, `pgrep -a Xwayland` should show nothing; with an X program open, such as drawio, it should show Xwayland; after closing it, note whether Xwayland stays.
     - **The swap settings** (`vm.swappiness` 100, `vm.page-cluster` 0, from 2026-12-25), which are what zram is usually given. Check that zram is there (`zramctl`), then open much at once (Firefox with 10 to 15 tabs, Inks, Cells) and watch `vmstat 1` (si and so) and `/usr/libexec/albatross/memory "many tabs"`, and whether anything was ended (`ls /run/albatross-earlyoom`). Do the same with `sudo sysctl vm.swappiness=60`, Debian's own, which holds until a restart, and compare how slow it feels and what is ended.
 29. **Measure the memory after uBlock Origin** (2026-12-25): it takes some memory in Firefox, and should save more on pages with ads. Check also that Cloud games works with it.
-45. **No lists of Debian's source code.** The stick's `/etc/apt/sources.list` has a `deb-src` line for each of `trixie`, `trixie-security` and `trixie-updates` (seen with `grep -rn deb-src /etc/apt/`), so every `apt-get update` fetches the lists of Debian's source code as well: 14.5 MB of the 50 MB fetched (`trixie/main Sources`, `trixie-security/main Sources`), seen on the test computer 2026-12-29. Running from the stick they are kept in memory; installed, on the disk. They are only for building packages oneself (`apt-get source`, `apt-get build-dep`), which nothing in Albatross does and nobody in the family needs. Suggestion: `--apt-source-archives false` in `lb config` (`distro/iso/build.sh`), which leaves the `deb-src` lines out of the stick's sources, and so of an installed computer's, which gets the stick's system. No risk to what Albatross does: installing, updating and the stores use only the lists of packages. A developer who wants the source adds the lines again. Measure the lists and an update before and after.
 
 The ring's animation and the other timers are fine: they stop when nothing is shown.
 
 ### What could leave Debian and Albatross
 
-22. **Firmware:** the installer could later remove firmware for hardware the computer does not have, often over 100 MB.
+22. **Firmware:** the program that finds and removes the firmware the computer does not use is there (`distro/package/firmware`, decisions.md 2026-12-30), but nothing calls it yet. The installer runs `/usr/libexec/albatross/firmware remove` on the copied system once it is built, with `/proc`, `/sys` and `/dev` mounted in it. Before that, on the test computer from a new stick: check that `sudo /usr/libexec/albatross/firmware unneeded` keeps the Wi-Fi's, the sound's and the graphics' firmware, and note how much it would save.
 23. **`openssh-client`** is only for `ssh-keygen -Y verify`. It can be replaced, but it is a decision about the release keys: low priority.
 
 Nothing heavy in Albatross itself: QML is loaded when needed, and the pictures are small.
@@ -66,28 +65,27 @@ Done on 2026-12-26 (decisions.md): Enter, Copy and Paste on the keyboard over ot
 
 46. **Only one of the screens may take touch.** The keyboard on the screen comes on the screen of the window that is written in (decisions.md, "After trying 0.8.3.5 on the stick"). With a touch screen and one that is not, as a laptop's own and a monitor, the developer (2026-12-29) may want the window on the monitor and the keyboard where the finger is. Suggestion: when a field is pressed by a finger, show the keyboard on the screen that was touched; asked by a key or the controller, on the window's screen. Left as it is for now.
 
-## 2026-12-28: Firefox's crash reports
-
-39. **Firefox may offer to send crash reports to Mozilla**, and that is not in privacy.md. Measured in the virtual machine on 2026-12-28 with `/usr/libexec/albatross/memory`: Firefox runs a `crashhelper` beside itself. `DisableTelemetry` in `policies.json` does not cover crash reports. Whether Debian's Firefox ESR can send them at all is not known: look in `about:crashes` and under Crash reports in `about:support`. Suggestion: if it can, turn them off where Albatross starts Firefox (`MOZ_CRASHREPORTER_DISABLE=1`, and `browser.crashReports.unsubmittedCheck.autoSubmit2` false) and say in privacy.md that they are off; if it cannot, say that in privacy.md instead.
-
 ## 2026-12-29: What is left of Regional settings, spell check and the gear
 
-47. **Spell check, not finished** (decisions.md, "Regional settings, with spell check"):
-    - **Measure the memory** with Inks open and one and two languages in use (`/usr/libexec/albatross/memory`).
-    - **Try on the test computer**: the wavy lines, Spelling with keys, a finger and the controller, a right-click and a long press, and downloading a language (German) with the password.
-    - **Emails** and other text fields of Albatross's own could get the same wavy lines.
-    - **Firefox**: Debian's Firefox ESR probably reads the same dictionaries (`/usr/share/hunspell`), which would give spell check in web mail and forms; check it.
-    - **A restricted profile**: whether it may choose its own spell check languages among those installed. Today it does not see Regional settings, as before.
-    - **Cells**: no spell check yet.
-    - **The word being written** is marked before it is finished. Perhaps mark a word only once the cursor has left it.
+47. **Spell check, not finished** (decisions.md, "Regional settings, with spell check" and "Spell check in Cells, Emails and Firefox"). Cells, Emails, Firefox, a restricted profile and the word being written were done on 2026-12-30. Left:
+    - **Measure the memory** in the virtual machine and on the test computer (`/usr/libexec/albatross/memory`): Albatross after start with nothing written (no dictionary should be read), then with Inks open and one and two languages in use. On the Mac, Hunspell took 9.2 MB for Debian 13's `sv_SE`, 4.5 MB for `en_US` and 14 MB for both; Linux may differ.
+    - **Try on the test computer**: the wavy lines in Inks, Cells and a mail; Spelling with keys, a finger and the controller; a right-click and a long press; a word being written left unmarked until the cursor leaves it; downloading a language (German) with the password; a restricted profile choosing among the languages on the computer.
+    - **Firefox**: whether Debian's Firefox ESR finds the dictionaries (right-click in a text field, Languages: Swedish and English ticked), whether a word added in Inks is right in Firefox after it starts again, and the other way round. Firefox may still choose a page's own language over the ones in use.
+    - **Emails**: a replacement from Spelling is two steps to undo, not one as in Inks.
 
 50. **Try the new order of cells for a function on the test computer**, and why dragging did not mark there before.
+
+## 2026-12-30: Guides, help and Accessibility
+
+52. **The guides** (decisions.md, "Accounts in the apps, help and Accessibility"). The ? is there, with every choice "(Later)". From the developer's concept, in this order: **Keyboard shortcuts** (the keys of the app, with the controller's buttons only while a controller is connected and with its own signs, A/B/X/Y or ✕/○/△/□, from `Gamepad.connected`, so that a keyboard user is not led to press X); **About** the app; **Welcome to [app]** the first time an app is opened, at most three things, Skip for now; **Take a tour**, three to five steps where what is shown is highlighted and pressed for real, and the tour goes on when it is done; **Getting started**, a checklist for Squid and Emails that ticks itself; **User guide**, which comes with the system and works without the network; **Welcome to Albatross** after the first login (network, regional settings, accessibility, look, the home screen), which skips what is set already and can always be left for later; **What's new** after an update. What has been seen is kept per profile. The texts are written to the rules for language in CLAUDE.md, not as slogans.
+53. **Accessibility** has a topic in Settings and a button on the login screen, both empty. Start with what costs little: Reduce motion (the animations go through `Theme`), text size or scaling, Reduce transparency, high contrast, and checking the colours against WCAG 2.2 AA (4.5:1 for text, 3:1 for large text). The login button must then be reached with the keys and the controller too. A screen reader (Orca with speech-dispatcher and espeak) is weighed against the 500 MB when idle; Qt has the names (`Accessible.name`), which the new buttons already give.
+54. **Try the accounts in the apps on the test computer**: adding and removing a chat, an email account and a cloud drive from the gear, with keys, finger and controller; WhatsApp's linking and unlinking from there. `SquidBanner.qml`, the bubbles that were at the top of Settings, Squid, is not shown anywhere now: put it in Squid's Add account, or take it away.
 
 ## Suggested order
 
 - Security: try the Bluetooth codes and Trust this network on the test computer (decisions.md, "Not tried on Linux").
 - Measure in the virtual machine and on the test computer before anything is claimed in goals.md.
 - Two screens: measure the windows alone, on one screen, on the test computer (38).
-- Privacy: Firefox's crash reports (39), after the screen faults.
+- Privacy: check in the virtual machine that Firefox's crash reporter is off (decisions.md, "No crash reports from Firefox").
 - Security: try removing Allow all outgoing traffic on the test computer with real nft (decisions.md, "Firewall rules only let through").
-- Try Regional settings, spell check (47) and the order of cells for a function (50) on the test computer, and measure the memory of spell check.
+- Try Regional settings, spell check (47) and the order of cells for a function (50) on the test computer, measure the memory of spell check, and check that Firefox finds the same dictionaries and words.

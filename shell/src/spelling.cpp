@@ -1,5 +1,10 @@
 #include "spelling.h"
 
+#include "firefoxlook.h"
+#include "marks.h"
+
+#include <algorithm>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -20,6 +25,31 @@ QStringList folders()
     if (!own.isEmpty())
         return {own};
     return {QStringLiteral("/usr/share/hunspell"), QStringLiteral("/opt/homebrew/share/hunspell")};
+}
+
+// The words of a plain text, as (start, length), but not those on lines that begin
+// with ">", which are quoted from another mail.
+QList<std::pair<int, int>> wordsOf(const QString &text)
+{
+    QList<std::pair<int, int>> found;
+    for (qsizetype line = 0; line <= text.size();) {
+        qsizetype end = text.indexOf(u'\n', line);
+        if (end < 0)
+            end = text.size();
+        const QString one = text.mid(line, end - line);
+        if (!one.startsWith(u'>')) {
+            for (const auto &[start, length] : Marks::words(one))
+                found.append({int(line) + start, length});
+        }
+        line = end + 1;
+    }
+    return found;
+}
+
+QVariantMap misspeltWord(const QString &text, int start, int length)
+{
+    return {{QStringLiteral("start"), start}, {QStringLiteral("end"), start + length},
+            {QStringLiteral("word"), text.mid(start, length)}};
 }
 
 }
@@ -109,21 +139,35 @@ void Spelling::setLanguages(const QStringList &languages)
     m_languages = languages;
     emit languagesChanged();
     load();
+    tellFirefox();
 }
 
 void Spelling::load()
 {
-    QHash<QString, std::shared_ptr<Dictionary>> loaded;
+    QStringList wanted;
 #ifdef ALBATROSS_HUNSPELL
     for (const QString &code : std::as_const(m_languages)) {
         const QString name = dictionaryFor(code);
-        if (name.isEmpty() || loaded.contains(name))
+        if (!name.isEmpty() && !wanted.contains(name))
+            wanted.append(name);
+    }
+#endif
+    // One that is no longer in use is let go at once.
+    for (auto it = m_loaded.begin(); it != m_loaded.end();)
+        it = wanted.contains(it.key()) ? std::next(it) : m_loaded.erase(it);
+    // Every open document is marked anew, so only when something changed.
+    if (QSet<QString>(wanted.cbegin(), wanted.cend()) == QSet<QString>(m_wanted.cbegin(), m_wanted.cend()))
+        return;
+    m_wanted = wanted;
+    emit changed();
+}
+
+void Spelling::ensureLoaded() const
+{
+#ifdef ALBATROSS_HUNSPELL
+    for (const QString &name : std::as_const(m_wanted)) {
+        if (m_loaded.contains(name) || m_unreadable.contains(name))
             continue;
-        // Each is read once, and kept while it is in use.
-        if (m_loaded.contains(name)) {
-            loaded.insert(name, m_loaded.value(name));
-            continue;
-        }
         for (const QString &folder : std::as_const(m_folders)) {
             const QString aff = folder + u'/' + name + QStringLiteral(".aff");
             const QString dic = folder + u'/' + name + QStringLiteral(".dic");
@@ -136,24 +180,22 @@ void Spelling::load()
             dictionary->latin1 = encoding == u"ISO8859-1" || encoding == u"ISO-8859-1";
             if (!dictionary->latin1 && encoding != u"UTF-8") {
                 qWarning("Spelling: %s is in %s, which is not read", qPrintable(name), qPrintable(encoding));
+                m_unreadable.insert(name);
                 break;
             }
-            loaded.insert(name, dictionary);
+            m_loaded.insert(name, dictionary);
             break;
         }
     }
 #endif
-    const bool same = QSet<QString>(loaded.keyBegin(), loaded.keyEnd())
-                      == QSet<QString>(m_loaded.keyBegin(), m_loaded.keyEnd());
-    m_loaded = loaded;
-    // Every open document is marked anew, so only when something changed.
-    if (!same)
-        emit changed();
 }
 
 bool Spelling::correct(const QString &word) const
 {
-    if (m_loaded.isEmpty() || word.isEmpty())
+    if (!active() || word.isEmpty())
+        return true;
+    ensureLoaded();
+    if (m_loaded.isEmpty())
         return true;
     const QString lower = word.toLower();
     if (m_own.contains(word) || m_own.contains(lower) || m_ignored.contains(word))
@@ -172,6 +214,7 @@ bool Spelling::correct(const QString &word) const
 QStringList Spelling::suggest(const QString &word) const
 {
     QStringList found;
+    ensureLoaded();
 #ifdef ALBATROSS_HUNSPELL
     for (const auto &dictionary : m_loaded) {
         const std::vector<std::string> some = dictionary->hunspell->suggest(dictionary->encode(word));
@@ -208,15 +251,127 @@ void Spelling::addWord(const QString &word)
     if (kept.isEmpty() || kept.contains(u'\n') || m_own.contains(kept))
         return;
     m_own.insert(kept);
+    writeWords();
+    emit changed();
+    tellFirefox();
+}
+
+void Spelling::addWords(const QStringList &words)
+{
+    bool added = false;
+    for (const QString &word : words) {
+        const QString kept = word.trimmed();
+        if (kept.isEmpty() || kept.contains(u'\n') || m_own.contains(kept))
+            continue;
+        m_own.insert(kept);
+        added = true;
+    }
+    if (!added)
+        return;
+    writeWords();
+    emit changed();
+}
+
+QStringList Spelling::ownWords() const
+{
     QStringList all(m_own.cbegin(), m_own.cend());
     all.sort();
+    return all;
+}
+
+void Spelling::writeWords()
+{
     QDir().mkpath(QFileInfo(wordsPath()).absolutePath());
     QSaveFile file(wordsPath());
     if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        file.write(all.join(u'\n').toUtf8() + '\n');
+        file.write(ownWords().join(u'\n').toUtf8() + '\n');
         file.commit();
     }
-    emit changed();
+}
+
+QStringList Spelling::firefoxNames() const
+{
+    QStringList names;
+    for (const QString &code : std::as_const(m_languages)) {
+        // Firefox names them by their files, with "-" for "_".
+        QString name = dictionaryFor(code);
+        name.replace(u'_', u'-');
+        if (!name.isEmpty() && !names.contains(name))
+            names.append(name);
+    }
+    return names;
+}
+
+void Spelling::tellFirefox() const
+{
+#ifdef Q_OS_LINUX
+    FirefoxLook::apply();
+#endif
+}
+
+QVariantList Spelling::misspeltIn(const QString &text, int from, int to, int writing) const
+{
+    QVariantList found;
+    if (!active())
+        return found;
+    if (to < 0)
+        to = int(text.size());
+    for (const auto &[start, length] : wordsOf(text)) {
+        if (start + length < from || start > to || (writing >= start && writing <= start + length)
+            || correct(text.mid(start, length)))
+            continue;
+        found.append(QVariantMap{{QStringLiteral("start"), start}, {QStringLiteral("end"), start + length}});
+        if (found.size() >= 400)
+            break;
+    }
+    return found;
+}
+
+QVariantMap Spelling::nextMisspeltIn(const QString &text, int from) const
+{
+    if (!active())
+        return {};
+    const QList<std::pair<int, int>> words = wordsOf(text);
+    // From the place to the end, then from the beginning to the place.
+    for (int round = 0; round < 2; ++round) {
+        for (const auto &[start, length] : words) {
+            if ((round == 0) == (start >= from) && !correct(text.mid(start, length)))
+                return misspeltWord(text, start, length);
+        }
+    }
+    return {};
+}
+
+QVariantMap Spelling::misspeltInAt(const QString &text, int position) const
+{
+    if (!active())
+        return {};
+    for (const auto &[start, length] : wordsOf(text)) {
+        if (position >= start && position <= start + length && !correct(text.mid(start, length)))
+            return misspeltWord(text, start, length);
+    }
+    return {};
+}
+
+bool Spelling::inOneWord(const QString &text)
+{
+    return std::all_of(text.cbegin(), text.cend(), [](QChar c) {
+        return c.isLetter() || c.isMark() || c == u'\'' || c == u'\u2019';
+    });
+}
+
+bool Spelling::editedAround(const QString &before, const QString &after, int position)
+{
+    if (before == after)
+        return false;
+    const qsizetype shorter = std::min(before.size(), after.size());
+    qsizetype same = 0;
+    while (same < shorter && before.at(same) == after.at(same))
+        ++same;
+    qsizetype tail = 0;
+    while (tail < shorter - same && before.at(before.size() - 1 - tail) == after.at(after.size() - 1 - tail))
+        ++tail;
+    return position >= same && position <= after.size() - tail;
 }
 
 void Spelling::ignore(const QString &word)

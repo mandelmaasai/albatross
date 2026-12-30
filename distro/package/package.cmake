@@ -6,7 +6,7 @@ set(files ${CMAKE_CURRENT_LIST_DIR})
 
 install(PROGRAMS ${files}/greeter ${files}/session ${files}/update
         ${files}/packages ${files}/volume ${files}/switch ${files}/memory ${files}/firewall
-        ${files}/ended
+        ${files}/ended ${files}/firmware
         DESTINATION libexec/albatross)
 install(FILES ${files}/environment.sh DESTINATION libexec/albatross)
 install(FILES ${files}/greetd-service.conf

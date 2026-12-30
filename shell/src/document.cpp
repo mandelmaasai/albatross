@@ -176,6 +176,13 @@ void Document::setTextDocument(QQuickTextDocument *textDocument)
         });
         connect(doc, &QTextDocument::modificationChanged, this, &Document::modifiedChanged);
         connect(doc, &QTextDocument::contentsChange, this, &Document::applyPending);
+        // Only what changes the text: a change of its look removes and adds as much.
+        connect(doc, &QTextDocument::contentsChange, this, [this](int position, int removed, int added) {
+            if (removed != added) {
+                m_editedFrom = position;
+                m_editedTo = position + added;
+            }
+        });
         // A title made, unmade or numbered gets its room, after the change is done.
         connect(doc, &QTextDocument::contentsChanged, this, [this] {
             if (m_indenting)
@@ -386,6 +393,8 @@ void Document::begin(const QString &folder)
     setPageHeight(m_pageHeight);
     document()->clearUndoRedoStacks();
     document()->setModified(false);
+    // Opened, not written.
+    m_editedFrom = m_editedTo = -1;
     emit pathChanged();
 }
 
@@ -421,7 +430,9 @@ QString Document::load(const QString &path)
         m_path = path;
         m_onDisk = true;
         m_notice.clear();
-        emit pathChanged();
+        // Opened, not written.
+    m_editedFrom = m_editedTo = -1;
+    emit pathChanged();
         return QString();
     }
 
@@ -463,6 +474,8 @@ QString Document::load(const QString &path)
         m_onDisk = false;
         m_notice = tr("From another program: changes are saved in a copy");
     }
+    // Opened, not written.
+    m_editedFrom = m_editedTo = -1;
     emit pathChanged();
     return QString();
 }
@@ -871,7 +884,12 @@ QVariantMap Document::nextMisspelt(int from) const
     return {};
 }
 
-QVariantList Document::misspeltBetween(int from, int to) const
+bool Document::editedAround(int position) const
+{
+    return m_editedFrom >= 0 && position >= m_editedFrom && position <= m_editedTo;
+}
+
+QVariantList Document::misspeltBetween(int from, int to, int writing) const
 {
     const Spelling *spelling = Spelling::instance();
     QTextDocument *doc = document();
@@ -883,7 +901,8 @@ QVariantList Document::misspeltBetween(int from, int to) const
         const QString text = block.text();
         for (const auto &[start, length] : Marks::words(text)) {
             const int at = block.position() + start;
-            if (at + length < from || at > to || spelling->correct(text.mid(start, length)))
+            if (at + length < from || at > to || (writing >= at && writing <= at + length)
+                || spelling->correct(text.mid(start, length)))
                 continue;
             found.append(QVariantMap{{QStringLiteral("start"), at}, {QStringLiteral("end"), at + length}});
             if (found.size() >= 400)

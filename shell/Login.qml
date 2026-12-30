@@ -750,6 +750,48 @@ Window {
         }
     }
 
+    // Accessibility, in the lower right corner, so that help with seeing, hearing and
+    // steering can be had before logging in. Nothing is behind it yet.
+    Item {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        width: 720
+        height: 720
+        scale: surface.scale
+        transformOrigin: Item.BottomRight
+
+        Rectangle {
+            id: accessibilityButton
+
+            objectName: "loginAccessibility"
+            x: parent.width - width - 24
+            y: parent.height - height - 24
+            width: 64
+            height: 64
+            radius: width / 2
+            color: accessibilityArea.containsMouse ? Theme.hover : Theme.panel
+            border.color: activeFocus ? Theme.focus : Theme.edge
+            border.width: activeFocus ? 4 : 1
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: "Accessibility"
+
+            Image {
+                anchors.centerIn: parent
+                source: "images/accessibility.svg"
+                sourceSize: Qt.size(68, 68)
+                width: 34
+                height: 34
+            }
+            MouseArea {
+                id: accessibilityArea
+
+                anchors.fill: parent
+                hoverEnabled: true
+            }
+        }
+    }
+
     // The keyboard on the screen and its button, in the corner of the window
     // also where the surface above does not reach it.
     Item {

@@ -180,7 +180,12 @@ if [ -d config ]; then
     sudo rm -rf config
 fi
 # Without what Debian only recommends, as Albatross is installed (decisions.md).
-# Firmware only as listed in config/package-lists, not all there is.
+# Firmware only as listed in config/package-lists, not all there is. Without
+# Debian's lists of source code (deb-src), which only building packages oneself
+# needs: every apt-get update would fetch them too, about 15 MB. The kernel writes
+# each firmware file it loads to the log, so that the installer knows which the
+# computer uses (distro/package/firmware); only seen with journalctl, not on the
+# screen.
 sudo lb config \
     --distribution trixie \
     --architecture "$architecture" \
@@ -188,6 +193,7 @@ sudo lb config \
     --mirror-bootstrap http://deb.debian.org/debian \
     --mirror-binary http://deb.debian.org/debian \
     --apt-recommends false \
+    --apt-source-archives false \
     --firmware-chroot false \
     --firmware-binary false \
     --debian-installer none \
@@ -197,7 +203,7 @@ sudo lb config \
     --iso-publisher Albatross \
     --iso-volume "Albatross $version" \
     --chroot-squashfs-compression-type zstd \
-    --bootappend-live "boot=live components quiet loglevel=3 systemd.show_status=false"
+    --bootappend-live "boot=live components quiet loglevel=3 systemd.show_status=false firmware_class.dyndbg=+p"
 # Albatross's own: package lists, files and hooks. Then the package itself. None
 # may take the place of one that live-build wrote, such as its list with
 # live-boot, without which the ISO does not start.

@@ -82,6 +82,7 @@ qt_add_qml_module(albatross_ui
         SearchBox.qml
         SearchPanel.qml
         SpellingPanel.qml
+        SpellLines.qml
         topics.js
         keyboards.js
         languages.js
@@ -106,6 +107,9 @@ qt_add_qml_module(albatross_ui
         CreateButton.qml
         HomeButton.qml
         SwitchButton.qml
+        HelpButton.qml
+        DropMenu.qml
+        AccountsSheet.qml
         Switching.qml
         SigningIn.qml
         Pixels.qml

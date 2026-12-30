@@ -73,7 +73,7 @@ FocusScope {
     property bool embedded: false
     // The cloud drives that are added, and the one shown. Empty: the hard drive.
     readonly property var cloud: Drives.list.filter(drive => Prefs[drive.key])
-    // A drive turned off in Settings is no longer shown.
+    // A drive that is taken away is no longer shown.
     onCloudChanged: {
         if (drive !== "" && !Prefs[drive])
             drive = ""
@@ -94,8 +94,6 @@ FocusScope {
     signal documentAsked(string app, string path, bool isNew, bool fromFiles)
     // A document was closed by itself; toFiles: Diggy is to be shown, else home.
     signal documentLeft(string key, bool toFiles)
-    // The gear in the corner: to Settings, where the cloud drives are added and removed.
-    signal settingsClicked()
     // A document's tab was chosen in its app's window.
     signal tabChosen(string key)
 
@@ -732,6 +730,9 @@ FocusScope {
         homeObjectName: "homeButton"
         following: hardDriveTab
         previous: preview.removeButton
+        help: title
+        helpPrevious: driveSettings
+        helpNext: files.drive === "" || files.webDrive ? createButton : cloudView
         onHomeClicked: files.homeClicked()
 
         // A tab for each drive. They scroll sideways when the window is too narrow.
@@ -813,9 +814,20 @@ FocusScope {
             implicitWidth: 52
             implicitHeight: 52
             icon: "images/gear.svg"
-            KeyNavigation.tab: files.drive === "" || files.webDrive ? createButton : cloudView
+            KeyNavigation.tab: topBar.helpButton
+            KeyNavigation.right: topBar.helpButton
             Keys.onDownPressed: if (cloudView.visible) cloudView.enter()
-            onClicked: files.settingsClicked()
+            onClicked: driveMenu.visible ? driveMenu.close() : driveMenu.open()
+
+            // The cloud drives are added and taken away here.
+            DropMenu {
+                id: driveMenu
+
+                objectName: "gearMenu"
+                from: driveSettings
+                entries: [{ key: "add", label: "Add account…" }, { key: "manage", label: "Manage accounts…" }]
+                onChosen: key => accounts.begin(key)
+            }
         }
     }
 
@@ -845,7 +857,7 @@ FocusScope {
             enabled: !files.inTrash
             text: "Create"
             KeyNavigation.tab: tree
-            KeyNavigation.backtab: driveSettings
+            KeyNavigation.backtab: topBar.helpButton
             Keys.onDownPressed: tree.forceActiveFocus()
             Keys.onRightPressed: list.forceActiveFocus()
             onClicked: menu.visible ? files.closeMenu() : files.openMenu(createButton)
@@ -2511,5 +2523,34 @@ FocusScope {
                 }
             }
         }
+    }
+
+    // Cloud drives, from the gear. One that is added gets a tab, and nothing is
+    // contacted until it is opened there.
+    AccountsSheet {
+        id: accounts
+
+        function tell(key, on) {
+            const entry = Drives.list.find(drive => drive.key === key)
+            Notices.post({ source: "", icon: entry.icon, title: entry.name,
+                           text: on ? "Added to Files and folders." : "Removed from Files and folders." })
+        }
+
+        entries: Drives.list.filter(drive => (Prefs[drive.key] === true) === (mode === "manage"))
+                            .map(drive => ({ key: drive.key, name: drive.name, icon: drive.icon }))
+        emptyText: mode === "add" ? "Every cloud drive is added." : "No cloud drives yet."
+        note: mode === "add" ? "Nothing is contacted until you open it in Files and folders." : ""
+        onPicked: key => {
+            Prefs[key] = true
+            tell(key, true)
+            close()
+            files.openDrive(key)
+        }
+        onActed: key => {
+            Prefs[key] = false
+            tell(key, false)
+            focusRow(0)
+        }
+        onClosed: driveSettings.forceActiveFocus()
     }
 }

@@ -4,10 +4,13 @@ import "languages.js" as Languages
 // Add… under Settings, Regional settings: a language for spell check. Those on the
 // computer are added at once. The others are downloaded from Debian's own archive,
 // with the profile's password, asked for last in a step of its own, and are part of
-// the computer afterwards, for every profile.
+// the computer afterwards, for every profile. A restricted profile is shown only
+// those on the computer.
 Sheet {
     id: sheet
 
+    // Whether languages that are not on the computer may be downloaded.
+    property bool downloads: true
     // "choose", "password" or "downloading".
     property string step: "choose"
     // The language being downloaded, as in languages.js.
@@ -16,6 +19,7 @@ Sheet {
     readonly property var chosen: Languages.chosen(Prefs.spellLanguages)
     // Those not in use yet, which the search matches.
     readonly property var shown: Languages.all.filter(entry => !chosen.includes(entry.code)
+        && (downloads || Spelling.dictionaryFor(entry.code) !== "")
         && (search.text === "" || entry.name.toLowerCase().includes(search.text.toLowerCase())))
 
     // The window was closed, however that happened.
@@ -68,6 +72,8 @@ Sheet {
             close()
             return
         }
+        if (!downloads)
+            return
         if (!packageOf(entry) && Packages.available && Packages.dictionaries.length > 0)
             return
         language = entry
@@ -78,7 +84,7 @@ Sheet {
     }
 
     function confirm() {
-        if (password.text === "" || step !== "password" || !language)
+        if (password.text === "" || step !== "password" || !language || !downloads)
             return
         problem = ""
         step = "downloading"
@@ -141,7 +147,9 @@ Sheet {
         Text {
             width: parent.width
             wrapMode: Text.Wrap
-            text: "Inks checks the spelling in every language you add."
+            text: sheet.downloads ? "Spelling is checked in every language you add."
+                                  : "Spelling is checked in every language you add. These are the "
+                                    + "languages on this computer; an owner can download others."
             color: Theme.muted
             font.pixelSize: 16
         }
@@ -172,6 +180,17 @@ Sheet {
 
                 width: parent.width
                 spacing: 4
+
+                Text {
+                    objectName: "spellLanguageNone"
+                    visible: sheet.shown.length === 0
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: search.text !== "" ? "No language by that name."
+                                             : "No other languages on this computer."
+                    color: Theme.muted
+                    font.pixelSize: 16
+                }
 
                 Repeater {
                     id: list

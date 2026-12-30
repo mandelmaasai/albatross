@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "chats.js" as Chats
 
-// Turns on a chat in Settings, Squid: first what it is and what the company behind it
+// Turns on a chat, from Add account under the gear in Squid: first what it is and what the company behind it
 // collects, then for WhatsApp in Albatross's own view the linking with the phone, and
 // last that it is ready. Nothing is turned on if it is cancelled on the way.
 Sheet {

@@ -77,6 +77,12 @@ public:
     Q_INVOKABLE QVariantList find(const QString &text) const;
     // Fills the cells from such a list, as if nothing had been done before.
     Q_INVOKABLE void fill(const QVariantList &cells);
+    // Spell check (spelling.h), in cells of text alone, not in formulas: the next
+    // misspelt word from a word in a cell on, row by row and going round to the
+    // beginning, as {row, column, start, end, word}, or empty.
+    Q_INVOKABLE QVariantMap nextMisspelt(int row, int column, int from) const;
+    // Whether a cell is checked: what is typed in it is what it shows, and not a number.
+    Q_INVOKABLE bool spellChecked(int row, int column) const;
 
     // The formatting of a cell, as bold, italic, underline, alignment, pointSize
     // and family.

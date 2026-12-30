@@ -232,7 +232,6 @@ Sheet {
             mailBox: MailBox {
                 provider: sheet.account.service
                 account: sheet.account.key
-                home: "Settings"
                 onSignedIn: sheet.signedIn()
                 onBackAsked: SigningIn.backAsked("front", "")
             }

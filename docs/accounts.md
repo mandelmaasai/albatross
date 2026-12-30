@@ -1,6 +1,6 @@
 # Signing in to mail and cloud drives
 
-Email accounts are added under **Settings, Emails, Add Email Account**: a name for the account, the service (Gmail, Outlook, iCloud Mail or Yahoo Mail), and then signing in. A profile can have five, also several with the same service. Each has a tab in Emails.
+Email accounts are added in Emails, under the gear, **Add account…**: a name for the account, the service (Gmail, Outlook, iCloud Mail or Yahoo Mail), and then signing in. A profile can have five, also several with the same service. Each has a tab in Emails.
 
 Outlook and the cloud drives in Diggy (OneDrive, Google Drive, Dropbox) are signed in to on the company's own page. Those companies only let in programs that are registered.
 
@@ -52,6 +52,6 @@ A work or school account normally needs an administrator's approval for mail, on
 
 ## WhatsApp
 
-No registration is needed. Turn WhatsApp on in Settings, open Squid and choose **Link WhatsApp**. On the phone: WhatsApp, Settings, **Linked devices**, **Link a device**, and point the camera at the code.
+No registration is needed. In Squid, choose the gear, **Add account…** and WhatsApp, and follow the window. On the phone: WhatsApp, Settings, **Linked devices**, **Link a device**, and point the camera at the code.
 
 This uses an unofficial library. Meta does not allow it and can suspend the account, so consider trying with a number you can do without.

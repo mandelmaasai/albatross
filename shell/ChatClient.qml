@@ -332,7 +332,7 @@ FocusScope {
                 }
             }
         }
-        // Whether it is connected. Unlinking is in Settings, Squid.
+        // Whether it is connected. Unlinking is under the gear, Manage accounts.
         Text {
             id: status
 

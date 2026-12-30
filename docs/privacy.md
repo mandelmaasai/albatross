@@ -23,13 +23,15 @@ Firefox's start page is DuckDuckGo, so the browser connects there when opened.
 
 Turning off telemetry in Firefox does not stop all background connections. Which ones remain must be measured. Mozilla's suggestions in the address bar, its tips and messages, and its AI chat are turned off in `policies.json`.
 
+Firefox sends no crash reports to Mozilla. Debian's Firefox ESR can send them, and when it crashes it asks with the box ticked. Albatross turns that off for every Firefox in the session (`MOZ_CRASHREPORTER_DISABLE=1` in `environment.sh`), and locks off the sending of reports in `policies.json`. Firefox then just closes when it crashes, and opens its tabs again at the next start.
+
 Connections the other way, from other computers to this one, are refused unless this computer asked first: a firewall of Albatross's own (`albatross-firewall.service`), which an owner runs from Security Control in Settings. Albatross itself waits for none; it stops programs added afterwards, such as Spotify, Steam and KDE Connect, from being reached from the network, unless an owner lets their port in there. An owner can also stop a port going out, and turn the firewall off. Under Wi-Fi an owner can **trust** a saved network: while the computer is on it, every device on that network can reach this computer, on any port; the networks trusted are listed in `/etc/albatross/trusted-networks`. NetworkManager tells the firewall which network the computer is on, on the computer itself.
 
 Chats, mail and cloud drives are all off until added. A service that is used connects to the company behind it, which can collect data about its users. Albatross does not control that.
 
 ### Spell check
 
-Inks checks the spelling on the computer itself, with Hunspell and Debian's dictionaries: no text is sent anywhere. Swedish and English come with Albatross. Another language is downloaded from Debian's package servers when it is added under Settings, Regional settings, with the profile's password, as an app from Debian is; the servers see the network address and which language is fetched. The words one adds are kept in the profile's folder (`~/.config/albatross/words`).
+Inks, Cells and Emails check the spelling on the computer itself, with Hunspell and Debian's dictionaries: no text is sent anywhere. Firefox is set to use the same dictionaries, which it also reads on the computer. Swedish and English come with Albatross. Another language is downloaded from Debian's package servers when it is added under Settings, Regional settings, with the profile's password, as an app from Debian is; the servers see the network address and which language is fetched. A restricted profile chooses only among the languages on the computer and downloads none. The words one adds are kept in the profile's folder (`~/.config/albatross/words`), and also in Firefox's own list in the profile (`persdict.dat`), so that a word added in one is right in the other.
 
 ### The time
 

@@ -1,6 +1,7 @@
 #include "spreadsheet.h"
 #include "created.h"
 #include "foldermodel.h"
+#include "spelling.h"
 
 #include <QClipboard>
 #include <QDate>
@@ -1317,6 +1318,47 @@ QString Spreadsheet::save(const QString &title)
     m_modified = false;
     emit stateChanged();
     return QString();
+}
+
+bool Spreadsheet::spellChecked(int row, int column) const
+{
+    const QString text = m_cells.value(key(row, column));
+    return !text.isEmpty() && !text.startsWith(u'=') && !text.startsWith(QLatin1String("'="))
+           && value(row, column).kind == Value::Text;
+}
+
+QVariantMap Spreadsheet::nextMisspelt(int row, int column, int from) const
+{
+    const Spelling *spelling = Spelling::instance();
+    if (!spelling || !spelling->active())
+        return {};
+    QList<qint64> cells = m_cells.keys();
+    std::sort(cells.begin(), cells.end());
+    const qint64 here = key(row, column);
+    // From the word in the cell on, then from the beginning up to the cell.
+    for (int round = 0; round < 3; ++round) {
+        for (const qint64 cell : std::as_const(cells)) {
+            if ((round == 0 && cell != here) || (round == 1 && cell <= here) || (round == 2 && cell > here))
+                continue;
+            const int atRow = int(cell >> 16);
+            const int atColumn = int(cell & 0xffff);
+            if (!spellChecked(atRow, atColumn))
+                continue;
+            const QString text = m_cells.value(cell);
+            for (const QVariant &one : spelling->misspeltIn(text)) {
+                const QVariantMap word = one.toMap();
+                const int start = word.value(QStringLiteral("start")).toInt();
+                // In the cell itself, only after the word, or before it on the way round.
+                if (round == 0 && start < from)
+                    continue;
+                const int end = word.value(QStringLiteral("end")).toInt();
+                return {{QStringLiteral("row"), atRow}, {QStringLiteral("column"), atColumn},
+                        {QStringLiteral("start"), start}, {QStringLiteral("end"), end},
+                        {QStringLiteral("word"), text.mid(start, end - start)}};
+            }
+        }
+    }
+    return {};
 }
 
 QVariantList Spreadsheet::find(const QString &text) const

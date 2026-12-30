@@ -153,7 +153,6 @@ Sheet {
             mailBox: MailBox {
                 provider: sheet.service
                 account: sheet.account
-                home: "Settings"
                 onStateChanged: {
                     if (state === "ready")
                         sheet.finish(address)

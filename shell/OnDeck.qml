@@ -247,6 +247,9 @@ FocusScope {
         homeObjectName: "homeButton"
         following: newButton
         previous: list
+        help: title
+        helpPrevious: clearButton.visible ? clearButton : newButton
+        helpNext: activeTab
         onHomeClicked: onDeck.homeClicked()
 
         BarButton {
@@ -255,7 +258,7 @@ FocusScope {
             objectName: "deckNew"
             anchors.verticalCenter: parent.verticalCenter
             text: "+ New"
-            KeyNavigation.tab: onDeck.tab === "complete" ? clearButton : activeTab
+            KeyNavigation.tab: clearButton.visible ? clearButton : topBar.helpButton
             KeyNavigation.backtab: topBar.switchButton
             KeyNavigation.down: activeTab
             onClicked: newSheet.ask()
@@ -268,7 +271,7 @@ FocusScope {
             anchors.verticalCenter: parent.verticalCenter
             visible: onDeck.tab === "complete" && onDeck.completeCount > 0
             text: "Clear complete"
-            KeyNavigation.tab: activeTab
+            KeyNavigation.tab: topBar.helpButton
             KeyNavigation.backtab: newButton
             onClicked: {
                 onDeck.change(() => Deck.clearDone())
@@ -300,7 +303,7 @@ FocusScope {
                 KeyNavigation.up: newButton
                 KeyNavigation.down: headerName
                 KeyNavigation.tab: completeTab
-                KeyNavigation.backtab: onDeck.tab === "complete" ? clearButton : newButton
+                KeyNavigation.backtab: topBar.helpButton
                 onClicked: {
                     forceActiveFocus()
                     onDeck.showTab("active")

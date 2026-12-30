@@ -10,8 +10,8 @@ AppBar {
     // The name of the document, shown but not edited here.
     property string name
     property alias renameButton: pencil
-    // The last of the bar for the keyboard: the gear, or else the pencil.
-    readonly property Item lastButton: gear.visible ? gear : pencil
+    // The last of the bar for the keyboard: the ? for help.
+    readonly property Item lastButton: bar.helpButton
     // The gear's list at the top right, {key, label}, such as Search; empty for no gear.
     property var menu: []
     // What the keyboard goes to after the pencil.
@@ -82,7 +82,8 @@ AppBar {
         anchors.verticalCenter: parent.verticalCenter
         width: Math.min(implicitWidth, Math.max(80, bar.width - x - pencil.width - 24
                                                      - (extras.width > 0 ? extras.width + 12 : 0)
-                                                     - (gear.visible ? gear.width + 16 : 0)))
+                                                     - (gear.visible ? gear.width + 16 : 0)
+                                                     - (bar.twoRows ? 0 : bar.helpRoom)))
         textFormat: Text.PlainText
         elide: Text.ElideMiddle
         text: bar.name
@@ -104,7 +105,7 @@ AppBar {
         border.color: Theme.focus
         border.width: activeFocus ? 3 : 0
         activeFocusOnTab: true
-        KeyNavigation.tab: gear.visible ? gear : bar.next
+        KeyNavigation.tab: gear.visible ? gear : bar.helpButton
         KeyNavigation.backtab: bar.tabbed && tabItems.count > 0 ? tabItems.itemAt(tabItems.count - 1) : bar.switchButton
 
         Keys.onPressed: event => {
@@ -142,19 +143,26 @@ AppBar {
         spacing: 8
     }
 
-    // At the top right, in the first row: a small list of what more there is.
+    help: title
+    helpSize: 44
+    helpNext: bar.next
+    helpPrevious: gear.visible ? gear : pencil
+
+    // At the top right, in the first row, left of the ?: a small list of what more
+    // there is.
     ToolButton {
         id: gear
 
         objectName: "documentGear"
         parent: bar
-        anchors.right: parent.right
-        anchors.rightMargin: 8
+        // Not anchored: it is made before it is moved to the bar beside the ?.
+        x: bar.helpButton.x - width - 8
         y: ((bar.twoRows ? Theme.barHeight - 4 : bar.height) - height) / 2
         visible: bar.menu.length > 0
         icon: "images/gear.svg"
         KeyNavigation.backtab: pencil
-        KeyNavigation.tab: bar.next
+        KeyNavigation.tab: bar.helpButton
+        KeyNavigation.right: bar.helpButton
         Keys.onDownPressed: bar.openMenu()
         onClicked: menuList.visible ? bar.closeMenu() : bar.openMenu()
     }

@@ -467,6 +467,10 @@ FocusScope {
         property string problem: ""
         readonly property real filesSize: files.reduce((sum, file) => sum + file.size, 0)
         readonly property string signature: Prefs.signature.trim()
+        // Spelling, from its button: a column at the right with one misspelt word at a
+        // time, as in Inks. The word at hand, as {start, end, word}, or {}.
+        property bool spelling: false
+        property var misspelt: ({})
         // Where the signature is in the text, or -1.
         readonly property int signedAt: signature === "" ? -1
                 : ("\n" + textArea.text + "\n").indexOf("\n" + signature + "\n")
@@ -504,6 +508,51 @@ FocusScope {
                 textArea.cursorPosition = at + above.length + signature.length
             }
             textArea.forceActiveFocus()
+        }
+
+        function openSpelling(found) {
+            spelling = true
+            showMisspelt(found ?? Spelling.nextMisspeltIn(textArea.text, textArea.selectionStart))
+            speller.start()
+        }
+
+        // At a word that was pressed with the right button, or held down.
+        function spellAt(position) {
+            const found = Spelling.misspeltInAt(textArea.text, position)
+            if (found.word)
+                openSpelling(found)
+        }
+
+        function closeSpelling() {
+            if (!spelling)
+                return
+            spelling = false
+            misspelt = ({})
+            textArea.forceActiveFocus()
+        }
+
+        function showMisspelt(found) {
+            misspelt = found ?? ({})
+            if (misspelt.word)
+                textArea.select(misspelt.start, misspelt.end)
+        }
+
+        // Afterwards, the next misspelt word after it.
+        function correctMisspelt(text) {
+            const start = misspelt.start
+            textArea.remove(start, misspelt.end)
+            textArea.insert(start, text)
+            showMisspelt(Spelling.nextMisspeltIn(textArea.text, start + text.length))
+            speller.start()
+        }
+
+        function keepMisspelt(always) {
+            if (always)
+                Spelling.addWord(misspelt.word)
+            else
+                Spelling.ignore(misspelt.word)
+            showMisspelt(Spelling.nextMisspeltIn(textArea.text, misspelt.end))
+            speller.start()
         }
 
         function attach() {
@@ -548,6 +597,7 @@ FocusScope {
                 textArea.text = Prefs.signatureNew && signature !== ""
                         ? "\n\n" + signature + text : text
                 inReplyTo = answered
+                mailSpelling.settle()
             }
             visible = true
             if (toField.text === "") {
@@ -567,6 +617,8 @@ FocusScope {
 
         function clear() {
             visible = false
+            spelling = false
+            misspelt = ({})
             forgetFiles()
             toField.text = ""
             subjectField.text = ""
@@ -576,10 +628,12 @@ FocusScope {
 
         objectName: "compose"
         title: "Write a mail"
-        panelWidth: 720
+        panelWidth: 760
         panelHeight: 620
         onDismissed: {
             visible = false
+            spelling = false
+            misspelt = ({})
             list.forceActiveFocus()
         }
 
@@ -587,7 +641,7 @@ FocusScope {
             id: toField
 
             inputName: "mailTo"
-            width: parent.width
+            width: compose.spelling ? parent.width - speller.width - 12 : parent.width
             placeholder: "To"
         }
         Field {
@@ -595,12 +649,12 @@ FocusScope {
 
             y: 58
             inputName: "mailSubjectField"
-            width: parent.width
+            width: toField.width
             placeholder: "Subject"
         }
         Rectangle {
             y: 116
-            width: parent.width
+            width: compose.spelling ? parent.width - speller.width - 12 : parent.width
             height: attached.y - y - 8
             radius: 8
             color: Theme.panel
@@ -625,6 +679,10 @@ FocusScope {
                     wrapMode: TextEdit.Wrap
                     textFormat: TextEdit.PlainText
                     selectByMouse: true
+                    selectionColor: Theme.selection
+                    selectedTextColor: Theme.text
+                    // The misspelt word at hand stays chosen while Spelling has the keys.
+                    persistentSelection: compose.spelling
                     activeFocusOnTab: true
                     color: Theme.text
                     font.pixelSize: 17
@@ -638,8 +696,48 @@ FocusScope {
                         else if (at.y + at.height > scroll.contentY + scroll.height)
                             scroll.contentY = at.y + at.height - scroll.height
                     }
+
+                    SpellLines {
+                        id: mailSpelling
+
+                        field: textArea
+                        viewTop: scroll.contentY
+                        viewBottom: scroll.contentY + scroll.height
+                    }
+                    // A misspelt word pressed with the right button, or held down with a
+                    // finger, opens Spelling at it.
+                    TapHandler {
+                        acceptedButtons: Qt.RightButton
+                        onTapped: eventPoint => compose.spellAt(textArea.positionAt(eventPoint.position.x,
+                                                                                    eventPoint.position.y))
+                    }
+                    TapHandler {
+                        acceptedDevices: PointerDevice.TouchScreen
+                        onLongPressed: compose.spellAt(textArea.positionAt(point.position.x, point.position.y))
+                    }
                 }
             }
+        }
+        SpellingPanel {
+            id: speller
+
+            x: parent.width - width
+            width: 280
+            height: attached.y - 8
+            visible: compose.spelling
+            word: compose.misspelt.word ?? ""
+            // Four, so that everything fits beside the mail.
+            suggestions: compose.misspelt.word ? Spelling.suggest(compose.misspelt.word).slice(0, 4) : []
+            onReplaced: text => compose.correctMisspelt(text)
+            onAdded: compose.keepMisspelt(true)
+            onIgnored: compose.keepMisspelt(false)
+            onSkipped: {
+                compose.showMisspelt(Spelling.nextMisspeltIn(textArea.text, compose.misspelt.end))
+                speller.start()
+            }
+            onCloseRequested: compose.closeSpelling()
+            // A press on Esc closes it, not the mail.
+            Keys.onEscapePressed: compose.closeSpelling()
         }
         // The files that go with it. Two rows are seen at once.
         Flickable {
@@ -797,6 +895,19 @@ FocusScope {
                 onClicked: compose.sign()
                 Keys.onUpPressed: (fileRow.itemAt(fileRow.count - 1) ?? textArea).forceActiveFocus()
                 Keys.onLeftPressed: attachButton.forceActiveFocus()
+                Keys.onRightPressed: (spellButton.visible ? spellButton : discardButton).forceActiveFocus()
+            }
+            BarButton {
+                id: spellButton
+
+                objectName: "spellMail"
+                visible: Spelling.active
+                picture: "images/editor/spelling.svg"
+                checked: compose.spelling
+                text: "Spelling"
+                onClicked: compose.spelling ? compose.closeSpelling() : compose.openSpelling()
+                Keys.onUpPressed: (fileRow.itemAt(fileRow.count - 1) ?? textArea).forceActiveFocus()
+                Keys.onLeftPressed: signButton.forceActiveFocus()
                 Keys.onRightPressed: discardButton.forceActiveFocus()
             }
         }
@@ -813,7 +924,7 @@ FocusScope {
                 objectName: "discardMail"
                 text: "Discard"
                 Keys.onUpPressed: textArea.forceActiveFocus()
-                Keys.onLeftPressed: signButton.forceActiveFocus()
+                Keys.onLeftPressed: (spellButton.visible ? spellButton : signButton).forceActiveFocus()
                 Keys.onRightPressed: sendButton.forceActiveFocus()
                 onClicked: {
                     compose.clear()

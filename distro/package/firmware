@@ -1,0 +1,149 @@
+#!/bin/sh
+# The firmware this computer has no use for: the makers' programs for Wi-Fi, sound
+# and graphics that the ISO brings for many computers (distro/config/package-lists),
+# and the processor maker's microcode. For the installer, which copies the stick's
+# system to the disk and then takes away what this computer does not need.
+# Installed as /usr/libexec/albatross/firmware.
+#
+#   firmware unneeded [ROOT]   one line for each firmware package in the system in
+#                              ROOT (/ if left out) that this computer does not use:
+#                              "name<tab>KiB"
+#   firmware remove ROOT       as administrator: removes them from the system in
+#                              ROOT, which is not the running one, and has /proc,
+#                              /sys and /dev mounted (as for grub-install). Prints
+#                              "removed name<tab>KiB" for each
+#
+# Only right when the computer was started from the stick: its kernel then writes
+# each firmware file it loads to the log (firmware_class.dyndbg=+p, set by
+# distro/iso/build.sh). A package is kept if
+#   - a file of it was loaded since the computer started, or
+#   - a driver in use here asks for a file of the same kind (the same folder, or
+#     the same beginning of the name, such as iwlwifi-), which covers what is only
+#     loaded once it is turned on, or
+#   - it is firmware-realtek: small, and what a Wi-Fi or network adapter that is
+#     plugged in later most often needs, and without a network it cannot be
+#     fetched, or
+#   - it is microcode for the maker of this computer's processor.
+# Every other package that is named firmware-*, or is intel-microcode or
+# amd64-microcode, is not needed.
+#
+# For the tests: ALBATROSS_KERNEL_LOG is a file in place of the kernel's log,
+# ALBATROSS_SYS and ALBATROSS_PROC folders in place of /sys and /proc.
+set -eu
+export LC_ALL=C
+
+sys=${ALBATROSS_SYS:-/sys}
+proc=${ALBATROSS_PROC:-/proc}
+
+fail() {
+    echo "$1"
+    exit 1
+}
+
+use() {
+    fail "Use: firmware unneeded [ROOT], or firmware remove ROOT."
+}
+
+command=${1:-}
+case $command in
+unneeded) root=${2:-/} ;;
+remove)
+    [ "$(id -u)" = 0 ] || fail "This has to be run as administrator."
+    root=${2:-}
+    [ -n "$root" ] || use
+    [ "$(cd "$root" 2> /dev/null && pwd -P)" != / ] ||
+        fail "Firmware is only removed from the system the installer copied, not the running one."
+    ;;
+*) use ;;
+esac
+[ $# -le 2 ] || use
+info=$root/var/lib/dpkg/info
+[ -d "$info" ] || fail "There is no Debian system in $root."
+
+# Without the log of what was loaded, everything would look unneeded.
+case " $(cat "$proc/cmdline") " in
+*" firmware_class.dyndbg=+p "*) ;;
+*) fail "Which firmware this computer uses is only known when it was started from the stick." ;;
+esac
+
+# A firmware file by the name a driver asks for: without the folder it lies in,
+# the folder for one version of Linux, or how it is packed.
+release=$(uname -r)
+names() {
+    sed -E -e 's|^.*/lib/firmware/||' -e 's|^updates/||' -e "s|^$release/||" \
+        -e 's/\.(xz|zst)$//'
+}
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/firmware.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+# Loaded since the computer started.
+if [ -n "${ALBATROSS_KERNEL_LOG:-}" ]; then
+    cp "$ALBATROSS_KERNEL_LOG" "$work/log"
+else
+    journalctl --dmesg --boot --output cat --quiet > "$work/log" 2> /dev/null ||
+        fail "The kernel's log cannot be read. Run this as administrator."
+fi
+sed -n 's/.*Loading firmware from //p' "$work/log" | names | sort -u > "$work/loaded"
+
+# Asked for by the drivers of the devices in this computer.
+for driver in "$sys"/bus/*/devices/*/driver/module; do
+    [ -e "$driver" ] || continue
+    basename "$(readlink "$driver")"
+done | sort -u | while read -r module; do
+    modinfo --field firmware "$module" 2> /dev/null || true
+done | names | sort -u > "$work/asked"
+
+vendor=$(awk -F ': *' '$1 ~ /^vendor_id/ { print $2; exit }' "$proc/cpuinfo")
+
+for list in "$info"/firmware-*.list "$info"/intel-microcode.list "$info"/amd64-microcode.list; do
+    [ -e "$list" ] || continue
+    package=$(basename "$list" .list)
+    case $package in
+    firmware-realtek) continue ;;
+    intel-microcode) [ "$vendor" != GenuineIntel ] || continue ;;
+    amd64-microcode) [ "$vendor" != AuthenticAMD ] || continue ;;
+    *)
+        # Its files, without the folders that hold them.
+        grep '/lib/firmware/.' "$list" | names | sort -u |
+            awk '{ name[NR] = $0; folder = $0; while (sub(/\/[^\/]*$/, "", folder)) holds[folder] = 1 }
+                 END { for (i = 1; i <= NR; i++) if (!(name[i] in holds)) print name[i] }' \
+            > "$work/files"
+        # By the same name as was loaded, or of the same kind as was asked for.
+        if awk -v loaded="$work/loaded" -v asked="$work/asked" '
+            function kind(name) {
+                if (index(name, "/")) { sub(/\/[^\/]*$/, "", name); return name "/" }
+                sub(/[-_.].*$/, "", name)
+                return name
+            }
+            BEGIN {
+                while ((getline name < loaded) > 0) used[name] = 1
+                while ((getline name < asked) > 0) kinds[kind(name)] = 1
+            }
+            ($0 in used) || (kind($0) in kinds) { found = 1; exit }
+            END { exit !found }' "$work/files"; then
+            continue
+        fi
+        ;;
+    esac
+    size=$(dpkg-query --admindir="$root/var/lib/dpkg" --show --showformat '${Installed-Size}' \
+        "$package" 2> /dev/null) || size=0
+    printf '%s\t%s\n' "$package" "${size:-0}"
+done > "$work/unneeded"
+
+if [ "$command" = unneeded ]; then
+    cat "$work/unneeded"
+    exit 0
+fi
+[ -s "$work/unneeded" ] || exit 0
+# One at a time, so that one that something needs does not stop the rest.
+failed=
+while IFS="$(printf '\t')" read -r package size; do
+    if dpkg --root="$root" --purge "$package" > "$work/dpkg" 2>&1; then
+        printf 'removed %s\t%s\n' "$package" "$size"
+    else
+        failed="$failed $package"
+        tail -n 3 "$work/dpkg" >&2
+    fi
+done < "$work/unneeded"
+[ -z "$failed" ] || fail "Could not remove:$failed."

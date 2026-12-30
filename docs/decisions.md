@@ -1556,3 +1556,71 @@ The developer's choice after trying 0.8.3.6 in the virtual machine: the numbers 
 | The room | As wide as the widest number of its level ("88.8.8") and a space, at least as much as the DOCX file says (432 twips and 144 more a level). It is the title's left margin in the editor, marked as the number's room, so only that is taken away when numbering is turned off; the DOCX file keeps numbering's own indent, not this | The numbers are drawn beside the text, not part of it |
 | Undo | A title made, unmade or numbered gets its room in the same step as the change. Right after an undo it waits for the next change, so that redo still works | One step for undo |
 
+
+## 2026-12-30: No crash reports from Firefox
+
+Was later.md 39. Debian builds Firefox ESR with Mozilla's crash reporter on amd64 and arm64 (`CRASH_REPORTER = 1` in its `debian/rules`, both ESR 140 and 153), and the package has `crashreporter` and `crashhelper`. When Firefox crashes it offers to send a report to Mozilla, with the box ticked. `DisableTelemetry` does not cover that. `package/environment.sh`, `policies.json`
+
+| What | How | Why |
+| --- | --- | --- |
+| The crash reporter | `MOZ_CRASHREPORTER_DISABLE=1` in `environment.sh`, which the session reads | Holds for every Firefox in the session, however it is started, Cloud games included. No report is made at all |
+| A second lock | `browser.crashReports.unsubmittedCheck.enabled`, `browser.crashReports.unsubmittedCheck.autoSubmit2` and `browser.tabs.crashReporting.sendReport` false and locked in `policies.json` | In case Firefox is started without the variable, and so that reports from before are not sent by themselves |
+| When Firefox crashes | It closes without asking; its tabs come back at the next start (`StartPage` `previous-session`) | No question left that sends something |
+
+Not tried in the virtual machine: that `about:support` shows no crash reporter under Crash reports, and that `crashhelper` is gone from `/usr/libexec/albatross/memory`, which may save a little memory.
+
+## 2026-12-30: No lists of Debian's source code
+
+Was later.md 45. The stick's `/etc/apt/sources.list` had a `deb-src` line for each of `trixie`, `trixie-security` and `trixie-updates`, so every `apt-get update` fetched the lists of Debian's source code too: 14.5 MB of the 50 MB fetched, seen on the test computer 2026-12-29. `distro/iso/build.sh`
+
+| What | How | Why |
+| --- | --- | --- |
+| The sources | `--apt-source-archives false` in `lb config`: no `deb-src` lines on the stick, nor on a computer installed from it | They are only for building packages oneself (`apt-get source`, `apt-get build-dep`), which nothing in Albatross does. Installing, updating and the stores use only the lists of packages |
+| A developer who wants them | Adds the lines again | Not for the family |
+
+Not yet measured: the lists (`du -sh /var/lib/apt/lists`) and what an `apt-get update` fetches, before and after, on the test computer from a new stick.
+
+## 2026-12-30: Firmware the computer does not use
+
+Was part of later.md 22. The ISO brings firmware for many computers' Wi-Fi, sound and graphics, and microcode for both makers of processors (`config/package-lists`). A computer uses only some of it. `distro/package/firmware`, `distro/iso/build.sh`
+
+| What | How | Why |
+| --- | --- | --- |
+| Knowing what is used | The stick starts with `firmware_class.dyndbg=+p`: the kernel writes each firmware file it loads to the log (`Loading firmware from ...`), at the debug level, so only `journalctl -k` shows it, not the screen | The exact files, from the computer itself, with no list to keep up to date. Only the stick starts so; an installed computer does not |
+| What is kept | A package with a file that was loaded since the start; or with a file of the same kind (same folder, or same beginning of the name, such as `iwlwifi-`) as a driver in use asks for (`modinfo -F firmware`), for what is only loaded once it is turned on; `firmware-realtek` always; the microcode for the maker of this processor (`vendor_id`) | Never take away what the computer needs: without Wi-Fi it cannot be fetched again |
+| `firmware-realtek` always | Kept on every computer | 2.7 MB packed, and what a Wi-Fi or network adapter that is plugged in later most often needs |
+| What is not | Any other `firmware-*` package, `intel-microcode` and `amd64-microcode`. Packed, they are 16 MB (Intel Wi-Fi), 28 MB (Atheros), 5 MB (Broadcom), 1.3 MB (Intel's sound), 14 MB (AMD graphics), 12.5 MB and 0.3 MB (microcode), from packages.debian.org | |
+| The program | `firmware unneeded [ROOT]` lists them, with their size in KiB; `firmware remove ROOT`, as administrator, removes them with `dpkg --root` from the system the installer copied, never the running one. Without the stick's log it says so and does nothing | For the installer, after the copy. Removing them from the stick itself would save nothing: its system is read from the ISO |
+
+Not tried on Linux: only in the tests on the Mac, with a made-up computer. Not yet: the installer that calls it (later.md 22), and how much it saves on the test computer (`sudo /usr/libexec/albatross/firmware unneeded`, from a new stick).
+
+## 2026-12-30: Spell check in Cells, Emails and Firefox
+
+later.md 47. A restricted profile was the developer's choice among three (choose among the languages on the computer, also download, or no choice); the rest follows "Regional settings, with spell check". `src/spelling.cpp`, `src/firefoxlook.cpp`, `src/spreadsheet.cpp`, `src/document.cpp`, `SpellLines.qml`, `Cells.qml`, `MailClient.qml`, `Editor.qml`, `SettingsView.qml`, `SpellLanguageSheet.qml`, `topics.js`. This replaces the rows "Restricted profile", "Each dictionary" and "Cells" there.
+
+| What | How | Why |
+| --- | --- | --- |
+| The word being written | Not marked while the cursor is in it after a change there; marked once the cursor leaves it, by a space, an arrow or a press elsewhere. A word one goes back into without writing keeps its line. Opening a document or a mail marks every word at once. In Inks, Cells and Emails | A word half written is not wrong yet |
+| Cells | A wavy line under misspelt words in cells of text, not in numbers or formulas, and in the cell being written in. **Spelling** under the gear in the column at the left, as in Inks; the right button on a cell, or holding it, opens it there. Each cell from the chosen one on, row by row | The same as Inks, so nothing new to learn |
+| Emails | The same wavy lines in the mail being written, not on lines that begin with ">", which quote another mail. A **Spelling** button beside Signature opens the column at the right of the mail, with four suggestions; Esc closes it and not the mail. The right button or holding a word opens it there. The window is 760 wide instead of 720, so that the buttons fit | A button is reached with keys and the controller; there is no gear in the window |
+| Firefox | A `user.js` of Albatross's gets Debian's dictionaries (`spellchecker.dictionary_path`), the languages in use (`spellchecker.dictionary`, as "sv-SE,en-US") and, with no language, spell check turned off (`layout.spellcheckDefault`). Its first line is now "written again at each start"; one from before is also taken as Albatross's. The words added in Albatross and in each Firefox profile's `persdict.dat` go to all of them. Written when Albatross starts, when a Firefox window appears, and when the languages or words change; Firefox reads them when it starts | One spell check for web mail and forms too; words never leave the computer |
+| A restricted profile | Sees Regional settings with Spell check alone, and Add… lists only the languages on the computer: "These are the languages on this computer; an owner can download others." The search on the home screen finds only that block for it | Its own languages without downloading anything to the computer |
+| Each dictionary | Read the first time a word is checked, not when Albatross starts, kept while it is in use and let go when its language is taken away. Measured on the Mac: 9.2 MB for `sv_SE`, 4.5 MB for `en_US` | Nothing is held while nothing is written |
+
+Tried only in the tests on the Mac. Not on Linux, not in Firefox, and the memory not measured there (later.md 47).
+
+## 2026-12-30: Accounts in the apps, help and Accessibility
+
+The first steps towards guides for the user, from the developer's concept of a welcome window, a guided tour, a checklist and a help button (later.md 52). Nothing of the guides themselves is built yet. `HelpButton.qml`, `DropMenu.qml`, `AccountsSheet.qml`, `AppBar.qml`, `DocumentBar.qml`, `ServiceTabs.qml`, `Squid.qml`, `Emails.qml`, `FileManager.qml`, `OnDeck.qml`, `SettingsView.qml`, `topics.js`, `Login.qml`. This replaces "Accounts are added and removed only in Settings" (2026-12-23).
+
+| What | How | Why |
+| --- | --- | --- |
+| Accounts in the apps | The gear in Emails, Squid and Files and folders has a list: **Add account…** and **Manage accounts…**, and in Emails also **Signature…**, which opens Settings there. Add account lists what can be added (the chats and cloud drives not added yet; for email, the window that was in Settings), Manage accounts what has been, each with a reddish **Remove** (an email account: the three dots, with Rename, Sign in again and Remove). Taking WhatsApp away asks first, as before. With five email accounts, Add account shows them and says that five is the most. Settings has no Squid any more, and no Email accounts or Cloud drives; Signature and Storage stay | The developer's wish: one stays in the app, which guides better than being sent to Settings and back |
+| The empty app | "No chats yet." and **Add account…**, which opens the same list | The way on is where one is |
+| The ? for help | A round button at the far right of the top bar of Emails, Files and folders, Cells, Inks, On Deck and Squid, right of the gear: a list with Getting started, Take a tour, User guide, Keyboard shortcuts and About the app, all grey with "(Later)" until they are made. It is the last of the bar for the keyboard. In `AppBar`, so that an app gets it by giving its name | The developer's wish: help in the same place in every app, prepared before its content. The gear and the ? are two things |
+| A list from a button | `DropMenu.qml`: under the button, its right edge under the button's, over the whole window, so that nothing drawn after the bar covers it. Up and Down along it, Enter chooses, Esc and Up from the first go back to the button, a press beside it puts it away. Used by the ? and by the gears of Emails, Squid and Files and folders | One list that works the same with keys, mouse, touch and controller |
+| Accessibility | A topic in Settings, after Appearance, with nothing to set yet, and a round button in the lower right corner of the login screen that does nothing yet | The developer's wish: a place for it from the start, also before logging in. What goes there is later.md 53 |
+| Guides in English | The help, the guides and the system's language are English only; the keyboard and spell check stay as they are | As the rest of the interface (CLAUDE.md) |
+| No other way back | Holding the albatross or Esc stays the only way back; the guides add no close button and no alternative to holding | CLAUDE.md, principle 2 |
+
+Tried only in the tests on the Mac.

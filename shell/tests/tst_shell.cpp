@@ -30,6 +30,7 @@
 #include "roundicons.h"
 #include "screens.h"
 #include "sound.h"
+#include "spelling.h"
 #include "spreadsheet.h"
 #include "terminal.h"
 #include "typing.h"
@@ -839,19 +840,26 @@ private slots:
     {
         QVERIFY(!find("tab-onedrive"));
         QVERIFY(!find("addDrive"));
-        // The gear in the corner goes to the drives in Settings.
+        // The gear in the corner adds them, in the app.
         clickVisible("cornerSettings");
-        QTRY_COMPARE(opened(), "Settings");
-        QCOMPARE(find("settings")->property("topic").toString(), "Files and folders");
-        clickItem("toggle-onedrive");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        QCOMPARE(focused(), "menu-add");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        QCOMPARE(focused(), "addAccount-onedrive");
+        QVERIFY(visibleItem(m_window->contentItem(), "accountsNote"));
+        screenshot("add-drive");
+        press(Qt::Key_Return);
         QVERIFY(settingsContain("onedrive=true"));
         QCOMPARE(text("noticeCardTitle"), "OneDrive");
         QCOMPARE(text("noticeCardText"), "Added to Files and folders.");
-        screenshot("add-drive");
-        closeWithEscape();
-        clickApp("app-Files and folders");
-        QTRY_COMPARE(opened(), "Files and folders");
+        QVERIFY(!visibleItem(m_window->contentItem(), "accountsSheet"));
+        QCOMPARE(opened(), "Files and folders");
         QObject *view = find("files");
+        // Shown at once.
+        QCOMPARE(view->property("drive").toString(), "onedrive");
+        clickItem("tab-harddrive");
+        QCOMPARE(view->property("drive").toString(), "");
 
         QTRY_VERIFY(find("tab-onedrive"));
         QTest::qWait(200);
@@ -876,6 +884,9 @@ private slots:
         press(Qt::Key_Return);
         QCOMPARE(view->property("drive").toString(), "onedrive");
         press(Qt::Key_Tab);
+        QCOMPARE(focused(), "cornerSettings");
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "helpButton");
         press(Qt::Key_Tab);
         QCOMPARE(focused(), "field-client"); // Signing in, not the hidden tree.
         // The web page is there for who would rather have it.
@@ -894,22 +905,32 @@ private slots:
         QVERIFY(visible("fileList"));
         closeWithEscape();
 
-        // The same drives are handled in Settings.
+        // Taken away under the gear too, and no longer in Settings.
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(focused(), "folderTree");
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "menu-manage");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        QCOMPARE(focused(), "accountAction-onedrive");
+        screenshot("manage-drives");
+        press(Qt::Key_Return);
+        QVERIFY(settingsContain("onedrive=false"));
+        QCOMPARE(text("noticeCardText"), "Removed from Files and folders.");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsEmpty"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "accountsSheet"));
+        QCOMPARE(focused(), "cornerSettings");
+        QTRY_VERIFY(!find("tab-onedrive"));
+        closeWithEscape();
+        QCOMPARE(opened(), "");
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         clickItem("topic-Files and folders");
-        QVERIFY(find("toggle-onedrive")->property("checked").toBool());
-        screenshot("settings-drives");
-        clickItem("toggle-onedrive");
-        QVERIFY(settingsContain("onedrive=false"));
-        QCOMPARE(text("noticeCardText"), "Removed from Files and folders.");
-        press(Qt::Key_Left);
+        QVERIFY(!find("toggle-onedrive"));
         closeWithEscape();
-        clickApp("app-Files and folders");
-        QTRY_COMPARE(focused(), "folderTree");
-        QVERIFY(!find("tab-onedrive"));
-        closeWithEscape();
-        QCOMPARE(opened(), "");
     }
 
     // --- Cells ---
@@ -1437,6 +1458,71 @@ private slots:
         QCOMPARE(opened(), "");
     }
 
+    // The ? at the far right of each app: help for the app, with About last. None
+    // of it is there yet, so each says "(Later)" and does nothing.
+    void helpIsAtTheRightOfEachApp()
+    {
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(opened(), "Files and folders");
+        clickVisible("helpButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        QCOMPARE(focused(), "menu-start");
+        screenshot("help-menu");
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "menu-shortcuts");
+        // Over the line.
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "menu-about");
+        auto *about = qobject_cast<QQuickItem *>(find("menu-about"));
+        QCOMPARE(about->property("later").toBool(), true);
+        // Not there yet: Enter does nothing, and the list stays.
+        press(Qt::Key_Return);
+        QVERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        press(Qt::Key_Escape);
+        QVERIFY(!visibleItem(m_window->contentItem(), "helpMenu"));
+        QCOMPARE(focused(), "helpButton");
+        // Down opens it as well, and Up from the first goes back to the ?.
+        press(Qt::Key_Down);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        QCOMPARE(focused(), "menu-start");
+        press(Qt::Key_Up);
+        QVERIFY(!visibleItem(m_window->contentItem(), "helpMenu"));
+        QCOMPARE(focused(), "helpButton");
+        // A press beside the list puts it away.
+        clickVisible("helpButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        clickVisible("dropMenuBeside");
+        QVERIFY(!visibleItem(m_window->contentItem(), "helpMenu"));
+        backHome();
+
+        for (const char *app : {"app-On Deck", "app-Squid", "app-Emails"}) {
+            clickApp(app);
+            QTRY_VERIFY2(visibleItem(m_window->contentItem(), "helpButton"), app);
+            backHome();
+        }
+
+        // In Inks, right of the gear, and the last of the bar for the keyboard.
+        writeFile("Help.txt", "Some words.");
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
+                                          Q_ARG(QVariant, m_root + "/Help.txt"), Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "editorText");
+        QVERIFY(QMetaObject::invokeMethod(find("documentGear"), "forceActiveFocus"));
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "helpButton");
+        press(Qt::Key_Backtab);
+        QCOMPARE(focused(), "documentGear");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "helpButton");
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
+        closeWithEscape(); // Leave Files.
+        QCOMPARE(opened(), "");
+    }
+
     // Search in Inks: under the gear, or Ctrl+F, in the left column, with every
     // match counted and stepped through.
     void inksSearchesUnderTheGear()
@@ -1501,9 +1587,12 @@ private slots:
             QSKIP("Built without Hunspell.");
         QObject *prefs = singleton("Prefs");
         const QString before = prefs->property("spellLanguages").toString();
+        prefs->setProperty("spellLanguages", "");
         prefs->setProperty("spellLanguages", "zz_TEST");
         QTRY_VERIFY(spelling->property("active").toBool());
         QVERIFY(spelling->property("installed").toStringList().contains("zz_TEST"));
+        // The dictionary is read only when something is checked.
+        QCOMPARE(qobject_cast<Spelling *>(spelling)->loaded(), 0);
 
         writeFile("Spelt.txt", "Helo world, Moleant is writen here.");
         clickApp("app-Files and folders");
@@ -1513,6 +1602,7 @@ private slots:
         QTRY_COMPARE(focused(), "editorText");
         // A red wavy line under each misspelt word, drawn over the text.
         QTRY_VERIFY(visible("spellMark-0"));
+        QCOMPARE(qobject_cast<Spelling *>(spelling)->loaded(), 1);
         QTRY_VERIFY(visible("spellMark-12")); // Moleant
         QVERIFY(qobject_cast<QQuickItem *>(find("spellMark-0"))->width() > 10);
 
@@ -1550,6 +1640,22 @@ private slots:
         QTRY_COMPARE(text("spellingWord"), "No misspelt words.");
         clickItem("spellingClose");
         QVERIFY(!visible("spellingPanel"));
+
+        // The word being written is marked only once the cursor has left it.
+        QTRY_COMPARE(focused(), "editorText");
+        press(Qt::Key_End);
+        type(" wrold");
+        const QByteArray wrold = "spellMark-" + QByteArray::number(QString("Hello world, Moleant is written here. ").size());
+        QTest::qWait(400);
+        QVERIFY(!visible(wrold));
+        press(Qt::Key_Left);
+        QTest::qWait(400);
+        QVERIFY(!visible(wrold)); // Still in it.
+        press(Qt::Key_End);
+        type(" ");
+        QTRY_VERIFY(visible(wrold));
+        for (int i = 0; i < 7; ++i)
+            press(Qt::Key_Backspace);
 
         closeWithEscape();
         QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
@@ -1601,6 +1707,81 @@ private slots:
         QTRY_VERIFY(!m_window->findChild<QObject *>("cells"));
         closeWithEscape(); // Leave Files.
         QCOMPARE(opened(), "");
+    }
+
+    // Spell check in Cells: a wavy line under misspelt words in cells of text, not in
+    // numbers or formulas, and Spelling under the gear, as in Inks.
+    void cellsChecksTheSpelling()
+    {
+        QObject *spelling = singleton("Spelling");
+        if (!spelling->property("available").toBool())
+            QSKIP("Built without Hunspell.");
+        QObject *prefs = singleton("Prefs");
+        const QString before = prefs->property("spellLanguages").toString();
+        prefs->setProperty("spellLanguages", "zz_TEST");
+        QTRY_VERIFY(spelling->property("active").toBool());
+
+        writeFile("Spelt.csv", "Helo here,12\nthe letterr,\"=\"\"wrold\"\"\"\n");
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(focused(), "folderTree");
+        QVERIFY(QMetaObject::invokeMethod(find("files"), "openDocument",
+                                          Q_ARG(QVariant, m_root + "/Spelt.csv"), Q_ARG(QVariant, false)));
+        QTRY_COMPARE(focused(), "cellGrid");
+        QTRY_VERIFY(visible("spellCell-A1-0"));
+        QVERIFY(visible("spellCell-A2-4"));
+        QVERIFY(!find("spellCell-A1-5"));
+        QVERIFY(!find("spellCell-B2-2")); // A formula.
+        screenshot("cells-spelling");
+
+        clickItem("documentGear");
+        QTRY_VERIFY(visible("documentMenu"));
+        clickItem("documentMenu-spelling");
+        QTRY_VERIFY(visible("spellingPanel"));
+        QCOMPARE(text("spellingWord"), "Helo");
+        QTRY_COMPARE(focused(), "suggestion-Hello");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("spellingWord"), "letterr");
+        QCOMPARE(text("cellName"), "A2");
+        QTRY_VERIFY(!find("spellCell-A1-0"));
+        clickItem("suggestion-letter");
+        QTRY_COMPARE(text("spellingWord"), "No misspelt words.");
+        // A short press on Esc closes it.
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("spellingPanel"));
+        QTRY_COMPARE(focused(), "cellGrid");
+
+        // A word being written in a cell is marked once the cursor has left it.
+        QCOMPARE(text("cellName"), "A2");
+        press(Qt::Key_Down);
+        type("wrold");
+        QTRY_COMPARE(focused(), "cellEditor");
+        QTest::qWait(400);
+        QVERIFY(!visible("spellLine-0"));
+        type(" ");
+        QTRY_VERIFY(visible("spellLine-0"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("spellCell-A3-0"));
+
+        // The right button on it opens Spelling there.
+        auto *cell = qobject_cast<QQuickItem *>(find("cell-A3"));
+        QVERIFY(cell);
+        QTest::mouseClick(cell->window(), Qt::RightButton, {},
+                          cell->mapToScene(QPointF(cell->width() / 2, cell->height() / 2)).toPoint());
+        QTRY_VERIFY(visible("spellingPanel"));
+        QCOMPARE(text("spellingWord"), "wrold");
+        // Not so soon after that it would be a double click.
+        QTest::qWait(800);
+        clickItem("spellingIgnore");
+        QTRY_COMPARE(text("spellingWord"), "No misspelt words.");
+        clickItem("spellingClose");
+        QTRY_VERIFY(!visible("spellingPanel"));
+
+        closeWithEscape();
+        QTRY_VERIFY(!m_window->findChild<QObject *>("cells"));
+        QTRY_VERIFY(readFile("Spelt.csv").contains("the letter,"));
+        QVERIFY(readFile("Spelt.csv").startsWith("Hello here,12"));
+        closeWithEscape(); // Leave Files.
+        prefs->setProperty("spellLanguages", before);
     }
 
     void otherPeoplesXlsxIsNotSpoiled()
@@ -3047,6 +3228,94 @@ private slots:
         windows.closeWriteChannel();
         QVERIFY(windows.waitForFinished(30000));
         QCOMPARE(QString::fromUtf8(windows.readAllStandardOutput()), "");
+    }
+
+    // A computer with an Intel processor, Intel Wi-Fi and Intel's sound, and the
+    // firmware of the ISO for many computers.
+    void theFirmwareScriptKeepsWhatThisComputerUses()
+    {
+        const QString here = m_outside + "/firmware";
+        QDir(here).removeRecursively();
+        const auto write = [](const QString &path, const QByteArray &contents) {
+            QDir().mkpath(QFileInfo(path).path());
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+        };
+        const QString info = here + "/root/var/lib/dpkg/info/";
+        // Each package's files, with the folders that hold them, as dpkg lists them.
+        QVERIFY(write(info + "firmware-iwlwifi.list",
+                      "/.\n/usr\n/usr/lib\n/usr/lib/firmware\n"
+                      "/usr/lib/firmware/iwlwifi-cc-a0-72.ucode.xz\n"
+                      "/usr/lib/firmware/intel\n/usr/lib/firmware/intel/ibt-11-5.sfi.xz\n"));
+        QVERIFY(write(info + "firmware-sof-signed.list",
+                      "/usr/lib/firmware/intel\n/usr/lib/firmware/intel/sof\n"
+                      "/usr/lib/firmware/intel/sof/sof-cnl.ri.xz\n"));
+        QVERIFY(write(info + "firmware-amd-graphics.list",
+                      "/usr/lib/firmware/amdgpu\n/usr/lib/firmware/amdgpu/raven_gpu_info.bin.xz\n"));
+        QVERIFY(write(info + "firmware-atheros.list",
+                      "/usr/lib/firmware/ath10k/QCA6174/hw3.0/firmware-6.bin.xz\n"));
+        QVERIFY(write(info + "firmware-realtek.list", "/usr/lib/firmware/rtl_nic/rtl8168h-2.fw.xz\n"));
+        QVERIFY(write(info + "intel-microcode.list", "/usr/lib/firmware/intel-ucode/06-8e-0a\n"));
+        QVERIFY(write(info + "amd64-microcode.list", "/usr/lib/firmware/amd-ucode/microcode_amd.bin\n"));
+        QVERIFY(write(info + "firefox-esr.list", "/usr/lib/firefox-esr/firefox-esr\n"));
+        // Started from the stick; the sound's firmware was loaded.
+        QVERIFY(write(here + "/proc/cmdline",
+                      "BOOT_IMAGE=/live/vmlinuz boot=live firmware_class.dyndbg=+p quiet\n"));
+        QVERIFY(write(here + "/proc/cpuinfo", "processor\t: 0\nvendor_id\t: GenuineIntel\n"));
+        QVERIFY(write(here + "/log", "Linux version 6.12\nsof-audio-pci-intel-cnl 0000:00:1f.3: "
+                                     "Loading firmware from /lib/firmware/intel/sof/sof-cnl.ri.xz\n"));
+        // The Wi-Fi's driver, which is in use, asks for a newer file than the one there is.
+        QVERIFY(QDir().mkpath(here + "/sys/module/iwlwifi"));
+        QVERIFY(QDir().mkpath(here + "/sys/bus/pci/devices/0000:00:14.3/driver"));
+        QVERIFY(QFile::link("../../../../../module/iwlwifi",
+                            here + "/sys/bus/pci/devices/0000:00:14.3/driver/module"));
+        QVERIFY(write(here + "/bin/modinfo",
+                      "#!/bin/sh\n[ \"$3\" != iwlwifi ] || echo iwlwifi-cc-a0-77.ucode\n"));
+        QVERIFY(QFile::setPermissions(here + "/bin/modinfo",
+                                      QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+        const auto run = [&](const QStringList &arguments) {
+            QProcess process;
+            QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+            environment.insert("PATH", here + "/bin:" + environment.value("PATH"));
+            environment.insert("ALBATROSS_SYS", here + "/sys");
+            environment.insert("ALBATROSS_PROC", here + "/proc");
+            environment.insert("ALBATROSS_KERNEL_LOG", here + "/log");
+            process.setProcessEnvironment(environment);
+            process.setStandardInputFile(QProcess::nullDevice());
+            process.start("/bin/sh", QStringList{ALBATROSS_SOURCE "/distro/package/firmware"}
+                                                  + arguments);
+            process.waitForFinished(30000);
+            return QPair<int, QString>(process.exitCode(),
+                                       QString::fromUtf8(process.readAllStandardOutput()));
+        };
+        // Wi-Fi, sound, Realtek and Intel's microcode are kept. The sound's folder
+        // intel/ is not taken for Intel's Bluetooth, which also lies in intel/.
+        QCOMPARE(run({"unneeded", here + "/root"}),
+                 qMakePair(0, QString("firmware-amd-graphics\t0\nfirmware-atheros\t0\n"
+                                      "amd64-microcode\t0\n")));
+        // Without the driver, the Wi-Fi's firmware is kept only if it was loaded.
+        QVERIFY(QFile::remove(here + "/sys/bus/pci/devices/0000:00:14.3/driver/module"));
+        QCOMPARE(run({"unneeded", here + "/root"}).second,
+                 "firmware-amd-graphics\t0\nfirmware-atheros\t0\nfirmware-iwlwifi\t0\n"
+                 "amd64-microcode\t0\n");
+        QVERIFY(write(here + "/log", "iwlwifi 0000:00:14.3: Loading firmware from "
+                                     "/lib/firmware/updates/iwlwifi-cc-a0-72.ucode.zst\n"));
+        QCOMPARE(run({"unneeded", here + "/root"}).second,
+                 "firmware-amd-graphics\t0\nfirmware-atheros\t0\nfirmware-sof-signed\t0\n"
+                 "amd64-microcode\t0\n");
+
+        // Not started from the stick: nothing is known, and nothing is said to be unneeded.
+        QVERIFY(write(here + "/proc/cmdline", "BOOT_IMAGE=/boot/vmlinuz root=/dev/sda2 quiet\n"));
+        QCOMPARE(run({"unneeded", here + "/root"}),
+                 qMakePair(1, QString("Which firmware this computer uses is only known when it "
+                                      "was started from the stick.\n")));
+        QCOMPARE(run({"unneeded", here + "/nothing"}),
+                 qMakePair(1, QString("There is no Debian system in " + here + "/nothing.\n")));
+        QCOMPARE(run({"remove", here + "/root"}),
+                 qMakePair(1, QString("This has to be run as administrator.\n")));
+        QCOMPARE(run({}), qMakePair(1, QString("Use: firmware unneeded [ROOT], or firmware remove ROOT.\n")));
+        QDir(here).removeRecursively();
     }
 
     void theDebianScriptListsWhatWasInstalledByHand()
@@ -4773,33 +5042,38 @@ private slots:
         closeWithEscape(); // Leave Files.
         QCOMPARE(opened(), "");
         clickApp("app-Squid");
-        QTRY_COMPARE(focused(), "openSettings");
+        QTRY_COMPARE(focused(), "addFirstAccount");
         screenshot("squid-empty");
         QVERIFY(!find("tab-whatsapp"));
-        press(Qt::Key_Return); // Straight to the right page in Settings.
-        QTRY_COMPARE(focused(), "topicList");
-        QCOMPARE(find("settings")->property("topic").toString(), "Squid");
+        press(Qt::Key_Return); // Straight to what can be added, in Squid.
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        QCOMPARE(focused(), "addAccount-whatsapp");
+        QCOMPARE(opened(), "Squid");
     }
 
-    void aChatTurnedOnInSettingsGetsATab()
+    void aChatAddedInSquidGetsATab()
     {
-        press(Qt::Key_Right);
-        QTRY_COMPARE(focused(), "toggle-whatsapp");
-        // On leads through a window: what it is and what the company collects, then ready.
+        // Adding leads through a window: what it is and what the company collects, then ready.
         press(Qt::Key_Return);
         QTRY_VERIFY(visible("chatSheet"));
         QCOMPARE(focused(), "chatSheetNext");
-        QVERIFY(!find("toggle-whatsapp")->property("checked").toBool());
-        screenshot("settings-chat-about");
+        QVERIFY(!visibleItem(m_window->contentItem(), "accountsSheet"));
+        QVERIFY(!settingsContain("whatsapp=true"));
+        screenshot("squid-chat-about");
         press(Qt::Key_Return);
         QTRY_COMPARE(text("chatSheetNext"), "OK");
-        QVERIFY(find("toggle-whatsapp")->property("checked").toBool());
+        QVERIFY(settingsContain("whatsapp=true"));
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("chatSheet"));
-        QCOMPARE(focused(), "toggle-whatsapp");
-        // Two columns: Right goes along the row.
-        press(Qt::Key_Right);
-        QCOMPARE(focused(), "toggle-messenger");
+        QTRY_COMPARE(focused(), "tab-whatsapp");
+        // Another from the gear: what is added already is not in the list.
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        QCOMPARE(focused(), "menu-add");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        QCOMPARE(focused(), "addAccount-messenger");
+        screenshot("squid-add-account");
         press(Qt::Key_Space);
         QTRY_VERIFY(visible("chatSheet"));
         press(Qt::Key_Return);
@@ -4808,17 +5082,6 @@ private slots:
         QTRY_VERIFY(!visible("chatSheet"));
         QVERIFY(settingsContain("whatsapp=true"));
         QVERIFY(settingsContain("messenger=true"));
-        screenshot("settings-squid");
-        // Left goes back along the row, and from the first column out to the topics.
-        press(Qt::Key_Left);
-        QCOMPARE(focused(), "toggle-whatsapp");
-        press(Qt::Key_Down);
-        QCOMPARE(focused(), "toggle-telegram");
-        press(Qt::Key_Left);
-        QCOMPARE(focused(), "topicList");
-        closeWithEscape();
-
-        clickApp("app-Squid");
         QTRY_COMPARE(focused(), "tab-whatsapp");
         press(Qt::Key_Tab);
         QCOMPARE(focused(), "tab-messenger");
@@ -4829,20 +5092,20 @@ private slots:
         QCOMPARE(opened(), "");
     }
 
-    // Chats are added and removed in Settings, which the gear in the corner opens.
-    void theGearOpensTheChatsInSettings()
+    // Chats are added and removed under the gear in the corner, and not in Settings.
+    void theGearAddsAndRemovesChats()
     {
         clickApp("app-Squid");
         QTRY_COMPARE(opened(), "Squid");
         QVERIFY(!find("addChat"));
         clickVisible("cornerSettings");
-        QTRY_COMPARE(opened(), "Settings");
-        QCOMPARE(find("settings")->property("topic").toString(), "Squid");
-        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Chats")));
-        clickItem("toggle-telegram");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        clickVisible("menu-add");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        clickVisible("addAccount-telegram");
         QTRY_VERIFY(visible("chatSheet"));
         // Not before it is turned on in the window.
-        QVERIFY(!find("toggle-telegram")->property("checked").toBool());
+        QVERIFY(!settingsContain("telegram=true"));
         QTest::qWait(250);
         clickItem("chatSheetNext");
         QVERIFY(settingsContain("telegram=true"));
@@ -4851,12 +5114,26 @@ private slots:
         QCOMPARE(text("noticeCardText"), "Added to Squid.");
         clickItem("chatSheetNext");
         QTRY_VERIFY(!visible("chatSheet"));
-        // Off at once, without a window.
-        clickItem("toggle-telegram");
+        // Taken away at once, without a window.
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        clickVisible("menu-manage");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        QVERIFY(visibleItem(m_window->contentItem(), "accountAction-whatsapp"));
+        screenshot("squid-manage-accounts");
+        clickVisible("accountAction-telegram");
         QVERIFY(!visible("chatSheet"));
         QVERIFY(settingsContain("telegram=false"));
         QCOMPARE(text("noticeCardText"), "Removed from Squid.");
-        press(Qt::Key_Left);
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "accountAction-telegram"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "accountsSheet"));
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        // Settings has no page for Squid.
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        QVERIFY(!find("topic-Squid"));
         closeWithEscape();
         QCOMPARE(opened(), "");
         // As the tests after it expect Squid: on the first chat.
@@ -4872,17 +5149,14 @@ private slots:
         MailBox::setTestServer(imap.serverPort(), 0);
         clickApp("app-Emails");
         QTRY_COMPARE(opened(), "Emails");
-        QTRY_COMPARE(focused(), "openSettings");
+        QTRY_COMPARE(focused(), "addFirstAccount");
         QVERIFY(!visible("addMail"));
         screenshot("emails-empty");
 
-        // The button in the corner leads to the right page in Settings.
-        clickItem("cornerSettings");
-        QTRY_COMPARE(opened(), "Settings");
-        QCOMPARE(find("settings")->property("topic").toString(), "Emails");
-        QTRY_COMPARE(focused(), "topicList");
-        press(Qt::Key_Right);
-        QCOMPARE(focused(), "addMailAccount");
+        // The gear in the corner adds it, in Emails.
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        QCOMPARE(focused(), "menu-add");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "mailName");
 
@@ -4940,28 +5214,37 @@ private slots:
         settle(250);
         screenshot("add-mail-done");
         press(Qt::Key_Return);
-        QTRY_COMPARE(focused(), "addMailAccount");
-        QVERIFY(find("account-Work"));
-        screenshot("settings-mail");
+        const QString workTab = "tab-" + mailKey("Work");
+        QTRY_COMPARE(focused(), workTab);
 
         // Two accounts cannot have the same name.
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "mailName");
         type("work");
         clickItem("addMailNext");
         QCOMPARE(text("addMailProblem"), "Another account has that name.");
-        press(Qt::Key_Escape); // Closes the window, not Settings.
-        QTRY_COMPARE(focused(), "addMailAccount");
-        QCOMPARE(opened(), "Settings");
+        press(Qt::Key_Escape); // Closes the window, not Emails.
+        QTRY_COMPARE(focused(), workTab);
+        QCOMPARE(opened(), "Emails");
 
-        // Five is the most.
+        // Five is the most: Add account then shows them, and says so.
         for (const QString name : {"Two", "Three", "Four", "Five", "Six"})
             addMail(name, "gmail");
         QCOMPARE(mailAccounts().size(), 5);
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        QVERIFY(!visible("addMailSheet"));
         QVERIFY(find("account-Five"));
         QVERIFY(!find("account-Six"));
-        QVERIFY(!find("addMailAccount")->property("enabled").toBool());
-        QVERIFY(text("mailHelp").startsWith("You have 5 accounts"));
+        QVERIFY(shownText("accountsNote").startsWith("You have 5 accounts"));
+        settle(250);
+        screenshot("emails-accounts");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "accountsSheet"));
         closeWithEscape();
 
         // A tab for each, with its name and the picture of the service.
@@ -4976,13 +5259,17 @@ private slots:
         closeWithEscape();
         QCOMPARE(opened(), "");
 
-        // The three dots: Rename, Sign in again and Remove.
-        clickApp("app-Settings");
-        QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Emails");
+        // The three dots under Manage accounts: Rename, Sign in again and Remove.
+        clickApp("app-Emails");
+        QTRY_COMPARE(focused(), work);
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        clickVisible("menu-manage");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        QCOMPARE(focused(), "accountAction-Work");
         const QString key = mailKey("Work");
         QVERIFY(!Accounts::load(key).isEmpty());
-        clickItem("accountMenu-Work");
+        clickItem("accountAction-Work");
         QTRY_COMPARE(focused(), "renameMail");
         settle(250);
         screenshot("mail-account");
@@ -5004,14 +5291,16 @@ private slots:
         press(Qt::Key_Down);
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "field-address");
-        QCOMPARE(text("field-address"), "me@example.com");
-        clickItem("field-password");
+        // In the window, not the tab's own form under it.
+        QCOMPARE(within("mailAccountSheet", "field-address")->property("text").toString(), "me@example.com");
+        clickWithin("mailAccountSheet", "field-password");
         type("wrong");
         press(Qt::Key_Return);
-        QTRY_COMPARE(text("signInNotice"), "The address or the app password was not accepted.");
+        QTRY_COMPARE(within("mailAccountSheet", "signInNotice")->property("text").toString(),
+                     "The address or the app password was not accepted.");
         QCOMPARE(Accounts::load(key).value("password").toString(), "abcdabcdabcdabcd");
-        clickItem("field-password");
-        clearText("field-password");
+        clickWithin("mailAccountSheet", "field-password");
+        within("mailAccountSheet", "field-password")->setProperty("text", QString());
         type("abcd abcd abcd abcd");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "renameMail");
@@ -5025,7 +5314,7 @@ private slots:
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "renameMail");
         press(Qt::Key_Escape);
-        QTRY_COMPARE(focused(), "accountMenu-Job");
+        QTRY_COMPARE(focused(), "accountAction-Job");
         QVERIFY(find("account-Job"));
         press(Qt::Key_Return);
         clickItem("removeMail");
@@ -5034,12 +5323,14 @@ private slots:
         QCOMPARE(text("noticeCardTitle"), "Job");
         QCOMPARE(text("noticeCardText"), "Removed from Emails.");
         QVERIFY(Accounts::load(key).isEmpty());
-        QVERIFY(find("addMailAccount")->property("enabled").toBool());
+        QVERIFY(shownText("accountsNote").startsWith("Each account has a tab in Emails."));
         // Its key is not used again, as On Deck may still have mail from it.
         addMail("Work", "gmail");
         QVERIFY(mailKey("Work") != key);
         removeAllMail();
         QTRY_VERIFY(!find("account-Two"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "accountsSheet"));
         closeWithEscape();
         QCOMPARE(opened(), "");
         MailBox::setTestServer(0, 0);
@@ -5279,7 +5570,7 @@ private slots:
         };
 
         clickApp("app-Emails");
-        QTRY_COMPARE(focused(), "openSettings");
+        QTRY_COMPARE(focused(), "addFirstAccount");
         closeWithEscape();
         // An account that is no longer signed in to asks for it in Emails.
         addMail("Home", "gmail");
@@ -5470,10 +5761,9 @@ private slots:
                 {{"microsoft", QJsonObject{{"clientId", "albatross-id"}}}});
         // One view at a time, as they have the same names in them.
         removeAllMail();
-        clickApp("app-Settings");
-        QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Emails");
-        clickItem("addMailAccount");
+        clickApp("app-Emails");
+        QTRY_COMPARE(focused(), "addFirstAccount");
+        press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "mailName");
         type("Job");
         press(Qt::Key_Return);
@@ -5503,7 +5793,7 @@ private slots:
                  "offline_access openid email profile Mail.ReadWrite Mail.Send");
         const QByteArray after = browserComesBack("good");
         QVERIFY(after.contains("<h1>Signed in</h1>"));
-        QVERIFY(after.contains(">Go back to Albatross Settings</a>"));
+        QVERIFY(after.contains(">Go back to Albatross Emails</a>"));
         QTRY_COMPARE(focused(), "addMailOk");
         QVERIFY(text("addMailDone").contains("me@work.example"));
         QVERIFY(microsoft.asked("POST", "/token").first().body.contains("code=good"));
@@ -5522,25 +5812,33 @@ private slots:
         QTRY_COMPARE(front.size(), 1);
         others->remove(70);
         QTest::qWait(200);
-        QCOMPARE(opened(), "Settings");
+        QCOMPARE(opened(), "Emails");
         clickItem("addMailOk");
-        QTRY_VERIFY(find("account-Job"));
+        QTRY_VERIFY(find("tab-" + mailKey("Job")));
         // Signed in to again from the three dots, in the browser.
-        clickItem("accountMenu-Job");
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        clickVisible("menu-manage");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        clickItem("accountAction-Job");
         QTRY_COMPARE(focused(), "renameMail");
         clickItem("signInAgain");
         QTRY_COMPARE(focused(), "signInButton");
         m_urls.clear();
         press(Qt::Key_Return);
         QTRY_COMPARE(m_urls.size(), 1);
-        QVERIFY(browserComesBack("good").contains(">Go back to Albatross Settings</a>"));
+        QVERIFY(browserComesBack("good").contains(">Go back to Albatross Emails</a>"));
         QTRY_COMPARE(focused(), "renameMail");
         QCOMPARE(text("mailAccountDone"), "You are signed in again.");
-        QCOMPARE(microsoft.asked("POST", "/token").size(), 2);
+        // Signed in twice; the tab, open in Emails meanwhile, may also have renewed its token.
+        int codes = 0;
+        for (const auto &request : microsoft.asked("POST", "/token"))
+            codes += request.body.contains("code=good") ? 1 : 0;
+        QCOMPARE(codes, 2);
         press(Qt::Key_Escape);
-        QTRY_COMPARE(focused(), "accountMenu-Job");
-        closeWithEscape();
-        clickApp("app-Emails");
+        QTRY_COMPARE(focused(), "accountAction-Job");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "accountsSheet"));
         QTRY_VERIFY(find("tab-" + mailKey("Job")));
         QTRY_VERIFY(isShown("mail-The offer"));
         QTest::qWait(300);
@@ -5714,13 +6012,12 @@ private slots:
         screenshot("signature");
         press(Qt::Key_Up);
         press(Qt::Key_Up);
-        QCOMPARE(focused(), "addMailAccount");
-        press(Qt::Key_Down);
-        QCOMPARE(focused(), "signatureText");
+        // Up from its first line: the topics, as the accounts are in Emails now.
+        QCOMPARE(focused(), "topicList");
+        clickItem("signatureText");
         // Down from its last line: the box that puts it in every new mail.
-        press(Qt::Key_Down);
-        QCOMPARE(focused(), "signatureText");
-        press(Qt::Key_Down);
+        for (int i = 0; i < 3 && focused() == "signatureText"; ++i)
+            press(Qt::Key_Down);
         QCOMPARE(focused(), "signatureNew");
         QCOMPARE(text("signatureNew"), "Add to new emails");
         closeWithEscape();
@@ -5894,6 +6191,93 @@ private slots:
         QVERIFY(QDir(area).removeRecursively());
     }
 
+    // Spell check in a mail: the same wavy lines as in Inks, and Spelling from its
+    // button, in a column at the right. Quoted lines are left alone.
+    void aMailIsSpellChecked()
+    {
+        QObject *spelling = singleton("Spelling");
+        if (!spelling->property("available").toBool())
+            QSKIP("Built without Hunspell.");
+        QObject *prefs = singleton("Prefs");
+        const QString before = prefs->property("spellLanguages").toString();
+        prefs->setProperty("spellLanguages", "zz_TEST");
+        QTRY_VERIFY(spelling->property("active").toBool());
+
+        // Quoted lines are not checked; the word being written is not marked.
+        QVariantList found;
+        QVERIFY(QMetaObject::invokeMethod(spelling, "misspeltIn", Q_RETURN_ARG(QVariantList, found),
+                                          Q_ARG(QString, "Helo\n> Wurld\nhere wurld"), Q_ARG(int, 0),
+                                          Q_ARG(int, -1), Q_ARG(int, 21)));
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.first().toMap().value("start").toInt(), 0);
+
+        FakeImap imap;
+        FakeSmtp smtp;
+        MailBox::setTestServer(imap.serverPort(), smtp.serverPort());
+        imap.inbox = {{11, true, "From: Bo <bo@example.com>\r\nSubject: Old news\r\n\r\nOld."}};
+        dismissNotices();
+        addMail("Home", "gmail");
+        Accounts::save(mailKey("Home"), {{"address", "me@example.com"},
+                                         {"password", "abcdabcdabcdabcd"}});
+        clickApp("app-Emails");
+        QTRY_VERIFY(isShown("mail-Old news"));
+        QTest::qWait(300);
+        clickItem("newMail");
+        type("bo@example.com");
+        clickItem("mailBody");
+        type("Helo wurld");
+        QTRY_VERIFY(visible("spellLine-0"));
+        QTest::qWait(400);
+        QVERIFY(!visible("spellLine-5"));
+        type(" ");
+        QTRY_VERIFY(visible("spellLine-5"));
+
+        // From the button, with the keys.
+        press(Qt::Key_Tab);
+        QCOMPARE(focused(), "attachFile");
+        press(Qt::Key_Right);
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "spellMail");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("spellingPanel"));
+        QCOMPARE(text("spellingWord"), "Helo");
+        QTRY_COMPARE(focused(), "suggestion-Hello");
+        settle(250);
+        screenshot("mail-spelling");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("spellingWord"), "wurld");
+        clickItem("suggestion-world");
+        QTRY_COMPARE(text("spellingWord"), "No misspelt words.");
+        QCOMPARE(text("mailBody"), "Hello world ");
+        // Esc closes it, and not the mail.
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("spellingPanel"));
+        QVERIFY(visible("mailBody"));
+        QCOMPARE(focused(), "mailBody");
+
+        // The right button on a misspelt word opens it there.
+        press(Qt::Key_End);
+        type("Wurld");
+        press(Qt::Key_Home);
+        QTRY_VERIFY(visible("spellLine-12"));
+        auto *body = qobject_cast<QQuickItem *>(find("mailBody"));
+        QRectF place;
+        QVERIFY(QMetaObject::invokeMethod(body, "positionToRectangle", Q_RETURN_ARG(QRectF, place),
+                                          Q_ARG(int, 14)));
+        QTest::mouseClick(body->window(), Qt::RightButton, {}, body->mapToScene(place.center()).toPoint());
+        QTRY_VERIFY(visible("spellingPanel"));
+        QCOMPARE(text("spellingWord"), "Wurld");
+        clickItem("spellingClose");
+        QTRY_VERIFY(!visible("spellingPanel"));
+
+        clickItem("discardMail");
+        closeWithEscape();
+        QCOMPARE(opened(), "");
+        removeAllMail();
+        MailBox::setTestServer(0, 0);
+        prefs->setProperty("spellLanguages", before);
+    }
+
     void aCloudDriveIsBrowsedAndItsFilesEdited()
     {
         QFile letter(this->letter());
@@ -5922,7 +6306,7 @@ private slots:
 
         clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
-        // Turned on in Settings, which the gear in the corner opens.
+        // Added under the gear in the corner (cloudDrivesAreAddedAndShown).
         singleton("Prefs")->setProperty("onedrive", true);
         QTest::qWait(100);
         QTRY_VERIFY(find("tab-onedrive"));
@@ -6060,7 +6444,7 @@ private slots:
         clickItem("cloudSignOut");
         QVERIFY(visible("field-client"));
         clickItem("tab-harddrive");
-        // Turned on in Settings, which the gear in the corner opens.
+        // Added under the gear in the corner (cloudDrivesAreAddedAndShown).
         singleton("Prefs")->setProperty("onedrive", true);
         QTest::qWait(100);
         closeWithEscape();
@@ -6089,7 +6473,7 @@ private slots:
 
         clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
-        // Turned on in Settings, which the gear in the corner opens.
+        // Added under the gear in the corner (cloudDrivesAreAddedAndShown).
         singleton("Prefs")->setProperty("dropbox", true);
         singleton("Prefs")->setProperty("googledrive", true);
         QTest::qWait(100);
@@ -6139,7 +6523,7 @@ private slots:
         clickItem("tab-dropbox");
         clickItem("cloudSignOut");
         clickItem("tab-harddrive");
-        // Turned on in Settings, which the gear in the corner opens.
+        // Added under the gear in the corner (cloudDrivesAreAddedAndShown).
         singleton("Prefs")->setProperty("dropbox", true);
         singleton("Prefs")->setProperty("googledrive", true);
         QTest::qWait(100);
@@ -6177,7 +6561,7 @@ private slots:
 
         clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
-        // Turned on in Settings, which the gear in the corner opens.
+        // Added under the gear in the corner (cloudDrivesAreAddedAndShown).
         singleton("Prefs")->setProperty("dropbox", true);
         singleton("Prefs")->setProperty("googledrive", true);
         QTest::qWait(100);
@@ -6236,7 +6620,7 @@ private slots:
         Accounts::remove("googledrive");
         Accounts::setRegisteredForTest({});
         clickItem("tab-harddrive");
-        // Turned on in Settings, which the gear in the corner opens.
+        // Added under the gear in the corner (cloudDrivesAreAddedAndShown).
         singleton("Prefs")->setProperty("dropbox", true);
         singleton("Prefs")->setProperty("googledrive", true);
         QTest::qWait(100);
@@ -8252,6 +8636,44 @@ private slots:
         QVERIFY(slurp(root.filePath("abc.default-esr/user.js")).contains("browser.cache.disk.capacity\", 102400"));
         QVERIFY(slurp(root.filePath("abc.default-esr/user.js")).contains("smart_size.enabled\", false"));
         QVERIFY(!root.exists("own.made/user.js"));
+
+        // The same spell check as Albatross: its languages, and the words added in
+        // either go to the other. A user.js from an older Albatross is ours too.
+        QObject *spelling = singleton("Spelling");
+        if (!spelling->property("available").toBool())
+            return;
+        QObject *prefs = singleton("Prefs");
+        const QString before = prefs->property("spellLanguages").toString();
+        prefs->setProperty("spellLanguages", "zz_TEST");
+        QTRY_VERIFY(spelling->property("active").toBool());
+        QFile older(root.filePath("abc.default-esr/user.js"));
+        QVERIFY(older.open(QIODevice::WriteOnly));
+        older.write("// Albatross: keeps what Firefox has saved of pages small. Written again at each start.\n");
+        older.close();
+        QFile words(root.filePath("abc.default-esr/persdict.dat"));
+        QVERIFY(words.open(QIODevice::WriteOnly));
+        words.write("Gullwing\n");
+        words.close();
+        QVERIFY(QMetaObject::invokeMethod(spelling, "addWord", Q_ARG(QString, "Albatrossy")));
+        QCOMPARE(FirefoxLook::apply({root.path()}), 1);
+        const QByteArray prefsFile = slurp(root.filePath("abc.default-esr/user.js"));
+        QVERIFY(prefsFile.startsWith("// Albatross: written again at each start.\n"));
+        QVERIFY(prefsFile.contains("user_pref(\"spellchecker.dictionary\", \"zz-TEST\");"));
+        QVERIFY(prefsFile.contains("user_pref(\"spellchecker.dictionary_path\", \"/usr/share/hunspell\");"));
+        QVERIFY(prefsFile.contains("user_pref(\"layout.spellcheckDefault\", 1);"));
+        const QByteArray firefoxWords = slurp(root.filePath("abc.default-esr/persdict.dat"));
+        QVERIFY(firefoxWords.startsWith("Gullwing\n"));
+        QVERIFY(firefoxWords.contains("Albatrossy\n"));
+        QVERIFY(slurp(root.filePath("own.made/persdict.dat")).contains("Gullwing\n"));
+        bool known = false;
+        QVERIFY(QMetaObject::invokeMethod(spelling, "correct", Q_RETURN_ARG(bool, known),
+                                          Q_ARG(QString, "Gullwing")));
+        QVERIFY(known);
+        // Without a language, Firefox checks nothing either.
+        prefs->setProperty("spellLanguages", "");
+        QCOMPARE(FirefoxLook::apply({root.path()}), 1);
+        QVERIFY(slurp(root.filePath("abc.default-esr/user.js")).contains("user_pref(\"layout.spellcheckDefault\", 0);"));
+        prefs->setProperty("spellLanguages", before);
     }
 
     // Esc held over another program closes it, as the strip's button does. The
@@ -9767,6 +10189,10 @@ private slots:
         settle(200);
         screenshot("profile-password");
 
+        // Accessibility in the lower right corner, before anybody has logged in.
+        QVERIFY(visible("loginAccessibility"));
+        QVERIFY(centreOf("loginAccessibility").x() > m_window->width() - 100);
+        QVERIFY(centreOf("loginAccessibility").y() > m_window->height() - 100);
         // A keyboard on the screen, from a button in the lower left corner.
         QVERIFY(visible("loginKeyboardButton"));
         QVERIFY(centreOf("loginKeyboardButton").x() < 100);
@@ -11377,20 +11803,19 @@ private slots:
         QTest::qWait(200);
         QVERIFY(send->mapToScene(QPointF(0, send->height())).y() > m_window->height() - 40);
 
-        // Turning it off in Settings, Squid unlinks it, which is asked about first.
+        // Taking it away under the gear unlinks it, which is asked about first.
         clickVisible("cornerSettings");
-        QTRY_COMPARE(opened(), "Settings");
-        QCOMPARE(find("settings")->property("topic").toString(), "Squid");
-        QVERIFY(!find("whatsappLinked")); // The switch tells it.
-        // With the keyboard, as the switch may be below the edge of the page.
-        QVERIFY(QMetaObject::invokeMethod(find("toggle-whatsapp"), "forceActiveFocus"));
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        clickVisible("menu-manage");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        QCOMPARE(focused(), "accountAction-whatsapp");
         press(Qt::Key_Return);
         QTRY_VERIFY(visible("unlinkSheet"));
         QCOMPARE(focused(), "keepChat");
-        screenshot("settings-unlink-whatsapp");
+        screenshot("squid-unlink-whatsapp");
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("unlinkSheet"));
-        QCOMPARE(focused(), "toggle-whatsapp");
+        QCOMPARE(focused(), "accountAction-whatsapp");
         QVERIFY(prefs->property("whatsapp").toBool());
         const int sent = commands.size();
         press(Qt::Key_Return);
@@ -11408,15 +11833,22 @@ private slots:
         };
         QVERIFY(sentSince(sent, "unlink"));
         QVERIFY(!prefs->property("whatsapp").toBool());
-        QCOMPARE(focused(), "toggle-whatsapp");
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "accountAction-whatsapp"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "accountsSheet"));
 
-        // Turning it on leads through linking, in a window of its own.
+        // Adding it again leads through linking, in a window of its own.
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        clickVisible("menu-add");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
+        QCOMPARE(focused(), "addAccount-whatsapp");
         press(Qt::Key_Return);
         QTRY_VERIFY(visible("chatSheet"));
         QCOMPARE(focused(), "chatSheetNext");
         QVERIFY(visible("chatPrivacy"));
         QCOMPARE(text("chatCollector"), "Meta collects the following:");
-        screenshot("settings-whatsapp-about");
+        screenshot("squid-whatsapp-about");
         const int linking = commands.size();
         press(Qt::Key_Return);
         QTRY_VERIFY(sentSince(linking, "start"));
@@ -11426,14 +11858,14 @@ private slots:
         courier->deliver("{\"event\":\"state\",\"state\":\"linking\",\"qr\":\"https://example.com/x.png\"}");
         QCOMPARE(visibleItem(m_window->contentItem(), "chatSheet")->findChild<QObject *>("linkCode")
                          ->property("source").toUrl(), QUrl()); // Nothing from the net.
-        screenshot("settings-whatsapp-link");
+        screenshot("squid-whatsapp-link");
         courier->deliver("{\"event\":\"state\",\"state\":\"connected\"}");
         QTRY_COMPARE(focused(), "chatSheetNext");
         QCOMPARE(text("chatSheetNext"), "OK");
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("chatSheet"));
         QVERIFY(prefs->property("whatsapp").toBool());
-        QCOMPARE(focused(), "toggle-whatsapp");
+        QTRY_COMPARE(focused(), "tab-whatsapp");
 
         closeWithEscape();
         courier->pretend(false);
@@ -11918,7 +12350,7 @@ private slots:
 
         // Privacy is under About.
         QVERIFY(!find("topic-Privacy"));
-        for (const char *topic : {"About", "Appearance", "Files and folders", "Emails", "Squid",
+        for (const char *topic : {"About", "Appearance", "Accessibility", "Files and folders", "Emails",
                                   "Apps", "Notices", "Search"}) {
             clickItem(qPrintable(QStringLiteral("topic-%1").arg(topic)));
             settle(300);
@@ -13043,6 +13475,20 @@ private slots:
         QTRY_VERIFY(!find("app-Apps"));
         QVERIFY(!find("app-Terminal"));
         QVERIFY(find("app-Files and folders"));
+        // Of Regional settings only Spell check, among the languages on the computer.
+        clickApp("app-Settings");
+        QTRY_COMPARE(focused(), "topicList");
+        clickTopic("topic-Regional settings");
+        QTRY_VERIFY(isShown("addSpellLanguage"));
+        QVERIFY(!isShown("chooseTimeZone"));
+        QVERIFY(!isShown("dateFormat"));
+        clickInView("addSpellLanguage");
+        QTRY_VERIFY(visible("spellLanguageSheet"));
+        QVERIFY(!isShown("spellLanguage-de_DE"));
+        QVERIFY(isShown("spellLanguageNone"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("spellLanguageSheet"));
+        closeWithEscape();
 
         // An owner who is not the first has the same rights, but the first one's
         // folder is never removed.
@@ -13477,6 +13923,30 @@ private:
         QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
                           item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
         QTest::qWait(200);
+    }
+
+    // What has this name inside the item called outer, as a window over an app that has
+    // a field of the same name under it.
+    QQuickItem *within(const char *outer, const char *objectName) const
+    {
+        auto *item = qobject_cast<QQuickItem *>(find(outer));
+        return item ? findItem(item, objectName) : nullptr;
+    }
+
+    void clickWithin(const char *outer, const char *objectName)
+    {
+        QQuickItem *item = within(outer, objectName);
+        QVERIFY2(item, objectName);
+        QTest::mouseClick(item->window(), Qt::LeftButton, Qt::NoModifier,
+                          item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+        QTest::qWait(200);
+    }
+
+    // The text of what is seen with this name, as several apps have windows of the same kind.
+    QString shownText(const char *objectName) const
+    {
+        QQuickItem *item = visibleItem(m_window->contentItem(), objectName);
+        return item ? item->property("text").toString() : QString();
     }
 
     // Like findItem, but only what can be seen: several apps may be open, each

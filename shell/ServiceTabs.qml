@@ -4,8 +4,8 @@ import QtQuick
 import "chats.js" as Chats
 
 // Services on the web that are turned on, one tab each, and a gear in the corner
-// that goes to Settings, where they are added and removed: the chats of Squid and
-// the mail of Emails.
+// with a list where they are added and removed: the chats of Squid and the mail of
+// Emails.
 FocusScope {
     id: tabbed
 
@@ -46,9 +46,14 @@ FocusScope {
     // The address of the page that is being put on deck.
     property string marked: ""
 
+    // The gear's list, {key, label}, such as Add account; the app does what is chosen.
+    property var gearMenu: []
+
     signal homeClicked()
     // To Settings, and to the block there with this title unless it is empty.
     signal settingsClicked(string block)
+    // Chosen in the gear's list.
+    signal gearChosen(string key)
     // A service has more unread than before: {key, name, icon, ...} as in chats.js.
     signal grew(var service, int count)
 
@@ -65,7 +70,7 @@ FocusScope {
     // Shows the chosen service, or the first one, and puts the keyboard on its tab.
     function focusCurrent() {
         if (added.length === 0) {
-            settingsButton.forceActiveFocus()
+            addFirstButton.forceActiveFocus()
             return
         }
         const index = Math.max(0, added.findIndex(entry => entry.key === current))
@@ -269,13 +274,35 @@ FocusScope {
         id: cornerButton
 
         objectName: "cornerSettings"
-        anchors.right: parent.right
+        anchors.right: helpButton.left
         anchors.rightMargin: 8
         anchors.verticalCenter: heading.verticalCenter
         implicitWidth: 52
         implicitHeight: 52
         icon: "images/gear.svg"
-        onClicked: tabbed.settingsClicked("")
+        Keys.onRightPressed: helpButton.forceActiveFocus()
+        Keys.onDownPressed: gearList.open()
+        onClicked: gearList.visible ? gearList.close() : gearList.open()
+
+        DropMenu {
+            id: gearList
+
+            objectName: "gearMenu"
+            from: cornerButton
+            entries: tabbed.gearMenu
+            onChosen: key => tabbed.gearChosen(key)
+        }
+    }
+
+    // The ? for help at the far right, as in AppBar.
+    HelpButton {
+        id: helpButton
+
+        anchors.right: parent.right
+        anchors.rightMargin: 8
+        anchors.verticalCenter: heading.verticalCenter
+        app: tabbed.title
+        Keys.onLeftPressed: cornerButton.forceActiveFocus()
     }
 
     BarButton {
@@ -420,12 +447,12 @@ FocusScope {
                 font.pixelSize: 20
             }
             BarButton {
-                id: settingsButton
+                id: addFirstButton
 
-                objectName: "openSettings"
+                objectName: "addFirstAccount"
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Open Settings"
-                onClicked: tabbed.settingsClicked("")
+                text: "Add account…"
+                onClicked: tabbed.gearChosen("add")
             }
         }
     }

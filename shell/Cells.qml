@@ -75,6 +75,7 @@ FocusScope {
     property bool escapingSearch: false
 
     function openSearch() {
+        closeSpelling(false)
         searching = true
         finder.start()
         searchFor(finder.text)
@@ -126,6 +127,63 @@ FocusScope {
         matchAt = matches.length === 0 ? -1 : Math.min(Math.max(0, before), matches.length - 1)
     }
 
+    // Spelling, under the gear when spell check is on (src/spelling.h), in the same
+    // column as Search: one misspelt word at a time, in the cells of text, from the
+    // chosen cell on. The word at hand, as {row, column, start, end, word}, or {}.
+    property bool spelling: false
+    property var misspelt: ({})
+
+    function openSpelling(found) {
+        closeSearch()
+        finishTyping()
+        spelling = true
+        showMisspelt(found ?? sheet.nextMisspelt(row, column, 0))
+        speller.start()
+    }
+
+    // At a cell that was pressed with the right button, or held down.
+    function spellAt(atRow, atColumn) {
+        if (picking || unreadable)
+            return
+        const found = sheet.nextMisspelt(atRow, atColumn, 0)
+        if (found.word && found.row === atRow && found.column === atColumn)
+            openSpelling(found)
+    }
+
+    function closeSpelling(focusGrid = true) {
+        if (!spelling)
+            return
+        spelling = false
+        misspelt = ({})
+        if (focusGrid)
+            grid.forceActiveFocus()
+    }
+
+    function showMisspelt(found) {
+        misspelt = found ?? ({})
+        if (misspelt.word)
+            select(misspelt.row, misspelt.column)
+    }
+
+    // Afterwards, the next misspelt word after it.
+    function correctMisspelt(text) {
+        const at = misspelt
+        const input = sheet.input(at.row, at.column)
+        sheet.set(at.row, at.column, input.substring(0, at.start) + text + input.substring(at.end))
+        showMisspelt(sheet.nextMisspelt(at.row, at.column, at.start + text.length))
+        speller.start()
+    }
+
+    function keepMisspelt(always) {
+        const at = misspelt
+        if (always)
+            Spelling.addWord(at.word)
+        else
+            Spelling.ignore(at.word)
+        showMisspelt(sheet.nextMisspelt(at.row, at.column, at.end))
+        speller.start()
+    }
+
     Shortcut {
         sequences: [StandardKey.Find]
         enabled: cells.visible && !cells.covered
@@ -136,8 +194,10 @@ FocusScope {
         target: header.homeButton
 
         function onCancelled() {
-            if (cells.escapingSearch)
+            if (cells.escapingSearch) {
                 cells.closeSearch()
+                cells.closeSpelling()
+            }
             cells.escapingSearch = false
         }
     }
@@ -321,6 +381,9 @@ FocusScope {
         editing = true
         editor.forceActiveFocus()
         editor.cursorPosition = editor.length
+        // What was in the cell is marked at once; the letter typed over it is being written.
+        if (text === undefined)
+            cellSpelling.settle()
     }
 
     // Puts what has been typed, in the cell or in the line above, into the cell.
@@ -433,7 +496,7 @@ FocusScope {
             } else {
                 // A short press also leaves one cell chosen, and closes the search.
                 extent = Qt.point(column, row)
-                escapingSearch = searching
+                escapingSearch = searching || spelling
                 header.homeButton.startClosing()
                 if (escapingSearch)
                     header.homeButton.returnTo = grid
@@ -511,9 +574,12 @@ FocusScope {
         tabKey: cells.tabKey
         onTabChosen: key => cells.tabChosen(key)
         menu: [{ key: "search", label: "Search" }]
+              .concat(Spelling.active ? [{ key: "spelling", label: "Spelling" }] : [])
         onMenuChosen: key => {
             if (key === "search")
                 cells.openSearch()
+            else if (key === "spelling")
+                cells.openSpelling()
         }
     }
 
@@ -816,6 +882,28 @@ FocusScope {
         onCloseRequested: cells.closeSearch()
     }
 
+    SpellingPanel {
+        id: speller
+
+        anchors.top: finder.top
+        anchors.bottom: finder.bottom
+        anchors.left: parent.left
+        anchors.leftMargin: 12
+        visible: cells.spelling
+        enabled: !cells.covered
+        width: visible ? Math.min(280, Math.max(250, cells.width * 0.22)) : 0
+        word: cells.misspelt.word ?? ""
+        suggestions: cells.misspelt.word ? Spelling.suggest(cells.misspelt.word) : []
+        onReplaced: text => cells.correctMisspelt(text)
+        onAdded: cells.keepMisspelt(true)
+        onIgnored: cells.keepMisspelt(false)
+        onSkipped: {
+            cells.showMisspelt(sheet.nextMisspelt(cells.misspelt.row, cells.misspelt.column, cells.misspelt.end))
+            speller.start()
+        }
+        onCloseRequested: cells.closeSpelling()
+    }
+
     Item {
         id: grid
 
@@ -823,7 +911,7 @@ FocusScope {
         anchors.top: line.bottom
         anchors.topMargin: 8
         anchors.bottom: statusBar.top
-        anchors.left: cells.searching ? finder.right : parent.left
+        anchors.left: cells.searching ? finder.right : cells.spelling ? speller.right : parent.left
         anchors.right: parent.right
         anchors.leftMargin: 12
         anchors.rightMargin: 12
@@ -987,6 +1075,7 @@ FocusScope {
                 required property int row
                 required property int column
                 required property string display
+                required property string input
                 required property bool isNumber
                 required property bool isError
                 required property bool bold
@@ -1006,10 +1095,18 @@ FocusScope {
                 objectName: "cell-" + sheet.columnName(column) + (row + 1)
                 implicitWidth: cells.cellWidth
                 implicitHeight: cells.cellHeight
+                // The misspelt words in a cell of text, each {start, end}, which get a
+                // wavy line; not in numbers or formulas (Spreadsheet::spellChecked).
+                readonly property var spellMarks: Spelling.active && !isNumber && !isError
+                        && input !== "" && input === display && !input.startsWith("=")
+                        ? Spelling.misspeltIn(input) : []
+
                 color: marked ? Theme.mark : inSelection || chosen ? Theme.accentSoft : Theme.panel
                 border.color: Theme.line
 
                 Text {
+                    id: label
+
                     anchors.fill: parent
                     anchors.leftMargin: 8
                     anchors.rightMargin: 8
@@ -1025,6 +1122,47 @@ FocusScope {
                     font.italic: cell.italic
                     font.underline: cell.underline
                 }
+                // A red wavy line under each misspelt word that is seen, measured from
+                // where the text begins in the cell.
+                Repeater {
+                    model: cell.spellMarks
+
+                    delegate: Image {
+                        id: wave
+
+                        required property var modelData
+                        readonly property real shift: label.horizontalAlignment === Text.AlignRight
+                                ? label.width - label.contentWidth
+                                : label.horizontalAlignment === Text.AlignHCenter
+                                  ? (label.width - label.contentWidth) / 2 : 0
+
+                        objectName: "spellCell-" + sheet.columnName(cell.column) + (cell.row + 1)
+                                    + "-" + modelData.start
+                        // Not where the text is cut short.
+                        visible: label.truncated ? x + width <= label.x + label.width - 12 : true
+                        x: label.x + shift + before.advanceWidth
+                        y: label.y + (label.height + label.contentHeight) / 2 - 3
+                        width: word.advanceWidth
+                        height: 4
+                        source: "images/spell-wave.svg"
+                        sourceSize: Qt.size(6, 4)
+                        fillMode: Image.Tile
+                        horizontalAlignment: Image.AlignLeft
+
+                        TextMetrics {
+                            id: before
+
+                            font: label.font
+                            text: cell.input.substring(0, wave.modelData.start)
+                        }
+                        TextMetrics {
+                            id: word
+
+                            font: label.font
+                            text: cell.input.substring(wave.modelData.start, wave.modelData.end)
+                        }
+                    }
+                }
                 Rectangle {
                     anchors.fill: parent
                     visible: cell.chosen
@@ -1032,9 +1170,17 @@ FocusScope {
                     border.color: Theme.focus
                     border.width: grid.activeFocus || cells.editing ? 3 : 1
                 }
+                // A misspelt word pressed with the right button, or the cell held down,
+                // opens Spelling there.
+                TapHandler {
+                    acceptedButtons: Qt.RightButton
+                    onTapped: cells.spellAt(cell.row, cell.column)
+                }
                 // Choose with one tap, type after another.
                 TapHandler {
                     id: tap
+
+                    onLongPressed: cells.spellAt(cell.row, cell.column)
 
                     onTapped: {
                         if (cells.picking) {
@@ -1163,6 +1309,13 @@ FocusScope {
                     onActiveFocusChanged: {
                         if (!activeFocus && cells.editing)
                             cells.finishTyping()
+                    }
+
+                    SpellLines {
+                        id: cellSpelling
+
+                        field: editor
+                        visible: cells.editing && !editor.text.startsWith("=")
                     }
 
                     Keys.onPressed: event => {
