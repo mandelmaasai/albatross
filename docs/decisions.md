@@ -1712,3 +1712,57 @@ Tried only in the tests on the Mac.
 | Lighter pictures | JPEG at 220–290 kB instead of PNG at about 2 MB (`design/welcome/make.swift`). Read only while shown and not kept afterwards. The logo is painted out of the picture and drawn in the corner over it, so that a narrow screen, which cuts off the picture's sides, does not cut it off | The developer's wish to cut the cost. The picture fills the window and keeps its shape |
 
 Tried only in the tests on the Mac.
+
+## 2026-12-31: On Deck greets with a picture too
+
+`OnDeck.qml`, `Welcome.qml`, `AboutSheet.qml`, `images/welcome/ondeck.jpg`, `images/welcome/ondeck-about.jpg`, `design/welcome/`. As in Inks and Cells (see above), from the developer's picture of the albatross on a ship's rail.
+
+| What | How | Why |
+| --- | --- | --- |
+| The welcome | Each time On Deck is started, until **Don't show this again** is ticked; Take a tour begins On Deck's tour | The same as in Inks and Cells |
+| The buttons' places | Given per picture (`tourPlace`, `skipPlace`, `neverPlace`), as each picture has them a few pixels apart | The press areas must lie over what is drawn |
+| The logo painted out | From the sky above, below and right of it only (`make.swift`, a fifth number), as the ropes run close by on the left | Sky from the left would bring the ropes into it as streaks |
+| About On Deck | The picture wider than in Inks and Cells, 1332 by 560, so that the albatross on the rail and the lighthouse are in it; the window is wider to match | Cut as narrow as the others, it cut the albatross in half |
+
+## 2026-12-31: Squid greets with a picture and has a tour; icons for picture and emoji
+
+`Squid.qml`, `ServiceTabs.qml`, `ChatClient.qml`, `Welcome.qml`, `Tip.qml`, `images/editor/emoji.svg`, `images/welcome/squid.jpg`, `images/welcome/squid-about.jpg`, `design/welcome/squid.png`. From the developer's picture of the squid in the sea.
+
+| What | How | Why |
+| --- | --- | --- |
+| The welcome | As in Inks, Cells and On Deck: each time Squid is started, until **Don't show this again** is ticked. Squid may stay loaded unseen to count new messages, so it is greeted the first time it is shown after being started, and leaving it with the albatross starts that over (`ServiceTabs.welcomeKey`, `Welcome.greet`) | Counting documents, as the others do, does not work for an app that is not closed when it is left |
+| A web page in the way | A chat's web page is drawn on top of everything, so it steps aside while the welcome or the tour is shown, as it does for the On Deck window | Otherwise the picture would be hidden behind it |
+| Squid's six steps | The moving picture of the chats coming together (the same as on the empty Squid); Add account… and Manage accounts… under the gear, with the icons of the chats that can be added, and that what the company collects is shown first; the tabs; writing in WhatsApp, with a made-up row; emojis and pictures; the ? | The developer's wish: keep the animation, as it shows everything gathered, and show adding accounts, where one writes, emojis and pictures |
+| About Squid | The picture without its buttons, wide enough for the tentacle, in place of the moving picture. Emails keeps the moving one | As in the other apps; the moving picture is in the tour |
+| Picture and emoji | Two round icon buttons in place of "Picture" and "🙂", which were cut off: the picture icon from Inks, and a face drawn in the same style. Their names show as tips | The developer saw them cut off. Icons fit, and tips name them |
+| Tips at the bottom | A tip goes above its button when there is no room below | The buttons for writing lie at the bottom of the window |
+
+## 2026-12-31: Automatic updates as a switch; the profile by its name, and Profiles
+
+`UpdateSettings.qml`, `AutomaticUpdates.qml`, `ProfileSettings.qml`, `ProfileList.qml`, `SettingsView.qml`, `SecurityControl.qml`, `topics.js`. From the developer.
+
+| What | How | Why |
+| --- | --- | --- |
+| Automatic updates | Last in the Updates card in About: a row **Automatic updates** with an On/Off switch, how many are on ("1 of 3 automatic") and **Settings**, which opens a window with the three boxes: **System** (Albatross and Debian, as before), **Firefox** and **Apps**. The block Update automatically under About is gone | The developer's wish: less on the page Settings opens on. One switch for the common case, the boxes one press away |
+| The switch | On while anything this profile may change is installed by itself. Pressed, it turns all of that off, or all on. An owner changes all three; others only Apps, as in the window | One press gives what Security Control recommends; the count says when only some are on |
+| Security Control's Updates row | Leads to Updates in About, on the switch (the link is called Automatic updates), or to Updates when some are waiting | The block it led to is gone |
+| The profile by its name | The topic Profile is shown at the side by the name of the one who is logged in, beside that one's picture. In the search it is still found as Profile | It is about that one; the picture was already there |
+| Profiles | A topic of its own after the profile, only for an owner, with the block **Profiles** (was Profiles on this computer, on the profile's page). Security Control's Profile encryption, Strong passwords and Code from the phone lead there | One's own page is about oneself; the others are an owner's matter |
+| No Privacy block in About | Gone; what is collected and by whom is in Security Control's privacy summary | The developer's wish: it is said there already. A profile that is not an owner does not see Security Control |
+| Storage in About | The topic Files and folders is gone, and its block **Storage** (the pie, encryption of the disk) lies under the cards in About. The disk is measured when About is shown, which is when Settings opens | The developer's wish: fewer topics, and the storage is about this computer |
+| Every row of This computer is found by the search | Name, OS, Serial number, Memory, Processor and Storage, each with other words (ram, cpu, hostname, operating system and so on). A row brings This computer into view (`shows` in `topics.js`); Storage is a block of its own | The developer's wish: what is written there can be searched for |
+
+## 2026-12-31: Diggy's places in the left column, large folders, and folder pictures by name
+
+`FileManager.qml`, `CloudView.qml`, `FilePreview.qml`, `ScrollHandle.qml`, `folderwords.js`, `Prefs.qml`, `images/emblems/`, `design/emblems/make.py`. From the developer's two sketches.
+
+| What | How | Why |
+| --- | --- | --- |
+| Places | The left column lists Computer and each cloud drive, then On Deck, the folder tree and Trash. The drive tabs in the top bar and the Root folder are gone: pressing Computer or a drive is its top. Create is at the top of the column | The developer's wish. One column to find one's way, as in other file managers. Replaces the tabs from 2026-12-14 |
+| A cloud drive | Its folder tree takes the place of the computer's in the left column, below the places | The places stay in view whichever drive is shown |
+| On Deck | Shows the files from Diggy that are on deck, with Open and Take off deck, and how many on the place | What is being worked on is one press away |
+| Search | Under the gear, as in Inks. It takes the place of the places and the tree until Close or Esc, and looks through the names on this computer (Ctrl+F too) | The developer's wish: the same place in every app, and room for the results |
+| Large folders | The folders of a folder are shown as large tiles above its files, or as rows among them (the two buttons above the list). Remembered with the order: name, newest, oldest, largest, smallest | The developer's wish: folders stand out from the files. The order is a choice one keeps |
+| Scrolling | A bar beside the list and the tree, which can be dragged or pressed | The developer's wish; a mouse without a wheel or a touch screen can scroll too |
+| A picture enlarged | A magnifying glass in the corner of a picture in the preview, or a press on the picture, shows it in a window above Diggy, with Previous and Next through the folder's pictures | The developer's wish. A picture can be seen large without leaving Diggy |
+| Folder pictures by name | A folder whose name has one of about 75 common words (Pictures, Travel, Recipes, Christmas …) gets a small picture on it, in 49 kinds. The words are in the 20 languages of New and in Swedish, whatever language Albatross is set to; accents and case do not matter, and Chinese and Japanese words are found anywhere in a name | The developer's wish: a small surprise that helps tell folders apart. The pictures are line drawings of about 17 KB in all, and a name is looked through in some microseconds. The words in Hausa, Telugu, Marathi, Bengali and Urdu are not checked by a speaker |

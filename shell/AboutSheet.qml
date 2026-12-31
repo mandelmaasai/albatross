@@ -10,6 +10,8 @@ Sheet {
     property string app
     property url picture
     property string text
+    // The picture's own size, for its shape.
+    property size drawn: Qt.size(952, 560)
     // Where the keys go back to: the ?.
     property Item back: null
 
@@ -37,8 +39,7 @@ Sheet {
 
         Rectangle {
             width: parent.width
-            // The picture's shape, 952 by 560.
-            height: Math.round(width * 560 / 952)
+            height: Math.round(width * about.drawn.height / about.drawn.width)
             clip: true
             color: Theme.night
 

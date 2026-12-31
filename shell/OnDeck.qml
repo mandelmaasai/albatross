@@ -233,6 +233,7 @@ FocusScope {
     Component.onCompleted: {
         today = Qt.formatDate(new Date(), "yyyy-MM-dd")
         list.forceActiveFocus()
+        welcome.showIfDue()
     }
 
     Keys.onEscapePressed: event => {
@@ -274,12 +275,15 @@ FocusScope {
         previous: list
         help: title
         tour: true
+        about: true
         helpPrevious: clearButton.visible ? clearButton : newButton
         helpNext: activeTab
         onHomeClicked: onDeck.homeClicked()
         onHelpChosen: key => {
             if (key === "tour")
                 tour.begin(topBar.helpButton)
+            else if (key === "about")
+                aboutSheet.begin(topBar.helpButton)
         }
 
         BarButton {
@@ -1083,6 +1087,32 @@ FocusScope {
             { target: topBar.helpButton, title: "Help",
               text: "Take this tour again from here whenever you like." }
         ]
+    }
+
+    // About On Deck, from the ?: the picture wider than in the other apps, with the
+    // albatross on the rail.
+    AboutSheet {
+        id: aboutSheet
+
+        app: "On Deck"
+        picture: "images/welcome/ondeck-about.jpg"
+        drawn: Qt.size(1332, 560)
+        panelWidth: 760
+        text: "Everything you want to deal with, in one list: tasks you write yourself, files "
+              + "and messages from your other apps, and starred or flagged email."
+    }
+
+    // As On Deck is started, until it is turned off.
+    Welcome {
+        id: welcome
+
+        objectName: "deckWelcome"
+        picture: "images/welcome/ondeck.jpg"
+        app: "ondeck"
+        tourPlace: Qt.rect(646, 652, 380, 90)
+        neverPlace: Qt.rect(666, 814, 336, 60)
+        onTourWanted: tour.begin(list)
+        onDismissed: list.forceActiveFocus()
     }
 
     // A made-up task in the tour, as a row in the list looks.

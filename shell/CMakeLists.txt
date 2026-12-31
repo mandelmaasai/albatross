@@ -66,6 +66,7 @@ qt_add_qml_module(albatross_ui
         Theme.qml
         Login.qml
         ProfileSettings.qml
+        ProfileList.qml
         SettingsBlock.qml
         SecurityControl.qml
         FirewallPicture.qml
@@ -101,6 +102,8 @@ qt_add_qml_module(albatross_ui
         RecentDocuments.qml
         Browser.qml
         FileManager.qml
+        ScrollHandle.qml
+        folderwords.js
         Pane.qml
         FilePreview.qml
         BarButton.qml

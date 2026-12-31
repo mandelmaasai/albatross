@@ -20,7 +20,7 @@ FocusScope {
     readonly property var topics: Topics.list(account.currentId !== "", account.role)
     property string topic: topics[0]
     property string wallpaperProblem: ""
-    // The disk is measured when Diggy is shown.
+    // The disk is measured when About is shown, where Storage is.
     onTopicChanged: {
         scrollToBlock.stop()
         page.contentY = 0
@@ -30,7 +30,7 @@ FocusScope {
         gatherLater.restart()
         Qt.callLater(keepSideInView)
         topicFade.restart()
-        if (topic === "Files and folders")
+        if (topic === "About")
             Storage.refresh()
         else if (topic === "Regional settings") {
             TimeZones.refresh()
@@ -276,6 +276,9 @@ FocusScope {
     Component.onCompleted: {
         topicList.forceActiveFocus()
         gatherLater.start()
+        // Settings opens on About.
+        if (topic === "About")
+            Storage.refresh()
     }
 
     Keys.onPressed: event => {
@@ -451,7 +454,8 @@ FocusScope {
                                          && settings.sideRow < 0
                             }
 
-                            // Profile has the picture of the one who is logged in.
+                            // Profile has the picture and the name of the one who is
+                            // logged in.
                             Image {
                                 x: 10
                                 anchors.verticalCenter: parent.verticalCenter
@@ -469,11 +473,14 @@ FocusScope {
                                 picture: account.currentAvatar
                             }
                             Text {
+                                objectName: "topicName-" + topicEntry.modelData
                                 x: 52
                                 width: parent.width - x - 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 elide: Text.ElideRight
-                                text: topicEntry.modelData
+                                textFormat: Text.PlainText
+                                text: topicEntry.modelData === "Profile" && account.currentName !== ""
+                                      ? account.currentName : topicEntry.modelData
                                 color: topicEntry.current ? Theme.text : Theme.label
                                 font.pixelSize: 18
                                 font.weight: topicEntry.current ? Font.Medium : Font.Normal
@@ -734,13 +741,14 @@ FocusScope {
                 width: parent.width
                 visible: settings.topic === "Security Control"
                 profiles: account
-                onProfilesRequested: {
-                    settings.topic = "Profile"
-                    settings.showBlock("Profiles on this computer")
-                }
-                onUpdatesRequested: block => {
+                onProfilesRequested: settings.topic = "Profiles"
+                // Updates in About, on the switch for Automatic updates when that was
+                // what was chosen.
+                onUpdatesRequested: link => {
                     settings.topic = "About"
-                    settings.showBlock(block)
+                    settings.showBlock("Updates")
+                    if (link === "Automatic updates")
+                        Qt.callLater(() => updateSettings.focusAutomatic())
                 }
                 // Back on its row when the window closes.
                 onDiskRequested: {
@@ -776,9 +784,17 @@ FocusScope {
                 onPictureRequested: avatarSheet.begin()
                 onPasswordRequested: passwordSheet.begin()
                 onCodeRequested: codeSheet.begin()
+                onEncryptRequested: profileSheet.begin(profilePage.own)
+            }
+
+            ProfileList {
+                id: profileList
+
+                width: parent.width
+                visible: settings.topic === "Profiles"
+                profiles: account
                 onAddRequested: addProfileSheet.begin()
                 onProfileRequested: profile => profileSheet.begin(profile)
-                onEncryptRequested: profileSheet.begin(profilePage.own)
             }
 
             Column {
@@ -1544,177 +1560,6 @@ FocusScope {
                 }
             }
 
-            Column {
-                width: parent.width
-                spacing: 16
-                visible: settings.topic === "Files and folders"
-
-                SettingsBlock {
-                    width: parent.width
-                    title: "Storage"
-                    icon: "images/settings/storage.svg"
-                    // Whether the whole disk is encrypted, not on the USB stick where nothing is
-                    // kept. An owner sets it up from here. Each profile is encrypted on its own
-                    // under Profile.
-                    beside: [
-                        Text {
-                            objectName: "storageEncrypted"
-                            visible: !Machine.fromStick
-                            anchors.verticalCenter: parent?.verticalCenter
-                            text: Storage.encrypted ? "Encrypted" : "Not encrypted"
-                            color: Storage.encrypted ? Theme.ok : Theme.danger
-                            font.pixelSize: 17
-                            font.weight: Font.Medium
-                        },
-                        LinkButton {
-                            id: diskLink
-
-                            objectName: "encryptStorage"
-                            visible: account.owner && !Storage.encrypted && !Machine.fromStick
-                            anchors.verticalCenter: parent?.verticalCenter
-                            text: "Set up"
-                            onClicked: diskSheet.begin()
-                        }
-                    ]
-
-                    // From the USB stick the home folder is in memory: there is no disk to
-                    // share out, only room until the computer turns off.
-                    Text {
-                        objectName: "storageFromStick"
-                        visible: Machine.fromStick
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Albatross runs from the USB stick. What you do here is kept only until the "
-                              + "computer turns off." + (Storage.total > 0
-                              ? " Room left until then: " + storage.human(Storage.free) + "." : "")
-                        color: Theme.text
-                        font.pixelSize: 16
-                    }
-                    Row {
-                        id: storage
-
-                        objectName: "storage"
-                        visible: !Machine.fromStick
-                        spacing: 28
-
-                        readonly property var parts: [
-                            { name: "Free", key: "free", color: "#d4d4d6" },
-                            { name: "Albatross", key: "albatross", color: Theme.night },
-                            { name: "Files and folders", key: "diggy", color: Theme.fir },
-                            { name: "Apps", key: "apps", color: "#b8692a" }
-                        ]
-
-                        function human(bytes) {
-                            if (bytes >= 1e9)
-                                return (bytes / 1e9).toFixed(1) + " GB"
-                            if (bytes >= 1e6)
-                                return Math.round(bytes / 1e6) + " MB"
-                            return Math.round(bytes / 1e3) + " kB"
-                        }
-
-                        // The pie: each part as large as its share of the disk.
-                        Canvas {
-                            id: pie
-
-                            objectName: "storagePie"
-                            width: 190
-                            height: 190
-                            onPaint: {
-                                const c = getContext("2d")
-                                c.reset()
-                                const total = Storage.total
-                                const middle = width / 2
-                                if (total <= 0) {
-                                    c.fillStyle = "#d4d4d6"
-                                    c.beginPath()
-                                    c.arc(middle, middle, middle - 2, 0, 2 * Math.PI)
-                                    c.fill()
-                                    return
-                                }
-                                let from = -Math.PI / 2
-                                for (const part of storage.parts) {
-                                    const share = Math.max(0, Storage[part.key]) / total
-                                    if (share <= 0)
-                                        continue
-                                    const to = from + share * 2 * Math.PI
-                                    c.fillStyle = part.color
-                                    c.beginPath()
-                                    c.moveTo(middle, middle)
-                                    c.arc(middle, middle, middle - 2, from, to)
-                                    c.closePath()
-                                    c.fill()
-                                    c.strokeStyle = "#ffffff"
-                                    c.lineWidth = 2
-                                    // A very thin part would else stick out as a
-                                    // line on the other side of the middle.
-                                    c.lineJoin = "round"
-                                    c.stroke()
-                                    from = to
-                                }
-                            }
-                            Connections {
-                                target: Storage
-
-                                function onChanged() {
-                                    pie.requestPaint()
-                                }
-                            }
-                            Component.onCompleted: requestPaint()
-                        }
-
-                        Column {
-                            anchors.verticalCenter: pie.verticalCenter
-                            spacing: 10
-
-                            Text {
-                                objectName: "storageTotal"
-                                text: Storage.total > 0 ? "Disk: " + storage.human(Storage.total) : "The disk could not be read"
-                                color: Theme.text
-                                font.pixelSize: 17
-                                font.bold: true
-                            }
-                            Repeater {
-                                model: storage.parts
-
-                                delegate: Row {
-                                    id: legend
-
-                                    required property var modelData
-
-                                    spacing: 10
-
-                                    Rectangle {
-                                        width: 18
-                                        height: 18
-                                        radius: 4
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        color: legend.modelData.color
-                                    }
-                                    Text {
-                                        objectName: "storage-" + legend.modelData.key
-                                        text: legend.modelData.name + ": " + (Storage.measuring
-                                              && legend.modelData.key !== "free"
-                                              ? "…" : storage.human(Storage[legend.modelData.key]))
-                                        color: Theme.text
-                                        font.pixelSize: 16
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Text {
-                        visible: !Machine.fromStick
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Albatross is the system and its settings. Files and folders is your documents and "
-                              + "the other files in the Albatross folder. Apps are those installed from "
-                              + "Flathub, with what they need."
-                        color: Theme.muted
-                        font.pixelSize: 15
-                    }
-                }
-            }
-
             // What may tell about itself in the corner: each email account and chat
             // that is on, and the app stores, as one table. Above it, a notice
             // shown as it comes.
@@ -2435,63 +2280,175 @@ FocusScope {
                             width: parent.width
                             profiles: account
                             onInstallAsked: updateSheet.begin(rows)
+                            onAutomaticAsked: automaticSheet.begin()
                         }
                     }
                 }
 
+                // Where the disk goes, under the cards. Measured when About is shown.
                 SettingsBlock {
-                    objectName: "automaticBlock"
-                    visible: account.role !== "restricted"
+                    objectName: "storageBlock"
                     width: parent.width
-                    title: "Update automatically"
-                    icon: "images/settings/updates.svg"
+                    title: "Storage"
+                    icon: "images/settings/storage.svg"
+                    // Whether the whole disk is encrypted, not on the USB stick where nothing is
+                    // kept. An owner sets it up from here. Each profile is encrypted on its own
+                    // under Profile.
+                    beside: [
+                        Text {
+                            objectName: "storageEncrypted"
+                            visible: !Machine.fromStick
+                            anchors.verticalCenter: parent?.verticalCenter
+                            text: Storage.encrypted ? "Encrypted" : "Not encrypted"
+                            color: Storage.encrypted ? Theme.ok : Theme.danger
+                            font.pixelSize: 17
+                            font.weight: Font.Medium
+                        },
+                        LinkButton {
+                            id: diskLink
 
-                    AutomaticUpdates {
-                        width: parent.width
-                        profiles: account
-                    }
-                }
+                            objectName: "encryptStorage"
+                            visible: account.owner && !Storage.encrypted && !Machine.fromStick
+                            anchors.verticalCenter: parent?.verticalCenter
+                            text: "Set up"
+                            onClicked: diskSheet.begin()
+                        }
+                    ]
 
-                // What Albatross sends, and what connects to the internet.
-                SettingsBlock {
-                    objectName: "privacyBlock"
-                    width: parent.width
-                    title: "Privacy"
-                    icon: "images/settings/privacy.svg"
-
+                    // From the USB stick the home folder is in memory: there is no disk to
+                    // share out, only room until the computer turns off.
                     Text {
+                        objectName: "storageFromStick"
+                        visible: Machine.fromStick
                         width: parent.width
                         wrapMode: Text.Wrap
-                        text: "Albatross sends no telemetry and no usage statistics."
+                        text: "Albatross runs from the USB stick. What you do here is kept only until the "
+                              + "computer turns off." + (Storage.total > 0
+                              ? " Room left until then: " + storage.human(Storage.free) + "." : "")
                         color: Theme.text
-                        font.pixelSize: 17
-                    }
-                    Text {
-                        topPadding: 4
-                        text: "What connects to the internet"
-                        color: Theme.text
-                        font.pixelSize: 15
-                        font.bold: true
-                    }
-                    Text {
-                        objectName: "privacyConnections"
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "The search box sends what you type to "
-                              + (Prefs.searchEngine === "google" ? "Google" : "DuckDuckGo")
-                              + ", unless that is turned off under Search.\n\n"
-                              + "Web pages, email, chats and apps that you open connect to the companies behind them.\n\n"
-                              + "Flathub, if turned on, is contacted when you search or install.\n\n"
-                              + "Debian's package servers, if Debian packages are turned on, are contacted "
-                              + "when you install, remove or update the lists.\n\n"
-                              + "Check for updates, above, connects to GitHub and Debian. So does "
-                              + "updating automatically, once a day, and starting Firefox, at most "
-                              + "once an hour, to look for a new Firefox, unless that is turned off "
-                              + "there. Updating apps automatically connects to Flathub.\n\n"
-                              + "A clock of Debian's on the internet is asked for the time now and then, "
-                              + "unless that is turned off under Regional settings."
-                        color: Theme.label
                         font.pixelSize: 16
+                    }
+                    Row {
+                        id: storage
+
+                        objectName: "storage"
+                        visible: !Machine.fromStick
+                        spacing: 28
+
+                        readonly property var parts: [
+                            { name: "Free", key: "free", color: "#d4d4d6" },
+                            { name: "Albatross", key: "albatross", color: Theme.night },
+                            { name: "Files and folders", key: "diggy", color: Theme.fir },
+                            { name: "Apps", key: "apps", color: "#b8692a" }
+                        ]
+
+                        function human(bytes) {
+                            if (bytes >= 1e9)
+                                return (bytes / 1e9).toFixed(1) + " GB"
+                            if (bytes >= 1e6)
+                                return Math.round(bytes / 1e6) + " MB"
+                            return Math.round(bytes / 1e3) + " kB"
+                        }
+
+                        // The pie: each part as large as its share of the disk.
+                        Canvas {
+                            id: pie
+
+                            objectName: "storagePie"
+                            width: 190
+                            height: 190
+                            onPaint: {
+                                const c = getContext("2d")
+                                c.reset()
+                                const total = Storage.total
+                                const middle = width / 2
+                                if (total <= 0) {
+                                    c.fillStyle = "#d4d4d6"
+                                    c.beginPath()
+                                    c.arc(middle, middle, middle - 2, 0, 2 * Math.PI)
+                                    c.fill()
+                                    return
+                                }
+                                let from = -Math.PI / 2
+                                for (const part of storage.parts) {
+                                    const share = Math.max(0, Storage[part.key]) / total
+                                    if (share <= 0)
+                                        continue
+                                    const to = from + share * 2 * Math.PI
+                                    c.fillStyle = part.color
+                                    c.beginPath()
+                                    c.moveTo(middle, middle)
+                                    c.arc(middle, middle, middle - 2, from, to)
+                                    c.closePath()
+                                    c.fill()
+                                    c.strokeStyle = "#ffffff"
+                                    c.lineWidth = 2
+                                    // A very thin part would else stick out as a
+                                    // line on the other side of the middle.
+                                    c.lineJoin = "round"
+                                    c.stroke()
+                                    from = to
+                                }
+                            }
+                            Connections {
+                                target: Storage
+
+                                function onChanged() {
+                                    pie.requestPaint()
+                                }
+                            }
+                            Component.onCompleted: requestPaint()
+                        }
+
+                        Column {
+                            anchors.verticalCenter: pie.verticalCenter
+                            spacing: 10
+
+                            Text {
+                                objectName: "storageTotal"
+                                text: Storage.total > 0 ? "Disk: " + storage.human(Storage.total) : "The disk could not be read"
+                                color: Theme.text
+                                font.pixelSize: 17
+                                font.bold: true
+                            }
+                            Repeater {
+                                model: storage.parts
+
+                                delegate: Row {
+                                    id: legend
+
+                                    required property var modelData
+
+                                    spacing: 10
+
+                                    Rectangle {
+                                        width: 18
+                                        height: 18
+                                        radius: 4
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        color: legend.modelData.color
+                                    }
+                                    Text {
+                                        objectName: "storage-" + legend.modelData.key
+                                        text: legend.modelData.name + ": " + (Storage.measuring
+                                              && legend.modelData.key !== "free"
+                                              ? "…" : storage.human(Storage[legend.modelData.key]))
+                                        color: Theme.text
+                                        font.pixelSize: 16
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        visible: !Machine.fromStick
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "Albatross is the system and its settings. Files and folders is your documents and "
+                              + "the other files in the Albatross folder. Apps are those installed from "
+                              + "Flathub, with what they need."
+                        color: Theme.muted
+                        font.pixelSize: 15
                     }
                 }
                 // Microsoft asks for such a line where its name is used.
@@ -2745,6 +2702,37 @@ FocusScope {
 
         onClosed: updateSettings.focusInstall()
     }
+    // What is installed by itself, chosen one by one, from Settings by Automatic
+    // updates under Updates in About.
+    Sheet {
+        id: automaticSheet
+
+        objectName: "automaticSheet"
+
+        function begin() {
+            visible = true
+            automaticChoices.focusFirst()
+        }
+
+        function close() {
+            visible = false
+            updateSettings.focusAutomaticSettings()
+        }
+
+        title: "Automatic updates"
+        panelWidth: 600
+        panelHeight: automaticChoices.height + 88
+        closable: true
+        closeName: "automaticClose"
+        onDismissed: close()
+
+        AutomaticUpdates {
+            id: automaticChoices
+
+            width: parent.width
+            profiles: account
+        }
+    }
     CodeSheet {
         id: codeSheet
 
@@ -2755,14 +2743,20 @@ FocusScope {
         id: addProfileSheet
 
         profiles: account
-        onAdded: name => profilePage.added = name + " is added."
-        onClosed: profilePage.focusAdd()
+        onAdded: name => profileList.added = name + " is added."
+        onClosed: profileList.focusAdd()
     }
     ProfileSheet {
         id: profileSheet
 
         profiles: account
-        onClosed: profilePage.focusProfile(profileId)
+        // One's own is encrypted from one's own page.
+        onClosed: {
+            if (profileId === account.currentId)
+                profilePage.focusEncryption()
+            else
+                profileList.focusProfile(profileId)
+        }
     }
     TimeZoneSheet {
         id: timeZoneSheet

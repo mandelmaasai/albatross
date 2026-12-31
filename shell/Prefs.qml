@@ -56,6 +56,11 @@ Settings {
     property bool outlook: false
     // Which app Diggy opens the files of an ending with, as {".drawio": "flatpak:..."}.
     property string openWith: "{}"
+    // Whether Diggy shows the folders as large buttons above the files, or as rows
+    // among them; and the order: "name", "nameDown", "newest", "oldest", "largest"
+    // or "smallest".
+    property bool folderTiles: true
+    property string fileOrder: "name"
     // Cloud drives shown in Diggy, also off until added.
     property bool onedrive: false
     property bool googledrive: false
@@ -94,7 +99,7 @@ Settings {
     // once an hour), and the user is asked whether to install it.
     property bool firefoxUpdates: true
     // This profile's apps from Flathub are updated by themselves, once a day
-    // (Settings, About, Update automatically), and when that was last done, in
+    // (Settings, About, Updates, Automatic updates), and when that was last done, in
     // milliseconds.
     property bool appsUpdate: true
     property real appsUpdatedAt: 0

@@ -157,7 +157,7 @@ private slots:
         find("mailWatch")->setProperty("first", 1000000000);
         find("mailWatch")->setProperty("every", 1000000000);
         // Inks and Cells greet with their picture only in the test of it.
-        singleton("Prefs")->setProperty("quietWelcomes", R"(["inks","cells"])");
+        singleton("Prefs")->setProperty("quietWelcomes", R"(["inks","cells","ondeck","squid"])");
     }
 
     void cleanupTestCase() { QDesktopServices::unsetUrlHandler("https"); }
@@ -406,7 +406,7 @@ private slots:
     {
         press(Qt::Key_Left); // Up to Documents.
         press(Qt::Key_Left); // Collapse Documents.
-        press(Qt::Key_Up);   // Home, where notes.txt is.
+        press(Qt::Key_Left); // The top of the computer, where notes.txt is.
         for (const char *name : {"notes.txt", "a/b", ".hidden", "  "}) {
             openDialog();
             type(name);
@@ -776,10 +776,10 @@ private slots:
         closeWithEscape();
         QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
 
-        // Onto a folder in the list, and onto a folder in the tree.
+        // Onto a folder's button above the files, and onto a folder in the tree.
         QTRY_VERIFY(find("row-Drag me.html"));
         QTest::qWait(300);
-        drag("row-Drag me.html", centreOf("row-Inner"));
+        drag("row-Drag me.html", centreOf("folder-Inner"));
         QTRY_VERIFY(QFile::exists(m_root + "/Desk/Inner/Drag me.html"));
 
         writeFile("Desk/To the tree.html", "c");
@@ -838,13 +838,171 @@ private slots:
         QCOMPARE(view->property("currentPath").toString(), m_root);
     }
 
+    // Folders whose names say what is in them get a picture, in any of the languages
+    // of "New" and Swedish; they are large buttons above the files, or rows among them.
+    void foldersHavePicturesByTheirNames()
+    {
+        const QString kinds = m_root + "/Kinds";
+        const QStringList names{"Semesterbilder 2024", "Bilar", "Juli 2026", "Julbilder", "Party",
+                                "Smart", QString::fromUtf8("我的照片"), QString::fromUtf8("Música"),
+                                QString::fromUtf8("الصور"), "Things to do"};
+        for (const QString &name : names)
+            QVERIFY(QDir().mkpath(kinds + "/" + name));
+        writeFile("Kinds/Small.txt", "s");
+        writeFile("Kinds/Large.txt", QByteArray(4000, 'l'));
+        QObject *view = find("files");
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, kinds)));
+        QTRY_VERIFY(find("folder-Bilar"));
+        QTest::qWait(300);
+        const QList<QPair<QString, QString>> expected{
+                {"Semesterbilder 2024", "travel"}, {"Bilar", "cars"}, {"Juli 2026", ""},
+                {"Julbilder", "christmas"}, {"Party", "birthday"}, {"Smart", ""},
+                {QString::fromUtf8("我的照片"), "pictures"}, {QString::fromUtf8("Música"), "music"},
+                {QString::fromUtf8("الصور"), "pictures"}, {"Things to do", "tasks"}};
+        for (const auto &[name, emblem] : expected)
+            QVERIFY2(find("folder-" + name)->property("emblem").toString() == emblem, qPrintable(name));
+        settle(300);
+        screenshot("folder-pictures");
+
+        // From the first file Up goes to the folders, and Down from their last row back.
+        QVERIFY(QMetaObject::invokeMethod(find("fileList"), "forceActiveFocus"));
+        QTRY_VERIFY(focused().startsWith("row-"));
+        press(Qt::Key_Up);
+        QVERIFY2(focused().startsWith("folder-"), qPrintable(focused()));
+        for (int i = 0; i < 10 && focused().startsWith("folder-"); ++i)
+            press(Qt::Key_Down);
+        QVERIFY2(focused().startsWith("row-"), qPrintable(focused()));
+        press(Qt::Key_Up);
+        press(Qt::Key_Return); // Opens the folder.
+        QTRY_VERIFY(view->property("currentPath").toString().startsWith(kinds + "/"));
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, kinds)));
+        QTRY_VERIFY(find("folder-Bilar"));
+
+        // As rows, with the files.
+        clickItem("rowsButton");
+        QTRY_VERIFY(find("row-Bilar"));
+        QVERIFY(!find("folder-Bilar"));
+        QVERIFY(!singleton("Prefs")->property("folderTiles").toBool());
+        clickItem("tilesButton");
+        QTRY_VERIFY(find("folder-Bilar"));
+
+        // The largest first.
+        clickItem("orderButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "orderMenu"));
+        clickItem("menu-largest");
+        QCOMPARE(singleton("Prefs")->property("fileOrder").toString(), "largest");
+        QTRY_COMPARE(find("fileList")->property("currentItem").value<QObject *>()->objectName(),
+                     "row-Large.txt");
+        QCOMPARE(text("orderButton").left(7), "Largest");
+        singleton("Prefs")->setProperty("fileOrder", "name");
+        QTRY_COMPARE(find("fileList")->property("currentItem").value<QObject *>()->objectName(),
+                     "row-Large.txt"); // Name: Large before Small.
+        QTRY_VERIFY(find("row-Small.txt"));
+    }
+
+    // The search is under the gear, as in Inks, and with Ctrl+F. It takes the place of
+    // the drives and the folders, and shows what it found where it is.
+    void diggySearchesTheNamesOnTheComputer()
+    {
+        QObject *view = find("files");
+        clickVisible("cornerSettings");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        QCOMPARE(focused(), "menu-search");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "diggySearchInput");
+        QVERIFY(!visible("folderTree"));
+        QVERIFY(visible("diggySearchNote"));
+        type("julbild");
+        QTRY_VERIFY(find("found-Julbilder"));
+        settle(300);
+        screenshot("diggy-search");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "found-Julbilder");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(view->property("currentPath").toString(), m_root + "/Kinds/Julbilder");
+        // A file is chosen in its folder.
+        QVERIFY(QMetaObject::invokeMethod(find("diggySearchInput"), "selectAll"));
+        QVERIFY(QMetaObject::invokeMethod(find("diggySearchInput"), "forceActiveFocus"));
+        type("large");
+        QTRY_VERIFY(find("found-Large.txt"));
+        clickItem("found-Large.txt");
+        QTRY_COMPARE(view->property("selected").toString(), m_root + "/Kinds/Large.txt");
+        QCOMPARE(view->property("currentPath").toString(), m_root + "/Kinds");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("diggySearchInput"));
+        QCOMPARE(focused(), "folderTree");
+        QVERIFY(visible("folderTree"));
+        press(Qt::Key_F, Qt::ControlModifier);
+        QTRY_COMPARE(focused(), "diggySearchInput");
+        clickItem("diggySearchClose");
+        QTRY_VERIFY(visible("folderTree"));
+    }
+
+    // On Deck to the left shows the files to work with; a picture is shown large.
+    void diggyShowsWhatIsOnDeckAndPicturesLarge()
+    {
+        QObject *view = find("files");
+        const QString shots = m_root + "/Kinds/Shots";
+        QVERIFY(QDir().mkpath(shots));
+        for (const char *name : {"a.png", "b.png", "c.png"}) {
+            QImage picture(80, 60, QImage::Format_RGB32);
+            picture.fill(Qt::darkCyan);
+            QVERIFY(picture.save(shots + "/" + name));
+        }
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, shots)));
+        QTRY_VERIFY(find("row-a.png"));
+        QTest::qWait(300);
+        clickItem("row-b.png");
+        QTRY_VERIFY(visible("enlargeButton"));
+        clickItem("enlargeButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "pictureWindow"));
+        QCOMPARE(focused(), "pictureClose");
+        QTRY_COMPARE(find("enlargedPicture")->property("status").toInt(), 1); // Ready.
+        settle(300);
+        screenshot("picture-window");
+        press(Qt::Key_Right);
+        QCOMPARE(view->property("selected").toString(), shots + "/c.png");
+        QVERIFY(!find("pictureNext")->property("enabled").toBool());
+        press(Qt::Key_Left);
+        press(Qt::Key_Left);
+        QCOMPARE(view->property("selected").toString(), shots + "/a.png");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visibleItem(m_window->contentItem(), "pictureWindow"));
+        QCOMPARE(focused(), "enlargeButton");
+        QCOMPARE(opened(), "Files and folders");
+
+        // On deck, from the button above the files.
+        clickItem("deckButton");
+        QTRY_VERIFY(visible("place-ondeck-count"));
+        clickItem("place-ondeck");
+        QTRY_VERIFY(visible("deckList"));
+        QVERIFY(!visible("fileList"));
+        QTRY_VERIFY(find("decked-a.png"));
+        settle(300);
+        screenshot("diggy-on-deck");
+        QVERIFY(QMetaObject::invokeMethod(find("deckList"), "forceActiveFocus"));
+        press(Qt::Key_Return); // To the picture, chosen in its folder.
+        QTRY_COMPARE(view->property("selected").toString(), shots + "/a.png");
+        QVERIFY(visible("fileList"));
+        clickItem("place-ondeck");
+        QTRY_VERIFY(find("decked-a.png"));
+        clickItem("deckOff");
+        QTRY_VERIFY(!find("decked-a.png"));
+        QVERIFY(!visible("place-ondeck-count"));
+        clickItem("place-harddrive");
+        QTRY_COMPARE(view->property("currentPath").toString(), m_root);
+        QVERIFY(QMetaObject::invokeMethod(find("folderTree"), "forceActiveFocus"));
+    }
+
     void cloudDrivesAreAddedAndShown()
     {
-        QVERIFY(!find("tab-onedrive"));
+        QVERIFY(!find("place-onedrive"));
         QVERIFY(!find("addDrive"));
         // The gear in the corner adds them, in the app.
         clickVisible("cornerSettings");
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        QCOMPARE(focused(), "menu-search");
+        press(Qt::Key_Down);
         QCOMPARE(focused(), "menu-add");
         press(Qt::Key_Return);
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "accountsSheet"));
@@ -860,19 +1018,15 @@ private slots:
         QObject *view = find("files");
         // Shown at once.
         QCOMPARE(view->property("drive").toString(), "onedrive");
-        clickItem("tab-harddrive");
+        clickItem("place-harddrive");
         QCOMPARE(view->property("drive").toString(), "");
 
-        QTRY_VERIFY(find("tab-onedrive"));
+        QTRY_VERIFY(find("place-onedrive"));
         QTest::qWait(200);
-        // The tabs with the keyboard: from the gear back to the albatross, and forward again.
+        // The drives with the keyboard: to the left, below Create.
         QVERIFY(QMetaObject::invokeMethod(visibleItem(m_window->contentItem(), "cornerSettings"),
                                           "forceActiveFocus"));
         QCOMPARE(focused(), "cornerSettings");
-        press(Qt::Key_Backtab);
-        QCOMPARE(focused(), "tab-onedrive");
-        press(Qt::Key_Backtab);
-        QCOMPARE(focused(), "tab-harddrive");
         press(Qt::Key_Backtab);
         QCOMPARE(focused(), "switchButton");
         press(Qt::Key_Backtab);
@@ -880,29 +1034,37 @@ private slots:
         press(Qt::Key_Tab);
         QCOMPARE(focused(), "switchButton");
         press(Qt::Key_Tab);
-        QCOMPARE(focused(), "tab-harddrive");
-        press(Qt::Key_Tab);
-        QCOMPARE(focused(), "tab-onedrive");
-        press(Qt::Key_Return);
-        QCOMPARE(view->property("drive").toString(), "onedrive");
-        press(Qt::Key_Tab);
         QCOMPARE(focused(), "cornerSettings");
         press(Qt::Key_Tab);
         QCOMPARE(focused(), "helpButton");
         press(Qt::Key_Tab);
+        QCOMPARE(focused(), "createButton");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "place-harddrive");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "place-onedrive");
+        press(Qt::Key_Return);
+        QCOMPARE(view->property("drive").toString(), "onedrive");
+        QVERIFY(!find("createButton")->property("enabled").toBool()); // Not signed in yet.
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "place-harddrive");
+        press(Qt::Key_Up); // Create cannot be pressed here.
+        QCOMPARE(focused(), "place-harddrive");
+        press(Qt::Key_Down);
+        press(Qt::Key_Right);
         QCOMPARE(focused(), "field-client"); // Signing in, not the hidden tree.
         // The web page is there for who would rather have it.
         clickItem("useWeb");
         QVERIFY(settingsContain("onedriveWeb=true"));
         clickItem("ownView");
         QVERIFY(settingsContain("onedriveWeb=false"));
-        clickItem("tab-harddrive");
-        clickItem("tab-onedrive");
+        clickItem("place-harddrive");
+        clickItem("place-onedrive");
         QCOMPARE(view->property("drive").toString(), "onedrive");
         QVERIFY(!visible("fileList"));
-        QVERIFY(!visible("createButton"));
+        QVERIFY(!find("createButton")->property("enabled").toBool());
         screenshot("drive");
-        clickItem("tab-harddrive");
+        clickItem("place-harddrive");
         QCOMPARE(view->property("drive").toString(), "");
         QVERIFY(visible("fileList"));
         closeWithEscape();
@@ -912,6 +1074,7 @@ private slots:
         QTRY_COMPARE(focused(), "folderTree");
         clickVisible("cornerSettings");
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "gearMenu"));
+        press(Qt::Key_Down);
         press(Qt::Key_Down);
         QCOMPARE(focused(), "menu-manage");
         press(Qt::Key_Return);
@@ -925,12 +1088,12 @@ private slots:
         press(Qt::Key_Escape);
         QTRY_VERIFY(!visibleItem(m_window->contentItem(), "accountsSheet"));
         QCOMPARE(focused(), "cornerSettings");
-        QTRY_VERIFY(!find("tab-onedrive"));
+        QTRY_VERIFY(!find("place-onedrive"));
         closeWithEscape();
         QCOMPARE(opened(), "");
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
-        clickItem("topic-Files and folders");
+        clickItem("topic-About");
         QVERIFY(!find("toggle-onedrive"));
         closeWithEscape();
     }
@@ -1523,7 +1686,7 @@ private slots:
             backHome();
         }
 
-        // Squid and Emails have their About: the welcome, with its picture.
+        // Squid and Emails have their About: Squid its picture, Emails the moving one.
         for (const char *app : {"Squid", "Emails"}) {
             clickApp((QByteArray("app-") + app).constData());
             QTRY_COMPARE(opened(), app);
@@ -1534,7 +1697,8 @@ private slots:
             QCOMPARE(aboutRow->property("later").toBool(), false);
             clickVisible("menu-about");
             QTRY_VERIFY(isShown("aboutSheet"));
-            QVERIFY(isShown("aboutBanner"));
+            QCOMPARE(isShown("aboutBanner"), QString(app) == "Emails");
+            QCOMPARE(isShown("aboutPicture"), QString(app) == "Squid");
             QVERIFY(shownText("aboutText").startsWith(QString("All your ")
                                                       + (QString(app) == "Squid" ? "chats" : "email")));
             settle(1600);
@@ -1862,7 +2026,115 @@ private slots:
         closeWithEscape();
         QTRY_VERIFY(!m_window->findChild<QObject *>("cells"));
         closeWithEscape(); // Leave Files.
+        prefs->setProperty("quietWelcomes", R"(["inks","cells","ondeck","squid"])");
+    }
+
+    // On Deck greets in the same way, with the buttons where its picture has them, and
+    // has its About.
+    void onDeckGreetsWithAPicture()
+    {
+        QObject *prefs = singleton("Prefs");
         prefs->setProperty("quietWelcomes", R"(["inks","cells"])");
+        clickApp("app-On Deck");
+        QTRY_COMPARE(opened(), "On Deck");
+        QTRY_VERIFY(isShown("deckWelcome"));
+        QCOMPARE(focused(), "welcomeTour");
+        QTRY_COMPARE(find("welcomePicture")->property("status").toInt(), 1); // Image.Ready
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "welcomeNever");
+        press(Qt::Key_Return);
+        QCOMPARE(find("deckWelcome")->property("never").toBool(), true);
+        settle(400);
+        screenshot("welcome-ondeck");
+        press(Qt::Key_Up);
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "welcomeTour");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(isShown("deckTour"));
+        QCOMPARE(text("tourTitle"), "On Deck");
+        QVERIFY(prefs->property("quietWelcomes").toString().contains("ondeck"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("deckTour"));
+
+        clickVisible("helpButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        clickVisible("menu-about");
+        QTRY_VERIFY(isShown("aboutSheet"));
+        QVERIFY(shownText("aboutText").startsWith("Everything you want"));
+        QTRY_COMPARE(visibleItem(m_window->contentItem(), "aboutPicture")->property("status").toInt(), 1);
+        settle(400);
+        screenshot("about-ondeck");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("aboutSheet"));
+        QCOMPARE(focused(), "helpButton");
+        backHome();
+        prefs->setProperty("quietWelcomes", R"(["inks","cells","ondeck","squid"])");
+    }
+
+    // Squid greets with its picture each time it is started, until that is turned off,
+    // and has a tour: adding chats, and writing with emojis and pictures.
+    void squidGreetsAndHasATour()
+    {
+        QObject *prefs = singleton("Prefs");
+        prefs->setProperty("quietWelcomes", R"(["inks","cells","ondeck"])");
+        clickApp("app-Squid");
+        QTRY_COMPARE(opened(), "Squid");
+        QTRY_VERIFY(isShown("squidWelcome"));
+        QCOMPARE(focused(), "welcomeTour");
+        QTRY_COMPARE(visibleItem(m_window->contentItem(), "welcomePicture")->property("status").toInt(), 1);
+        settle(400);
+        screenshot("welcome-squid");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(isShown("squidTour"));
+        const QStringList titles{"Squid", "Add a chat", "Your chats", "Write", "Emojis and pictures",
+                                 "Help"};
+        for (int i = 0; i < titles.size(); ++i) {
+            QCOMPARE(text("tourTitle"), titles[i]);
+            QCOMPARE(text("tourCount"), QString("%1 of 6").arg(i + 1));
+            QCOMPARE(isShown("tourSample"), i != 2 && i != 5);
+            QCOMPARE(isShown("tourHole"), i == 1 || i == 2 || i == 5);
+            settle(i == 0 ? 1200 : 300);
+            screenshot(qPrintable(QString("tour-squid-%1").arg(i + 1)));
+            press(Qt::Key_Return);
+        }
+        QTRY_VERIFY(!isShown("squidTour"));
+        QVERIFY(!isShown("squidWelcome"));
+        QCOMPARE(prefs->property("quietWelcomes").toString(), R"(["inks","cells","ondeck"])");
+
+        // About: the picture, without the moving one.
+        clickVisible("helpButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        clickVisible("menu-about");
+        QTRY_VERIFY(isShown("aboutSheet"));
+        QVERIFY(isShown("aboutPicture"));
+        QVERIFY(!isShown("aboutBanner"));
+        QTRY_COMPARE(visibleItem(m_window->contentItem(), "aboutPicture")->property("status").toInt(), 1);
+        settle(400);
+        screenshot("about-squid");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("aboutSheet"));
+
+        // Left and started again, it greets again; ticked, it does not.
+        closeWithEscape();
+        QTRY_COMPARE(opened(), "");
+        clickApp("app-Squid");
+        QTRY_COMPARE(opened(), "Squid");
+        QTRY_VERIFY(isShown("squidWelcome"));
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "welcomeNever");
+        press(Qt::Key_Return);
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("squidWelcome"));
+        QVERIFY(prefs->property("quietWelcomes").toString().contains("squid"));
+        closeWithEscape();
+        QTRY_COMPARE(opened(), "");
+        clickApp("app-Squid");
+        QTRY_COMPARE(opened(), "Squid");
+        QTest::qWait(300);
+        QVERIFY(!isShown("squidWelcome"));
+        backHome();
     }
 
     // Search in Inks: under the gear, or Ctrl+F, in the left column, with every
@@ -5242,7 +5514,10 @@ private slots:
         if (!qEnvironmentVariableIsSet("ALBATROSS_FROM_STICK"))
             QVERIFY(text("computerStorage").endsWith(" GB"));
         screenshot("settings-about");
-        clickItem("topic-Files and folders");
+        // Storage is under the cards in About, and measured as it opens. There is no
+        // topic for Files and folders.
+        QVERIFY(!find("topic-Files and folders"));
+        QVERIFY(visible("storageBlock"));
         QObject *storage = singleton("Storage");
         QVERIFY(storage);
         QTRY_VERIFY_WITH_TIMEOUT(!storage->property("measuring").toBool(), 20000);
@@ -5261,6 +5536,8 @@ private slots:
         QVERIFY(text("storage-apps").startsWith("Apps: "));
         QVERIFY(!text("storage-apps").contains("…"));
         QVERIFY(text("storageTotal").startsWith("Disk: "));
+        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Storage")));
+        QTRY_VERIFY(find("settings")->property("blockShown").toBool());
         settle(300);
         screenshot("settings-storage");
         // Only from the USB stick does it say that nothing is kept instead.
@@ -5302,10 +5579,10 @@ private slots:
         QVERIFY(QDir(m_root).mkpath("Old stuff/Deeper"));
         clickApp("app-Files and folders");
         QTRY_COMPARE(focused(), "folderTree");
-        QTRY_VERIFY(find("row-Old stuff"));
+        QTRY_VERIFY(find("folder-Old stuff"));
         QTest::qWait(300);
         QVERIFY(!find("more-Old stuff"));
-        clickItem("row-Old stuff"); // A folder opens at once.
+        clickItem("folder-Old stuff"); // A folder opens at once.
         settle(300);
         screenshot("diggy-tree");
         QObject *view = find("files");
@@ -5795,7 +6072,7 @@ private slots:
         clickApp("app-Files and folders");
         QTest::qWait(300);
         QVERIFY(QMetaObject::invokeMethod(find("files"), "show", Q_ARG(QVariant, m_root)));
-        QTRY_VERIFY(find("row-Later"));
+        QTRY_VERIFY(find("folder-Later"));
         QTest::qWait(300);
         QTRY_VERIFY(find("folderMenu-Later"));
         clickItem("folderMenu-Later");
@@ -6749,9 +7026,9 @@ private slots:
         // Added under the gear in the corner (cloudDrivesAreAddedAndShown).
         singleton("Prefs")->setProperty("onedrive", true);
         QTest::qWait(100);
-        QTRY_VERIFY(find("tab-onedrive"));
+        QTRY_VERIFY(find("place-onedrive"));
         QTest::qWait(200);
-        clickItem("tab-onedrive");
+        clickItem("place-onedrive");
         clickItem("field-client");
         clearText("field-client");
         type("app-id");
@@ -6787,7 +7064,7 @@ private slots:
         QVERIFY(find("cloudList")->property("activeFocus").toBool());
         press(Qt::Key_Left);
         QVERIFY(find("cloudTree")->property("activeFocus").toBool());
-        clickItem("cloudTop");
+        clickItem("place-onedrive"); // The top of the drive.
         QTRY_VERIFY(find("cloud-Report.docx"));
         QTest::qWait(300);
 
@@ -6817,7 +7094,7 @@ private slots:
         QTRY_VERIFY(QFile::exists(m_root + "/Report.docx"));
         // Create, as on the computer. A new document is sent when it is closed.
         QTest::qWait(300);
-        clickItem("cloudCreate");
+        clickItem("createButton");
         QVERIFY(visible("folderItem"));
         screenshot("cloud-create");
         clickItem("documentItem");
@@ -6830,7 +7107,7 @@ private slots:
         QTRY_VERIFY(find("cloudList")->property("activeFocus").toBool());
         // One that is left empty is made too.
         QTest::qWait(300);
-        clickItem("cloudCreate");
+        clickItem("createButton");
         clickItem("spreadsheetItem");
         QTRY_VERIFY(m_window->findChild<QObject *>("cells"));
         QTest::qWait(500);
@@ -6839,7 +7116,7 @@ private slots:
         QTRY_VERIFY(QDir(m_root + "/.cloud/onedrive/new").isEmpty()
                     || !QDir(m_root + "/.cloud/onedrive/new").exists());
         QTest::qWait(300);
-        clickItem("cloudCreate");
+        clickItem("createButton");
         clickItem("folderItem");
         type("Made");
         press(Qt::Key_Return);
@@ -6883,7 +7160,7 @@ private slots:
         QTRY_VERIFY(visible("cloudOpen"));
         clickItem("cloudSignOut");
         QVERIFY(visible("field-client"));
-        clickItem("tab-harddrive");
+        clickItem("place-harddrive");
         // Added under the gear in the corner (cloudDrivesAreAddedAndShown).
         singleton("Prefs")->setProperty("onedrive", true);
         QTest::qWait(100);
@@ -6917,9 +7194,9 @@ private slots:
         singleton("Prefs")->setProperty("dropbox", true);
         singleton("Prefs")->setProperty("googledrive", true);
         QTest::qWait(100);
-        QTRY_VERIFY(find("tab-dropbox"));
+        QTRY_VERIFY(find("place-dropbox"));
         QTest::qWait(200);
-        clickItem("tab-dropbox");
+        clickItem("place-dropbox");
         m_urls.clear();
         clickItem("field-client");
         type("key");
@@ -6937,7 +7214,7 @@ private slots:
         QVERIFY(form.contains("code=good") && form.contains("code_verifier="));
         QVERIFY(form.contains("redirect_uri=http://localhost:27351"));
 
-        clickItem("tab-googledrive");
+        clickItem("place-googledrive");
         m_urls.clear();
         clickItem("field-client");
         type("id");
@@ -6960,9 +7237,9 @@ private slots:
         screenshot("google-drive");
 
         clickItem("cloudSignOut");
-        clickItem("tab-dropbox");
+        clickItem("place-dropbox");
         clickItem("cloudSignOut");
-        clickItem("tab-harddrive");
+        clickItem("place-harddrive");
         // Added under the gear in the corner (cloudDrivesAreAddedAndShown).
         singleton("Prefs")->setProperty("dropbox", true);
         singleton("Prefs")->setProperty("googledrive", true);
@@ -7005,11 +7282,11 @@ private slots:
         singleton("Prefs")->setProperty("dropbox", true);
         singleton("Prefs")->setProperty("googledrive", true);
         QTest::qWait(100);
-        QTRY_VERIFY(find("tab-dropbox"));
+        QTRY_VERIFY(find("place-dropbox"));
         QTest::qWait(200);
 
         // No ID is asked for, and the own app is a choice away.
-        clickItem("tab-dropbox");
+        clickItem("place-dropbox");
         QVERIFY(!visible("field-client"));
         QVERIFY(visible("signInButton"));
         QVERIFY(visible("useOwnApp"));
@@ -7034,7 +7311,7 @@ private slots:
         QVERIFY(!visible("field-client"));
 
         // Google gets its secret too.
-        clickItem("tab-googledrive");
+        clickItem("place-googledrive");
         m_urls.clear();
         clickItem("signInButton");
         QTRY_COMPARE(m_urls.size(), 1);
@@ -7042,7 +7319,7 @@ private slots:
         clickItem("cancelSignIn");
 
         // An app of the user's own goes first, and is asked for again.
-        clickItem("tab-dropbox");
+        clickItem("place-dropbox");
         clickItem("useOwnApp");
         clickItem("field-client");
         type("mine");
@@ -7059,7 +7336,7 @@ private slots:
         Accounts::remove("dropbox");
         Accounts::remove("googledrive");
         Accounts::setRegisteredForTest({});
-        clickItem("tab-harddrive");
+        clickItem("place-harddrive");
         // Added under the gear in the corner (cloudDrivesAreAddedAndShown).
         singleton("Prefs")->setProperty("dropbox", true);
         singleton("Prefs")->setProperty("googledrive", true);
@@ -10396,9 +10673,19 @@ private slots:
         QVERIFY(!updater->property("needsPassword").toBool());
         settle(200);
         screenshot("update-flathub");
-        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Update automatically")));
+        // What is installed by itself is chosen in a window of its own, from Settings
+        // by Automatic updates; Esc goes back to Settings.
+        QVERIFY(text("automaticStatus").endsWith(" of 3 automatic"));
+        clickInView("automaticSettings");
+        QTRY_VERIFY(visible("automaticSheet"));
+        QVERIFY(visible("automaticSystem") && visible("automaticFirefox") && visible("automaticApps"));
+        QVERIFY(!visible("automaticBlock"));
         settle(300);
         screenshot("update-automatically");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("automaticSheet"));
+        QCOMPARE(focused(), "automaticSettings");
+        QCOMPARE(opened(), "Settings");
         QVERIFY(QMetaObject::invokeMethod(find("installUpdate"), "forceActiveFocus"));
 
         // Install asks for no password: the apps are the profile's own.
@@ -10461,6 +10748,7 @@ private slots:
                      "check) echo 'current 0.3'\n"
                      "    [ -f \"$here/updated\" ] || { echo 'debian 2'; echo 'firefox 128.6.0'; } ;;\n"
                      "firefox-check) [ -f \"$here/updated\" ] || echo 'firefox 128.6.0' ;;\n"
+                     "automatic-set) cat > \"$here/automatic\" ;;\n"
                      "firefox) echo begun; echo 'part 0 100 firefox'; echo 'pmstatus:firefox-esr:40:x'\n"
                      "    i=0; while [ ! -f \"$here/go\" ] && [ $i -lt 400 ]; "
                      "do sleep 0.05; i=$((i + 1)); done\n"
@@ -10556,6 +10844,24 @@ private slots:
         press(Qt::Key_Return);
         QTest::qWait(300);
         QCOMPARE(asked().count("firefox-check"), 2);
+        closeWithEscape();
+
+        // In Settings, About: two of the three are installed by themselves. The switch
+        // turns them all off, and all on again.
+        QObject *prefs = singleton("Prefs");
+        QVERIFY(prefs->property("appsUpdate").toBool());
+        clickItem("app-Settings");
+        clickItem("topic-About");
+        QTRY_COMPARE(text("automaticStatus"), "2 of 3 automatic");
+        clickInView("automaticUpdates");
+        QTRY_COMPARE(text("automaticStatus"), "0 of 3 automatic");
+        QVERIFY(!prefs->property("appsUpdate").toBool());
+        QVERIFY(!updater->property("automatic").toMap().value("system").toBool());
+        QVERIFY(QMetaObject::invokeMethod(find("automaticUpdates"), "forceActiveFocus"));
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("automaticStatus"), "3 of 3 automatic");
+        QVERIFY(prefs->property("appsUpdate").toBool());
+        QVERIFY(updater->property("automatic").toMap().value("firefox").toBool());
         closeWithEscape();
         qunsetenv("ALBATROSS_AUTOMATIC");
         QVERIFY(QMetaObject::invokeMethod(updater, "readAutomatic"));
@@ -11135,10 +11441,8 @@ private slots:
         QTRY_VERIFY(find("topic-Profile") && visible("computerBlock"));
         clickItem("topic-Profile");
         QTRY_VERIFY(visible("changePicture"));
-        QTRY_VERIFY(visible("profileBlock"));
-        QCOMPARE(text("profileCount"), "1 of 5 profiles.");
-        // One's own profile is in the block above, not among the others.
-        QVERIFY(!find("profileEntry-Ada"));
+        // The others are under Profiles.
+        QVERIFY(!visible("profileBlock"));
         QCOMPARE(find("ownBlock")->property("title").toString(), "Signed in as Ada");
         QCOMPARE(text("fact-name"), "Ada");
         QCOMPARE(text("fact-role"), "Owner");
@@ -11166,7 +11470,14 @@ private slots:
         QCOMPARE(focused(), "phoneCode");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "encryptOwn");
-        press(Qt::Key_Down);
+
+        // Profiles: the others, where one's own is not, and the button that adds.
+        clickItem("topic-Profiles");
+        QTRY_VERIFY(visible("profileBlock"));
+        QCOMPARE(find("profileBlock")->property("title").toString(), "Profiles");
+        QCOMPARE(text("profileCount"), "1 of 5 profiles.");
+        QVERIFY(!find("profileEntry-Ada"));
+        press(Qt::Key_Right);
         QTRY_COMPARE(focused(), "addProfile");
         press(Qt::Key_Return);
 
@@ -11312,6 +11623,8 @@ private slots:
         // One's own profile: Set up opens a window where the box is ticked by
         // choice, and only then Turn on can be pressed, which asks for one's own
         // password. It is done at the next sign-in, and then cannot be undone.
+        clickItem("topic-Profile");
+        QTRY_VERIFY(visible("encryptOwn"));
         QCOMPARE(find("phoneCode")->property("text").toString(), "Set up");
         clickItem("encryptOwn");
         QTRY_COMPARE(focused(), "encryptProfile");
@@ -11358,8 +11671,8 @@ private slots:
         // Settings again, to read the profiles anew.
         closeWithEscape();
         clickApp("app-Settings");
-        QTRY_VERIFY(find("topic-Profile"));
-        clickItem("topic-Profile");
+        QTRY_VERIFY(find("topic-Profiles"));
+        clickItem("topic-Profiles");
         QTRY_COMPARE(text("encryption-Ben"), "Encrypted");
         // Further down than the screen reaches: the keyboard brings it into view.
         QVERIFY(QMetaObject::invokeMethod(find("profileEntry-Ben"), "forceActiveFocus"));
@@ -11431,7 +11744,10 @@ private slots:
         QTRY_VERIFY(visible("changePicture"));
         // Logging out is done with the power button, not here.
         QVERIFY(!find("logOut"));
-        QVERIFY(visible("ownBlock") && visible("profileBlock"));
+        QVERIFY(visible("ownBlock") && !visible("profileBlock"));
+        // At the side, the profile is by its name, and the others under Profiles.
+        QCOMPARE(text("topicName-Profile"), "Ada");
+        QCOMPARE(text("topicName-Profiles"), "Profiles");
         press(Qt::Key_Right);
         QCOMPARE(focused(), "changePicture");
         press(Qt::Key_Down);
@@ -11575,7 +11891,8 @@ private slots:
         press(Qt::Key_Down);
         QCOMPARE(focused(), "action-passwords");
         press(Qt::Key_Return);
-        QTRY_VERIFY(find("topic-Profile")->property("current").toBool());
+        QTRY_VERIFY(find("topic-Profiles")->property("current").toBool());
+        QTRY_VERIFY(visible("profileBlock"));
         clickTopic("topic-Security Control");
 
         // The firewall, with its program from the source and stand-ins for nft and systemd.
@@ -11940,6 +12257,7 @@ private slots:
         clickApp("app-Settings");
         QTRY_VERIFY(find("topic-Profile"));
         QVERIFY(!find("topic-Security Control"));
+        QVERIFY(!find("topic-Profiles"));
         closeWithEscape();
         profiles.logOut();
         qunsetenv("ALBATROSS_PWSCORE");
@@ -12174,6 +12492,8 @@ private slots:
         // The arrows go from the writing to the buttons beside it and back.
         press(Qt::Key_Left);
         QCOMPARE(focused(), "emojiButton");
+        settle(300);
+        screenshot("chat-compose"); // Picture and emoji as icons, with the tip of the one chosen.
         press(Qt::Key_Left);
         QCOMPARE(focused(), "sendPictureButton");
         press(Qt::Key_Right);
@@ -12305,7 +12625,10 @@ private slots:
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("chatSheet"));
         QVERIFY(prefs->property("whatsapp").toBool());
-        QTRY_COMPARE(focused(), "tab-whatsapp");
+        // Back on the tab of the chat shown: another one, if the tests before turned one on,
+        // since a chat added does not take the place of the one shown.
+        QTRY_VERIFY(focused().startsWith("tab-"));
+        QVERIFY(find("tab-whatsapp"));
 
         closeWithEscape();
         courier->pretend(false);
@@ -12788,22 +13111,17 @@ private slots:
         clickItem("deviceDone");
         QTRY_VERIFY(!visible("deviceSheet"));
 
-        // Privacy is under About.
+        // Privacy is under Security Control.
         QVERIFY(!find("topic-Privacy"));
         QVERIFY(!find("topic-Emails")); // The signature is in Emails.
-        for (const char *topic : {"About", "Appearance", "Accessibility", "Files and folders",
-                                  "Apps", "Notices", "Search"}) {
+        for (const char *topic : {"About", "Appearance", "Accessibility", "Apps", "Notices", "Search"}) {
             clickItem(qPrintable(QStringLiteral("topic-%1").arg(topic)));
             settle(300);
             screenshot(qPrintable(QString("settings-%1").arg(topic).toLower().replace(' ', '-')));
         }
-        // Privacy is the last block of About.
+        // About has no block of its own for privacy.
         clickItem("topic-About");
-        QVERIFY(QMetaObject::invokeMethod(find("settings"), "showBlock", Q_ARG(QVariant, "Privacy")));
-        QTRY_VERIFY(find("settings")->property("blockShown").toBool());
-        QVERIFY(visible("privacyBlock"));
-        QVERIFY(text("privacyConnections").contains("Check for updates, above"));
-        screenshot("settings-privacy");
+        QVERIFY(!find("privacyBlock"));
         closeWithEscape();
         qunsetenv("ALBATROSS_LABWC");
     }
@@ -13670,7 +13988,7 @@ private slots:
         QVERIFY(page);
         QTRY_VERIFY(visible("topicBlock-This computer"));
         QVERIFY(visible("topicBlock-Updates"));
-        QVERIFY(visible("topicBlock-Privacy"));
+        QVERIFY(visible("topicBlock-Storage"));
         QVERIFY(!visible("topicBlock-Background"));
         const int count = settings->property("blocks").toList().size();
         QVERIFY(count >= 3);
@@ -13681,7 +13999,7 @@ private slots:
         QCOMPARE(settings->property("sideRow").toInt(), count - 1);
         QCOMPARE(settings->property("topic").toString(), "About");
         QTRY_VERIFY(page->property("contentY").toReal() > 0);
-        QTRY_VERIFY(find("topicBlock-Privacy")->property("shown").toBool());
+        QTRY_VERIFY(find("topicBlock-Storage")->property("shown").toBool());
         QVERIFY(!find("topicBlock-This computer")->property("shown").toBool());
         settle(300);
         screenshot("settings-blocks-at-the-side");
@@ -13692,22 +14010,23 @@ private slots:
         QTRY_COMPARE(page->property("contentY").toReal(), 0.0);
         // A block pressed at the side, and Right into it; one with nothing to choose keeps
         // the keyboard at the side.
-        clickItem("topicBlock-Privacy");
+        clickItem("topicBlock-Storage");
         QCOMPARE(focused(), "topicList");
         QTRY_VERIFY(page->property("contentY").toReal() > 0);
+        clickItem("topicBlock-This computer");
         press(Qt::Key_Right);
         QCOMPARE(focused(), "topicList");
-        clickItem("topicBlock-Update automatically");
+        clickItem("topicBlock-Updates");
         press(Qt::Key_Right);
         QVERIFY(focused() != "topicList");
-        QTRY_VERIFY(find("topicBlock-Update automatically")->property("shown").toBool());
+        QTRY_VERIFY(find("topicBlock-Updates")->property("shown").toBool());
         press(Qt::Key_Left);
         QCOMPARE(focused(), "topicList");
-        clickItem("topicBlock-Privacy");
+        clickItem("topicBlock-Storage");
         // Down from the last block is the next topic, whose blocks are listed instead.
         press(Qt::Key_Down);
         QTRY_VERIFY(settings->property("topic").toString() != "About");
-        QTRY_VERIFY(!visible("topicBlock-Privacy"));
+        QTRY_VERIFY(!visible("topicBlock-Storage"));
         // A topic of a single block lists none.
         clickItem("topic-Devices");
         QTRY_COMPARE(settings->property("blocks").toList().size(), 0);
@@ -13767,6 +14086,13 @@ private slots:
             { "gamepad", "Game controller", "Settings, Devices" },
             { "screen saver", "Screen", "Settings, Devices" },
             { "country", "Time zone", "Settings, Regional settings" },
+            { "serial number", "Serial number", "Settings, About" },
+            { "memory", "Memory", "Settings, About" },
+            { "ram", "Memory", "Settings, About" },
+            { "processor", "Processor", "Settings, About" },
+            { "operating system", "OS", "Settings, About" },
+            { "computer name", "Name", "Settings, About" },
+            { "storage", "Storage", "Settings, About" },
         };
         for (const QStringList &word : words) {
             press(Qt::Key_Space);
@@ -13775,6 +14101,14 @@ private slots:
             QCOMPARE(find("result-0")->property("detail").toString(), word[2]);
             backHome();
         }
+        // A row of a table brings its table into view.
+        press(Qt::Key_Space);
+        type("serial number");
+        press(Qt::Key_Return);
+        QCOMPARE(opened(), "Settings");
+        QCOMPARE(find("settings")->property("topic").toString(), "About");
+        QTRY_VERIFY(find("topicBlock-This computer")->property("shown").toBool());
+        backHome();
     }
 
     // Every title that the search knows is written on the page that it points to.
@@ -13789,11 +14123,20 @@ private slots:
                               + source("SecurityControl.qml") + source("DeviceBoxes.qml");
         QVERIFY(!topics.isEmpty());
         QVERIFY(!pages.isEmpty());
-        const QRegularExpression entry(QStringLiteral("\\{ name: \"([^\"]+)\", topic: \"([^\"]+)\""));
+        const QRegularExpression entry(QStringLiteral(
+                "\\{ name: \"([^\"]+)\", topic: \"([^\"]+)\"(?:, shows: \"([^\"]+)\")?"));
         int found = 0;
         for (auto match = entry.globalMatch(topics); match.hasNext();) {
-            const QString name = match.next().captured(1);
-            QVERIFY2(pages.contains("title: \"" + name + "\""), qPrintable(name));
+            const QRegularExpressionMatch next = match.next();
+            const QString name = next.captured(1);
+            const QString shows = next.captured(3);
+            // A row of a table is in the table by its name, in the block it shows.
+            if (shows.isEmpty()) {
+                QVERIFY2(pages.contains("title: \"" + name + "\""), qPrintable(name));
+            } else {
+                QVERIFY2(pages.contains("name: \"" + name + "\""), qPrintable(name));
+                QVERIFY2(pages.contains("title: \"" + shows + "\""), qPrintable(shows));
+            }
             ++found;
         }
         QVERIFY(found >= 20);
@@ -14381,10 +14724,18 @@ private:
             page = page->parentItem();
         QVERIFY(page);
         auto *content = page->property("contentItem").value<QQuickItem *>();
-        const qreal top = item->mapToItem(content, QPointF(0, 0)).y();
-        const qreal y = page->property("contentY").toReal();
-        if (top < y || top + item->height() > y + page->height())
-            page->setProperty("contentY", std::max<qreal>(0, top - page->height() / 3));
+        // The page may still grow or spring back while it is laid out, so scroll
+        // until the item is seen within it.
+        for (int tries = 0; tries < 20; ++tries) {
+            const qreal top = item->mapToItem(content, QPointF(0, 0)).y();
+            const qreal y = page->property("contentY").toReal();
+            if (top >= y && top + item->height() <= y + page->height())
+                break;
+            const qreal most = std::max<qreal>(0, page->property("contentHeight").toReal()
+                                                      - page->height());
+            page->setProperty("contentY", std::clamp<qreal>(top - page->height() / 3, 0, most));
+            QTest::qWait(100);
+        }
         QTest::qWait(100);
         clickItem(objectName);
     }
@@ -14459,7 +14810,9 @@ private:
     // From the tree, up to the Create button above it.
     void toCreate()
     {
-        press(Qt::Key_Backtab);
+        // Up past the drives and On Deck.
+        for (int i = 0; i < 6 && focused() != "createButton"; ++i)
+            press(Qt::Key_Backtab);
         QCOMPARE(focused(), "createButton");
     }
 

@@ -649,24 +649,34 @@ FocusScope {
                 height: 48
                 visible: WhatsApp.openChat !== ""
 
-                BarButton {
+                // A picture, with the icon Inks has for one, and an emoji, as icons:
+                // words did not fit.
+                ToolButton {
                     id: pictureButton
 
                     objectName: "sendPictureButton"
                     anchors.left: parent.left
-                    implicitWidth: 100
-                    text: "Picture"
+                    implicitWidth: 48
+                    implicitHeight: 48
+                    icon: "images/editor/image.svg"
+                    tip: "Picture"
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Picture"
                     Keys.onRightPressed: emojiButton.forceActiveFocus()
                     onClicked: pictureSheet.openAt(folder.documentsPath)
                 }
-                BarButton {
+                ToolButton {
                     id: emojiButton
 
                     objectName: "emojiButton"
                     anchors.left: pictureButton.right
                     anchors.leftMargin: 6
-                    implicitWidth: 56
-                    text: "🙂"
+                    implicitWidth: 48
+                    implicitHeight: 48
+                    icon: "images/editor/emoji.svg"
+                    tip: "Emoji"
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Emoji"
                     Keys.onLeftPressed: pictureButton.forceActiveFocus()
                     Keys.onRightPressed: input.forceActiveFocus()
                     onClicked: emojiSheet.ask()

@@ -9,6 +9,8 @@ Rectangle {
     property alias title: heading.text
     property url icon
     default property alias content: body.data
+    // Where what lies on it is, for what is put back there from elsewhere.
+    readonly property Item inside: body
 
     radius: Theme.cardRadius
     color: Theme.panel

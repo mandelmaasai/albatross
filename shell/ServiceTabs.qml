@@ -56,6 +56,25 @@ FocusScope {
     // The gear's list, {key, label}, such as Add account; the app does what is chosen.
     property var gearMenu: []
 
+    // The picture the app greets with as it is started (Welcome.qml), its key in
+    // Prefs.quietWelcomes, and where in it the buttons are drawn; none for no greeting.
+    property url welcomePicture: ""
+    property string welcomeKey: ""
+    property rect welcomeTourPlace: Qt.rect(646, 652, 380, 90)
+    property rect welcomeNeverPlace: Qt.rect(666, 816, 336, 60)
+    // About shows this picture, of this size, in place of the moving one, if there is one.
+    property url aboutPicture: ""
+    property size aboutDrawn: Qt.size(1332, 560)
+    // Take a tour under the ?, as steps for Tour.qml; none for no tour.
+    property var tourSteps: []
+    // For the tour to point at.
+    readonly property alias gearButton: cornerButton
+    readonly property alias tabsRow: tabRow
+    readonly property alias firstAccountButton: addFirstButton
+    readonly property alias questionButton: helpButton
+    // Greeted since the app was started: it may stay loaded unseen when it is left.
+    property bool greeted: false
+
     signal homeClicked()
     // Chosen in the gear's list.
     signal gearChosen(string key)
@@ -72,10 +91,21 @@ FocusScope {
     // Called when the app comes into view. It may have been running unseen.
     function open() {
         focusCurrent()
+        if (!greeted && welcomeKey !== "") {
+            greeted = true
+            welcome.greet()
+        }
     }
 
     // Shows the chosen service, or the first one, and puts the keyboard on its tab.
     function focusCurrent() {
+        // The welcome or the tour keeps the keys while it is there.
+        if (welcome.visible) {
+            welcome.forceActiveFocus()
+            return
+        }
+        if (tour.visible)
+            return
         if (added.length === 0) {
             addFirstButton.forceActiveFocus()
             return
@@ -196,7 +226,11 @@ FocusScope {
             id: homeButton
 
             objectName: "homeButton"
-            onClicked: tabbed.homeClicked()
+            onClicked: {
+                // Left: started again, it greets again.
+                tabbed.greeted = false
+                tabbed.homeClicked()
+            }
         }
         SwitchButton {
             objectName: "switchButton"
@@ -303,10 +337,13 @@ FocusScope {
         anchors.verticalCenter: heading.verticalCenter
         app: tabbed.title
         hasAbout: tabbed.welcome !== ""
+        hasTour: tabbed.tourSteps.length > 0
         Keys.onLeftPressed: cornerButton.forceActiveFocus()
         onChosen: key => {
             if (key === "about")
                 aboutSheet.begin()
+            else if (key === "tour")
+                tour.begin(helpButton)
         }
     }
 
@@ -352,8 +389,10 @@ FocusScope {
 
         anchors.fill: parent
         anchors.topMargin: Theme.barHeight
-        // A web page is drawn on top of everything, so it steps aside for the list.
-        visible: !deckSheet.visible
+        // A web page is drawn on top of everything, so it steps aside for the list, and
+        // for the welcome and the tour.
+        visible: !deckSheet.visible && (tabbed.ownClient || tabbed.added.length === 0
+                                        || !(welcome.visible || tour.visible))
 
         // All services, so that turning one on does not reload the others.
         Repeater {
@@ -510,7 +549,7 @@ FocusScope {
         objectName: "aboutSheet"
         title: "About " + tabbed.title
         closable: true
-        panelWidth: 640
+        panelWidth: tabbed.aboutPicture.toString() !== "" ? 760 : 640
         panelHeight: 64 + aboutContent.implicitHeight + 24
         onDismissed: {
             visible = false
@@ -525,10 +564,30 @@ FocusScope {
 
             ServiceBanner {
                 objectName: "aboutBanner"
+                visible: tabbed.aboutPicture.toString() === ""
                 width: parent.width
                 services: tabbed.bannerServices
                 lines: tabbed.bannerLines
                 center: tabbed.bannerCenter
+            }
+            // The picture the app greets with, without its buttons.
+            Rectangle {
+                visible: tabbed.aboutPicture.toString() !== ""
+                width: parent.width
+                height: visible ? Math.round(width * tabbed.aboutDrawn.height / tabbed.aboutDrawn.width) : 0
+                clip: true
+                color: Theme.night
+
+                Image {
+                    objectName: "aboutPicture"
+                    anchors.fill: parent
+                    // Read only while shown, and not kept afterwards.
+                    source: aboutSheet.visible ? tabbed.aboutPicture : ""
+                    asynchronous: true
+                    cache: false
+                    smooth: true
+                    fillMode: Image.PreserveAspectCrop
+                }
             }
             Text {
                 objectName: "aboutText"
@@ -539,5 +598,30 @@ FocusScope {
                 font.pixelSize: 18
             }
         }
+    }
+
+    // Take a tour, under the ?, with the app's steps.
+    Tour {
+        id: tour
+
+        objectName: tabbed.objectName + "Tour"
+        steps: tabbed.tourSteps
+        onEnded: {
+            if (!helpButton.activeFocus)
+                tabbed.focusCurrent()
+        }
+    }
+
+    // As the app is started, until it is turned off.
+    Welcome {
+        id: welcome
+
+        objectName: tabbed.objectName + "Welcome"
+        picture: tabbed.welcomePicture
+        app: tabbed.welcomeKey
+        tourPlace: tabbed.welcomeTourPlace
+        neverPlace: tabbed.welcomeNeverPlace
+        onTourWanted: tour.begin(null)
+        onDismissed: tabbed.focusCurrent()
     }
 }

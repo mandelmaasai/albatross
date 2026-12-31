@@ -6,7 +6,9 @@ import QtQuick
 // asks for the password in a window of its own, which lists the same; for Flathub
 // alone no password is needed. Nothing is fetched until the button is pressed.
 // Each app from Flathub is a row of its own, by its name: the app is what matters,
-// not where it comes from. What is installed by itself is in AutomaticUpdates.qml.
+// not where it comes from. Last, Automatic updates: a switch that turns all three
+// kinds on or off together, how many of them are on, and Settings, which opens the
+// window where each is chosen (AutomaticUpdates.qml).
 Column {
     id: page
 
@@ -50,6 +52,46 @@ Column {
 
     // Install was pressed: the window for the password is opened by Settings.
     signal installAsked()
+    // Settings by Automatic updates was pressed: Settings opens the window.
+    signal automaticAsked()
+
+    // What is installed by itself: Albatross and Debian, Firefox, and the apps. The
+    // first two are the same for the whole computer and only an owner changes them.
+    readonly property var chosen: Updater.automatic
+    readonly property bool wholeComputer: profiles.owner && Updater.available
+    readonly property int automaticCount: (chosen.system === true ? 1 : 0)
+                                          + (chosen.firefox === true ? 1 : 0)
+                                          + (Prefs.appsUpdate ? 1 : 0)
+    // On while any of what this profile may change is installed by itself.
+    readonly property bool automaticOn: wholeComputer ? automaticCount > 0 : Prefs.appsUpdate
+    property string automaticProblem: ""
+
+    // All that this profile may change, on or off together.
+    function toggleAutomatic() {
+        const on = !automaticOn
+        automaticProblem = ""
+        if (wholeComputer) {
+            Updater.setAutomatic(on, on)
+            // Also the question when Firefox starts, if that was turned away before.
+            if (on)
+                Prefs.firefoxUpdates = true
+        }
+        Prefs.appsUpdate = on
+    }
+    function focusAutomatic() {
+        automaticRow.forceActiveFocus()
+    }
+    function focusAutomaticSettings() {
+        automaticSettings.forceActiveFocus()
+    }
+
+    Connections {
+        target: Updater
+
+        function onAutomaticFailed(problem) {
+            page.automaticProblem = problem
+        }
+    }
 
     // What is being done.
     function doing() {
@@ -273,5 +315,90 @@ Column {
     }
     Power {
         id: power
+    }
+
+    // Automatic updates: the switch, how many of the three are on, and the way to them.
+    Rectangle {
+        id: automaticRow
+
+        objectName: "automaticUpdates"
+        width: parent.width
+        height: 64
+        radius: 12
+        color: automaticArea.containsMouse ? Theme.hover : Theme.panel
+        border.color: activeFocus ? Theme.focus : Theme.line
+        border.width: activeFocus ? 4 : 2
+        activeFocusOnTab: true
+        Accessible.role: Accessible.CheckBox
+        Accessible.name: "Automatic updates"
+        Accessible.checkable: true
+        Accessible.checked: page.automaticOn
+        Accessible.onPressAction: page.toggleAutomatic()
+
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                    || event.key === Qt.Key_Space) {
+                if (!event.isAutoRepeat)
+                    page.toggleAutomatic()
+                event.accepted = true
+            }
+        }
+
+        MouseArea {
+            id: automaticArea
+
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: page.toggleAutomatic()
+        }
+        Column {
+            x: 18
+            anchors.verticalCenter: parent.verticalCenter
+            width: automaticSettings.x - x - 8
+
+            Text {
+                width: parent.width
+                elide: Text.ElideRight
+                text: "Automatic updates"
+                color: Theme.text
+                font.pixelSize: 18
+            }
+            Text {
+                objectName: "automaticStatus"
+                width: parent.width
+                elide: Text.ElideRight
+                text: page.automaticCount + " of 3 automatic"
+                color: Theme.muted
+                font.pixelSize: 14
+            }
+        }
+        LinkButton {
+            id: automaticSettings
+
+            objectName: "automaticSettings"
+            anchors.right: automaticSwitch.left
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Settings"
+            onClicked: page.automaticAsked()
+        }
+        OnOff {
+            id: automaticSwitch
+
+            anchors.right: parent.right
+            anchors.rightMargin: 16
+            anchors.verticalCenter: parent.verticalCenter
+            on: page.automaticOn
+        }
+    }
+    Text {
+        objectName: "automaticRowProblem"
+        width: parent.width
+        wrapMode: Text.Wrap
+        visible: page.automaticProblem !== ""
+        textFormat: Text.PlainText
+        text: page.automaticProblem
+        color: Theme.danger
+        font.pixelSize: 15
     }
 }

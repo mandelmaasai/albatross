@@ -494,7 +494,7 @@ Window {
     }
 
     // The profile's apps from Flathub, once a day, quietly, while Albatross runs
-    // (Settings, About, Update automatically). Never just as it starts.
+    // (Settings, About, Updates, Automatic updates). Never just as it starts.
     Timer {
         interval: 15 * 60 * 1000
         repeat: true

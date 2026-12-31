@@ -18,8 +18,9 @@ Column {
 
     // Profiles was chosen: to give profiles new passwords, encrypt them or turn on codes.
     signal profilesRequested()
-    // Updates or Update automatically was chosen, as the title of its block in About.
-    signal updatesRequested(string block)
+    // Updates or Automatic updates was chosen: Updates in About, or the switch for
+    // Automatic updates there.
+    signal updatesRequested(string link)
     // Encrypt storage was chosen.
     signal diskRequested()
     // The screen lock was chosen, to set when the screen turns off and locks.
@@ -209,7 +210,7 @@ Column {
         ]
         const automatic = Updater.automatic.system === true && Updater.automatic.firefox === true
         if (!Updater.available)
-            rows.push({ key: "updates", title: "Updates", link: "Update automatically",
+            rows.push({ key: "updates", title: "Updates", link: "Automatic updates",
                         state: "Only for the installed Albatross", level: "unknown" })
         else if (Updater.state === "found")
             rows.push({ key: "updates", title: "Updates", link: "Updates",
@@ -218,10 +219,10 @@ Column {
             rows.push({ key: "updates", title: "Updates", link: "Updates",
                         state: "Restart to finish", level: "caution" })
         else if (automatic)
-            rows.push({ key: "updates", title: "Updates", link: "Update automatically",
+            rows.push({ key: "updates", title: "Updates", link: "Automatic updates",
                         state: "Installed by themselves every day", level: "good" })
         else
-            rows.push({ key: "updates", title: "Updates", link: "Update automatically",
+            rows.push({ key: "updates", title: "Updates", link: "Automatic updates",
                         state: "Recommended: turn on automatic updates", level: "caution" })
         const minutes = Prefs.screenSleep
         if (!screenProbe.available)

@@ -163,7 +163,7 @@ FocusScope {
             const rank = ranks.length > 0 ? Math.min(...ranks) : -1
             if (rank >= 0)
                 all.push({ kind: "setting", rank: rank, order: 1, topic: block.topic,
-                           block: block.name, name: block.name, detail: "Settings, " + block.topic,
+                           block: block.shows ?? block.name, name: block.name, detail: "Settings, " + block.topic,
                            picture: Topics.icon(block.topic) })
         }
         for (const file of finder.find(wanted, most)) {

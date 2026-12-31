@@ -4,9 +4,9 @@ import QtQuick
 import "paths.js" as Paths
 import "dates.js" as Dates
 
-// To the right in Diggy: the chosen file. A picture is shown, and of every file
-// what there is to tell about it. Here it is also renamed, with the pencil after
-// its name, moved and removed.
+// To the right in Diggy: the chosen file. A picture is shown, with a magnifying glass
+// that shows it larger, and of every file what there is to tell about it. Here it is
+// also renamed, with the pencil after its name, moved and removed.
 Pane {
     id: preview
 
@@ -25,11 +25,13 @@ Pane {
     property alias renameButton: pencil
     property alias moveButton: moving
     property alias removeButton: removing
+    property alias enlargeButton: magnifier
     // Counted up to look at the file again, when the folder has changed.
     property int revision: 0
     readonly property var info: path !== "" && revision >= 0 ? folderModel.details(path) : ({})
     readonly property bool known: info.name !== undefined
 
+    signal enlargeRequested()
     signal renameRequested()
     signal moveRequested()
     signal removeRequested()
@@ -80,6 +82,8 @@ Pane {
             spacing: 10
 
             Image {
+                id: shownPicture
+
                 objectName: "previewPicture"
                 width: parent.width
                 // As high as the picture is, up to a third of the card.
@@ -93,6 +97,51 @@ Pane {
                 asynchronous: true
                 autoTransform: true
                 cache: false
+
+                // A click or a tap on the picture shows it larger, as the glass does.
+                TapHandler {
+                    onTapped: preview.enlargeRequested()
+                }
+                // In the corner of the picture itself, as it is drawn.
+                Rectangle {
+                    id: magnifier
+
+                    objectName: "enlargeButton"
+                    x: (shownPicture.width + shownPicture.paintedWidth) / 2 - width - 8
+                    y: (shownPicture.height + shownPicture.paintedHeight) / 2 - height - 8
+                    width: 44
+                    height: 44
+                    radius: 22
+                    color: glassArea.containsMouse ? Theme.accent : "#b3062b1f"
+                    border.color: Theme.focus
+                    border.width: activeFocus ? 4 : 0
+                    activeFocusOnTab: true
+                    KeyNavigation.tab: pencil
+                    KeyNavigation.backtab: preview.before
+                    KeyNavigation.down: pencil
+                    Keys.onLeftPressed: preview.leftRequested()
+                    Keys.onPressed: event => {
+                        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                                || event.key === Qt.Key_Space) {
+                            if (!event.isAutoRepeat)
+                                preview.enlargeRequested()
+                            event.accepted = true
+                        }
+                    }
+
+                    Image {
+                        anchors.centerIn: parent
+                        source: "images/enlarge.svg"
+                        sourceSize: Qt.size(24, 24)
+                    }
+                    MouseArea {
+                        id: glassArea
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: preview.enlargeRequested()
+                    }
+                }
             }
             Image {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -126,7 +175,8 @@ Pane {
                     visible: preview.chosen === 1 && preview.known
                     text: "✎"
                     KeyNavigation.tab: moving
-                    KeyNavigation.backtab: preview.before
+                    KeyNavigation.backtab: shownPicture.visible ? magnifier : preview.before
+                    KeyNavigation.up: shownPicture.visible ? magnifier : null
                     KeyNavigation.down: moving
                     Keys.onLeftPressed: preview.leftRequested()
                     onClicked: preview.renameRequested()

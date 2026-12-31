@@ -36,6 +36,24 @@ FocusScope {
     // "+ Create" was pressed; the menu is Diggy's.
     signal createRequested(var button)
 
+    // Where the folders are shown, as in Diggy's column to the left with the drives;
+    // without it they are on a card of their own here, with Create. What the keys go
+    // to above them.
+    property Item treeHost: null
+    property Item treeAbove: null
+    readonly property Item treeItem: tree
+    // The top of the drive is shown, and the folders have the keys.
+    readonly property bool atTop: currentFolder === ""
+    readonly property bool treeFocused: tree.activeFocus
+
+    // The keys to the folders, from above.
+    function enterTree() {
+        if (ready)
+            tree.forceActiveFocus()
+        else
+            signIn.enter()
+    }
+
     function enter() {
         if (ready)
             list.forceActiveFocus()
@@ -187,7 +205,7 @@ FocusScope {
     Pane {
         id: sidebar
 
-        visible: view.ready
+        visible: view.ready && view.treeHost === null
         x: 12
         y: 12
         width: Math.min(280, parent.width * 0.24)
@@ -257,17 +275,19 @@ FocusScope {
             id: tree
 
             objectName: "cloudTree"
+            parent: view.treeHost ?? sidebar.inside
+            visible: view.ready
             anchors.fill: parent
-            anchors.topMargin: Theme.barHeight + sidebar.createBand
-            anchors.leftMargin: 4
-            anchors.rightMargin: 4
+            anchors.topMargin: view.treeHost ? 0 : Theme.barHeight + sidebar.createBand
+            anchors.leftMargin: view.treeHost ? 0 : 4
+            anchors.rightMargin: view.treeHost ? 0 : 4
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             activeFocusOnTab: true
             keyNavigationEnabled: false
             model: view.folderRows
             currentIndex: view.folderRows.findIndex(row => row.id === view.currentFolder)
-            KeyNavigation.backtab: createButton
+            KeyNavigation.backtab: view.treeAbove ?? createButton
 
             // Up and down open the folder above or below, as on the computer.
             Keys.onPressed: event => {
@@ -281,7 +301,7 @@ FocusScope {
                     else if (at === 0)
                         view.openTop()
                     else
-                        createButton.forceActiveFocus()
+                        (view.treeAbove ?? createButton).forceActiveFocus()
                     break
                 case Qt.Key_Down:
                     if (at + 1 < rows.length)
@@ -398,7 +418,7 @@ FocusScope {
     }
 
     Pane {
-        anchors.left: sidebar.right
+        anchors.left: view.treeHost ? parent.left : sidebar.right
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom

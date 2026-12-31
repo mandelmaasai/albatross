@@ -45,6 +45,122 @@ ServiceTabs {
     gearMenu: [{ key: "add", label: "Add account…" }, { key: "manage", label: "Manage accounts…" }]
     onGearChosen: key => accounts.begin(key)
 
+    welcomePicture: "images/welcome/squid.jpg"
+    welcomeKey: "squid"
+    aboutPicture: "images/welcome/squid-about.jpg"
+    // Take a tour: the chats together, adding them, and writing with emojis and pictures.
+    tourSteps: [
+        { target: null, title: "Squid", sample: sampleBanner,
+          text: "All your chats in one place: WhatsApp, Messenger, Telegram and more, "
+                + "answered without switching apps." },
+        { target: squid.gearButton, title: "Add a chat", sample: sampleChats,
+          text: "Add account… under the gear adds a chat, step by step, and Manage accounts… "
+                + "takes one away. Before a chat is added, you see what its company collects." },
+        { target: squid.added.length > 0 ? squid.tabsRow : squid.firstAccountButton,
+          title: "Your chats",
+          text: "Each chat you add gets a tab here. Press one to open it." },
+        { target: null, title: "Write", sample: sampleWrite,
+          text: "In WhatsApp, write at the bottom of a chat and press Enter or Send. The other "
+                + "chats open their own page, with their own buttons." },
+        { target: null, title: "Emojis and pictures", sample: sampleWrite,
+          text: "The face opens the emojis. The picture sends a picture from your files, "
+                + "with a caption if you like." },
+        { target: squid.questionButton, title: "Help",
+          text: "Take this tour again from here whenever you like." }
+    ]
+
+    // The chats coming together, as on the welcome before any is added.
+    Component {
+        id: sampleBanner
+
+        ServiceBanner {
+            services: squid.bannerServices
+            lines: squid.bannerLines
+            center: squid.bannerCenter
+        }
+    }
+
+    // The chats that can be added, with their own icons.
+    Component {
+        id: sampleChats
+
+        Flow {
+            spacing: 10
+
+            Repeater {
+                model: Chats.list
+
+                delegate: ServiceIcon {
+                    required property var modelData
+
+                    icon: modelData.icon
+                    size: 40
+                    Accessible.name: modelData.name
+                }
+            }
+        }
+    }
+
+    // A made-up row for writing, as at the bottom of a chat.
+    Component {
+        id: sampleWrite
+
+        Row {
+            spacing: 6
+
+            Repeater {
+                model: ["images/editor/image.svg", "images/editor/emoji.svg"]
+
+                delegate: Rectangle {
+                    required property string modelData
+
+                    width: 44
+                    height: 44
+                    radius: 22
+                    color: Theme.panel
+                    border.color: Theme.edge
+                    border.width: 2
+
+                    Image {
+                        anchors.centerIn: parent
+                        source: parent.modelData
+                        sourceSize: Qt.size(24, 24)
+                    }
+                }
+            }
+            Rectangle {
+                width: 220
+                height: 44
+                radius: Theme.fieldRadius
+                color: Theme.panel
+                border.color: Theme.line
+                border.width: 2
+
+                Text {
+                    x: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "See you at 7 🙂"
+                    color: Theme.text
+                    font.pixelSize: 16
+                }
+            }
+            Rectangle {
+                width: 72
+                height: 44
+                radius: 22
+                color: Theme.accent
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "Send"
+                    color: Theme.onDark
+                    font.pixelSize: 16
+                    font.weight: Font.Medium
+                }
+            }
+        }
+    }
+
     AccountsSheet {
         id: accounts
 

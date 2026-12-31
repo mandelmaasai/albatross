@@ -21,8 +21,13 @@ FocusScope {
     // Counted among the app's open documents, and whether as the first (welcome.js).
     property bool counted: false
     property bool first: false
-    // The picture's own size, which everything on it is placed by.
+    // The picture's own size, which everything on it is placed by, and where in it
+    // the buttons are drawn: each picture has them a few pixels apart.
     readonly property size drawn: Qt.size(1672, 941)
+    property rect tourPlace: Qt.rect(648, 658, 376, 88)
+    property rect skipPlace: Qt.rect(782, 758, 108, 50)
+    // The box to tick is 12 pixels in from its corner.
+    property rect neverPlace: Qt.rect(664, 818, 336, 60)
     // Large enough to fill the window, but with at least 800 of its rows seen, which
     // hold all that is in it; the sides of a very wide window are then left dark.
     readonly property real zoom: Math.min(Math.max(width / drawn.width, height / drawn.height),
@@ -42,7 +47,13 @@ FocusScope {
     // When a document is opened: shown if it is the app's first, and not turned off.
     function showIfDue() {
         count()
-        if (!first || Prefs.welcomeQuiet(app))
+        if (first)
+            greet()
+    }
+
+    // Shown, unless turned off: for an app that knows itself when it is started.
+    function greet() {
+        if (Prefs.welcomeQuiet(app))
             return
         never = false
         visible = true
@@ -181,10 +192,10 @@ FocusScope {
             id: tourSpot
 
             objectName: "welcomeTour"
-            x: 648
-            y: 658
-            width: 376
-            height: 88
+            x: welcome.tourPlace.x
+            y: welcome.tourPlace.y
+            width: welcome.tourPlace.width
+            height: welcome.tourPlace.height
             name: "Take a tour"
             onChosen: welcome.leave(true)
         }
@@ -192,10 +203,10 @@ FocusScope {
             id: skipSpot
 
             objectName: "welcomeSkip"
-            x: 782
-            y: 758
-            width: 108
-            height: 50
+            x: welcome.skipPlace.x
+            y: welcome.skipPlace.y
+            width: welcome.skipPlace.width
+            height: welcome.skipPlace.height
             round: 14
             name: "Skip"
             onChosen: welcome.leave(false)
@@ -204,10 +215,10 @@ FocusScope {
             id: neverSpot
 
             objectName: "welcomeNever"
-            x: 664
-            y: 818
-            width: 336
-            height: 60
+            x: welcome.neverPlace.x
+            y: welcome.neverPlace.y
+            width: welcome.neverPlace.width
+            height: welcome.neverPlace.height
             round: 14
             name: "Don't show this again"
             Accessible.role: Accessible.CheckBox

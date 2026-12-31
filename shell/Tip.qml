@@ -1,6 +1,6 @@
 import QtQuick
 
-// A short word on what a button does, below it: shown a moment after the pointer
+// A short word on what a button does, below it (above it at the bottom of the window): shown a moment after the pointer
 // comes to rest on the button, and at once when the keyboard or gamepad is on it.
 Rectangle {
     id: tip
@@ -27,7 +27,13 @@ Rectangle {
         const left = owner.mapToItem(null, 0, 0).x
         return Math.min(centred, owner.Window.width - 8 - left - width)
     }
-    y: owner.height + 6
+    y: {
+        const below = owner.height + 6
+        if (!visible || !owner.Window.window)
+            return below
+        const top = owner.mapToItem(null, 0, 0).y
+        return top + below + height + 8 > owner.Window.height ? -height - 6 : below
+    }
     z: 100
 
     onHoveredChanged: {

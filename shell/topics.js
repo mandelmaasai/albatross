@@ -2,19 +2,21 @@
 
 // The topics of Settings, which the search on the home screen also looks in.
 // About comes first, and Settings opens on it. "Profile" is there when somebody
-// has logged in, and "Apps" not for a restricted profile, which sees only Spell check
-// in "Regional settings".
+// has logged in, shown at the side by that one's name, and "Profiles", the others on
+// the computer, after it for an owner. "Apps" is not for a restricted profile, which
+// sees only Spell check in "Regional settings".
 // "Security Control" comes last, only for an owner who has logged in.
 function list(loggedIn, role) {
     return ["About"].concat(loggedIn ? ["Profile"] : [])
-            .concat(["Appearance", "Accessibility", "Devices", "Display", "Bluetooth", "Regional settings", "Files and folders", "Apps",
+            .concat(loggedIn && role === "owner" ? ["Profiles"] : [])
+            .concat(["Appearance", "Accessibility", "Devices", "Display", "Bluetooth", "Regional settings", "Apps",
                      "Notices", "Search"])
             .filter(topic => topic !== "Apps" || role !== "restricted")
             .concat(loggedIn && role === "owner" ? ["Security Control"] : [])
 }
 
 // Some topics have the picture of an app.
-const apps = { "Files and folders": "folders.png", "Apps": "apps.png" }
+const apps = { "Apps": "apps.png" }
 
 function icon(topic) {
     return apps[topic] ? "images/apps/" + apps[topic]
@@ -25,9 +27,9 @@ function icon(topic) {
 // "Keyboard" is found under Devices. Each is as it is written on its page, and the
 // ones that have the name of a topic are not here, as the topic is found already.
 // "also" are other words people search with, such as "gamepad" or "patching":
-// they find the block but are not shown.
+// they find the block but are not shown. "shows" is the block a row of a table is
+// in, such as Serial number in This computer, which is brought into view for it.
 const inside = [
-    { name: "Profiles on this computer", topic: "Profile" },
     { name: "Background", topic: "Appearance",
       also: ["wallpaper", "desktop picture", "photo"] },
     { name: "Arrange icons", topic: "Appearance" },
@@ -55,8 +57,8 @@ const inside = [
       also: ["spelling", "spellcheck", "spell checking", "dictionary", "dictionaries", "misspelt", "misspelled", "language", "languages", "hunspell"] },
     { name: "Clock and date", topic: "Regional settings", restricted: false,
       also: ["clock", "time format", "date format", "24-hour", "am/pm", "wrong time", "time and date", "date"] },
-    { name: "Storage", topic: "Files and folders",
-      also: ["disk", "hard drive", "space", "free space", "full"] },
+    { name: "Storage", topic: "About",
+      also: ["disk", "hard drive", "space", "free space", "full", "disk size", "encrypt disk"] },
     { name: "App stores", topic: "Apps",
       also: ["store", "shop", "install apps", "get apps", "flathub", "debian", "debian packages",
              "steam", "valve", "games", "cloud games", "xbox", "xbox games", "xcloud", "game pass",
@@ -64,10 +66,19 @@ const inside = [
     { name: "Installed apps", topic: "Apps",
       also: ["uninstall", "remove app", "delete program", "programs"] },
     { name: "This computer", topic: "About",
-      also: ["memory", "ram", "processor", "cpu", "battery", "model", "specs"] },
+      also: ["battery", "model", "specs", "hardware", "about this computer"] },
+    { name: "Name", topic: "About", shows: "This computer",
+      also: ["computer name", "name of the computer", "hostname", "host name"] },
+    { name: "OS", topic: "About", shows: "This computer",
+      also: ["operating system", "system version", "albatross version", "version of albatross"] },
+    { name: "Serial number", topic: "About", shows: "This computer",
+      also: ["serial", "service tag"] },
+    { name: "Memory", topic: "About", shows: "This computer",
+      also: ["ram", "working memory"] },
+    { name: "Processor", topic: "About", shows: "This computer",
+      also: ["cpu", "chip"] },
     { name: "Updates", topic: "About",
-      also: ["update", "updating", "upgrade", "upgrading", "patch", "patching", "security update", "software update", "new version", "latest version", "check for updates", "uppdate", "uppdating", "upate"] },
-    { name: "Privacy", topic: "About" },
+      also: ["update", "updating", "upgrade", "upgrading", "patch", "patching", "security update", "software update", "new version", "latest version", "check for updates", "automatic updates", "auto update", "update automatically", "uppdate", "uppdating", "upate"] },
     { name: "Security overview", topic: "Security Control",
       also: ["security", "safety", "secure", "protect", "two-factor", "2fa", "mfa",
              "weak password", "password strength", "strong password", "encryption", "encrypted",

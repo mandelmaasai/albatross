@@ -47,7 +47,7 @@ Bluetooth (Debian's BlueZ) connects to nothing on the internet. The radio looks 
 
 ### Updates of Albatross, Debian and Firefox
 
-When **Check for updates** or **Install** is pressed under Settings, About; once a day by itself for what is ticked under **Update automatically** there (Albatross and Debian, Firefox; both from the start, chosen by an owner), from `albatross-automatic.timer`, a quarter of an hour after the computer started at the earliest and never from the USB stick; and when Firefox is started, unless Firefox is not ticked. Nothing about the computer or the user is sent. GitHub and Debian see the computer's network address and the time, and Debian what is fetched.
+When **Check for updates** or **Install** is pressed under Settings, About; once a day by itself for what is on under **Automatic updates** there (System, which is Albatross and Debian, and Firefox; both from the start, chosen by an owner), from `albatross-automatic.timer`, a quarter of an hour after the computer started at the earliest and never from the USB stick; and when Firefox is started, unless Firefox is not ticked. Nothing about the computer or the user is sent. GitHub and Debian see the computer's network address and the time, and Debian what is fetched.
 
 | Connects to | When |
 |---|---|
@@ -63,7 +63,7 @@ Off until Flathub is set up under Settings, Apps, App stores. Setting it up cont
 
 | Connects to | When |
 |---|---|
-| dl.flathub.org | The first search or installation: how to reach Flathub and check its signatures. A search, when the catalogue is more than a day old: the catalogue with icons, which is then searched on the computer, so the words are not sent. Install: the app and what it needs. **Check for updates** under Settings, About, only when the profile has apps from Flathub: which of them have new versions; the list of what Flathub has is fetched and compared on the computer. **Install** there: the new versions. Once a day while Albatross runs, if **Apps** is ticked under Update automatically (on from the start, for each profile): which have new versions, and those versions |
+| dl.flathub.org | The first search or installation: how to reach Flathub and check its signatures. A search, when the catalogue is more than a day old: the catalogue with icons, which is then searched on the computer, so the words are not sent. Install: the app and what it needs. **Check for updates** under Settings, About, only when the profile has apps from Flathub: which of them have new versions; the list of what Flathub has is fetched and compared on the computer. **Install** there: the new versions. Once a day while Albatross runs, if **Apps** is on under Automatic updates (on from the start, for each profile): which have new versions, and those versions |
 | The maker's own download address | Install, for the few apps that Flathub may not hand out itself |
 
 An installed app is made by someone else and makes its own connections, which Albatross does not control. This list has not been checked against the traffic.

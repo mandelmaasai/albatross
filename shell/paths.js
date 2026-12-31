@@ -32,7 +32,11 @@ function documentEnding(name) {
 
 function fileIcon(name) {
     return documentEnding(name) !== "" ? "images/apps/documents.svg"
-            : isSpreadsheet(name) ? "images/apps/cells.svg" : "images/file.svg"
+            : isSpreadsheet(name) ? "images/apps/cells.svg"
+            : /\.(png|jpe?g|gif|bmp|webp|svg|heic)$/i.test(name) ? "images/apps/photos.svg"
+            : /\.(mp4|mkv|webm|avi|mov)$/i.test(name) ? "images/apps/video.svg"
+            : /\.(mp3|wav|flac|ogg|m4a|opus)$/i.test(name) ? "images/apps/music.svg"
+            : "images/file.svg"
 }
 
 // How large a file is, such as "1.2 MB".

@@ -1,6 +1,7 @@
 import QtQuick
 
-// What is updated by itself, under Updates in About: Albatross and Debian together,
+// What is updated by itself, in the window Automatic updates, opened from Settings
+// by the switch under Updates in About: System, which is Albatross and Debian together,
 // and Firefox, which are the same for the whole computer and only an owner changes
 // (update automatic-set, installed once a day by albatross-automatic.timer); and the
 // profile's own apps, which Albatross updates while it runs.
@@ -11,6 +12,23 @@ Column {
     readonly property bool owner: profiles.owner
     readonly property var chosen: Updater.automatic
     property string problem: ""
+
+    // The first box that can be changed, when the window opens.
+    function focusFirst() {
+        (systemBox.enabled ? systemBox : appsBox).forceActiveFocus()
+    }
+
+    // Up and Down among the boxes that can be changed.
+    Keys.onPressed: event => {
+        if (event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
+            return
+        const boxes = [systemBox, firefoxBox, appsBox].filter(box => box.enabled)
+        const at = boxes.findIndex(box => box.activeFocus)
+        const next = at + (event.key === Qt.Key_Down ? 1 : -1)
+        if (at >= 0 && next >= 0 && next < boxes.length)
+            boxes[next].forceActiveFocus()
+        event.accepted = true
+    }
 
     function when(seconds) {
         return new Date(seconds * 1000).toLocaleDateString(Qt.locale("en_GB"), "d MMMM")
@@ -44,18 +62,22 @@ Column {
     }
 
     CheckBox {
+        id: systemBox
+
         objectName: "automaticSystem"
         width: parent.width
         enabled: block.owner && Updater.available
         checked: block.chosen.system === true
-        text: "Albatross and Debian"
-        about: "The system and its security updates, once a day."
+        text: "System"
+        about: "Albatross and Debian, with their security updates, once a day."
         onToggled: {
             block.problem = ""
             Updater.setAutomatic(!checked, block.chosen.firefox === true)
         }
     }
     CheckBox {
+        id: firefoxBox
+
         objectName: "automaticFirefox"
         width: parent.width
         enabled: block.owner && Updater.available
@@ -71,6 +93,8 @@ Column {
         }
     }
     CheckBox {
+        id: appsBox
+
         objectName: "automaticApps"
         width: parent.width
         checked: Prefs.appsUpdate
@@ -85,7 +109,7 @@ Column {
         visible: text !== ""
         textFormat: Text.PlainText
         text: !Updater.available ? "This works in the installed Albatross."
-              : !block.owner ? "Only an owner can change Albatross and Debian, and Firefox."
+              : !block.owner ? "Only an owner can change System and Firefox."
               : ""
         color: Theme.muted
         font.pixelSize: 15
