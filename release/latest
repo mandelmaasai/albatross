@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.3.6.1
-note Inks and Cells updates
-file d9121f6da2abe669466a8e5fccc5085e3c18e1f7e6da4a76a626c1d3db9642c6 albatross_0.8.3.6.1_amd64.deb
-file 95949a9d1ee7e7d52bdb154655e643e7d97f2d9ab087a171608ebd6083992038 albatross_0.8.3.6.1_arm64.deb
+version 0.8.4.3
+note Updated accessibility and updated Visual Identity and splash screens
+file df2f4e006781557bcd569517681e6c88291e1e49c3226c247dc7b197fa3032a4 albatross_0.8.4.3_amd64.deb
+file 1d43d6521576a3c9909bd711646ff8e4c7b054cbb9adadf28332c1973cc73382 albatross_0.8.4.3_arm64.deb
