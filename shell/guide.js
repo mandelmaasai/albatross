@@ -48,7 +48,7 @@ const chapters = [
         { title: "Titles", text: "Title 1 to 4 make headings. The list at the side takes you to each.",
           show: { kind: "pictures", pictures: ["images/help/guide.svg"] } },
         { title: "Pictures and tables", text: "Add them from the buttons at the top, and drag them into place. Tables calculate, as in Cells.",
-          show: { kind: "pictures", pictures: ["images/glyphs/camera.svg", "images/apps/cells.png"] } },
+          show: { kind: "pictures", pictures: ["images/apps/photos.svg", "images/apps/cells.png"] } },
         { title: "Spelling", text: "A wavy line marks a word that may be misspelt. Hold it, or right-click, for suggestions.",
           show: { kind: "wave" } },
         { title: "Kinds of file", text: "The pencil changes the name and the kind: Word document (DOCX) or plain text (TXT).",
@@ -78,7 +78,7 @@ const chapters = [
         { title: "Your chats", text: "WhatsApp, Messenger, Telegram and more in one place, each with a tab. Add account… is under the gear.",
           show: { kind: "pictures", pictures: ["images/services/whatsapp.png", "images/services/messenger.png", "images/services/telegram.png"] } },
         { title: "Write", text: "Write at the bottom and press Enter to send. Chats other than WhatsApp show their own page.",
-          show: { kind: "pictures", pictures: ["images/glyphs/chat.svg"] } },
+          show: { kind: "pictures", pictures: ["images/settings/chats.svg"] } },
         { title: "Notices", text: "Settings, Notices decides which chats may tell you about new messages.",
           show: { kind: "pictures", pictures: ["images/settings/notices.svg"] } }
     ] },
@@ -92,11 +92,11 @@ const chapters = [
     ] },
     { key: "apps", title: "More apps", icon: "images/apps/apps.png", parts: [
         { title: "App stores", text: "Settings, Apps has the stores, each off until you turn it on. Then they are under Apps on the home screen.",
-          show: { kind: "pictures", pictures: ["images/stores/flathub.svg", "images/stores/debian.svg", "images/stores/google-play.svg"] } },
+          show: { kind: "pictures", pictures: ["images/settings/flathub.svg", "images/settings/debian.svg", "images/settings/google-play.svg"] } },
         { title: "Remove an app", text: "Settings, Apps lists what is installed, with Remove beside each.",
-          show: { kind: "pictures", pictures: ["images/apps/software.svg"] } },
+          show: { kind: "pictures", pictures: ["images/apps/apps.png", "images/trash.svg"] } },
         { title: "Who can add apps", text: "Some apps need an owner's password. A restricted profile has only the apps that come with Albatross.",
-          show: { kind: "pictures", pictures: ["images/role-owner.svg", "images/role-restricted.svg"] } }
+          show: { kind: "pictures", pictures: ["images/settings/profile.svg", "images/lock-bark.svg"] } }
     ] },
     { key: "settings", title: "Settings", icon: "images/gear.svg", app: "Settings", parts: [
         { title: "Topics", text: "Choose a topic at the left. Under it are the parts of its page.",
@@ -104,7 +104,7 @@ const chapters = [
         { title: "Updates", text: "Settings, About shows what is new. Automatic updates installs it for you.",
           show: { kind: "pictures", pictures: ["images/settings/updates.svg"] } },
         { title: "Profiles", text: "Everyone can have their own files, apps and password. An owner adds them under Profiles.",
-          show: { kind: "pictures", pictures: ["images/role-owner.svg", "images/role-user.svg", "images/role-kiosk.svg"] } }
+          show: { kind: "pictures", pictures: ["images/settings/profile.svg", "images/settings/profiles.svg"] } }
     ] },
     { key: "accessibility", title: "Accessibility", icon: "images/settings/accessibility.svg", parts: [
         { title: "See better", text: "Larger text, high contrast and solid surfaces, in Settings, Accessibility.",

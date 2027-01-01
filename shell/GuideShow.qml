@@ -22,7 +22,7 @@ Rectangle {
     // How long one round takes.
     property int period: 4000
     property real t: 0.6
-    readonly property bool playing: moving && visible && !Theme.still
+    readonly property bool playing: moving && visible && !Theme.still && kind !== "pictures"
 
     // How far t has come between a and b: 0 before, 1 after.
     function seg(a: real, b: real): real {
@@ -39,8 +39,8 @@ Rectangle {
     width: 180
     height: 112
     radius: 14
-    color: Theme.paper
-    border.color: Theme.line
+    color: Theme.mark
+    border.color: Theme.edge
     border.width: 1
     clip: true
     Accessible.ignored: true
@@ -65,7 +65,7 @@ Rectangle {
         height: 30
         radius: 7
         color: down ? Theme.accentSoft : "#ffffff"
-        border.color: down ? Theme.forest : Theme.line
+        border.color: down ? Theme.forest : Theme.edge
         border.width: down ? 2 : 1
         transform: Translate { y: key.down ? 3 : 0 }
 
@@ -76,7 +76,7 @@ Rectangle {
             width: parent.width
             height: parent.height
             radius: parent.radius
-            color: Theme.line
+            color: Theme.edge
             visible: !key.down
         }
         Text {
@@ -133,6 +133,24 @@ Rectangle {
         }
     }
 
+    // The bird of Albatross, as the albatross button draws it.
+    component Bird: Rectangle {
+        property int size: 30
+
+        width: size
+        height: size
+        radius: size / 2
+        color: Theme.night
+
+        Image {
+            anchors.centerIn: parent
+            source: "images/bird.svg"
+            sourceSize: Qt.size(parent.size * 0.62 * Pixels.stage, parent.size * 0.62 * Pixels.stage)
+            width: parent.size * 0.62
+            height: parent.size * 0.62
+        }
+    }
+
     // An app's picture in a round tile, as in the ring.
     component Tile: Rectangle {
         id: tile
@@ -144,15 +162,15 @@ Rectangle {
         height: 26
         radius: 13
         color: "#ffffff"
-        border.color: chosen ? Theme.focus : Theme.line
+        border.color: chosen ? Theme.focus : Theme.edge
         border.width: chosen ? 3 : 1
 
         Image {
             anchors.centerIn: parent
             source: tile.picture
-            sourceSize: Qt.size(18 * Pixels.stage, 18 * Pixels.stage)
-            width: 18
-            height: 18
+            sourceSize: Qt.size(width * Pixels.stage, height * Pixels.stage)
+            width: Math.round(tile.width * 0.68)
+            height: width
         }
     }
 
@@ -177,12 +195,9 @@ Rectangle {
                 "images/apps/folders.png"]
             readonly property int chosen: Math.min(3, Math.floor(show.seg(0.05, 0.7) * 4))
 
-            Image {
+            Bird {
                 anchors.centerIn: parent
-                source: "images/logo.svg"
-                sourceSize: Qt.size(34 * Pixels.stage, 34 * Pixels.stage)
-                width: 34
-                height: 34
+                size: 36
             }
             Repeater {
                 model: ringPic.apps
@@ -361,7 +376,7 @@ Rectangle {
                 Image {
                     anchors.horizontalCenter: parent.horizontalCenter
                     y: 10
-                    source: "images/logo-white.svg"
+                    source: "images/bird.svg"
                     sourceSize: Qt.size(26 * Pixels.stage, 26 * Pixels.stage)
                     width: 26
                     height: 26
@@ -381,7 +396,7 @@ Rectangle {
                     height: 28
                     radius: 14
                     color: "#ffffff"
-                    border.color: index === birdPic.chosen && show.t > 0.55 ? Theme.focus : Theme.line
+                    border.color: index === birdPic.chosen && show.t > 0.55 ? Theme.focus : Theme.edge
                     border.width: index === birdPic.chosen && show.t > 0.55 ? 3 : 1
                     opacity: show.seg(0.08 + index * 0.1, 0.16 + index * 0.1)
                     scale: 0.6 + 0.4 * opacity
@@ -415,7 +430,7 @@ Rectangle {
                 height: 88
                 radius: 10
                 color: "#ffffff"
-                border.color: Theme.line
+                border.color: Theme.edge
                 opacity: 1 - show.seg(0.62, 0.75)
                 scale: 1 - 0.3 * show.seg(0.62, 0.75)
 
@@ -436,18 +451,15 @@ Rectangle {
                         width: 74 - index * 16
                         height: 6
                         radius: 3
-                        color: Theme.line
+                        color: Theme.edge
                     }
                 }
             }
             // Home, behind it.
-            Image {
-                x: 106
-                y: 40
-                source: "images/logo.svg"
-                sourceSize: Qt.size(30 * Pixels.stage, 30 * Pixels.stage)
-                width: 30
-                height: 30
+            Bird {
+                x: 104
+                y: 38
+                size: 34
                 opacity: show.seg(0.7, 0.8)
             }
             // The albatross at the top left of the app, with its circle.
@@ -462,7 +474,7 @@ Rectangle {
 
                 Image {
                     anchors.centerIn: parent
-                    source: "images/logo-white.svg"
+                    source: "images/bird.svg"
                     sourceSize: Qt.size(18 * Pixels.stage, 18 * Pixels.stage)
                     width: 18
                     height: 18
@@ -532,7 +544,7 @@ Rectangle {
                         height: 44
                         radius: 10
                         color: "#ffffff"
-                        border.color: index === switchingPic.at ? Theme.focus : Theme.line
+                        border.color: index === switchingPic.at ? Theme.focus : Theme.edge
                         border.width: index === switchingPic.at ? 3 : 1
 
                         Image {
@@ -588,7 +600,7 @@ Rectangle {
                         height: 34
                         radius: 9
                         color: index === 2 && arrowsPic.chosen ? Theme.accentSoft : "#ffffff"
-                        border.color: index === arrowsPic.at ? Theme.focus : Theme.line
+                        border.color: index === arrowsPic.at ? Theme.focus : Theme.edge
                         border.width: index === arrowsPic.at ? 3 : 1
                     }
                 }
@@ -643,7 +655,7 @@ Rectangle {
                             height: 20
                             radius: 6
                             color: index === 0 && show.during(0.1, 0.3) ? Theme.accentSoft : "#ffffff"
-                            border.color: Theme.line
+                            border.color: Theme.edge
                         }
                     }
                 }
@@ -656,7 +668,7 @@ Rectangle {
                 height: 44
                 radius: 8
                 color: "#ffffff"
-                border.color: Theme.line
+                border.color: Theme.edge
                 opacity: show.seg(0.86, 0.9)
 
                 Column {
@@ -670,7 +682,7 @@ Rectangle {
                             width: 46
                             height: 5
                             radius: 2.5
-                            color: Theme.line
+                            color: Theme.edge
                         }
                     }
                 }
@@ -744,7 +756,7 @@ Rectangle {
                 height: 30
                 radius: 8
                 color: show.during(0.6, 0.72) ? Theme.accentSoft : "#ffffff"
-                border.color: Theme.line
+                border.color: Theme.edge
                 opacity: show.t > 0.45 && show.t < 0.72 ? 1 : 0
 
                 Text {
@@ -792,7 +804,7 @@ Rectangle {
                         width: index % 2 === 0 ? 24 : 116
                         height: 22
                         color: head ? Theme.accentSoft : last && formulaPic.done ? "#fff6d6" : "#ffffff"
-                        border.color: last ? Theme.focus : Theme.line
+                        border.color: last ? Theme.focus : Theme.edge
                         border.width: last ? 2 : 1
 
                         Text {
@@ -840,7 +852,7 @@ Rectangle {
                     height: 26
                     radius: 7
                     color: "#ffffff"
-                    border.color: Theme.line
+                    border.color: Theme.edge
                     opacity: index === 0 ? 1 - tickPic.gone : 1
 
                     Rectangle {
@@ -867,7 +879,7 @@ Rectangle {
                         width: 70 - parent.index * 18
                         height: 6
                         radius: 3
-                        color: Theme.line
+                        color: Theme.edge
                     }
                 }
             }
@@ -916,7 +928,7 @@ Rectangle {
                 height: 32
                 radius: 8
                 color: "#ffffff"
-                border.color: Theme.line
+                border.color: Theme.edge
 
                 Image {
                     x: 6
@@ -932,7 +944,7 @@ Rectangle {
                     width: 50
                     height: 6
                     radius: 3
-                    color: Theme.line
+                    color: Theme.edge
                 }
                 Text {
                     x: 88
@@ -1022,7 +1034,7 @@ Rectangle {
                 height: 80
                 radius: 10
                 color: biggerPic.strong ? "#000000" : "#ffffff"
-                border.color: Theme.line
+                border.color: Theme.edge
 
                 Text {
                     anchors.centerIn: parent
@@ -1035,31 +1047,43 @@ Rectangle {
         }
     }
 
-    // Pictures, which come one after another and then stay.
+    // Pictures, which come one after another the first time they are seen, and stay.
     Component {
         id: pictures
 
-        Row {
+        Item {
             id: picturesPic
 
-            anchors.centerIn: parent
-            spacing: 14
+            property real shown: Theme.still ? 1 : 0
 
-            Repeater {
-                model: show.pictures
+            NumberAnimation on shown {
+                from: 0
+                to: 1
+                duration: 900
+                running: show.visible && !Theme.still
+            }
 
-                delegate: Image {
-                    required property string modelData
-                    required property int index
-                    readonly property real size: show.pictures.length > 2 ? 40 : 52
+            Row {
+                anchors.centerIn: parent
+                spacing: 14
 
-                    source: modelData
-                    sourceSize: Qt.size(size * Pixels.stage, size * Pixels.stage)
-                    width: size
-                    height: size
-                    fillMode: Image.PreserveAspectFit
-                    opacity: show.seg(0.05 + index * 0.12, 0.2 + index * 0.12)
-                    scale: 0.8 + 0.2 * show.ease(opacity)
+                Repeater {
+                    model: show.pictures
+
+                    delegate: Image {
+                        required property string modelData
+                        required property int index
+                        readonly property real size: show.pictures.length > 2 ? 40 : 52
+                        readonly property real come: Math.max(0, Math.min(1, picturesPic.shown * 2.2 - index * 0.5))
+
+                        source: modelData
+                        sourceSize: Qt.size(size * Pixels.stage, size * Pixels.stage)
+                        width: size
+                        height: size
+                        fillMode: Image.PreserveAspectFit
+                        opacity: come
+                        scale: 0.8 + 0.2 * show.ease(come)
+                    }
                 }
             }
         }

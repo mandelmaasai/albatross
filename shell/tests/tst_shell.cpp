@@ -2217,6 +2217,13 @@ private slots:
         QCOMPARE(shownText("guideTitle"), "Getting around");
         settle(1400);
         screenshot("guide-around");
+        for (int i = 0; i < 8; ++i)
+            press(Qt::Key_Down);
+        settle(1400);
+        screenshot("guide-settings");
+        press(Qt::Key_Down);
+        settle(1400);
+        screenshot("guide-access");
         press(Qt::Key_Right);
         QCOMPARE(focused(), "guideText");
         press(Qt::Key_Left);
