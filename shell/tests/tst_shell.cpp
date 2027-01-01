@@ -2208,6 +2208,15 @@ private slots:
         screenshot("guide");
         press(Qt::Key_Up);
         QCOMPARE(shownText("guideTitle"), "Squid");
+        for (int i = 0; i < 6; ++i)
+            press(Qt::Key_Up);
+        QCOMPARE(shownText("guideTitle"), "Home screen");
+        settle(900);
+        screenshot("guide-home");
+        press(Qt::Key_Down);
+        QCOMPARE(shownText("guideTitle"), "Getting around");
+        settle(1400);
+        screenshot("guide-around");
         press(Qt::Key_Right);
         QCOMPARE(focused(), "guideText");
         press(Qt::Key_Left);

@@ -121,6 +121,7 @@ qt_add_qml_module(albatross_ui
         ReadingArea.qml
         ShortcutsSheet.qml
         GuideSheet.qml
+        GuideShow.qml
         GettingStarted.qml
         WhatsNew.qml
         FirstSteps.qml

@@ -8,7 +8,7 @@ const list = [
         { title: "Accessibility", icon: "images/settings/accessibility.svg",
           text: "Larger text, high contrast, and less transparency and motion. The last three are at the sign-in screen too." },
         { title: "Help in every app", icon: "images/help.svg",
-          text: "The ? has a user guide and the app's keyboard shortcuts, and now a tour of Emails, Files and folders and Settings." },
+          text: "The ? has a shorter user guide with moving pictures, the app's keyboard shortcuts, and a tour of Emails, Files and folders and Settings." },
         { title: "New backgrounds", icon: "images/settings/appearance.svg",
           text: "Six to choose from, in Settings, Appearance." },
         { title: "Google Play", icon: "images/settings/google-play.svg",

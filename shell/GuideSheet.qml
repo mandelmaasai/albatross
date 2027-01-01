@@ -142,29 +142,42 @@ Sheet {
             Repeater {
                 model: sheet.chapter.parts
 
-                delegate: Column {
+                // A part: its moving picture, and beside it a few words.
+                delegate: Row {
                     id: part
 
                     required property var modelData
 
                     width: words.width
-                    spacing: 4
+                    spacing: 20
 
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: part.modelData.title
-                        color: Theme.text
-                        font.pixelSize: 18
-                        font.weight: Font.Medium
+                    GuideShow {
+                        kind: part.modelData.show?.kind ?? "pictures"
+                        pictures: part.modelData.show?.pictures ?? []
+                        formula: part.modelData.show?.formula ?? "=A1+A2"
+                        moving: sheet.visible
                     }
-                    Text {
-                        width: parent.width
-                        wrapMode: Text.Wrap
-                        text: part.modelData.text
-                        color: Theme.label
-                        font.pixelSize: 17
-                        lineHeight: 1.1
+                    Column {
+                        width: parent.width - 200
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            text: part.modelData.title
+                            color: Theme.text
+                            font.pixelSize: 18
+                            font.weight: Font.Medium
+                        }
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            text: part.modelData.text
+                            color: Theme.label
+                            font.pixelSize: 17
+                            lineHeight: 1.1
+                        }
                     }
                 }
             }
