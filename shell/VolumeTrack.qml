@@ -48,7 +48,7 @@ Item {
         border.color: Theme.panel
         border.width: 3
         scale: area.pressed ? 1.2 : 1
-        Behavior on scale { NumberAnimation { duration: 90 } }
+        Behavior on scale { NumberAnimation { duration: Theme.ms(90) } }
     }
 
     MouseArea {

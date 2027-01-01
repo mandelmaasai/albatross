@@ -9,13 +9,19 @@ import "welcome.js" as Welcomes
 // picture (images/welcome/, made from design/welcome/); what can be pressed lies over
 // them, with the ring of the keyboard or gamepad around the one that is on. The logo
 // was taken out of the picture and is put in the corner here, so that a narrow screen
-// does not cut it off. Up and Down go between them, Enter (or A) chooses, Esc skips.
+// does not cut it off. An app without a picture of its own (Emails, Files and folders)
+// gives its name, icon and words instead, which are drawn here in the same places over
+// one of the backgrounds, darkened so that they can be read. Up and Down go between them, Enter (or A) chooses, Esc skips.
 FocusScope {
     id: welcome
 
     // The picture, and the app's key in Prefs.quietWelcomes, such as "inks".
     property url picture
     property string app
+    // For an app without a painted picture: what is drawn over the background.
+    property string title: ""
+    property string tagline: ""
+    property url icon
     // "Don't show this again" is ticked.
     property bool never: false
     // Counted among the app's open documents, and whether as the first (welcome.js).
@@ -184,10 +190,93 @@ FocusScope {
             opacity: status === Image.Ready ? 1 : 0
 
             Behavior on opacity {
-                NumberAnimation { duration: 260 }
+                NumberAnimation { duration: Theme.ms(260) }
             }
         }
 
+        // What the painted pictures have in them, for an app that has none.
+        Loader {
+            anchors.fill: parent
+            active: welcome.title !== "" && welcome.visible
+            sourceComponent: Item {
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: "#8006283b" }
+                        GradientStop { position: 0.45; color: "#b306283b" }
+                        GradientStop { position: 1; color: "#d906283b" }
+                    }
+                }
+                Image {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 124
+                    width: 300
+                    height: 300
+                    source: welcome.icon
+                    sourceSize: Qt.size(292, 292)
+                    smooth: true
+                }
+                Text {
+                    objectName: "welcomeName"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 430
+                    text: welcome.title
+                    color: Theme.pine
+                    font.pixelSize: 88
+                    font.weight: Font.Medium
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 556
+                    text: welcome.tagline
+                    color: Theme.sand
+                    font.pixelSize: 38
+                }
+                Rectangle {
+                    x: welcome.tourPlace.x
+                    y: welcome.tourPlace.y
+                    width: welcome.tourPlace.width
+                    height: welcome.tourPlace.height
+                    radius: height / 2
+                    color: Theme.action
+                    border.color: Theme.mint
+                    border.width: 3
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Take a tour  →"
+                        color: Theme.onDark
+                        font.pixelSize: 34
+                        font.weight: Font.Medium
+                    }
+                }
+                Text {
+                    x: welcome.skipPlace.x + (welcome.skipPlace.width - width) / 2
+                    y: welcome.skipPlace.y + (welcome.skipPlace.height - height) / 2
+                    text: "Skip"
+                    color: Theme.onDark
+                    font.pixelSize: 28
+                    font.weight: Font.Medium
+                }
+                Rectangle {
+                    x: welcome.neverPlace.x + 12
+                    y: welcome.neverPlace.y + 12
+                    width: 36
+                    height: 36
+                    radius: 8
+                    color: "transparent"
+                    border.color: Theme.sand
+                    border.width: 3
+                }
+                Text {
+                    x: welcome.neverPlace.x + 62
+                    y: welcome.neverPlace.y + (welcome.neverPlace.height - height) / 2
+                    text: "Don't show this again"
+                    color: Theme.onDark
+                    font.pixelSize: 25
+                }
+            }
+        }
         Spot {
             id: tourSpot
 

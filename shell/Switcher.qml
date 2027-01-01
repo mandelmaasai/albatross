@@ -128,21 +128,21 @@ FocusScope {
             property: "opacity"
             from: 0
             to: 1
-            duration: 140
+            duration: Theme.ms(140)
         }
         NumberAnimation {
             target: pane
             property: "opacity"
             from: 0
             to: 1
-            duration: 160
+            duration: Theme.ms(160)
         }
         NumberAnimation {
             target: pane
             property: "scale"
             from: 0.97
             to: 1
-            duration: 200
+            duration: Theme.ms(200)
             easing.type: Easing.OutCubic
         }
     }
@@ -198,7 +198,7 @@ FocusScope {
         width: Math.min(parent.width - 32, row.width + 64)
         height: 96 + switcher.cardHeight + 32
         radius: 32
-        color: "#b3f5f5f4"
+        color: Theme.glass("#b3f5f5f4")
         border.color: "#99ffffff"
         border.width: 2
 
@@ -263,7 +263,7 @@ FocusScope {
                         objectName: "switch-" + modelData.name
                         anchors.fill: parent
                         radius: 20
-                        color: area.containsMouse ? "#f2f0ece6" : "#f2f8f6f2"
+                        color: Theme.glass(area.containsMouse ? "#f2f0ece6" : "#f2f8f6f2")
                         // The ring is where the keyboard or gamepad is, and only one has it.
                         border.color: activeFocus ? Theme.focus : "#ccffffff"
                         border.width: activeFocus ? 4 : 1

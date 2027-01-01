@@ -220,11 +220,11 @@ FocusScope {
 
             Behavior on x {
                 enabled: !area.drag.active
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.ms(160); easing.type: Easing.OutCubic }
             }
             Behavior on y {
                 enabled: !area.drag.active
-                NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: Theme.ms(160); easing.type: Easing.OutCubic }
             }
 
             Text {

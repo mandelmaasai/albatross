@@ -50,7 +50,7 @@ FocusScope {
         property: "opacity"
         from: 0
         to: 1
-        duration: 220
+        duration: Theme.ms(220)
         easing.type: Easing.OutQuad
     }
 
@@ -195,7 +195,7 @@ FocusScope {
 
         target: page
         property: "contentY"
-        duration: 260
+        duration: Theme.ms(260)
         easing.type: Easing.OutCubic
     }
 
@@ -302,7 +302,7 @@ FocusScope {
 
         Behavior on color {
             ColorAnimation {
-                duration: 220
+                duration: Theme.ms(220)
             }
         }
 
@@ -341,6 +341,17 @@ FocusScope {
                 font.pixelSize: 22
                 font.bold: true
             }
+        }
+        // The ? for help, as in the apps. Up from the first topic goes to it.
+        HelpButton {
+            id: helpButton
+
+            anchors.right: parent.right
+            anchors.rightMargin: 8
+            anchors.verticalCenter: parent.verticalCenter
+            app: "Settings"
+            hasTour: true
+            onChosen: tour.begin(helpButton)
         }
     }
 
@@ -389,6 +400,8 @@ FocusScope {
                         } else if (settings.sideRow === 0) {
                             settings.sideRow = -1
                             settings.goToBlock(0)
+                        } else if (settings.topic === settings.topics[0]) {
+                            helpButton.forceActiveFocus()
                         } else {
                             settings.step(-1)
                         }
@@ -438,7 +451,7 @@ FocusScope {
 
                             Behavior on color {
                                 ColorAnimation {
-                                    duration: Theme.quick
+                                    duration: Theme.ms(Theme.quick)
                                 }
                             }
 
@@ -508,7 +521,7 @@ FocusScope {
 
                             Behavior on height {
                                 NumberAnimation {
-                                    duration: 200
+                                    duration: Theme.ms(200)
                                     easing.type: Easing.OutQuad
                                 }
                             }
@@ -615,8 +628,8 @@ FocusScope {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
-        // About begins with the aurora, a card as wide as the page, with the bird and
-        // the name on it. It moves with the page.
+        // About begins with the background Mystic, a card as wide as the page, with the
+        // bird and the name on it. It moves with the page.
         Item {
             id: aboutBanner
 
@@ -631,7 +644,7 @@ FocusScope {
 
             Image {
                 anchors.fill: parent
-                source: "images/background-aurora.jpg"
+                source: "images/background-mystic.jpg"
                 sourceSize.width: 1360
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
@@ -656,8 +669,8 @@ FocusScope {
             }
         }
 
-        // Security Control begins with the albatross over the sea, a card as About has
-        // with the aurora, and its name in the colour of Pine.
+        // Security Control begins with the albatross over the sea, a card as About's,
+        // and its name in the colour of Pine.
         Item {
             id: securityBanner
 
@@ -807,25 +820,20 @@ FocusScope {
                     title: "Background"
                     icon: "images/settings/appearance.svg"
 
-                    // The four that come with Albatross, and one of the user's own.
+                    // The six that come with Albatross, and one of the user's own.
                     Flow {
                         width: parent.width
                         spacing: 12
 
                         Repeater {
-                            model: [
-                                { label: "Aurora", value: "aurora", file: "background-aurora.jpg" },
-                                { label: "Dawn", value: "dawn", file: "background-dawn.svg" },
-                                { label: "Night", value: "night", file: "background-night.svg" },
-                                { label: "Forest", value: "forest", file: "background-forest.svg" }
-                            ]
+                            model: Prefs.backgrounds
 
                             delegate: PictureChoice {
                                 required property var modelData
 
                                 objectName: "choice-" + modelData.value
                                 text: modelData.label
-                                source: "images/" + modelData.file
+                                source: "images/background-" + modelData.value + ".jpg"
                                 checked: Prefs.wallpaper === modelData.value
                                 onClicked: Prefs.wallpaper = modelData.value
                             }
@@ -928,7 +936,7 @@ FocusScope {
 
                             Image {
                                 anchors.fill: parent
-                                source: "images/background-aurora.jpg"
+                                source: "images/background-mystic.jpg"
                                 sourceSize: Qt.size(width * Pixels.stage, height * Pixels.stage)
                                 fillMode: Image.PreserveAspectCrop
                                 opacity: 0.8
@@ -958,8 +966,8 @@ FocusScope {
                                     radius: 11
                                     color: modelData.tint ?? Theme.panel
 
-                                    Behavior on x { NumberAnimation { duration: 300; easing.type: Easing.InOutQuad } }
-                                    Behavior on y { NumberAnimation { duration: 300; easing.type: Easing.InOutQuad } }
+                                    Behavior on x { NumberAnimation { duration: Theme.ms(300); easing.type: Easing.InOutQuad } }
+                                    Behavior on y { NumberAnimation { duration: Theme.ms(300); easing.type: Easing.InOutQuad } }
 
                                     Image {
                                         anchors.centerIn: parent
@@ -1647,7 +1655,7 @@ FocusScope {
                             }
                         }
                         SequentialAnimation {
-                            running: noticesPage.visible && Qt.application.state === Qt.ApplicationActive
+                            running: noticesPage.visible && !Theme.still && Qt.application.state === Qt.ApplicationActive
                             loops: Animation.Infinite
                             onRunningChanged: {
                                 if (!running) {
@@ -1827,19 +1835,46 @@ FocusScope {
                 spacing: 16
                 visible: settings.topic === "Accessibility"
 
-                // Settings for seeing, hearing and steering come here, one at a time.
+                // The scale of the screens (src/screens.h), which every program follows.
+                SettingsBlock {
+                    id: textSizeBlock
+
+                    readonly property var names: ({ 100: "Normal", 115: "Large", 130: "Larger", 150: "Largest" })
+
+                    objectName: "textSizeBlock"
+                    width: parent.width
+                    title: "Text size"
+                    icon: "images/settings/accessibility.svg"
+
+                    Options {
+                        width: parent.width
+                        visible: Screens.zooms.length > 1
+                        prefix: "textSize-"
+                        choices: Screens.zooms.map(zoom => ({ label: textSizeBlock.names[zoom] ?? zoom + " %",
+                                                              value: zoom }))
+                        // On a small screen, the largest that fits.
+                        value: Screens.zooms.reduce((best, zoom) => zoom <= Prefs.textSize ? zoom : best, 100)
+                        onChosen: value => Prefs.textSize = value
+                    }
+                    Text {
+                        objectName: "textSizeHelp"
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: Screens.zooms.length > 1
+                              ? "Makes text, buttons and pictures larger in all apps. The home screen is always large."
+                              : "This screen has no room for larger text."
+                        color: Theme.muted
+                        font.pixelSize: 15
+                    }
+                }
                 SettingsBlock {
                     objectName: "accessibilityBlock"
                     width: parent.width
-                    title: "Accessibility"
+                    title: "Contrast and motion"
                     icon: "images/settings/accessibility.svg"
 
-                    Text {
+                    AccessibilityChoices {
                         width: parent.width
-                        wrapMode: Text.Wrap
-                        text: "Nothing to set yet."
-                        color: Theme.muted
-                        font.pixelSize: 17
                     }
                 }
             }
@@ -1870,7 +1905,7 @@ FocusScope {
                         objectName: "searchExample"
                         readonly property real scale: width / 900
                         readonly property string word: "search"
-                        property int typed: 0
+                        property int typed: Theme.still ? word.length : 0
                         readonly property var suggestions: ["search", "search console",
                                                             "search culture", "search form"]
 
@@ -1880,7 +1915,7 @@ FocusScope {
 
                         Image {
                             anchors.fill: parent
-                            source: "images/background-aurora.jpg"
+                            source: "images/background-mystic.jpg"
                             sourceSize.width: 900
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
@@ -1936,7 +1971,7 @@ FocusScope {
                             color: Theme.panel
                             border.color: Theme.edge
                             border.width: 1
-                            opacity: 0
+                            opacity: Theme.still ? 1 : 0
 
                             transform: Translate {
                                 id: exampleDrop
@@ -2019,7 +2054,7 @@ FocusScope {
                             }
                         }
                         SequentialAnimation {
-                            running: searchPage.visible && Qt.application.state === Qt.ApplicationActive
+                            running: searchPage.visible && !Theme.still && Qt.application.state === Qt.ApplicationActive
                             loops: Animation.Infinite
                             onRunningChanged: {
                                 // Still, it shows the whole of it.
@@ -2277,10 +2312,12 @@ FocusScope {
                         UpdateSettings {
                             id: updateSettings
 
+                            objectName: "updateSettings"
                             width: parent.width
                             profiles: account
                             onInstallAsked: updateSheet.begin(rows)
                             onAutomaticAsked: automaticSheet.begin()
+                            onNewsAsked: news => newsSheet.begin(news)
                         }
                     }
                 }
@@ -2662,6 +2699,7 @@ FocusScope {
     StoreSheet {
         id: storeSheet
 
+        owner: account.role === "owner"
         readonly property string steamApp: "com.valvesoftware.Steam"
         // Steam was installed or removed from here, so that what went wrong is told.
         property bool steamTried: false
@@ -2809,5 +2847,37 @@ FocusScope {
             visible = false
             customWallpaper.forceActiveFocus()
         }
+    }
+
+    // What is new in the version offered, from Details by it under About, Updates.
+    WhatsNew {
+        id: newsSheet
+
+        onClosed: updateSettings.focusDetails()
+    }
+
+    // Take a tour, under the ?: the topics, the page and what is found where.
+    Tour {
+        id: tour
+
+        objectName: "settingsTour"
+        steps: [
+            { target: null, title: "Settings", pictures: ["images/gear.svg"],
+              text: "Make Albatross yours, and see how the computer is doing. What you choose is used at once." },
+            { target: sidebar, title: "Topics",
+              text: "Choose a topic here. When its page has several parts, they are listed under it." },
+            { target: page, title: "The page",
+              text: "The choices for the topic. Left goes back to the topics." },
+            { target: null, title: "Made for you",
+              pictures: ["images/settings/appearance.svg", "images/settings/accessibility.svg",
+                         "images/settings/regional-settings.svg"],
+              text: "Appearance has your background, Accessibility has larger text and clearer contrast, "
+                    + "and Regional settings has your keyboard, time zone and spell check." },
+            { target: null, title: "Find a setting", pictures: ["images/search.svg"],
+              text: "The search on the home screen finds settings too. Write what you want to "
+                    + "change, such as keyboard or background." },
+            { target: helpButton, title: "Help",
+              text: "Take this tour again from here whenever you like." }
+        ]
     }
 }

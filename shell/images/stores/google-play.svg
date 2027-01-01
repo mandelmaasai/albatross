@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="405" viewBox="0 0 720 405">
+<!-- Albatross's own placeholder for this store's box in Settings, Apps. -->
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e4efe3"/><stop offset="1" stop-color="#6f9c7e"/></linearGradient></defs>
+<rect width="720" height="405" fill="url(#g)"/>
+<g fill="#ffffff" opacity="0.35">
+<path transform="translate(515 203) scale(0.21)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(656 34) scale(0.22)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(512 46) scale(0.23)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(442 210) scale(0.17)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(511 214) scale(0.18)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(512 26) scale(0.21)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(593 163) scale(0.13)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(584 101) scale(0.21)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(421 91) scale(0.19)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(612 84) scale(0.13)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(387 127) scale(0.21)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(469 105) scale(0.15)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+<path transform="translate(486 296) scale(0.22)" d="M8 32v219c0 24 24 36 46 24l184-105c22-13 22-43 0-56L54 8C32-5 8 8 8 32z"/>
+</g>
+</svg>

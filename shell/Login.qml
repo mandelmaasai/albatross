@@ -38,6 +38,16 @@ Window {
             typingOnScreen = false
     }
 
+    // Where the keys were before the button for Accessibility.
+    function leaveAccessibility() {
+        if (step === "password")
+            writingField()?.forceActiveFocus()
+        else if (step === "new")
+            newName.forceActiveFocus()
+        else
+            tiles.forceActiveFocus()
+    }
+
     // Where the password, or the code after it, is being written.
     function writingField() {
         const tile = tiles.currentItem
@@ -84,8 +94,13 @@ Window {
         tiles.forceActiveFocus()
     }
 
-    // Up and down choose between the profiles, also while a password is asked for.
+    // Up and down choose between the profiles, also while a password is asked for. Down
+    // from the last goes to Accessibility.
     function move(direction) {
+        if (direction > 0 && tiles.currentIndex >= tiles.count - 1) {
+            accessibilityButton.forceActiveFocus()
+            return
+        }
         choose()
         tiles.currentIndex = Math.max(0, Math.min(tiles.count - 1, tiles.currentIndex + direction))
     }
@@ -197,7 +212,7 @@ Window {
         id: backdrop
 
         anchors.fill: parent
-        source: "images/background-aurora.jpg"
+        source: "images/background-mystic.jpg"
         fillMode: Image.PreserveAspectCrop
     }
     // Darker, so that the writing can be read.
@@ -209,7 +224,7 @@ Window {
     // The film that opens the screen, played once and without sound. It lies over the
     // picture: the albatross flies, the film goes dark, and then the picture is what is
     // left. The card below is there all the time, so nobody has to wait for it.
-    property bool intro: true
+    property bool intro: !Prefs.reduceMotion
     // Without a graphics card, as in a virtual machine, Qt draws no video: the film
     // would be a white screen. Then it is not loaded at all.
     readonly property bool filming: intro
@@ -253,7 +268,7 @@ Window {
 
         Behavior on color {
             ColorAnimation {
-                duration: 300
+                duration: Theme.ms(300)
             }
         }
 
@@ -263,7 +278,7 @@ Window {
             running: false
             from: 1
             to: 0
-            duration: window.fadeTime
+            duration: Theme.ms(window.fadeTime)
             onFinished: window.intro = false
         }
 
@@ -277,7 +292,7 @@ Window {
             source: "VideoClip.qml"
             Behavior on opacity {
                 NumberAnimation {
-                    duration: 300
+                    duration: Theme.ms(300)
                 }
             }
             // qmllint disable missing-property
@@ -353,7 +368,7 @@ Window {
 
             running: false
             to: 1
-            duration: 260
+            duration: Theme.ms(260)
             easing.type: Easing.InQuad
             onFinished: Qt.exit(profiles.exitCode)
         }
@@ -384,7 +399,7 @@ Window {
 
             Behavior on anchors.verticalCenterOffset {
                 NumberAnimation {
-                    duration: 200
+                    duration: Theme.ms(200)
                     easing.type: Easing.OutCubic
                 }
             }
@@ -394,7 +409,7 @@ Window {
 
             Behavior on opacity {
                 NumberAnimation {
-                    duration: window.fadeTime
+                    duration: Theme.ms(window.fadeTime)
                 }
             }
 
@@ -469,6 +484,10 @@ Window {
                             if (!event.isAutoRepeat)
                                 window.open(profiles.list[currentIndex])
                             event.accepted = true
+                        } else if (event.key === Qt.Key_Right
+                                   || (event.key === Qt.Key_Down && currentIndex >= count - 1)) {
+                            accessibilityButton.forceActiveFocus()
+                            event.accepted = true
                         }
                     }
 
@@ -511,18 +530,18 @@ Window {
                         // with it.
                         Behavior on height {
                             NumberAnimation {
-                                duration: 240
+                                duration: Theme.ms(240)
                                 easing.type: Easing.OutCubic
                             }
                         }
                         Behavior on color {
                             ColorAnimation {
-                                duration: 160
+                                duration: Theme.ms(160)
                             }
                         }
                         Behavior on border.width {
                             NumberAnimation {
-                                duration: 120
+                                duration: Theme.ms(120)
                             }
                         }
 
@@ -585,7 +604,7 @@ Window {
 
                             Behavior on opacity {
                                 NumberAnimation {
-                                    duration: 200
+                                    duration: Theme.ms(200)
                                 }
                             }
 
@@ -616,7 +635,10 @@ Window {
 
                                 objectName: "logIn"
                                 visible: !tile.verified
-                                KeyNavigation.tab: pw
+                                KeyNavigation.tab: accessibilityButton
+                                Keys.onRightPressed: accessibilityButton.forceActiveFocus()
+                                Keys.onDownPressed: accessibilityButton.forceActiveFocus()
+                                Keys.onLeftPressed: pw.forceActiveFocus()
                                 onClicked: tile.enter()
                             }
                             // The password was right.
@@ -662,7 +684,10 @@ Window {
                                 id: goCode
 
                                 objectName: "logInCode"
-                                KeyNavigation.tab: phoneCode
+                                KeyNavigation.tab: accessibilityButton
+                                Keys.onRightPressed: accessibilityButton.forceActiveFocus()
+                                Keys.onDownPressed: accessibilityButton.forceActiveFocus()
+                                Keys.onLeftPressed: phoneCode.forceActiveFocus()
                                 onClicked: tile.enter()
                             }
                         }
@@ -743,6 +768,7 @@ Window {
                         primary: true
                         text: "Create"
                         Keys.onUpPressed: repeated.forceActiveFocus()
+                        Keys.onDownPressed: accessibilityButton.forceActiveFocus()
                         onClicked: window.create()
                     }
                 }
@@ -751,7 +777,9 @@ Window {
     }
 
     // Accessibility, in the lower right corner, so that help with seeing, hearing and
-    // steering can be had before logging in. Nothing is behind it yet.
+    // steering can be had before logging in. What is chosen is kept for this screen;
+    // each profile has its own in Settings. Down from the last profile, or Right, goes
+    // to it, and Up, Left or Esc back.
     Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -775,6 +803,27 @@ Window {
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: "Accessibility"
+            Accessible.onPressAction: accessibilitySheet.begin()
+            KeyNavigation.tab: tiles.visible && window.step === "choose" ? tiles : null
+
+            Keys.onPressed: event => {
+                switch (event.key) {
+                case Qt.Key_Return:
+                case Qt.Key_Enter:
+                case Qt.Key_Space:
+                    if (!event.isAutoRepeat)
+                        accessibilitySheet.begin()
+                    break
+                case Qt.Key_Up:
+                case Qt.Key_Left:
+                case Qt.Key_Escape:
+                    if (!event.isAutoRepeat)
+                        window.leaveAccessibility()
+                    break
+                default: return
+                }
+                event.accepted = true
+            }
 
             Image {
                 anchors.centerIn: parent
@@ -788,6 +837,8 @@ Window {
 
                 anchors.fill: parent
                 hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: accessibilitySheet.begin()
             }
         }
     }
@@ -896,6 +947,54 @@ Window {
             }
             onClosed: window.hideKeyboard()
             onLeftUpwards: window.writingField()?.forceActiveFocus()
+        }
+    }
+
+    // What the button opens, over all of the window and as large as the rest.
+    Item {
+        anchors.centerIn: parent
+        width: window.width / surface.scale
+        height: window.height / surface.scale
+        scale: surface.scale
+
+        Sheet {
+            id: accessibilitySheet
+
+            function begin() {
+                window.typingOnScreen = false
+                visible = true
+                accessibilityChoices.begin()
+            }
+
+            objectName: "accessibilitySheet"
+            title: "Accessibility"
+            closable: true
+            closeName: "accessibilityClose"
+            panelHeight: 64 + accessibilityChoices.implicitHeight + 24
+            onDismissed: {
+                visible = false
+                accessibilityButton.forceActiveFocus()
+            }
+
+            // Up and Down go between the choices and Close.
+            Keys.onUpPressed: stepBy(false)
+            Keys.onDownPressed: stepBy(true)
+
+            function stepBy(forward) {
+                const next = window.activeFocusItem?.nextItemInFocusChain(forward)
+                for (let item = next; item; item = item.parent) {
+                    if (item === accessibilitySheet) {
+                        next.forceActiveFocus()
+                        return
+                    }
+                }
+            }
+
+            AccessibilityChoices {
+                id: accessibilityChoices
+
+                width: parent.width
+            }
         }
     }
 }

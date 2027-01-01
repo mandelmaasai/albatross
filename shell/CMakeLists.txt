@@ -113,10 +113,20 @@ qt_add_qml_module(albatross_ui
         HelpButton.qml
         DropMenu.qml
         AccountsSheet.qml
+        AccessibilityChoices.qml
         SignatureSheet.qml
         Tour.qml
         Welcome.qml
         AboutSheet.qml
+        ReadingArea.qml
+        ShortcutsSheet.qml
+        GuideSheet.qml
+        GettingStarted.qml
+        WhatsNew.qml
+        FirstSteps.qml
+        shortcuts.js
+        guide.js
+        news.js
         Switching.qml
         SigningIn.qml
         Pixels.qml
@@ -137,6 +147,7 @@ qt_add_qml_module(albatross_ui
         PasswordMeter.qml
         PasswordSheet.qml
         StoreSheet.qml
+        RegisterSheet.qml
         StoreBoxes.qml
         TimeZoneSheet.qml
         TimeSetSheet.qml
@@ -307,6 +318,8 @@ qt_add_qml_module(albatross_ui
         src/otherwindows.cpp
         src/flathub.h
         src/flathub.cpp
+        src/android.h
+        src/android.cpp
         src/filechooser.h
         src/filechooser.cpp
         src/showinfolder.h

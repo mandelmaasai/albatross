@@ -108,7 +108,7 @@ Rectangle {
 
         Behavior on color {
             ColorAnimation {
-                duration: 160
+                duration: Theme.ms(160)
             }
         }
 
@@ -124,7 +124,7 @@ Rectangle {
 
             Behavior on x {
                 NumberAnimation {
-                    duration: 160
+                    duration: Theme.ms(160)
                     easing.type: Easing.OutCubic
                 }
             }

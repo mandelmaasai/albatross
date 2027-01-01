@@ -1,4 +1,5 @@
 import QtQuick
+import "news.js" as News
 
 // The Updates card in About in Settings. It looks for a newer version of Albatross,
 // for Debian's updates, Firefox among them, and for new versions of the apps from
@@ -50,8 +51,14 @@ Column {
         return list
     }
 
+    // What is new in the version of Albatross offered, after the one that runs.
+    readonly property var news: Updater.version !== ""
+                                ? News.since(Qt.application.version, Updater.version) : []
+
     // Install was pressed: the window for the password is opened by Settings.
     signal installAsked()
+    // Details by Albatross was pressed: Settings shows what is new in it.
+    signal newsAsked(var news)
     // Settings by Automatic updates was pressed: Settings opens the window.
     signal automaticAsked()
 
@@ -103,6 +110,18 @@ Column {
                 : stage === "flathub" ? "Updating " + (Jobs.namesOf(Updater.flathubApps) || "your apps")
                 : "Installing the updates from Debian")
                + ". Do not turn off the computer."
+    }
+
+    // Back from What's new, to Details.
+    function focusDetails() {
+        for (let i = 0; i < rowList.count; ++i) {
+            const row = rowList.itemAt(i)
+            if (row && row.details.visible) {
+                row.details.forceActiveFocus()
+                return
+            }
+        }
+        focusInstall()
     }
 
     function focusInstall() {
@@ -183,12 +202,15 @@ Column {
             }
         }
         Repeater {
+            id: rowList
+
             model: page.rows
 
             delegate: Column {
                 id: row
 
                 required property var modelData
+                property alias details: detailsLink
 
                 objectName: "updateRow-" + modelData.key
                 width: parent.width
@@ -212,13 +234,27 @@ Column {
                         font.pixelSize: 17
                         font.weight: Font.Medium
                     }
-                    Text {
+                    Column {
                         width: parent.width - x
-                        wrapMode: Text.Wrap
-                        textFormat: Text.PlainText
-                        text: row.modelData.description
-                        color: Theme.label
-                        font.pixelSize: 16
+
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            text: row.modelData.description
+                            color: Theme.label
+                            font.pixelSize: 16
+                        }
+                        // What is new in it, in pictures and sentences.
+                        LinkButton {
+                            id: detailsLink
+
+                            objectName: "updateDetails"
+                            x: -12
+                            visible: row.modelData.key === "albatross" && page.news.length > 0
+                            text: "Details"
+                            onClicked: page.newsAsked(page.news)
+                        }
                     }
                 }
             }

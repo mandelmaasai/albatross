@@ -107,10 +107,10 @@ FocusScope {
         anchors.fill: parent
         visible: tour.lit
 
-        Behavior on holeX { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
-        Behavior on holeY { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
-        Behavior on holeWidth { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
-        Behavior on holeHeight { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+        Behavior on holeX { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
+        Behavior on holeY { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
+        Behavior on holeWidth { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
+        Behavior on holeHeight { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
 
         ShapePath {
             fillColor: Theme.scrim
@@ -153,8 +153,8 @@ FocusScope {
         border.color: Theme.line
         border.width: 2
 
-        Behavior on x { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
-        Behavior on y { NumberAnimation { duration: 220; easing.type: Easing.InOutCubic } }
+        Behavior on x { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
+        Behavior on y { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
 
         Shadow {}
 

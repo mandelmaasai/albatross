@@ -139,7 +139,7 @@ The icons of Firefox (`shell/images/apps/firefox.png`, from Mozilla's source cod
 | Clicking On Deck shows the six latest things on it around the icon, and All | One click to the thing itself, like the recent documents of Inks |
 
 
-- **Cloud services and stores:** Chrome, Play Store, Google Drive and OneDrive (in the sketch) are not preinstalled. Users add what they want. Play Store would also need a heavy Android layer on Linux.
+- **Cloud services and stores:** Chrome, Play Store, Google Drive and OneDrive (in the sketch) are not preinstalled. Users add what they want. Play Store would also need a heavy Android layer on Linux. (Changed 2027-01-01: an owner can add Google Play, through Waydroid; see there.)
 - **Glass effects:** a background blurred in advance instead of live blur, if measurements on old graphics hardware show it is needed.
 
 ## 2026-12-13: Building for Debian
@@ -1766,3 +1766,97 @@ Tried only in the tests on the Mac.
 | Scrolling | A bar beside the list and the tree, which can be dragged or pressed | The developer's wish; a mouse without a wheel or a touch screen can scroll too |
 | A picture enlarged | A magnifying glass in the corner of a picture in the preview, or a press on the picture, shows it in a window above Diggy, with Previous and Next through the folder's pictures | The developer's wish. A picture can be seen large without leaving Diggy |
 | Folder pictures by name | A folder whose name has one of about 75 common words (Pictures, Travel, Recipes, Christmas …) gets a small picture on it, in 49 kinds. The words are in the 20 languages of New and in Swedish, whatever language Albatross is set to; accents and case do not matter, and Chinese and Japanese words are found anywhere in a name | The developer's wish: a small surprise that helps tell folders apart. The pictures are line drawings of about 17 KB in all, and a name is looked through in some microseconds. The words in Hausa, Telugu, Marathi, Bengali and Urdu are not checked by a speaker |
+
+## 2026-12-31: Six new backgrounds, and Mystic first
+
+`Prefs.qml`, `Main.qml`, `SettingsView.qml`, `Login.qml`, `ServiceBanner.qml`, `images/background-*.jpg`, `design/backgrounds/`. From the developer's pictures (later.md 57).
+
+| What | How | Why |
+| --- | --- | --- |
+| The backgrounds | Mystic, Aurora, Blue mountains, Misty, Midnight and Sunrise, as JPEG of 1672×941 at quality 85 (160–290 KB each, 1.2 MB in all), in place of Aurora, Dawn, Night and Forest. Your picture stays. The list is in `Prefs.backgrounds` | The developer's pictures. Only the one in use is read, about 6 MB of memory |
+| A new profile | Has Mystic | The developer's choice |
+| Profiles that exist | Keep one close to theirs: Dawn becomes Sunrise, Night Midnight, Forest Misty, Aurora the new Aurora. A name not known, and a picture of one's own that is gone, become Mystic (`Prefs.knownBackground`, when the settings are read) | Nobody should find their screen changed to something far from what they chose |
+| The login screen, the cards at the top of About and the banners | Mystic | The same picture as a new profile, so Albatross looks the same before and after logging in |
+| The originals | The PNGs stay in `design/backgrounds/` | To make the JPEGs again, at another size or quality |
+
+## 2026-12-31: Icons pushed aside push the next ones
+
+`Ring.qml` (later.md 56). The developer saw, in two rows, Cells moved onto Apps when Inks opened, and Terminal against Firefox.
+
+| What | How | Why |
+| --- | --- | --- |
+| A chain | While small icons are open, all places are worked out together (`spreadPlaces`). An icon near a small one moves straight away from it, as before; then, in up to eight passes over every pair, an icon that was pushed pushes the one it comes too close to, which pushes the next. Two that were both pushed make room half each. The icon that opened and one being moved stay put | Before, each icon moved on its own and could land on one that did not move |
+| How near | Two icons are kept 104 apart beside each other and 130 above and below (an ellipse, for the name under the icon), the same as from a small icon; or as near as they are at rest, if that is nearer. All stay on the screen and clear of the half circle, closer together if there is no room | The same room as the small icons get. Icons put close by the user are left as close |
+| Cost | Once for all icons for each step of the opening, not once per icon; about a hundred pairs for a home screen | Nothing next to the animation |
+| Back | All move with the opening and come back together when the small ones close. In the circle the plain places are used again once they are closed | Without that, the circle came back half a pixel off |
+
+## 2026-12-31: Diggy shows a folder from its top
+
+`FileManager.qml`. The large folders are read after the files and make the part above the list taller; the list now stays at its top while they come in, until it is scrolled (`keptAtTop`). The developer saw the first row of folders hidden above the edge.
+
+## 2027-01-01: Google Play through Waydroid
+
+`distro/package/android`, `src/android.cpp`, `StoreBoxes.qml`, `StoreSheet.qml`, `Main.qml`, `Jobs.qml`, `firewall.nft`, `sudoers`. The developer's wish: Android apps, from Google Play, as an app store. Not tried on Linux (see below). Changes the decision of 2026-12-13 on Play Store (Home screen, second round): it is still not there from the start, but can be added.
+
+| What | How | Why |
+| --- | --- | --- |
+| Waydroid | Android (LineageOS with Google's apps) in a container on Linux's own kernel, with each app in a window of its own (`persist.waydroid.multi_windows`). Not Anbox (no longer made), not Google's emulator (far too heavy) | The only way that runs Android apps on Wayland with little more than Android itself |
+| From Debian's backports | Waydroid and what it needs only exist there for Debian 13 (`waydroid/trixie-backports`). The program adds the backports as a source (`albatross-backports.sources`) if the computer has none, asks for Waydroid by name, and for `dnsmasq-base`, which Waydroid uses for Android's network but does not ask for. apt takes nothing else from the backports: they are not raised by `debian-first.pref`. Removing takes away the source it added. The Debian store still refuses backports | Signed by Debian, as the rest. Updated with Debian's updates (backports upgrade what came from them) |
+| Binder | Debian's kernel has it as a module for amd64 and arm64 (`CONFIG_ANDROID_BINDER_IPC=m`, Debian 6.12). The program stops if the module is not there | Android needs it |
+| Google Play, not F-Droid | Android comes with Google's apps (`waydroid init -s GAPPS`). F-Droid and Aurora Store are left out | The developer's choice: the apps people use |
+| Nothing runs until it is used | Waydroid's service is turned off after installing (Debian turns it on at every start); D-Bus starts it when a profile's Android starts, and the program stops it (`android rest`) when no profile's Android runs. Albatross stops the profile's Android a minute after its last Android window has closed (`androidRest` in `Main.qml`), and when Albatross itself ends | The developer's wish: no resources until Google Play is used, and none after. Goal 1: under 500 MB when idle. Android is estimated to take about 1 GB while it runs, **not measured** |
+| An owner installs, each profile turns it on | Installing and removing Android is for an owner, with their password, as it changes the system as administrator. Once it is there, a profile that is not restricted turns Google Play on for itself (`Prefs.android`) without a password; a profile whose owner installed it has it on at once | One Android on the computer, but each profile's own apps and account |
+| One Android per profile | Waydroid keeps each profile's Android in `~/.local/share/waydroid`, and each registers with Google on its own. **Remove**, by an owner, takes away every profile's Android whose folder can be reached; an encrypted profile that is locked is cleaned at its next login (`android forget`). Turning Google Play off keeps the profile's Android | A shared Android would let the family see each other's Google account, messages and app data |
+| Registering with Google | Google Play works only on an Android registered with Google, by its GSF number, which Android makes a few minutes after it first starts. Pressing Google Play opens **Register Google Play** (`RegisterSheet.qml`) instead of Google Play until it is registered, in three steps that lead on: **1** Albatross starts Android and reads the number as administrator from a copy of Android's database (`android device-id`, only the profile's own), with a circle going round the logo while it waits, and goes on by itself when the number comes; **2** the number with **Copy** beside it, and **Open Google's page**, which copies it too and opens the page in Firefox; **3** **Done** keeps the number (`Prefs.androidRegistered`), stops Android and opens Google Play in it afresh (`Android.openAfresh`), so that it asks Google anew. **Later** asks again the next time. When Android has another number, as after it was installed again, it asks anew. It is not in Settings: Google Play's window there only says whether it is registered | The developer tried it: Google Play opened on an Android that was not registered and said only "Something went wrong". After that, the developer wanted it guided from Google Play itself, step by step, and not from Settings. Only Google offers the page: the one exception to guiding everything inside Albatross. Nobody has to type or find the number. A profile that pressed Done without registering is not asked again; see `later.md` |
+| In the ring | Each Android app that Android shows in its launcher gets an icon in the ring, as an app from Flathub; Google Play is among the small icons around Apps, as Steam. Installing has a faint Google Play in the ring with the percent: the program first (up to 15 %), then the download | The same as the other stores |
+| The firewall | Android asks this computer for its address and names on its own network (`waydroid0`); the firewall lets that in. Android's traffic goes through this computer, but what comes from outside reaches Android only as answers (`chain forward`). Security Control's outgoing rules do not stop Android's traffic, which is forwarded and not sent by this computer | Without it, Android had no network. Nothing outside should reach Android's apps |
+| Sizes | About 1.5 GB to download and 4 GB on the computer, written in as Steam's: **estimated, not measured** | Asking Waydroid's servers would contact them before the owner has said yes |
+| What does not work | Apps that check that they run on a certified phone (Play Integrity): BankID, Swish, most banking apps and some games. Said before installing | Google does not let Android on a computer pass that check |
+| Called Google Play | Windows, notices and errors say that Google Play is installed, removed and registered, never Android. "Android apps" is only what it contains | The developer's wish: it is Google Play the user installs, whatever is done behind it |
+| The picture | Google Play's own logo, everywhere it is shown, as Steam, Flathub and the chats have theirs. Google's trademark, used only to point to Google Play | The developer's wish. The first picture, a phone on green, was not recognised. To be looked at again before Albatross is given to the public |
+| Only on x86 | On ARM, Google Play is shown greyed with "Not on this computer", as Steam is, and the program will not install it. Changed the same day: it was allowed on arm64 | Tried in the ARM virtual machine (2027-01-01): registering worked, but Google's sign-in never did. Its page's main script (www.gstatic.com) was fetched in half a second, yet the page's renderer in Android's own WebView (AOSP 153, in the ARM64-only image) never got it, so the page never finished loading, and Google gave up after 90 seconds ("Something went wrong"). Not the network, the memory or the firewall: all were checked. Waydroid's issue #1919 reports the same on ARM64, fixed with Google's WebView, which comes only from Google Play. The target is x86 |
+| Android's own desktop | Android shows its desktop in a window called `Waydroid` when it starts. labwc puts it away at once (`rc.xml`), and Albatross does not list it among the open windows | The developer found it confusing: it is Google Play that is used |
+| Google's Assistant turned off | Each time a profile's Android has started, the Google app (`com.google.android.googlequicksearchbox`) is turned off in it (`android quiet`, `pm disable-user`), only in the profile's own Android while it runs | It opened by itself in the virtual machine and asked for sign-in; it is not Google Play, and takes memory |
+| Nvidia | When Android would draw with Nvidia's graphics (the first render node is Nvidia's), it draws without the graphics card (`ro.hardware.gralloc=default`, `ro.hardware.egl=swiftshader`), set when installing | Waydroid cannot use Nvidia's drivers. Not tried: no such computer is at hand |
+| A profile removes its own | A profile that is not an owner has **Remove** under Turn off: its own Android, with its apps and Google account, goes (`android clear`, once Android has stopped), and Google Play stays on the computer for the others | Before, only an owner could take anything away, and then everyone's |
+| Too little memory | Before installing, a computer with less than 4 GB (3.5 GB as Linux counts it) is told that Google Play is slow with less and that signing in can fail | In the virtual machine with 2 GB, Android ran out of memory and stopped its own services |
+
+Tried in the ARM virtual machine before it was limited to x86 (2027-01-01): installing from the backports, the download, the number and registering worked; signing in did not (see Only on x86). Not tried on Linux: anything on the x86 test computer, with keys, a finger and the controller; that the backports give Waydroid without more; Waydroid's download and its percent (`[Downloading]` read from its output); that each app comes in a window of its own and what the window calls itself (taken to be `waydroid.` and the package name); that the firewall lets Android's address and names through; that Android stops and the service with it; the number and registering; a locked encrypted profile; the memory.
+
+## 2027-01-01: The guides finished
+
+`HelpButton.qml`, `ShortcutsSheet.qml`, `GuideSheet.qml`, `GettingStarted.qml`, `FirstSteps.qml`, `WhatsNew.qml`, `Welcome.qml`, `shortcuts.js`, `guide.js`, `news.js`, `Main.qml`, `Prefs.qml`. What was left of later.md 52.
+
+| What | How | Why |
+| --- | --- | --- |
+| The ? | In Settings too, and shows only what the app has. "(Later)" is gone | A choice that does nothing is in the way |
+| Keyboard shortcuts | The app's own keys first, then those that work everywhere. The controller's buttons only while one is connected, with its own signs | A keyboard user is not led to press X |
+| User guide | Twelve short chapters inside Albatross (`guide.js`), opened at the app one is in, under its ? (Settings too). Not under Settings, About, where it would be the same twice | Works without the network, and nothing is fetched |
+| Tours | Emails seven steps, Files and folders eight, Settings six | The same `Tour.qml` as the others |
+| Welcome in Emails and in Files and folders | The app's icon, name and three words drawn over one of Albatross's backgrounds | The developer has not painted pictures for these. A painted one can replace it |
+| Getting started | In Squid and Emails: a list that ticks itself as each thing is done for real (`Prefs.startedSteps`), and leads to what can be opened | Shows what is left, without anything to tick off |
+| Welcome to Albatross | After a profile's first login: network, language and time, accessibility, background, the home screen. What is set already is left out, a restricted profile is not asked for what it may not change, and Skip or Esc leaves the rest. Not again from Settings, About: it is for the first login | The network and regional settings are chosen in their own places, so it steps aside and goes on afterwards |
+| What's new | Once after an update, when `news.js` has something for the new version. Not for a new profile. Before updating, **Details** by Albatross under Settings, About, Updates shows what is new in the version offered (`News.since` from the version that runs); without news for it, there is no Details | Written by hand, for the user. A version without news shows nothing. The developer's wish (2027-01-01): it belongs where a new version is offered, and Help under About went away |
+
+Each new version with something to tell gets an entry in `news.js`. The first is for 0.8.4.4.
+
+Tried only in the tests on the Mac.
+
+## 2027-01-01: Accessibility: text size, contrast, transparency and motion
+
+`AccessibilityChoices.qml`, `SettingsView.qml`, `Login.qml`, `Theme.qml`, `Prefs.qml`, `src/screens.cpp`. From later.md 53.
+
+| What | How | Why |
+| --- | --- | --- |
+| Text size | The scale of the screen, 100, 115, 130 or 150 %, at once. Only the steps that leave at least 1000 by 560 points | Everything gets larger, Firefox and downloaded programs too. Scaling only Albatross's text would have meant changing hundreds of sizes, and left the other programs small |
+| Not on the home screen or the login screen | Both are drawn to fill the screen whatever its scale, so text size does not change them, and it is not offered at login | It would do nothing there |
+| High contrast | Darker text, clearer edges and stronger colours in `Theme`; takes Reduce transparency with it | One place for the colours |
+| Reduce transparency | Solid surfaces (`Theme.glass`), and the blur behind the glass is not drawn | Also lighter on the graphics |
+| Reduce motion | Times go through `Theme.ms`, which gives 0; moving pictures stand still, and the film at login is left out. The circle while holding, and the ring that turns while something loads, stay | Those two say that something is happening |
+| WCAG 2.2 AA | A test measures the theme's colour pairs: at least 4.5:1 for text and 3:1 for the ring of focus, and 3:1 for edges with High contrast | So that a later change of colour cannot break it unseen. It measures the pairs listed, not every text over a picture |
+| At login | The button opens the same three switches, and is reached with the keys and the controller: Down from the last profile | It was empty, and only for the mouse |
+| No screen reader yet | Orca, speech-dispatcher and espeak are held off | The developer's choice: they seem to take much room. To be measured against the 500 MB first |
+
+Downloaded programs follow text size, but not the other three.
+
+Not tried on Linux: the scale with labwc, with one and two screens, and that the strip and the windows follow; whether the choices at login are still there after a restart.

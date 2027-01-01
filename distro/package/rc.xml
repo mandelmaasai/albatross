@@ -68,5 +68,10 @@
     <windowRule identifier="*" type="normal">
       <action name="Maximize" />
     </windowRule>
+    <!-- Android's own desktop, behind the windows of its apps: Google Play and
+         its apps are what is used, each in a window of its own. -->
+    <windowRule identifier="Waydroid" skipTaskbar="yes" skipWindowSwitcher="yes">
+      <action name="Iconify" />
+    </windowRule>
   </windowRules>
 </labwc_config>

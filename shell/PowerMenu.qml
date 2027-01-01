@@ -76,21 +76,21 @@ FocusScope {
             property: "opacity"
             from: 0
             to: 1
-            duration: 140
+            duration: Theme.ms(140)
         }
         NumberAnimation {
             target: band
             property: "opacity"
             from: 0
             to: 1
-            duration: 160
+            duration: Theme.ms(160)
         }
         NumberAnimation {
             target: band
             property: "scale"
             from: 0.97
             to: 1
-            duration: 200
+            duration: Theme.ms(200)
             easing.type: Easing.OutCubic
         }
     }
@@ -135,7 +135,7 @@ FocusScope {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
         height: 300
-        color: "#e6f8f6f2"
+        color: Theme.glass("#e6f8f6f2")
 
         // A press on the band beside the buttons does nothing.
         MouseArea {

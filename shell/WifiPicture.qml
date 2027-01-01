@@ -31,7 +31,7 @@ Item {
     implicitHeight: networkCaption.y + networkCaption.height
 
     NumberAnimation on phase {
-        running: picture.trying && picture.visible
+        running: picture.trying && picture.visible && !Theme.still
         from: 0
         to: 1
         duration: 1600

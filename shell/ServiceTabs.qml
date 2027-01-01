@@ -59,6 +59,10 @@ FocusScope {
     // The picture the app greets with as it is started (Welcome.qml), its key in
     // Prefs.quietWelcomes, and where in it the buttons are drawn; none for no greeting.
     property url welcomePicture: ""
+    // For an app without a painted picture (Welcome.qml).
+    property string welcomeTitle: ""
+    property string welcomeTagline: ""
+    property url welcomeIcon: ""
     property string welcomeKey: ""
     property rect welcomeTourPlace: Qt.rect(646, 652, 380, 90)
     property rect welcomeNeverPlace: Qt.rect(666, 816, 336, 60)
@@ -67,6 +71,8 @@ FocusScope {
     property size aboutDrawn: Qt.size(1332, 560)
     // Take a tour under the ?, as steps for Tour.qml; none for no tour.
     property var tourSteps: []
+    // Getting started under the ?, as steps for GettingStarted.qml; none for no list.
+    property var startSteps: []
     // For the tour to point at.
     readonly property alias gearButton: cornerButton
     readonly property alias tabsRow: tabRow
@@ -78,6 +84,8 @@ FocusScope {
     signal homeClicked()
     // Chosen in the gear's list.
     signal gearChosen(string key)
+    // A step of Getting started that is done from here was chosen.
+    signal startChosen(string key)
     // A mail being written asks for the signature, which there is none of yet.
     signal signatureAsked()
     // A service has more unread than before: {key, name, icon, ...} as in chats.js.
@@ -338,12 +346,15 @@ FocusScope {
         app: tabbed.title
         hasAbout: tabbed.welcome !== ""
         hasTour: tabbed.tourSteps.length > 0
+        hasStart: tabbed.startSteps.length > 0
         Keys.onLeftPressed: cornerButton.forceActiveFocus()
         onChosen: key => {
             if (key === "about")
                 aboutSheet.begin()
             else if (key === "tour")
                 tour.begin(helpButton)
+            else if (key === "start")
+                gettingStarted.begin(helpButton)
         }
     }
 
@@ -390,9 +401,10 @@ FocusScope {
         anchors.fill: parent
         anchors.topMargin: Theme.barHeight
         // A web page is drawn on top of everything, so it steps aside for the list, and
-        // for the welcome and the tour.
+        // for the welcome, the tour and the help.
         visible: !deckSheet.visible && (tabbed.ownClient || tabbed.added.length === 0
-                                        || !(welcome.visible || tour.visible))
+                                        || !(welcome.visible || tour.visible || helpButton.showing
+                                             || gettingStarted.visible))
 
         // All services, so that turning one on does not reload the others.
         Repeater {
@@ -530,6 +542,7 @@ FocusScope {
         onAccepted: text => {
             Deck.add({ kind: tabbed.deckKind, title: text, service: tabbed.current,
                        address: tabbed.marked })
+            Prefs.finishStep(tabbed.objectName + "/deck")
             deckButton.added = true
             addedTimer.restart()
             tabbed.focusCurrent()
@@ -600,6 +613,15 @@ FocusScope {
         }
     }
 
+    // Getting started, under the ?, with the app's steps.
+    GettingStarted {
+        id: gettingStarted
+
+        app: tabbed.title
+        steps: tabbed.startSteps
+        onChosen: key => tabbed.startChosen(key)
+    }
+
     // Take a tour, under the ?, with the app's steps.
     Tour {
         id: tour
@@ -619,6 +641,9 @@ FocusScope {
         objectName: tabbed.objectName + "Welcome"
         picture: tabbed.welcomePicture
         app: tabbed.welcomeKey
+        title: tabbed.welcomeTitle
+        tagline: tabbed.welcomeTagline
+        icon: tabbed.welcomeIcon
         tourPlace: tabbed.welcomeTourPlace
         neverPlace: tabbed.welcomeNeverPlace
         onTourWanted: tour.begin(null)

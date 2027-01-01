@@ -43,7 +43,7 @@ FocusScope {
 
     Behavior on opacity {
         NumberAnimation {
-            duration: 260
+            duration: Theme.ms(260)
             easing.type: Easing.OutCubic
         }
     }

@@ -28,6 +28,7 @@
 #include "machine.h"
 #include "profiles.h"
 #include "roundicons.h"
+#include "gamepad.h"
 #include "screens.h"
 #include "sound.h"
 #include "spelling.h"
@@ -135,6 +136,14 @@ private slots:
         // Spell check with a small dictionary of the tests' own, "zz_TEST".
         qputenv("ALBATROSS_DICTIONARIES", ALBATROSS_SOURCE "/shell/tests/dictionaries");
 
+        // Welcome to Albatross has been seen: it has a test of its own.
+        QVERIFY(QDir().mkpath(m_home.path() + "/.config/albatross"));
+        {
+            QFile kept(m_home.path() + "/.config/albatross/settings.ini");
+            QVERIFY(kept.open(QIODevice::WriteOnly));
+            kept.write("[General]\nwelcomed=true\n");
+        }
+
         QDesktopServices::setUrlHandler("https", this, "openUrl");
         m_engine.loadFromModule("Albatross", "Main");
         QVERIFY(!m_engine.rootObjects().isEmpty());
@@ -157,7 +166,7 @@ private slots:
         find("mailWatch")->setProperty("first", 1000000000);
         find("mailWatch")->setProperty("every", 1000000000);
         // Inks and Cells greet with their picture only in the test of it.
-        singleton("Prefs")->setProperty("quietWelcomes", R"(["inks","cells","ondeck","squid"])");
+        singleton("Prefs")->setProperty("quietWelcomes", R"(["files","emails","inks","cells","ondeck","squid"])");
     }
 
     void cleanupTestCase() { QDesktopServices::unsetUrlHandler("https"); }
@@ -861,6 +870,13 @@ private slots:
                 {QString::fromUtf8("الصور"), "pictures"}, {"Things to do", "tasks"}};
         for (const auto &[name, emblem] : expected)
             QVERIFY2(find("folder-" + name)->property("emblem").toString() == emblem, qPrintable(name));
+        // Shown from the top, with the first row of folders, although they came in after
+        // the files.
+        QObject *fileList = find("fileList");
+        const auto atTop = [fileList] {
+            return fileList->property("contentY").toReal() <= fileList->property("originY").toReal() + 0.5;
+        };
+        QTRY_VERIFY(atTop());
         settle(300);
         screenshot("folder-pictures");
 
@@ -877,6 +893,7 @@ private slots:
         QTRY_VERIFY(view->property("currentPath").toString().startsWith(kinds + "/"));
         QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, kinds)));
         QTRY_VERIFY(find("folder-Bilar"));
+        QTRY_VERIFY(atTop());
 
         // As rows, with the files.
         clickItem("rowsButton");
@@ -1641,35 +1658,38 @@ private slots:
         QCOMPARE(opened(), "");
     }
 
-    // The ? at the far right of each app: help for the app, with About last. None
-    // of it is there yet, so each says "(Later)" and does nothing.
+    // The ? at the far right of each app: help for the app, with About last.
     void helpIsAtTheRightOfEachApp()
     {
         clickApp("app-Files and folders");
         QTRY_COMPARE(opened(), "Files and folders");
         clickVisible("helpButton");
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
-        QCOMPARE(focused(), "menu-start");
+        QCOMPARE(focused(), "menu-tour");
+        // Only what the app has: Getting started is in Squid and Emails.
+        QVERIFY(!visibleItem(m_window->contentItem(), "menu-start"));
         screenshot("help-menu");
         press(Qt::Key_Down);
-        press(Qt::Key_Down);
+        QCOMPARE(focused(), "menu-guide");
         press(Qt::Key_Down);
         QCOMPARE(focused(), "menu-shortcuts");
         // Over the line.
         press(Qt::Key_Down);
         QCOMPARE(focused(), "menu-about");
-        auto *about = qobject_cast<QQuickItem *>(find("menu-about"));
-        QCOMPARE(about->property("later").toBool(), true);
-        // Not there yet: Enter does nothing, and the list stays.
         press(Qt::Key_Return);
-        QVERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        QTRY_VERIFY(isShown("aboutSheet"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("aboutSheet"));
+        QCOMPARE(focused(), "helpButton");
+        press(Qt::Key_Down);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
         press(Qt::Key_Escape);
         QVERIFY(!visibleItem(m_window->contentItem(), "helpMenu"));
         QCOMPARE(focused(), "helpButton");
         // Down opens it as well, and Up from the first goes back to the ?.
         press(Qt::Key_Down);
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
-        QCOMPARE(focused(), "menu-start");
+        QCOMPARE(focused(), "menu-tour");
         press(Qt::Key_Up);
         QVERIFY(!visibleItem(m_window->contentItem(), "helpMenu"));
         QCOMPARE(focused(), "helpButton");
@@ -1740,14 +1760,12 @@ private slots:
         const QString before = deckFile();
         clickVisible("helpButton");
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
-        press(Qt::Key_Down);
         QCOMPARE(focused(), "menu-tour");
-        QCOMPARE(find("menu-tour")->property("later").toBool(), false);
         press(Qt::Key_Return);
         QTRY_VERIFY(isShown("deckTour"));
         QCOMPARE(focused(), "tourNext");
-        QCOMPARE(text("tourCount"), "1 of 8");
-        QCOMPARE(text("tourTitle"), "On Deck");
+        QCOMPARE(shownText("tourCount"), "1 of 8");
+        QCOMPARE(shownText("tourTitle"), "On Deck");
         QVERIFY(!isShown("tourHole")); // Nothing lit: the card in the middle.
         QVERIFY(!isShown("tourBack"));
 
@@ -1756,8 +1774,8 @@ private slots:
                                  "Group by category", "Active and Complete", "From your other apps",
                                  "Starred and flagged email", "Help"};
         for (int i = 0; i < titles.size(); ++i) {
-            QCOMPARE(text("tourTitle"), titles[i]);
-            QCOMPARE(text("tourCount"), QString("%1 of 8").arg(i + 1));
+            QCOMPARE(shownText("tourTitle"), titles[i]);
+            QCOMPARE(shownText("tourCount"), QString("%1 of 8").arg(i + 1));
             QCOMPARE(focused(), "tourNext");
             settle(300);
             screenshot(qPrintable(QString("tour-ondeck-%1").arg(i + 1)));
@@ -1771,26 +1789,26 @@ private slots:
                 // Pressing beside the card does nothing to the app.
                 QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, newAt.toPoint());
                 QVERIFY(!isShown("newSheet"));
-                QCOMPARE(text("tourTitle"), titles[i]);
+                QCOMPARE(shownText("tourTitle"), titles[i]);
             }
             if (i == 2)
                 QVERIFY(isShown("tourSample"));
             if (i < titles.size() - 1)
                 press(Qt::Key_Return);
         }
-        QCOMPARE(text("tourNext"), "Done");
+        QCOMPARE(shownText("tourNext"), "Done");
         QVERIFY(!isShown("tourEnd"));
 
         // Back, with the keys and with a press.
         press(Qt::Key_Left);
         QCOMPARE(focused(), "tourBack");
         press(Qt::Key_Return);
-        QCOMPARE(text("tourTitle"), titles[6]);
+        QCOMPARE(shownText("tourTitle"), titles[6]);
         QCOMPARE(focused(), "tourBack");
         clickVisible("tourBack");
-        QCOMPARE(text("tourTitle"), titles[5]);
+        QCOMPARE(shownText("tourTitle"), titles[5]);
         clickVisible("tourNext");
-        QCOMPARE(text("tourTitle"), titles[6]);
+        QCOMPARE(shownText("tourTitle"), titles[6]);
 
         // Esc ends it, back on the ?.
         press(Qt::Key_Escape);
@@ -1803,7 +1821,7 @@ private slots:
         QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
         clickVisible("menu-tour");
         QTRY_VERIFY(isShown("deckTour"));
-        QCOMPARE(text("tourCount"), "1 of 8");
+        QCOMPARE(shownText("tourCount"), "1 of 8");
         clickVisible("tourEnd");
         QTRY_VERIFY(!isShown("deckTour"));
         QCOMPARE(focused(), "helpButton");
@@ -1813,7 +1831,7 @@ private slots:
         QTRY_VERIFY(isShown("deckTour"));
         for (int i = 0; i < 7; ++i)
             clickVisible("tourNext");
-        QCOMPARE(text("tourTitle"), "Help");
+        QCOMPARE(shownText("tourTitle"), "Help");
         clickVisible("tourNext");
         QTRY_VERIFY(!isShown("deckTour"));
         QCOMPARE(focused(), "helpButton");
@@ -1841,8 +1859,8 @@ private slots:
         const QStringList titles{"Inks", "Titles and text", "Table of contents",
                                  "Search and spelling", "Pictures and tables", "Plain text", "Help"};
         for (int i = 0; i < titles.size(); ++i) {
-            QCOMPARE(text("tourTitle"), titles[i]);
-            QCOMPARE(text("tourCount"), QString("%1 of 7").arg(i + 1));
+            QCOMPARE(shownText("tourTitle"), titles[i]);
+            QCOMPARE(shownText("tourCount"), QString("%1 of 7").arg(i + 1));
             QCOMPARE(isShown("tourHole"), i > 0); // All but the first light their thing.
             QCOMPARE(isShown("tourLink"), i == 3);
             settle(300);
@@ -1872,7 +1890,7 @@ private slots:
         QTRY_VERIFY(isShown("writerTour"));
         for (int i = 0; i < 3; ++i)
             press(Qt::Key_Return);
-        QCOMPARE(text("tourTitle"), "Search and spelling");
+        QCOMPARE(shownText("tourTitle"), "Search and spelling");
         press(Qt::Key_Up);
         QCOMPARE(focused(), "tourLink");
         press(Qt::Key_Down);
@@ -1905,8 +1923,8 @@ private slots:
         const QStringList titles{"Cells", "Cells and formulas", "Functions", "Formatting",
                                  "Search and spelling", "Kind of file", "Help"};
         for (int i = 0; i < titles.size(); ++i) {
-            QCOMPARE(text("tourTitle"), titles[i]);
-            QCOMPARE(text("tourCount"), QString("%1 of 7").arg(i + 1));
+            QCOMPARE(shownText("tourTitle"), titles[i]);
+            QCOMPARE(shownText("tourCount"), QString("%1 of 7").arg(i + 1));
             QCOMPARE(isShown("tourHole"), i > 0);
             QCOMPARE(isShown("tourSample"), i == 2 || i == 4);
             settle(300);
@@ -1928,7 +1946,7 @@ private slots:
     void inksAndCellsGreetWithAPicture()
     {
         QObject *prefs = singleton("Prefs");
-        prefs->setProperty("quietWelcomes", "[]");
+        prefs->setProperty("quietWelcomes", R"(["files","emails"])");
         writeFile("Greeting.txt", "Hello.");
         writeFile("Second.txt", "Again.");
         writeFile("Greeting.csv", "a,1\n");
@@ -1942,7 +1960,7 @@ private slots:
         open("Greeting.txt");
         QTRY_VERIFY(isShown("writerWelcome"));
         QCOMPARE(focused(), "welcomeTour");
-        QTRY_COMPARE(find("welcomePicture")->property("status").toInt(), 1); // Image.Ready
+        QTRY_COMPARE(ofShown("welcomePicture", "status").toInt(), 1); // Image.Ready
         settle(400);
         screenshot("welcome-inks");
         // Up and Down go between the three; Skip leaves it, and the text has the keys.
@@ -1955,7 +1973,7 @@ private slots:
         press(Qt::Key_Return);
         QTRY_VERIFY(!isShown("writerWelcome"));
         QCOMPARE(focused(), "editorText");
-        QCOMPARE(prefs->property("quietWelcomes").toString(), "[]");
+        QCOMPARE(prefs->property("quietWelcomes").toString(), R"(["files","emails"])");
         QVERIFY(!isShown("writerTour"));
         closeWithEscape();
         QTRY_VERIFY(!m_window->findChild<QObject *>("writer"));
@@ -2004,8 +2022,8 @@ private slots:
         clickVisible("welcomeTour");
         QTRY_VERIFY(!isShown("cellsWelcome"));
         QTRY_VERIFY(isShown("cellsTour"));
-        QCOMPARE(text("tourTitle"), "Cells");
-        QCOMPARE(prefs->property("quietWelcomes").toString(), R"(["cells"])");
+        QCOMPARE(shownText("tourTitle"), "Cells");
+        QCOMPARE(prefs->property("quietWelcomes").toString(), R"(["files","emails","cells"])");
         // Esc ends the tour, back in the cells.
         press(Qt::Key_Escape);
         QTRY_VERIFY(!isShown("cellsTour"));
@@ -2026,7 +2044,7 @@ private slots:
         closeWithEscape();
         QTRY_VERIFY(!m_window->findChild<QObject *>("cells"));
         closeWithEscape(); // Leave Files.
-        prefs->setProperty("quietWelcomes", R"(["inks","cells","ondeck","squid"])");
+        prefs->setProperty("quietWelcomes", R"(["files","emails","inks","cells","ondeck","squid"])");
     }
 
     // On Deck greets in the same way, with the buttons where its picture has them, and
@@ -2034,12 +2052,12 @@ private slots:
     void onDeckGreetsWithAPicture()
     {
         QObject *prefs = singleton("Prefs");
-        prefs->setProperty("quietWelcomes", R"(["inks","cells"])");
+        prefs->setProperty("quietWelcomes", R"(["files","emails","inks","cells"])");
         clickApp("app-On Deck");
         QTRY_COMPARE(opened(), "On Deck");
         QTRY_VERIFY(isShown("deckWelcome"));
         QCOMPARE(focused(), "welcomeTour");
-        QTRY_COMPARE(find("welcomePicture")->property("status").toInt(), 1); // Image.Ready
+        QTRY_COMPARE(ofShown("welcomePicture", "status").toInt(), 1); // Image.Ready
         press(Qt::Key_Down);
         press(Qt::Key_Down);
         QCOMPARE(focused(), "welcomeNever");
@@ -2052,7 +2070,7 @@ private slots:
         QCOMPARE(focused(), "welcomeTour");
         press(Qt::Key_Return);
         QTRY_VERIFY(isShown("deckTour"));
-        QCOMPARE(text("tourTitle"), "On Deck");
+        QCOMPARE(shownText("tourTitle"), "On Deck");
         QVERIFY(prefs->property("quietWelcomes").toString().contains("ondeck"));
         press(Qt::Key_Escape);
         QTRY_VERIFY(!isShown("deckTour"));
@@ -2069,7 +2087,7 @@ private slots:
         QTRY_VERIFY(!isShown("aboutSheet"));
         QCOMPARE(focused(), "helpButton");
         backHome();
-        prefs->setProperty("quietWelcomes", R"(["inks","cells","ondeck","squid"])");
+        prefs->setProperty("quietWelcomes", R"(["files","emails","inks","cells","ondeck","squid"])");
     }
 
     // Squid greets with its picture each time it is started, until that is turned off,
@@ -2077,7 +2095,7 @@ private slots:
     void squidGreetsAndHasATour()
     {
         QObject *prefs = singleton("Prefs");
-        prefs->setProperty("quietWelcomes", R"(["inks","cells","ondeck"])");
+        prefs->setProperty("quietWelcomes", R"(["files","emails","inks","cells","ondeck"])");
         clickApp("app-Squid");
         QTRY_COMPARE(opened(), "Squid");
         QTRY_VERIFY(isShown("squidWelcome"));
@@ -2090,8 +2108,8 @@ private slots:
         const QStringList titles{"Squid", "Add a chat", "Your chats", "Write", "Emojis and pictures",
                                  "Help"};
         for (int i = 0; i < titles.size(); ++i) {
-            QCOMPARE(text("tourTitle"), titles[i]);
-            QCOMPARE(text("tourCount"), QString("%1 of 6").arg(i + 1));
+            QCOMPARE(shownText("tourTitle"), titles[i]);
+            QCOMPARE(shownText("tourCount"), QString("%1 of 6").arg(i + 1));
             QCOMPARE(isShown("tourSample"), i != 2 && i != 5);
             QCOMPARE(isShown("tourHole"), i == 1 || i == 2 || i == 5);
             settle(i == 0 ? 1200 : 300);
@@ -2100,7 +2118,7 @@ private slots:
         }
         QTRY_VERIFY(!isShown("squidTour"));
         QVERIFY(!isShown("squidWelcome"));
-        QCOMPARE(prefs->property("quietWelcomes").toString(), R"(["inks","cells","ondeck"])");
+        QCOMPARE(prefs->property("quietWelcomes").toString(), R"(["files","emails","inks","cells","ondeck"])");
 
         // About: the picture, without the moving one.
         clickVisible("helpButton");
@@ -2134,6 +2152,364 @@ private slots:
         QTRY_COMPARE(opened(), "Squid");
         QTest::qWait(300);
         QVERIFY(!isShown("squidWelcome"));
+        backHome();
+    }
+
+    // Files and folders and Emails greet with a picture drawn by Albatross, and have a tour.
+    void filesAndEmailsGreetAndHaveATour()
+    {
+        QObject *prefs = singleton("Prefs");
+        prefs->setProperty("quietWelcomes", "[]");
+        const struct { const char *app, *welcome, *tour; int steps; } apps[] = {
+            {"Files and folders", "filesWelcome", "filesTour", 8},
+            {"Emails", "emailsWelcome", "emailsTour", 7}};
+        for (const auto &one : apps) {
+            clickApp((QByteArray("app-") + one.app).constData());
+            QTRY_COMPARE(opened(), one.app);
+            QTRY_VERIFY(isShown(one.welcome));
+            QCOMPARE(focused(), "welcomeTour");
+            QCOMPARE(shownText("welcomeName"), one.app);
+            QTRY_COMPARE(visibleItem(m_window->contentItem(), "welcomePicture")->property("status").toInt(), 1);
+            settle(400);
+            screenshot((QByteArray("welcome-") + one.welcome).constData());
+            press(Qt::Key_Return);
+            QTRY_VERIFY(isShown(one.tour));
+            for (int i = 0; i < one.steps; ++i) {
+                QCOMPARE(shownText("tourCount"), QString("%1 of %2").arg(i + 1).arg(one.steps));
+                settle(300);
+                screenshot(qPrintable(QString("%1-%2").arg(one.tour).arg(i + 1)));
+                press(Qt::Key_Return);
+            }
+            QTRY_VERIFY(!isShown(one.tour));
+            closeWithEscape();
+            QTRY_COMPARE(opened(), "");
+        }
+        prefs->setProperty("quietWelcomes", R"(["files","emails","inks","cells","ondeck","squid"])");
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(focused(), "folderTree");
+        QTest::qWait(200);
+        QVERIFY(!isShown("filesWelcome"));
+        backHome();
+    }
+
+    // The user guide opens on the app's chapter, and the keyboard shortcuts show the
+    // buttons of a controller only while one is connected, with its own signs.
+    void theGuideAndTheShortcutsAreInEachApp()
+    {
+        clickApp("app-On Deck");
+        QTRY_COMPARE(opened(), "On Deck");
+        clickVisible("helpButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        clickVisible("menu-guide");
+        QTRY_VERIFY(isShown("guideSheet"));
+        QVERIFY(focused().startsWith("guide-"));
+        QCOMPARE(shownText("guideTitle"), "On Deck");
+        settle(300);
+        screenshot("guide");
+        press(Qt::Key_Up);
+        QCOMPARE(shownText("guideTitle"), "Squid");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "guideText");
+        press(Qt::Key_Left);
+        QVERIFY(focused().startsWith("guide-"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("guideSheet"));
+        QTRY_COMPARE(focused(), "helpButton");
+
+        auto *pad = m_engine.singletonInstance<Gamepad *>("Albatross", "Gamepad");
+        QVERIFY(pad);
+        pad->pretend({});
+        press(Qt::Key_Down);
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        clickVisible("menu-shortcuts");
+        QTRY_VERIFY(isShown("shortcutsSheet"));
+        QVERIFY(isShown("shortcuts-On Deck"));
+        QVERIFY(isShown("shortcuts-Everywhere"));
+        QVERIFY(!isShown("shortcuts-Game controller"));
+        settle(300);
+        screenshot("shortcuts");
+        pad->pretend({QVariantMap{{"name", "Pad"}, {"kind", "playstation"}}});
+        QTRY_VERIFY(isShown("shortcuts-Game controller"));
+        QVERIFY(isShown("shortcutKey", "✕"));
+        QVERIFY(!isShown("shortcutKey", "A"));
+        pad->pretend({});
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("shortcutsSheet"));
+        QTRY_COMPARE(focused(), "helpButton");
+        backHome();
+
+        // In Settings too, reached with Up from the first topic.
+        const QVariant settings = QVariantMap{{"name", "Settings"}, {"view", "settings"}};
+        QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, settings)));
+        QTRY_COMPARE(focused(), "topicList");
+        press(Qt::Key_Up);
+        QCOMPARE(focused(), "helpButton");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "menu-tour");
+        QVERIFY(!visibleItem(m_window->contentItem(), "menu-about"));
+        press(Qt::Key_Return);
+        QTRY_VERIFY(isShown("settingsTour"));
+        for (int i = 0; i < 6; ++i) {
+            settle(300);
+            screenshot(qPrintable(QString("settingsTour-%1").arg(i + 1)));
+            press(Qt::Key_Return);
+        }
+        QTRY_VERIFY(!isShown("settingsTour"));
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "topicList");
+        QCOMPARE(find("settings")->property("topic").toString(), "About");
+        // What's new in a version offered is under Details by it, in Updates; with
+        // nothing offered, Esc goes back to Check for updates.
+        QVERIFY(!find("openNews") && !find("openGuide") && !find("openFirstSteps"));
+        const QVariantList news{QVariantMap{
+            {"version", "9.9"},
+            {"items", QVariantList{QVariantMap{{"title", "Something new"},
+                                               {"icon", "images/help.svg"},
+                                               {"text", "What it is."}}}}}};
+        QVERIFY(QMetaObject::invokeMethod(find("updateSettings"), "newsAsked",
+                                          Q_ARG(QVariant, QVariant(news))));
+        QTRY_VERIFY(isShown("whatsNew"));
+        settle(300);
+        screenshot("whats-new");
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "checkUpdates");
+        backHome();
+    }
+
+    // Getting started ticks itself when a step has been done.
+    void gettingStartedTicksItself()
+    {
+        QObject *prefs = singleton("Prefs");
+        clickApp("app-Emails");
+        QTRY_COMPARE(opened(), "Emails");
+        clickVisible("helpButton");
+        QTRY_COMPARE(focused(), "menu-start");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(isShown("gettingStarted"));
+        QCOMPARE(focused(), "started-add");
+        QCOMPARE(shownText("startedCount"), "0 of 5 done");
+        settle(300);
+        screenshot("getting-started");
+        QVERIFY(QMetaObject::invokeMethod(prefs, "finishStep", Q_ARG(QVariant, "emails/read")));
+        QTRY_COMPARE(shownText("startedCount"), "1 of 5 done");
+        prefs->setProperty("signature", "Ada");
+        QTRY_COMPARE(shownText("startedCount"), "2 of 5 done");
+        prefs->setProperty("signature", "");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!isShown("gettingStarted"));
+        QTRY_VERIFY(isShown("addMailSheet"));
+        prefs->setProperty("startedSteps", "[]");
+        backHome();
+    }
+
+    // Welcome to Albatross, step by step: what is set is left out, choosing a network goes
+    // there and back, and Skip leaves it for good.
+    void welcomeToAlbatrossLeadsThroughTheFirstChoices()
+    {
+        QObject *prefs = singleton("Prefs");
+        prefs->setProperty("welcomed", false);
+        QVERIFY(QMetaObject::invokeMethod(m_window, "greet"));
+        QTRY_VERIFY(isShown("firstSteps"));
+        QCOMPARE(focused(), "firstNext");
+        QCOMPARE(shownText("firstTitle"), "Welcome to Albatross");
+        // It lies over the home screen, which gets no keys.
+        press(Qt::Key_Space);
+        QVERIFY(isShown("firstSteps"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("firstSteps"));
+        QVERIFY(prefs->property("welcomed").toBool());
+        QCOMPARE(opened(), "");
+
+        // All of it, with what is set already too.
+        QVERIFY(QMetaObject::invokeMethod(find("welcome"), "begin", Q_ARG(QVariant, true)));
+        QTRY_VERIFY(isShown("firstSteps"));
+        QCOMPARE(opened(), "");
+        QCOMPARE(shownText("firstCount"), "1 of 6");
+        settle(300);
+        screenshot("first-1");
+        press(Qt::Key_Return);
+        QCOMPARE(shownText("firstTitle"), "Network");
+        press(Qt::Key_Return);
+        QCOMPARE(shownText("firstTitle"), "Language and time");
+        screenshot("first-3");
+        clickVisible("firstOpen");
+        QTRY_COMPARE(opened(), "Settings");
+        QVERIFY(!isShown("firstSteps"));
+        QCOMPARE(find("settings")->property("topic").toString(), "Regional settings");
+        backHome();
+        QTRY_VERIFY(isShown("firstSteps"));
+        QCOMPARE(shownText("firstTitle"), "Accessibility");
+        settle(300);
+        screenshot("first-4");
+        press(Qt::Key_Return);
+        QCOMPARE(shownText("firstTitle"), "Background");
+        const QString before = prefs->property("wallpaper").toString();
+        settle(600);
+        screenshot("first-5");
+        clickVisible("first-misty");
+        QCOMPARE(prefs->property("wallpaper").toString(), "misty");
+        prefs->setProperty("wallpaper", before);
+        clickVisible("firstNext");
+        QCOMPARE(shownText("firstTitle"), "Your home screen");
+        QVERIFY(!isShown("firstSkip"));
+        screenshot("first-6");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!isShown("firstSteps"));
+    }
+
+    // What's new comes once after an update, and not when there is nothing to tell.
+    void whatIsNewComesOnceAfterAnUpdate()
+    {
+        QObject *prefs = singleton("Prefs");
+        const QString version = QCoreApplication::applicationVersion();
+        prefs->setProperty("seenVersion", "0.8.4.3");
+        QCoreApplication::setApplicationVersion("99.0");
+        QVERIFY(QMetaObject::invokeMethod(m_window, "greet"));
+        QTRY_VERIFY(isShown("whatsNew"));
+        QCOMPARE(prefs->property("seenVersion").toString(), "99.0");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("whatsNew"));
+        QVERIFY(QMetaObject::invokeMethod(m_window, "greet"));
+        QTest::qWait(200);
+        QVERIFY(!isShown("whatsNew"));
+        prefs->setProperty("seenVersion", "98.0");
+        QVERIFY(QMetaObject::invokeMethod(m_window, "greet"));
+        QTest::qWait(200);
+        QVERIFY(!isShown("whatsNew"));
+        QCoreApplication::setApplicationVersion(version);
+        prefs->setProperty("seenVersion", "");
+    }
+
+    // Accessibility in Settings: contrast, transparency and motion work at once, and the
+    // colours can be read (WCAG 2.2 AA), with High contrast better still.
+    void accessibilityChangesTheLookAtOnce()
+    {
+        QObject *prefs = singleton("Prefs");
+        QObject *theme = singleton("Theme");
+        const auto light = [](const QColor &colour) {
+            const auto part = [](double v) {
+                return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * part(colour.redF()) + 0.7152 * part(colour.greenF()) + 0.0722 * part(colour.blueF());
+        };
+        const auto contrast = [&](const char *a, const char *b) {
+            const double x = light(theme->property(a).value<QColor>());
+            const double y = light(theme->property(b).value<QColor>());
+            return (std::max(x, y) + 0.05) / (std::min(x, y) + 0.05);
+        };
+        // 4.5 for writing, and 3 for the ring that shows where one is.
+        const struct { const char *on, *under; double least; } pairs[] = {
+            {"text", "page", 4.5}, {"label", "page", 4.5}, {"muted", "page", 4.5}, {"muted", "panel", 4.5},
+            {"muted", "hover", 4.5}, {"muted", "accentSoft", 4.5}, {"text", "mint", 4.5}, {"muted", "paper", 4.5},
+            {"accent", "panel", 4.5}, {"accent", "page", 4.5}, {"accent", "accentSoft", 4.5},
+            {"danger", "panel", 4.5}, {"danger", "dangerSoft", 4.5}, {"caution", "panel", 4.5},
+            {"caution", "page", 4.5}, {"onDark", "bar", 4.5}, {"onDark", "action", 4.5}, {"onDark", "danger", 4.5},
+            {"onDark", "night", 4.5}, {"onDark", "controlPage", 4.5}, {"focus", "panel", 3}, {"focus", "page", 3},
+            {"focus", "accentSoft", 3}, {"focusOnDark", "bar", 3}, {"button", "panel", 3}};
+        for (const bool high : {false, true}) {
+            prefs->setProperty("highContrast", high);
+            for (const auto &pair : pairs) {
+                const double found = contrast(pair.on, pair.under);
+                const double least = high && pair.least > 4 ? 7 : pair.least;
+                if (found < least)
+                    qWarning("%s on %s: %.2f, should be %.1f%s", pair.on, pair.under, found, least,
+                             high ? " with High contrast" : "");
+                QVERIFY(found >= (high ? 4.5 : pair.least));
+            }
+        }
+        QVERIFY(theme->property("solid").toBool()); // High contrast takes this too.
+        // The edges of boxes are seen then.
+        QVERIFY(contrast("line", "panel") >= 3);
+        prefs->setProperty("highContrast", false);
+        QVERIFY(!theme->property("solid").toBool());
+
+        const QVariant settings = QVariantMap{{"name", "Settings"}, {"view", "settings"}, {"topic", "Accessibility"}};
+        QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, settings)));
+        QTRY_VERIFY(isShown("accessibilityBlock"));
+        settle(900);
+        screenshot("accessibility");
+        clickVisible("toggle-reduceMotion");
+        QVERIFY(prefs->property("reduceMotion").toBool());
+        QVERIFY(theme->property("still").toBool());
+        clickVisible("toggle-reduceTransparency");
+        QVERIFY(theme->property("solid").toBool());
+        clickVisible("toggle-highContrast");
+        settle(300);
+        screenshot("accessibility-high");
+        // Windows still come and go.
+        backHome();
+        settle(300);
+        screenshot("home-high");
+        clickApp("app-Files and folders");
+        QTRY_COMPARE(opened(), "Files and folders");
+        screenshot("files-high");
+        clickVisible("helpButton");
+        QTRY_VERIFY(visibleItem(m_window->contentItem(), "helpMenu"));
+        clickVisible("menu-about");
+        QTRY_VERIFY(isShown("aboutSheet"));
+        press(Qt::Key_Escape);
+        backHome();
+        for (const char *key : {"highContrast", "reduceTransparency", "reduceMotion"})
+            prefs->setProperty(key, false);
+    }
+
+    // Text size is the scale of the screens, in the steps that leave room for the apps.
+    void textSizeIsTheScaleOfTheScreens()
+    {
+        Screens screens;
+        const auto asked = [&] {
+            QStringList found;
+            const QList<Screens::Want> wants = screens.plan();
+            for (const Screens::Want &want : wants)
+                found << QStringLiteral("%1 %2,%3 %4").arg(want.name).arg(want.x).arg(want.y)
+                                 .arg(want.scale, 0, 'f', 2);
+            return found;
+        };
+        const Screens::Head big{"eDP-1", "", "", true, 0, 0, 1, 1920, 1080};
+        Screens::Head small{"eDP-1", "", "", true, 0, 0, 1, 1366, 768};
+        screens.setHeads({big});
+        QCOMPARE(screens.zooms(), (QVariantList{100, 115, 130, 150}));
+        QCOMPARE(asked(), QStringList{"eDP-1 0,0 1.00"});
+        screens.setZoom(1.3);
+        QCOMPARE(asked(), QStringList{"eDP-1 0,0 1.30"});
+        // Done by the window manager, it is not taken for the screen's own scale; nor is
+        // it when Albatross starts again and finds it so.
+        Screens::Head scaled = big;
+        scaled.scale = 1.3;
+        screens.setHeads({scaled});
+        QCOMPARE(asked(), QStringList{"eDP-1 0,0 1.30"});
+        screens.setZoom(1);
+        QCOMPARE(asked(), QStringList{"eDP-1 0,0 1.00"});
+        Screens again;
+        again.setZoom(1.3);
+        again.setHeads({scaled});
+        QCOMPARE(again.plan().first().scale, 1.3);
+        // An old laptop has room for less.
+        screens.setHeads({small});
+        QCOMPARE(screens.zooms(), (QVariantList{100, 115, 130}));
+        screens.setZoom(1.5);
+        QCOMPARE(asked(), QStringList{"eDP-1 0,0 1.30"});
+        // Beside another screen, each has the size that fits it, side by side.
+        const Screens::Head monitor{"HDMI-A-1", "Dell", "", true, 1920, 0, 1, 1920, 1200};
+        screens.setHeads({big, monitor});
+        screens.setMode("extend");
+        QCOMPARE(asked(), (QStringList{"eDP-1 0,40 1.50", "HDMI-A-1 1280,0 1.50"}));
+
+        // In Settings, kept in Prefs.
+        QObject *prefs = singleton("Prefs");
+        auto *shown = m_engine.singletonInstance<Screens *>("Albatross", "Screens");
+        shown->setHeads({big});
+        const QVariant settings = QVariantMap{{"name", "Settings"}, {"view", "settings"}, {"topic", "Accessibility"}};
+        QVERIFY(QMetaObject::invokeMethod(m_window, "open", Q_ARG(QVariant, settings)));
+        QTRY_VERIFY(isShown("textSize-130"));
+        settle(900);
+        screenshot("text-size");
+        clickVisible("textSize-130");
+        QCOMPARE(prefs->property("textSize").toInt(), 130);
+        QCOMPARE(shown->applied().first().scale, 1.3);
+        clickVisible("textSize-100");
+        QCOMPARE(shown->zoom(), 1.0);
+        shown->setHeads({});
         backHome();
     }
 
@@ -2978,6 +3354,298 @@ private slots:
         QVERIFY(!find("app-Steam"));
         qunsetenv("ALBATROSS_ARCH");
         qunsetenv("ALBATROSS_FLATPAK");
+    }
+
+    // Google Play: Android is installed by an owner with their password, its apps
+    // come in the ring, and it runs only while one of them is open.
+    void androidIsAddedFromSettings()
+    {
+        const QString here = m_home.path() + "/android";
+        QVERIFY(QDir().mkpath(here));
+        const auto program = [&here](const QString &name, const QByteArray &body) {
+            QFile file(here + "/" + name);
+            if (!file.open(QIODevice::WriteOnly))
+                return QByteArray();
+            file.write("#!/bin/sh\nhere=$(dirname \"$0\")\n" + body);
+            file.close();
+            file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            return file.fileName().toLocal8Bit();
+        };
+        const auto touch = [&here](const char *name) {
+            QFile file(here + "/" + name);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        };
+        const auto asked = [&here](const char *name) {
+            QFile log(here + "/" + name);
+            return log.open(QIODevice::ReadOnly) ? QString::fromUtf8(log.readAll()) : QString();
+        };
+        // The program that works as administrator.
+        qputenv("ALBATROSS_ANDROID", program("android",
+                "echo \"$1\" >> \"$here/android.log\"\n"
+                "case $1 in\n"
+                "install) read -r password\n"
+                "    [ \"$password\" = secret ] || { echo 'Wrong password.'; exit 1; }\n"
+                "    echo begun; echo 'dlstatus:1:50:x'\n"
+                "    while [ ! -f \"$here/go\" ]; do sleep 0.05; done\n"
+                "    echo 'progress 60'; touch \"$here/ready\"; echo installed ;;\n"
+                "remove) read -r password; echo begun; rm -f \"$here/ready\"; echo removed ;;\n"
+                "device-id) [ -f \"$here/has-id\" ] || exit 2; echo 3456789012345678901 ;;\n"
+                "clear) echo cleared ;;\n"
+                "quiet) echo quiet ;;\n"
+                "esac\nexit 0\n"));
+        // Waydroid: Android runs until it is stopped.
+        qputenv("ALBATROSS_WAYDROID", program("waydroid",
+                "echo \"$@\" >> \"$here/waydroid.log\"\n"
+                "case \"$1 $2\" in\n"
+                "'app launch' | 'session start')\n"
+                "    echo 'Android with user 0 is ready'\n"
+                "    while [ ! -f \"$here/stopped\" ]; do sleep 0.05; done\n"
+                "    rm -f \"$here/stopped\" ;;\n"
+                "'session stop') touch \"$here/stopped\" ;;\n"
+                "esac\nexit 0\n"));
+        qputenv("ALBATROSS_ANDROID_READY", QString(here + "/ready").toLocal8Bit());
+        qputenv("ALBATROSS_ARCH", "x86_64");
+        QObject *android = singleton("Android");
+        QObject *prefs = singleton("Prefs");
+        QVERIFY(QMetaObject::invokeMethod(android, "refresh"));
+        QVERIFY(!android->property("ready").toBool());
+        // Only on x86: on ARM it is shown, greyed, as Steam is.
+        qputenv("ALBATROSS_ARCH", "aarch64");
+        QVERIFY(!android->property("runs").toBool());
+        qputenv("ALBATROSS_ARCH", "x86_64");
+        QVERIFY(android->property("runs").toBool());
+        const auto toSettings = [this] {
+            QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+            QTest::qWait(300);
+            clickApp("app-Settings");
+            clickItem("topic-Apps");
+        };
+
+        // What it is and what Google collects, then how much room it needs, and the
+        // owner's password last, in a step of its own.
+        toSettings();
+        QTRY_COMPARE(text("storeState-android"), "Not installed");
+        clickItem("store-android");
+        QTRY_VERIFY(visible("storeSheet"));
+        QVERIFY(text("storeExplanation").startsWith("Android apps and games from Google Play"));
+        QCOMPARE(text("storeCollector"), "Google collects the following:");
+        QCOMPARE(text("storeMain"), "Next");
+        screenshot("android-about");
+        QTest::qWait(250);
+        clickItem("storeMain");
+        QVERIFY(text("storeExplanation").contains("about 4 GB on the computer"));
+        QVERIFY(!visible("storePrivacy"));
+        QCOMPARE(text("storeMain"), "Next");
+        clickItem("storeMain");
+        QTRY_COMPARE(focused(), "androidPassword");
+        // It is Google Play that is installed; that it is Android is not said.
+        QVERIFY(text("storeExplanation").startsWith("Google Play is installed"));
+        QCOMPARE(text("storeMain"), "Install");
+        screenshot("android-password");
+        // Esc goes back a step.
+        press(Qt::Key_Escape);
+        QCOMPARE(text("storeMain"), "Next");
+        QVERIFY(text("storeExplanation").contains("about 4 GB"));
+        clickItem("storeMain");
+        find("androidPassword")->setProperty("text", "wrong");
+        clickItem("storeMain");
+        QTRY_VERIFY(!visible("storeSheet"));
+        QTRY_COMPARE(android->property("problem").toString(), "Wrong password.");
+        QTRY_COMPARE(android->property("working").toString(), "");
+        QVERIFY(!android->property("ready").toBool());
+
+        // Installing says how far it has come, and then how to go on.
+        dismissNotices();
+        clickItem("store-android");
+        QTRY_VERIFY(visible("storeSheet"));
+        QTest::qWait(250);
+        clickItem("storeMain");
+        clickItem("storeMain");
+        QTRY_COMPARE(focused(), "androidPassword");
+        find("androidPassword")->setProperty("text", "secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("storeSheet"));
+        QTRY_COMPARE(android->property("percent").toInt(), 3);
+        QTRY_COMPARE(text("storeState-android"), "Downloading… 3%");
+        touch("go");
+        QTRY_VERIFY(android->property("ready").toBool());
+        QTRY_COMPARE(text("noticeCardText"), "Google Play is ready.");
+        QVERIFY(prefs->property("android").toBool());
+        QTRY_COMPARE(text("storeState-android"), "On");
+        closeWithEscape();
+
+        // Google Play is under Apps, and the apps Android has are in the ring: not
+        // those it hides, and not Google Play itself.
+        const QString apps = QDir::homePath() + "/.local/share/applications";
+        QVERIFY(QDir().mkpath(apps));
+        const auto desktop = [&apps](const QString &id, const QByteArray &lines) {
+            QFile file(apps + "/waydroid." + id + ".desktop");
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("[Desktop Entry]\nType=Application\n" + lines
+                       + "Exec=waydroid app launch " + id.toUtf8() + "\n");
+        };
+        desktop("com.example.notes", "Name=Notes\n");
+        desktop("com.android.vending", "Name=Google Play Store\n");
+        desktop("com.android.settings", "Name=Settings\nNoDisplay=true\n");
+        QVERIFY(QMetaObject::invokeMethod(android, "refresh"));
+        QTRY_COMPARE(android->property("apps").toList().size(), 2);
+        QTRY_VERIFY(find("app-Notes"));
+        QVERIFY(!find("app-Google Play Store"));
+        QVERIFY(find("app-Apps"));
+        clickApp("app-Apps");
+        QTRY_VERIFY(visible("member-Google Play"));
+        settle(300);
+        screenshot("home-apps-android");
+
+        // Pressed the first time, Google Play asks to be registered with Google, in
+        // three steps. First Android starts to make its number, while a circle goes
+        // round; the number shown, it can be copied and Google's page opened.
+        clickApp("member-Google Play");
+        QTRY_VERIFY(visible("registerSheet"));
+        QCOMPARE(text("registerStep"), "Step 1 of 3");
+        QTRY_VERIFY(visible("registerWaiting"));
+        QVERIFY(!visible("registerMain"));
+        QTRY_COMPARE(focused(), "registerLater");
+        QTRY_VERIFY(asked("waydroid.log").contains("session start"));
+        settle(300);
+        screenshot("android-register-waiting");
+        touch("has-id");
+        QTRY_COMPARE_WITH_TIMEOUT(text("registerStep"), "Step 2 of 3", 10000);
+        QCOMPARE(text("androidDeviceId"), "3456789012345678901");
+        QVERIFY(!asked("waydroid.log").contains("app launch com.android.vending"));
+        QCOMPARE(text("openGooglePage"), "Open Google's page");
+        QCOMPARE(text("registerMain"), "Next");
+        QTRY_COMPARE(focused(), "openGooglePage");
+        settle(300);
+        screenshot("android-register");
+        clickItem("copyDeviceId");
+        QCOMPARE(QGuiApplication::clipboard()->text(), "3456789012345678901");
+        QCOMPARE(text("copyDeviceId"), "Copied");
+        // Later asks again the next time, from the number on.
+        clickItem("registerLater");
+        QTRY_VERIFY(!visible("registerSheet"));
+        QCOMPARE(prefs->property("androidRegistered").toString(), "");
+        clickApp("app-Apps");
+        QTRY_VERIFY(visible("member-Google Play"));
+        clickApp("member-Google Play");
+        QTRY_VERIFY(visible("registerSheet"));
+        QCOMPARE(text("registerStep"), "Step 2 of 3");
+        QTRY_COMPARE(focused(), "openGooglePage");
+        press(Qt::Key_Right);
+        QTRY_COMPARE(focused(), "registerMain");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("registerStep"), "Step 3 of 3");
+        QCOMPARE(text("registerMain"), "Done");
+        QCOMPARE(text("registerLater"), "Back");
+        QTRY_COMPARE(focused(), "registerMain");
+        settle(300);
+        screenshot("android-register-done");
+        // Done: Android starts afresh, and Google Play opens in it.
+        QVERIFY(android->property("active").toBool());
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("registerSheet"));
+        QCOMPARE(prefs->property("androidRegistered").toString(), "3456789012345678901");
+        QTRY_VERIFY(asked("waydroid.log").contains("session stop"));
+        QTRY_VERIFY(asked("waydroid.log").contains("app launch com.android.vending"));
+        QTRY_VERIFY(android->property("active").toBool());
+        QVERIFY(QMetaObject::invokeMethod(android, "stop"));
+        QTRY_VERIFY(!android->property("active").toBool());
+        // Registered, it opens at once.
+        QVERIFY(QFile::remove(here + "/waydroid.log"));
+        clickApp("app-Apps");
+        QTRY_VERIFY(visible("member-Google Play"));
+        clickApp("member-Google Play");
+        QTRY_VERIFY(asked("waydroid.log").contains("app launch com.android.vending"));
+        QVERIFY(!visible("registerSheet"));
+        QVERIFY(QMetaObject::invokeMethod(android, "stop"));
+        QTRY_VERIFY(!android->property("active").toBool());
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+
+        // Another app opened, Android starts with it; it stops when the app has closed.
+        // Google's Assistant is turned off each time, and Android's own desktop is not
+        // one of the open windows.
+        QVERIFY(QFile::remove(here + "/android.log"));
+        clickApp("app-Notes");
+        QTRY_VERIFY(asked("waydroid.log").contains("app launch com.example.notes"));
+        QTRY_VERIFY(android->property("active").toBool());
+        QTRY_VERIFY(asked("android.log").contains("quiet"));
+        find("androidRest")->setProperty("interval", 200);
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        others->update(40, "Waydroid", "Waydroid", true);
+        QVERIFY(others->property("list").toList().isEmpty());
+        others->update(41, "waydroid.com.example.notes", "Notes", true);
+        QCOMPARE(others->property("list").toList().size(), 1);
+        QTest::qWait(400);
+        QVERIFY(android->property("active").toBool());
+        others->remove(41);
+        QTRY_VERIFY(!android->property("active").toBool());
+        QVERIFY(asked("waydroid.log").contains("session stop"));
+        QTRY_VERIFY(asked("android.log").contains("rest"));
+
+        // In Settings it says so; registering is done from Google Play itself.
+        toSettings();
+        clickItem("store-android");
+        QTRY_VERIFY(visible("storeSheet"));
+        QVERIFY(text("storeExplanation").contains("Google Play is registered with Google."));
+        QVERIFY(!visible("storeMain"));
+        QCOMPARE(text("storeSecond"), "Turn off");
+        QTest::qWait(250);
+
+        // A profile that is not an owner can remove its own Android: its apps and
+        // Google account. Google Play stays on the computer.
+        find("storeSheet")->setProperty("owner", false);
+        clickItem("store-android");
+        QTRY_VERIFY(visible("storeSheet"));
+        QTest::qWait(250);
+        clickItem("storeSecond");
+        QVERIFY(text("storeExplanation").contains("Remove takes away your apps from Google Play"));
+        QCOMPARE(text("storeSecond"), "Remove");
+        clickItem("storeSecond");
+        QCOMPARE(text("storeMain"), "Remove");
+        QVERIFY(text("storeExplanation").contains("stays on this computer for the others"));
+        settle(300);
+        screenshot("android-clear");
+        clickItem("storeMain");
+        QTRY_VERIFY(!visible("storeSheet"));
+        QTRY_VERIFY(asked("android.log").contains("clear"));
+        QTRY_COMPARE(text("noticeCardText"), "Your apps and Google account in it are removed.");
+        QVERIFY(!prefs->property("android").toBool());
+        QCOMPARE(prefs->property("androidRegistered").toString(), "");
+        QVERIFY(android->property("ready").toBool());
+        dismissNotices();
+        find("storeSheet")->setProperty("owner", true);
+        prefs->setProperty("android", true);
+
+        // Turn off hides it for this profile; an owner can also remove it, with
+        // the password.
+        clickItem("store-android");
+        QTRY_VERIFY(visible("storeSheet"));
+        QTest::qWait(250);
+        clickItem("storeSecond");
+        QCOMPARE(text("storeMain"), "Turn off");
+        QCOMPARE(text("storeSecond"), "Remove");
+        QVERIFY(text("storeExplanation").contains("Remove takes Google Play off this computer"));
+        clickItem("storeSecond");
+        QTRY_COMPARE(focused(), "androidPassword");
+        QCOMPARE(text("storeMain"), "Remove");
+        find("androidPassword")->setProperty("text", "secret");
+        clickItem("storeMain");
+        QTRY_VERIFY(!android->property("ready").toBool());
+        QTRY_COMPARE(text("storeState-android"), "Not installed");
+        QTRY_COMPARE(text("noticeCardText"), "Google Play is removed.");
+        QCOMPARE(prefs->property("androidRegistered").toString(), "");
+        closeWithEscape();
+        QTRY_VERIFY(!find("app-Notes"));
+
+        dismissNotices();
+        QDir(apps).removeRecursively();
+        prefs->setProperty("android", false);
+        qunsetenv("ALBATROSS_ANDROID");
+        qunsetenv("ALBATROSS_WAYDROID");
+        qunsetenv("ALBATROSS_ANDROID_READY");
+        qunsetenv("ALBATROSS_ARCH");
+        QVERIFY(QMetaObject::invokeMethod(android, "refresh"));
     }
 
     // While an app is added it has an icon with a circle that fills, and it is
@@ -10560,6 +11228,8 @@ private slots:
         QTRY_COMPARE(text("updateStatus"), "This can be updated:");
         QVERIFY(visible("updateTable") && visible("updateRow-albatross"));
         QVERIFY(!find("updateRow-debian"));
+        // Nothing is told of an older version than the one that runs.
+        QVERIFY(!visible("updateDetails"));
         // Install is what comes next, and is brought into view. The password is not
         // asked for on the page.
         QTRY_COMPARE(focused(), "installUpdate");
@@ -10939,6 +11609,29 @@ private slots:
         QVERIFY(visible("loginAccessibility"));
         QVERIFY(centreOf("loginAccessibility").x() > m_window->width() - 100);
         QVERIFY(centreOf("loginAccessibility").y() > m_window->height() - 100);
+        // Reached with the keys, past the last profile, and it has its choices.
+        for (int i = 0; i < 5 && focused() != "loginAccessibility"; ++i)
+            press(Qt::Key_Down);
+        QCOMPARE(focused(), "loginAccessibility");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(visible("accessibilitySheet"));
+        QCOMPARE(focused(), "toggle-highContrast");
+        settle(300);
+        screenshot("login-accessibility");
+        press(Qt::Key_Return);
+        QVERIFY(singleton("Prefs")->property("highContrast").toBool());
+        press(Qt::Key_Return);
+        QVERIFY(!singleton("Prefs")->property("highContrast").toBool());
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "toggle-reduceTransparency");
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!visible("accessibilitySheet"));
+        QCOMPARE(focused(), "loginAccessibility");
+        press(Qt::Key_Left);
+        QVERIFY(focused() != "loginAccessibility");
+        press(Qt::Key_Escape);
+        press(Qt::Key_Return);
+        QTRY_COMPARE(focused(), "loginPassword");
         // A keyboard on the screen, from a button in the lower left corner.
         QVERIFY(visible("loginKeyboardButton"));
         QVERIFY(centreOf("loginKeyboardButton").x() < 100);
@@ -12351,7 +13044,9 @@ private slots:
         QVERIFY(given.contains("add rule inet albatross output udp dport 123 accept"));
         QVERIFY(given.trimmed().endsWith("add rule inet albatross output reject"));
         QVERIFY(!given.contains("99999"));
-        QCOMPARE(given.count("add rule"), 3 + 8 + 1 + 1);
+        // Android's address, which this computer gives it.
+        QVERIFY(given.contains("add rule inet albatross output oifname \"waydroid0\" udp sport 67 udp dport 68 accept"));
+        QCOMPARE(given.count("add rule"), 3 + 9 + 1 + 1);
         // With it, nothing going out is touched.
         QCOMPARE(set("out all all any Allow all outgoing traffic\nin tcp 22 local SSH\nout udp 53 any DNS\n").first, 0);
         QVERIFY(!apply().second.contains("output"));
@@ -12662,11 +13357,29 @@ private slots:
         big.fill(Qt::darkGreen);
         QVERIFY(big.save(m_root + "/Photo.png"));
         QVERIFY(find("wallpaper"));
+        // A new profile has Mystic; the backgrounds before 0.8.4.4 become the closest of
+        // today's, and a name that is not known Mystic.
+        QObject *prefs = singleton("Prefs");
+        QCOMPARE(prefs->property("wallpaper").toString(), "mystic");
+        QCOMPARE(find("wallpaper")->property("status").toInt(), 1 /* Image.Ready */);
+        const QList<std::pair<QString, QString>> names{{"dawn", "sunrise"}, {"night", "midnight"},
+                {"forest", "misty"}, {"aurora", "aurora"}, {"custom", "custom"}, {"snow", "mystic"}};
+        for (const auto &[was, now] : names) {
+            QString known;
+            QVERIFY(QMetaObject::invokeMethod(prefs, "knownBackground", Q_RETURN_ARG(QString, known),
+                                              Q_ARG(QString, was)));
+            QCOMPARE(known, now);
+        }
 
         clickApp("app-Settings");
         QTRY_COMPARE(focused(), "topicList");
         clickItem("topic-Appearance");
-        // Nothing of one's own yet: the fifth box is empty, and looks for a picture.
+        // Six to choose from and one's own, each with its picture.
+        for (const char *name : {"choice-mystic", "choice-aurora", "choice-blue-mountains",
+                                 "choice-misty", "choice-midnight", "choice-sunrise", "choice-custom"})
+            QVERIFY2(visible(name), name);
+        QVERIFY(find("choice-mystic")->property("checked").toBool());
+        // Nothing of one's own yet: the seventh box is empty, and looks for a picture.
         QCOMPARE(find("choice-custom")->property("text").toString(), "Choose a picture");
         QVERIFY(!visible("chooseWallpaper"));
         screenshot("settings-backgrounds");
@@ -12691,8 +13404,8 @@ private slots:
         screenshot("home-own-wallpaper");
 
         // Back and forth between the own and the others.
-        clickItem("choice-night");
-        QTRY_VERIFY(settingsContain("wallpaper=night"));
+        clickItem("choice-midnight");
+        QTRY_VERIFY(settingsContain("wallpaper=midnight"));
         clickItem("choice-custom"); // Now chosen at once, not looked for again.
         QTRY_VERIFY(settingsContain("wallpaper=custom"));
         QVERIFY(!visible("wallpaperPicker"));
@@ -12707,8 +13420,8 @@ private slots:
         QTRY_VERIFY(!text("wallpaperProblem").isEmpty());
         QVERIFY(QFile::remove(m_root + "/Not.png"));
 
-        clickItem("choice-aurora");
-        QTRY_VERIFY(settingsContain("wallpaper=aurora"));
+        clickItem("choice-mystic");
+        QTRY_VERIFY(settingsContain("wallpaper=mystic"));
         QVERIFY(QFile::remove(QDir::homePath() + "/.config/albatross/wallpaper.jpg"));
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -12720,11 +13433,11 @@ private slots:
         QTRY_COMPARE(focused(), "topicList");
         screenshot("settings");
         clickItem("topic-Appearance"); // Settings opens on About.
-        clickItem("choice-night");
+        clickItem("choice-midnight");
         clickItem("topic-Regional settings");
         clickInView("choice-false"); // 12-hour clock.
         press(Qt::Key_Left);
-        QVERIFY(settingsContain("wallpaper=night"));
+        QVERIFY(settingsContain("wallpaper=midnight"));
         QVERIFY(settingsContain("clock24=false"));
         closeWithEscape();
         QCOMPARE(opened(), "");
@@ -12784,6 +13497,57 @@ private slots:
         press(Qt::Key_Right);
         QVERIFY(!find("app-Web")->property("selected").toBool());
         screenshot("home-rows");
+
+        // The small icons of Inks push the icons near them, and those push the ones they
+        // come to, also one put in a place of its own: no icon lands on another, none
+        // leaves the screen, and all come back when the small ones close.
+        const auto noneOnAnother = [&](const char *shot) {
+            QMap<QString, QPoint> resting;
+            for (const char *name : {"app-Web", "app-Emails", "app-Squid", "app-On Deck",
+                                     "app-Tick Tock", "app-Files and folders", "app-Terminal",
+                                     "app-Inks", "app-Cells", "app-Apps"}) {
+                if (find(name))
+                    resting.insert(name, centreOf(name));
+            }
+            QVERIFY(resting.size() >= 8);
+            openFan();
+            QTest::qWait(400);
+            screenshot(shot);
+            // As near as icons are let be: beside each other, and farther above and
+            // below, for the name; or as near as they are at rest.
+            const auto nearness = [](QPoint a, QPoint b) {
+                return std::hypot((b.x() - a.x()) / 104.0, (b.y() - a.y()) / 130.0);
+            };
+            const QStringList names = resting.keys();
+            for (int a = 0; a < names.size(); ++a) {
+                const QPoint at = centreOf(names[a].toLatin1().constData());
+                QVERIFY2(m_window->contentItem()->contains(at), qPrintable(names[a]));
+                for (int b = a + 1; b < names.size(); ++b) {
+                    const QPoint other = centreOf(names[b].toLatin1().constData());
+                    const double need = std::min(1.0, nearness(resting[names[a]], resting[names[b]]));
+                    QVERIFY2(nearness(at, other) >= need - 0.05,
+                             qPrintable(names[a] + " on " + names[b]));
+                }
+            }
+            clickApp("app-Inks");
+            QTest::qWait(500);
+            QVERIFY(!visible("fan-new"));
+            for (const QString &name : names)
+                QVERIFY2((centreOf(name.toLatin1().constData()) - resting[name]).manhattanLength() <= 2,
+                         qPrintable(name));
+        };
+        noneOnAnother("home-rows-fan");
+        if (QTest::currentTestFailed())
+            return;
+        const QPoint inks = centreOf("app-Inks");
+        prefs->setProperty("iconPlaces", QString(R"({"Terminal":[%1,%2]})")
+                                                 .arg(inks.x() + 60).arg(inks.y() + 150));
+        QTest::qWait(500);
+        noneOnAnother("home-rows-arranged-fan");
+        if (QTest::currentTestFailed())
+            return;
+        prefs->setProperty("iconPlaces", "{}");
+        QTest::qWait(200);
 
         // Back to the circle.
         clickApp("app-Settings");
@@ -14120,7 +14884,8 @@ private slots:
         };
         const QString topics = source("topics.js");
         const QString pages = source("SettingsView.qml") + source("ProfileSettings.qml")
-                              + source("SecurityControl.qml") + source("DeviceBoxes.qml");
+                              + source("SecurityControl.qml") + source("DeviceBoxes.qml")
+                              + source("AccessibilityChoices.qml");
         QVERIFY(!topics.isEmpty());
         QVERIFY(!pages.isEmpty());
         const QRegularExpression entry(QStringLiteral(
@@ -14462,9 +15227,7 @@ private:
         press(Qt::Key_Tab);
         QCOMPARE(focused(), "helpButton");
         press(Qt::Key_Down);
-        QTRY_COMPARE(focused(), "menu-start");
-        press(Qt::Key_Down);
-        QCOMPARE(focused(), "menu-tour");
+        QTRY_COMPARE(focused(), "menu-tour");
         press(Qt::Key_Return);
     }
 
@@ -14477,7 +15240,7 @@ private:
         press(Qt::Key_Tab);
         QCOMPARE(focused(), "helpButton");
         press(Qt::Key_Down);
-        QTRY_COMPARE(focused(), "menu-start");
+        QTRY_COMPARE(focused(), "menu-tour");
         clickVisible("menu-about");
     }
 
@@ -14719,24 +15482,44 @@ private:
     {
         auto *item = qobject_cast<QQuickItem *>(find(objectName));
         QVERIFY2(item, objectName);
-        QQuickItem *page = item->parentItem();
-        while (page && !page->inherits("QQuickFlickable"))
-            page = page->parentItem();
-        QVERIFY(page);
-        auto *content = page->property("contentItem").value<QQuickItem *>();
-        // The page may still grow or spring back while it is laid out, so scroll
-        // until the item is seen within it.
-        for (int tries = 0; tries < 20; ++tries) {
-            const qreal top = item->mapToItem(content, QPointF(0, 0)).y();
-            const qreal y = page->property("contentY").toReal();
-            if (top >= y && top + item->height() <= y + page->height())
-                break;
-            const qreal most = std::max<qreal>(0, page->property("contentHeight").toReal()
-                                                      - page->height());
-            page->setProperty("contentY", std::clamp<qreal>(top - page->height() / 3, 0, most));
+        QList<QQuickItem *> pages;
+        for (QQuickItem *up = item->parentItem(); up; up = up->parentItem()) {
+            if (up->inherits("QQuickFlickable"))
+                pages.append(up);
+        }
+        QVERIFY(!pages.isEmpty());
+        // Each page it is in, from the nearest out, is scrolled until the item is seen
+        // within it; a page may still grow or spring back while it is laid out.
+        const auto seen = [&] {
+            for (QQuickItem *page : pages) {
+                const QRectF in = item->mapRectToItem(page, QRectF(0, 0, item->width(), item->height()));
+                if (in.top() < 0 || in.bottom() > page->height())
+                    return false;
+            }
+            const QPointF middle = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+            return m_window->contentItem()->contains(middle);
+        };
+        // Seen where it was a moment ago too: rows that are still being laid out above it
+        // would push it away before the click.
+        QPointF before(-1, -1);
+        const auto still = [&] {
+            const QPointF now = item->mapToScene(QPointF(0, 0));
+            return now == std::exchange(before, now);
+        };
+        for (int tries = 0; tries < 30 && !(still() && seen()); ++tries) {
+            for (QQuickItem *page : pages) {
+                auto *content = page->property("contentItem").value<QQuickItem *>();
+                const qreal top = item->mapToItem(content, QPointF(0, 0)).y();
+                const qreal y = page->property("contentY").toReal();
+                const qreal shown = std::min<qreal>(page->height(), m_window->height());
+                if (top >= y && top + item->height() <= y + shown)
+                    continue;
+                const qreal most = std::max<qreal>(0, page->property("contentHeight").toReal()
+                                                          - page->height());
+                page->setProperty("contentY", std::clamp<qreal>(top - shown / 3, 0, most));
+            }
             QTest::qWait(100);
         }
-        QTest::qWait(100);
         clickItem(objectName);
     }
 
@@ -14893,6 +15676,13 @@ private:
     {
         const QObject *item = find(objectName);
         return item ? item->property(property).toString() : QString();
+    }
+
+    // Of what is on the screen: several apps have a tour and a welcome, hidden until asked for.
+    QVariant ofShown(const char *objectName, const char *property) const
+    {
+        const QQuickItem *item = visibleItem(m_window->contentItem(), objectName);
+        return item ? item->property(property) : QVariant();
     }
 
     bool visible(const char *objectName) const

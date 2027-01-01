@@ -56,6 +56,7 @@ FocusScope {
 
     function read(ref) {
         replyButton.wanted = true
+        Prefs.finishStep("emails/read")
         box.open(ref)
     }
 
@@ -107,6 +108,7 @@ FocusScope {
             list.forceActiveFocus()
         }
         onSent: {
+            Prefs.finishStep("emails/write")
             compose.clear()
             list.forceActiveFocus()
         }
@@ -375,7 +377,11 @@ FocusScope {
                         enabled: !box.busy
                         text: client.star ? (marked ? "Starred" : "Star")
                                           : (marked ? "Flagged" : "Flag")
-                        onClicked: box.setFlagged(box.message.ref, !marked)
+                        onClicked: {
+                            if (!marked)
+                                Prefs.finishStep("emails/mark")
+                            box.setFlagged(box.message.ref, !marked)
+                        }
                         Keys.onLeftPressed: replyButton.forceActiveFocus()
                         Keys.onRightPressed: trashButton.forceActiveFocus()
                         Keys.onDownPressed: body.forceActiveFocus()

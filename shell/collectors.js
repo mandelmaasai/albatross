@@ -14,7 +14,13 @@ const stores = {
                                   "Your friends and chats", "Your network address"] },
     xcloud: { who: "Microsoft", what: ["Your account", "What you play, and for how long",
                                        "Your saved games", "Your friends and chats",
-                                       "Your network address"] }
+                                       "Your network address"] },
+    // Google Play and Google's services in Android, while Android runs.
+    android: { who: "Google", what: ["Your Google account, and the apps you download and buy",
+                                     "Which apps you use, and for how long",
+                                     "A number for this computer, and which device it is",
+                                     "Your location, if you let an app use it",
+                                     "Your network address"] }
 }
 
 // The email accounts, by their key in mail.js. Yahoo looks at the mail that shops and

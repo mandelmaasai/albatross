@@ -40,21 +40,21 @@ FocusScope {
             property: "opacity"
             from: 0
             to: 1
-            duration: 140
+            duration: Theme.ms(140)
         }
         NumberAnimation {
             target: panel
             property: "opacity"
             from: 0
             to: 1
-            duration: 160
+            duration: Theme.ms(160)
         }
         NumberAnimation {
             target: panel
             property: "scale"
             from: 0.96
             to: 1
-            duration: 200
+            duration: Theme.ms(200)
             easing.type: Easing.OutCubic
         }
     }

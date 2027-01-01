@@ -30,5 +30,18 @@ table inet albatross {
 		# the question.
 		udp sport 67 udp dport 68 accept
 		ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+		# Android (Waydroid), while a profile uses it, asks this computer for its
+		# address and for the names of computers, on a network of its own.
+		iifname "waydroid0" udp dport 67 accept
+		iifname "waydroid0" meta l4proto { tcp, udp } th dport 53 accept
+	}
+
+	# Android reaches the network through this computer, but nothing from outside
+	# reaches Android except answers to what it asked for.
+	chain forward {
+		type filter hook forward priority filter; policy accept;
+
+		oifname "waydroid0" ct state established,related accept
+		oifname "waydroid0" drop
 	}
 }

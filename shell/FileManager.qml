@@ -391,6 +391,7 @@ FocusScope {
 
     // Shows what On Deck or the search on the home screen points at.
     function openPath(path) {
+        greeted = true
         if (!folders.isInside(path) || isNaN(folders.modifiedAt(path).getTime()))
             message = "It has been moved or removed."
         else if (Paths.isSpreadsheet(path) || reader.isDocument(path))
@@ -610,6 +611,7 @@ FocusScope {
 
     // Shows what On Deck points at on a cloud drive.
     function showCloud(item) {
+        greeted = true
         openDrive(item.service)
         cloudView.show(item)
     }
@@ -702,6 +704,7 @@ FocusScope {
         message = ""
         list.currentIndex = 0
         list.tileAt = -1
+        list.toTop()
         if (path !== folders.documentsPath) {
             tree.expandToIndex(folders.indexOf(path))
             Qt.callLater(revealCurrent)
@@ -779,7 +782,23 @@ FocusScope {
         show(created)
     }
 
-    Component.onCompleted: tree.forceActiveFocus()
+    Component.onCompleted: {
+        tree.forceActiveFocus()
+        Qt.callLater(greet)
+    }
+
+    // Files and folders greets with its picture when it is started: not when it is there
+    // only for a document of Inks or Cells, nor when it is opened to show something.
+    readonly property bool browsing: visible && (shownDoc === "" || apart)
+    property bool greeted: false
+    onBrowsingChanged: Qt.callLater(greet)
+
+    function greet() {
+        if (!browsing || greeted)
+            return
+        greeted = true
+        welcome.greet()
+    }
 
     // Ctrl+F searches, as in Inks.
     Keys.onPressed: event => {
@@ -850,6 +869,14 @@ FocusScope {
         following: driveSettings
         previous: preview.removeButton
         help: title
+        tour: true
+        about: true
+        onHelpChosen: key => {
+            if (key === "tour")
+                tour.begin(topBar.helpButton)
+            else if (key === "about")
+                aboutSheet.begin(topBar.helpButton)
+        }
         helpPrevious: driveSettings
         helpNext: files.canCreate ? createButton : computerPlace
         onHomeClicked: files.homeClicked()
@@ -1931,7 +1958,24 @@ FocusScope {
                 contentY = top
             else if (top + item.height > contentY + height)
                 contentY = top + item.height - height
+            else
+                return
+            keptAtTop = false
         }
+
+        // A folder is shown from its top. The large folders come in after the files and
+        // make the part above them taller, so the list stays at its top until it is moved.
+        property bool keptAtTop: true
+        function toTop() {
+            keptAtTop = true
+            Qt.callLater(stayAtTop)
+        }
+        function stayAtTop() {
+            if (keptAtTop)
+                positionViewAtBeginning()
+        }
+        onMovementStarted: keptAtTop = false
+        onCountChanged: stayAtTop()
 
         // With only folders, the keys go to the first of them.
         onActiveFocusChanged: {
@@ -2143,6 +2187,7 @@ FocusScope {
 
         width: ListView.view ? ListView.view.width : 0
         spacing: 4
+        onHeightChanged: Qt.callLater(list.stayAtTop)
 
         Text {
             visible: tileFlow.visible
@@ -3009,7 +3054,7 @@ FocusScope {
             running: false
             from: 0
             to: 1
-            duration: 150
+            duration: Theme.ms(150)
         }
 
         Keys.onEscapePressed: event => {
@@ -3709,5 +3754,60 @@ FocusScope {
             focusRow(0)
         }
         onClosed: driveSettings.forceActiveFocus()
+    }
+
+    // Take a tour, under the ?: where files are, making new ones, what can be done with
+    // one, the trash and the cloud drives.
+    Tour {
+        id: tour
+
+        objectName: "filesTour"
+        steps: [
+            { target: null, title: "Files and folders", pictures: ["images/apps/folders.png"],
+              text: "Everything you keep on this computer, and in your cloud drives." },
+            { target: sidebar, title: "Places",
+              text: "The computer, your cloud drives and On Deck are at the top, and your folders "
+                    + "below them. Choose one to see what is in it." },
+            { target: createButton, title: "Create",
+              text: "Makes a new folder, or a document in Inks or Cells, in the folder you are in." },
+            { target: filesCard, title: "What is in the folder",
+              text: "Choose a file to see it, and to rename, move or remove it. Enter, or a "
+                    + "double press, opens it." },
+            { target: viewChoice, title: "Show and sort",
+              text: "Large folders or a list, and the order: by name, date or size." },
+            { target: trashPlace, title: "Trash",
+              text: "What you remove goes here. Put back returns it, and Empty removes it for good." },
+            { target: driveSettings, title: "Search and cloud drives",
+              pictures: ["images/services/onedrive.svg", "images/services/googledrive.png",
+                         "images/services/dropbox.png"],
+              text: "Under the gear. Search finds files by name. Add account… adds a cloud drive, "
+                    + "step by step." },
+            { target: topBar.helpButton, title: "Help",
+              text: "Take this tour again from here whenever you like." }
+        ]
+    }
+
+    // About Files and folders, from the ?.
+    AboutSheet {
+        id: aboutSheet
+
+        app: "Files and folders"
+        picture: "images/background-misty.jpg"
+        text: "Your files and folders, on this computer and in your cloud drives. Open, sort, move "
+              + "and rename them, and put back what you have removed."
+    }
+
+    // As it is started, until it is turned off.
+    Welcome {
+        id: welcome
+
+        objectName: "filesWelcome"
+        picture: "images/background-misty.jpg"
+        title: "Files and folders"
+        tagline: "Find  ·  Open  ·  Sort"
+        icon: "images/welcome/folders-icon.png"
+        app: "files"
+        onTourWanted: tour.begin(tree)
+        onDismissed: tree.forceActiveFocus()
     }
 }

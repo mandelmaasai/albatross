@@ -54,11 +54,14 @@ FocusScope {
 
     function toggleDeck(message) {
         const text = message.text.replace(/\s+/g, " ").trim().slice(0, 200)
+        Prefs.finishStep("squid/deck")
         Deck.toggle({ kind: "chat", service: client.service, chat: WhatsApp.openChat,
                       ref: message.id, title: chatName(WhatsApp.openChat) + ": " + text })
     }
 
     function send() {
+        if (input.text.trim() !== "")
+            Prefs.finishStep("squid/send")
         WhatsApp.send(input.text)
         input.text = ""
         chosen = ""

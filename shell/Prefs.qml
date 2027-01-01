@@ -1,16 +1,36 @@
 pragma Singleton
 
 import QtCore
+import QtQml
 
 // What the user has chosen in Settings, kept in ~/.config/albatross/settings.ini.
 Settings {
     location: StandardPaths.writableLocation(StandardPaths.HomeLocation)
               + "/.config/albatross/settings.ini"
 
-    // "aurora" and the others that Albatross has, or "custom" for a picture of one's own,
-    // which is at wallpaperFile.
-    property string wallpaper: "aurora"
+    // One of the backgrounds below, or "custom" for a picture of one's own, which is
+    // at wallpaperFile. Each is images/background-<value>.jpg.
+    property string wallpaper: "mystic"
     property string wallpaperFile: ""
+    readonly property var backgrounds: [
+        { label: "Mystic", value: "mystic" },
+        { label: "Aurora", value: "aurora" },
+        { label: "Blue mountains", value: "blue-mountains" },
+        { label: "Misty", value: "misty" },
+        { label: "Midnight", value: "midnight" },
+        { label: "Sunrise", value: "sunrise" }
+    ]
+    // The background by its name today: those before 0.8.4.4 become the one closest to
+    // them, and a name that is not known becomes Mystic.
+    function knownBackground(name: string): string {
+        const was = { dawn: "sunrise", night: "midnight", forest: "misty" }
+        if (was[name])
+            return was[name]
+        if (name === "custom" || backgrounds.some(b => b.value === name))
+            return name
+        return "mystic"
+    }
+    Component.onCompleted: wallpaper = knownBackground(wallpaper)
     property bool clock24: true
     // The page moves as on computers before phones: a turn of the wheel towards
     // oneself, or two fingers down, takes it up. Off, it follows the fingers as on a
@@ -77,6 +97,12 @@ Settings {
     // Cloud games (Xbox games over the internet) under Apps on the home screen
     // (src/cloudgames.h).
     property bool xcloud: false
+    // Google Play and the Android apps, once an owner has set up Android on the
+    // computer (src/android.h). Each profile turns it on for itself.
+    property bool android: false
+    // The number of the profile's Android that was registered with Google, or "" if
+    // none was (RegisterSheet.qml). Google Play asks for it first until then.
+    property string androidRegistered: ""
     // Groups of apps on the home screen, as [{name, glyph, tint, members: [names]}].
     property string groups: "[]"
     // The packages whose apps have been put in a group, as {package: [names]}.
@@ -115,6 +141,19 @@ Settings {
     // apps by their key ("flatpak:id", "debian:id") and app stores ("store:flathub",
     // "store:debian", "store:xcloud"), as ["flatpak:org.example.Game"].
     property string newApps: "[]"
+    // Settings, Accessibility (and the button on the login screen, which keeps its own):
+    // how much larger text and everything else is shown, in percent (src/screens.h);
+    // darker words and lines; nothing seen through; nothing that moves.
+    property int textSize: 100
+    property bool highContrast: false
+    property bool reduceTransparency: false
+    property bool reduceMotion: false
+    // The steps of Getting started that are done, as ["emails/read"] (GettingStarted.qml).
+    property string startedSteps: "[]"
+    // Welcome to Albatross has been gone through or left (FirstSteps.qml), and the
+    // version whose news has been seen (WhatsNew.qml); empty before the first login.
+    property bool welcomed: false
+    property string seenVersion: ""
     // The apps that no longer greet with their picture when opened (Welcome.qml,
     // "Don't show this again"), as ["inks"].
     property string quietWelcomes: "[]"
@@ -137,6 +176,26 @@ Settings {
         } catch (error) {
         }
         quietWelcomes = JSON.stringify((Array.isArray(found) ? found : []).concat([app]))
+    }
+
+    // A step of Getting started has been done, such as "emails/read".
+    function stepDone(key) {
+        try {
+            return JSON.parse(startedSteps).includes(key)
+        } catch (error) {
+            return false
+        }
+    }
+
+    function finishStep(key) {
+        if (stepDone(key))
+            return
+        let found = []
+        try {
+            found = JSON.parse(startedSteps)
+        } catch (error) {
+        }
+        startedSteps = JSON.stringify((Array.isArray(found) ? found : []).concat([key]))
     }
 
     function newKeys() {

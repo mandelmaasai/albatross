@@ -446,6 +446,9 @@ inventory() {
         for (p in here) {
             if (!(p in kept) && (!(p in manual) || (p in base)))
                 continue
+            # Set up and removed as Google Play, under App stores (android).
+            if (p == "waydroid")
+                continue
             found = windows(p)
             if (found == "")
                 found = parts(p)

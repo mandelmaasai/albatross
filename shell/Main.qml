@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import "apps.js" as Apps
 import "chats.js" as Chats
+import "news.js" as News
 import "topics.js" as Topics
 
 Window {
@@ -73,7 +74,13 @@ Window {
                     "debian:" + app.id + (several ? "/" + windowId : "")))
             }
         }
-        return own.concat(installed, debian)
+        // The profile's Android apps, once Android is set up and turned on. Google
+        // Play is among them, and shown under Apps.
+        const android = (restricted || !window.androidOn ? [] : Android.apps).map(app => dressed({
+            name: named(app.name, "Android"), icon: "software.svg", picture: RoundIcons.of(app.icon),
+            android: app.id, windowId: "waydroid." + app.id, job: "android:" + app.id },
+            "android:" + app.id))
+        return own.concat(installed, debian, android)
     }
 
     // The apps that Diggy can hand a file to: the browser, and those installed
@@ -90,9 +97,12 @@ Window {
                 : installed
     }
 
-    // Steam is under Apps, not in the ring by itself.
+    // Steam is under Apps, not in the ring by itself, and so is Google Play.
     readonly property string steamId: "com.valvesoftware.Steam"
-    readonly property bool storesOn: Prefs.flathub || Prefs.debian || Prefs.xcloud
+    readonly property string playId: "com.android.vending"
+    // Android is set up on the computer, and the profile has turned it on.
+    readonly property bool androidOn: Prefs.android && Android.ready && Android.runs
+    readonly property bool storesOn: Prefs.flathub || Prefs.debian || Prefs.xcloud || androidOn
                                      || Flathub.installed.some(app => app.id === steamId)
 
     // The small icons around Apps: the stores that are on, Steam if it is there,
@@ -111,6 +121,10 @@ Window {
         if (Prefs.xcloud)
             list.push({ name: "Cloud games", cloudGames: true, newKey: "store:xcloud",
                         picture: "images/apps/cloud-gaming.svg" })
+        if (androidOn)
+            list.push({ name: "Google Play", android: playId, windowId: "waydroid." + playId,
+                        icon: "software.svg", job: "android:" + playId, newKey: "store:android",
+                        picture: "images/settings/google-play.svg" })
         return list
     }
 
@@ -136,7 +150,7 @@ Window {
         const done = []
         const result = []
         for (const app of allApps) {
-            if (app.flatpak === steamId)
+            if (app.flatpak === steamId || app.android === playId)
                 continue
             const group = inGroup(app.name)
             if (app.view === "apps") {
@@ -306,6 +320,28 @@ Window {
         onIdle: window.lock()
     }
 
+    // Android stops a minute after its last app has closed, so that it takes no
+    // memory while no Android app is used. Not while its number is being read.
+    Timer {
+        objectName: "androidRest"
+        interval: 60000
+        running: Android.active && !Android.lookingUp
+                 && !OtherWindows.list.some(found => found.appId.toLowerCase().startsWith("waydroid"))
+        onTriggered: Android.stop()
+    }
+
+    // Android has another number than the one registered, as after it was installed
+    // again: Google Play asks to be registered anew.
+    Connections {
+        target: Android
+
+        function onDeviceIdChanged() {
+            if (Android.deviceId !== "" && Prefs.androidRegistered !== ""
+                    && Android.deviceId !== Prefs.androidRegistered)
+                Prefs.androidRegistered = ""
+        }
+    }
+
     // A moment for the lock to be drawn, so that it is what is seen on waking.
     Timer {
         id: sleepWhenLocked
@@ -350,6 +386,15 @@ Window {
         }
         if (app.debian) {
             Packages.open(app.debian, app.part)
+            return
+        }
+        if (app.android) {
+            // Google Play cannot sign in before the profile's Android is registered.
+            if (app.android === playId && Prefs.androidRegistered === "") {
+                registerSheet.active = true
+                return
+            }
+            Android.open(app.android)
             return
         }
         const view = app.view ?? ""
@@ -1692,8 +1737,13 @@ Window {
             Keyboards.setLayout(keyboardLayout)
     }
 
+    // How much larger everything is shown (Settings, Accessibility, Text size).
+    readonly property int textSize: Prefs.textSize
+    onTextSizeChanged: Screens.zoom = textSize / 100
+
     Component.onCompleted: {
         Scrolling.setReversed(reverseScroll)
+        Screens.zoom = textSize / 100
         watchBattery()
         if (keyboardLayout !== "")
             Keyboards.setLayout(keyboardLayout)
@@ -1704,6 +1754,7 @@ Window {
         Screens.place = Prefs.screenPlace
         if (account.system)
             showFullScreen()
+        Qt.callLater(greet)
     }
 
     // Quitting saves the open documents, and waits, showing the first one that
@@ -1731,6 +1782,10 @@ Window {
         if (job.source === "debian") {
             Jobs.forget(job.key)
             open({ name: "Debian packages", view: "apps", store: "debian" })
+        } else if (job.source === "android") {
+            // With an owner's password, in Settings.
+            Jobs.forget(job.key)
+            open({ name: "Settings", view: "settings", topic: "Apps" })
         } else {
             // Queued if another is being added.
             Flathub.install(job.id)
@@ -2100,19 +2155,12 @@ Window {
         objectName: "wallpaper"
         anchors.fill: parent
         source: Prefs.wallpaper === "custom" ? Prefs.wallpaperFile
-                : "images/background-" + Prefs.wallpaper + (Prefs.wallpaper === "aurora" ? ".jpg" : ".svg")
-        // Drawings are made at the size of the home screen; a photograph is used as it is.
-        sourceSize: Prefs.wallpaper === "aurora" || Prefs.wallpaper === "custom" ? undefined
-                    : Qt.size(drawnWidth, Math.round(drawnWidth * 9 / 16))
-        // As wide as the window needs, in the steps of 256 so that dragging it does
-        // not make the picture anew at every pixel.
-        readonly property int drawnWidth: Math.ceil(Math.max(window.width, window.height * 16 / 9)
-                                                    * Screen.devicePixelRatio / 256) * 256 / Screen.devicePixelRatio
+                : "images/background-" + Prefs.wallpaper + ".jpg"
         fillMode: Image.PreserveAspectCrop
         // A picture of one's own that is gone is not to leave the screen empty.
         onStatusChanged: {
             if (status === Image.Error && Prefs.wallpaper === "custom")
-                Prefs.wallpaper = "aurora"
+                Prefs.wallpaper = "mystic"
         }
     }
 
@@ -2409,6 +2457,24 @@ Window {
             onSettingsWanted: window.open({ name: "Settings", view: "settings" })
             onNetworkWanted: window.open({ name: "Wi-Fi", view: "wifi" })
             onPowerWanted: window.showPowerMenu()
+        }
+
+        // Made only while it is shown.
+        Loader {
+            id: registerSheet
+
+            anchors.fill: parent
+            z: 20
+            active: false
+            sourceComponent: RegisterSheet {
+                onClosed: {
+                    Qt.callLater(() => registerSheet.active = false)
+                    stage.forceActiveFocus()
+                }
+                // Started afresh, Android asks Google anew.
+                onRegistered: Android.openAfresh(window.playId)
+            }
+            onLoaded: item.begin()
         }
 
         FailedSheet {
@@ -2855,6 +2921,61 @@ Window {
         onChosen: key => window.powerChosen(key)
     }
 
+    // Welcome to Albatross after the first login, and What's new after an update, each
+    // once (Prefs). As large as the home screen that they lie over.
+    Item {
+        anchors.centerIn: parent
+        width: window.width / stage.scale
+        height: window.height / stage.scale
+        scale: stage.scale
+        z: 45
+
+        FirstSteps {
+            id: firstSteps
+
+            objectName: "welcome"
+            anchors.fill: parent
+            role: account.role
+            onNetworkAsked: window.open({ name: "Wi-Fi", view: "wifi" })
+            onRegionAsked: window.open({ name: "Settings", view: "settings", topic: "Regional settings" })
+            onFinished: {
+                Prefs.welcomed = true
+                Prefs.seenVersion = Qt.application.version
+                stage.forceActiveFocus()
+            }
+        }
+        WhatsNew {
+            id: whatsNew
+
+            onClosed: stage.forceActiveFocus()
+        }
+    }
+
+    // Home again from what Welcome to Albatross led to.
+    onShownKeyChanged: {
+        if (shownKey === "" && firstSteps.away)
+            Qt.callLater(() => {
+                if (window.shownKey === "")
+                    firstSteps.goOn()
+            })
+    }
+
+    // Once it has started. What is new is told only after an update, so a first login
+    // notes the version and says nothing of it.
+    function greet() {
+        if (!Prefs.welcomed) {
+            firstSteps.begin(false)
+            return
+        }
+        const version = Qt.application.version
+        const news = News.since(Prefs.seenVersion, version)
+        if (Prefs.seenVersion === version)
+            return
+        Prefs.seenVersion = version
+        if (news.length > 0)
+            whatsNew.begin(news)
+    }
+
     // The login screen ends in black (Login.qml), and Albatross comes softly out of it.
     // It takes no clicks or keys, so nothing waits for it.
     Rectangle {
@@ -2866,7 +2987,7 @@ Window {
         NumberAnimation on opacity {
             from: 1
             to: 0
-            duration: 600
+            duration: Theme.ms(600)
             easing.type: Easing.InOutQuad
         }
     }

@@ -281,7 +281,9 @@ Column {
             { key: "debian", name: "Debian packages", on: Prefs.debian, picture: "images/settings/debian.svg" },
             { key: "steam", name: "Steam", picture: "images/glyphs/game.svg", tint: Theme.night,
               on: Flathub.installed.some(app => app.id === "com.valvesoftware.Steam") },
-            { key: "xcloud", name: "Cloud games", on: Prefs.xcloud, picture: "images/apps/cloud-gaming.svg" }
+            { key: "xcloud", name: "Cloud games", on: Prefs.xcloud, picture: "images/apps/cloud-gaming.svg" },
+            { key: "android", name: "Google Play", on: Prefs.android && Android.ready,
+              picture: "images/settings/google-play.svg" }
         ]
         for (const store of stores) {
             if (store.on)

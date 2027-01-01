@@ -44,6 +44,19 @@ ServiceTabs {
     hasClient: key => key === "whatsapp" && WhatsApp.available
     gearMenu: [{ key: "add", label: "Add account…" }, { key: "manage", label: "Manage accounts…" }]
     onGearChosen: key => accounts.begin(key)
+    startSteps: {
+        const own = Prefs.whatsapp && WhatsApp.available && !Prefs.whatsappWeb
+        return [
+            { key: "add", text: "Add a chat", action: true, done: squid.added.length > 0,
+              about: "WhatsApp, Messenger, Telegram and more, step by step." },
+            { key: "another", text: "Add one more", action: true, done: squid.added.length > 1,
+              about: "Each chat has its own tab at the top." }
+        ].concat(own ? [{ key: "send", text: "Send a message", done: Prefs.stepDone("squid/send"),
+                          about: "Open a chat in WhatsApp, write at the bottom and press Enter." }] : [])
+         .concat([{ key: "deck", text: "Add a message to On Deck", done: Prefs.stepDone("squid/deck"),
+                    about: "On Deck keeps what you want to come back to." }])
+    }
+    onStartChosen: accounts.begin("add")
 
     welcomePicture: "images/welcome/squid.jpg"
     welcomeKey: "squid"

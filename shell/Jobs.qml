@@ -21,6 +21,11 @@ Item {
             result.push({ key: "debian:" + Packages.working, id: Packages.working,
                           name: Packages.workingName, picture: Packages.workingIcon,
                           source: "debian", removing: Packages.removing })
+        // Android, set up or removed for the whole computer as Google Play.
+        if (Android.begun)
+            result.push({ key: jobs.androidKey, id: "android", name: "Google Play",
+                          picture: "images/settings/google-play.svg",
+                          source: "android", removing: Android.working === "remove" })
         return result
     }
     // Apps waiting for their turn to be added, after what is being done in their store:
@@ -29,6 +34,7 @@ Item {
             key: "flatpak:" + app.id, id: app.id, name: app.name, picture: app.icon, source: "flathub" }))
         .concat(Packages.queued.map(app => ({
             key: "debian:" + app.id, id: app.id, name: app.name, picture: app.icon, source: "debian" })))
+    readonly property string androidKey: "android:com.android.vending"
     // Those that could not be added, kept until tried again or taken away.
     property var failed: []
     // Those that were started and have no window yet: {key, name, windows, since, told}.
@@ -61,6 +67,7 @@ Item {
     function installed(key) {
         return Flathub.installed.some(app => "flatpak:" + app.id === key)
                || Packages.installed.some(app => "debian:" + app.id === key)
+               || (key === androidKey && Android.ready)
     }
 
     function failedJob(key) {
@@ -79,7 +86,8 @@ Item {
         const work = working.find(job => job.key === key)
         if (work)
             return { kind: work.removing ? "remove" : "install",
-                     percent: work.source === "flathub" ? Flathub.percent : Packages.percent }
+                     percent: work.source === "flathub" ? Flathub.percent
+                              : work.source === "android" ? Android.percent : Packages.percent }
         if (queued.some(job => job.key === key))
             return { kind: "queued", percent: -1 }
         if (failedJob(key))
@@ -164,6 +172,20 @@ Item {
             since: Date.now(), told: false }])
     }
 
+    // An Android app that was opened, until its window comes. Android may have to
+    // start first, which takes a while.
+    function startedAndroid(id) {
+        const key = "android:" + id
+        Prefs.notNew(key)
+        const app = Android.apps.find(found => found.id === id)
+        const name = id === "com.android.vending" ? "Google Play" : app ? app.name : id
+        if (OtherWindows.list.some(found => found.appId.toLowerCase() === "waydroid." + id.toLowerCase()))
+            return
+        starting = starting.filter(job => job.key !== key).concat([{
+            key: key, name: name, windows: OtherWindows.list.map(found => found.id),
+            since: Date.now(), told: false }])
+    }
+
     // What is queued anew is no longer what failed.
     onQueuedChanged: {
         for (const job of queued) {
@@ -202,6 +224,33 @@ Item {
 
         function onOpened(name) {
             jobs.started("debian:" + name)
+        }
+    }
+
+    Connections {
+        target: Android
+
+        function onFinished(removed, ok) {
+            // Set up by this profile, an owner: turned on for them at once. Its first
+            // press asks to register with Google, as Android is new.
+            if (ok && !removed)
+                Prefs.android = true
+            // A new Android, or none: it has to be registered again.
+            if (ok)
+                Prefs.androidRegistered = ""
+            jobs.ended(jobs.androidKey, "android", "Google Play", "images/settings/google-play.svg",
+                       "android", removed, ok)
+        }
+
+        function onOpened(id) {
+            jobs.startedAndroid(id)
+        }
+
+        // A profile removed its own Android.
+        function onCleared(ok) {
+            Notices.post({ source: "", title: "Google Play", picture: "images/settings/google-play.svg",
+                           text: ok ? "Your apps and Google account in it are removed."
+                                    : Android.problem || "Your Google Play could not be removed." })
         }
     }
 

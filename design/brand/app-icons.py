@@ -26,6 +26,10 @@ ICONS = [('folders', 181), ('inks', 483), ('cells', 780), ('email', 1083),
 SINGLE = [('ondeck', 'ondeck-icon.png'), ('apps', 'apps-icon.png')]
 # Icons with a shape of their own, on a clear background: none at the moment.
 SHAPED = []
+# Also at their full size in the sheet, for the pictures that Emails and Files and
+# folders greet with (shell/Welcome.qml), into shell/images/welcome.
+LARGE = ['folders', 'email']
+LARGE_SIZE = 292
 # Covered enough to count as solid: such a drawing may not go all the way to 255.
 SOLID = 250
 MIDDLE_Y = 345
@@ -102,16 +106,16 @@ def colour_at(x, y):
     return c
 
 
-def cut(name, cx, cy, radius):
-    scale, steps, out = radius / (SIZE / 2), 4, bytearray()
-    for oy in range(SIZE):
-        for ox in range(SIZE):
+def cut(name, cx, cy, radius, size=SIZE, folder=OUT):
+    scale, steps, out = radius / (size / 2), 4, bytearray()
+    for oy in range(size):
+        for ox in range(size):
             c, covered = [0.0, 0.0, 0.0], 0
             for sy in range(steps):
                 for sx in range(steps):
-                    u = ox + (sx + 0.5) / steps - SIZE / 2
-                    v = oy + (sy + 0.5) / steps - SIZE / 2
-                    if u * u + v * v <= (SIZE / 2) ** 2:
+                    u = ox + (sx + 0.5) / steps - size / 2
+                    v = oy + (sy + 0.5) / steps - size / 2
+                    if u * u + v * v <= (size / 2) ** 2:
                         covered += 1
                         p = colour_at(cx + u * scale, cy + v * scale)
                         for k in range(3):
@@ -121,7 +125,7 @@ def cut(name, cx, cy, radius):
                 out += bytes([int(round(255 * covered / steps / steps))])
             else:
                 out += b'\0\0\0\0'
-    write_png(os.path.join(OUT, name + '.png'), SIZE, SIZE, out)
+    write_png(os.path.join(folder, name + '.png'), size, size, out)
     print(name + '.png')
 
 
@@ -138,6 +142,8 @@ for name, cx in ICONS:
             right -= 1
         cx = (left + right) / 2
     cut(name, cx, cy, RADIUS)
+    if name in LARGE:
+        cut(name + '-icon', cx, cy, RADIUS, LARGE_SIZE, os.path.join(OUT, '..', 'welcome'))
 
 for name, picture in SINGLE:
     width, height, bpp, pixels = read_png(os.path.join(HERE, picture))

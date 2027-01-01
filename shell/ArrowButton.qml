@@ -23,7 +23,7 @@ Rectangle {
     activeFocusOnTab: true
 
     Behavior on color {
-        ColorAnimation { duration: Theme.quick }
+        ColorAnimation { duration: Theme.ms(Theme.quick) }
     }
 
     Keys.onPressed: event => {

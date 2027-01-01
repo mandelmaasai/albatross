@@ -155,7 +155,7 @@ Item {
         }
 
         NumberAnimation on phase {
-            running: way.running && way.visible
+            running: way.running && way.visible && !Theme.still
             from: 0
             to: 1
             duration: 1600

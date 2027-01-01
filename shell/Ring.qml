@@ -79,7 +79,7 @@ Item {
     property int fanCurrent: -1
     // From 0, closed, to 1, open.
     property real spread: fanOpen ? 1 : 0
-    Behavior on spread { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on spread { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.OutCubic } }
     // Wider when there are many of them.
     readonly property real fanRadius: fanItems.length > 7 ? 150 : fanItems.length > 5 ? 130 : 115
     // How far from the middle of a small icon the middle of another icon is kept:
@@ -103,7 +103,8 @@ Item {
 
     // How far the rings around open apps have turned, in degrees, and how far
     // the notes have come, from 0 to 1. Twenty steps a second, and none at all
-    // when there is nothing to show: an old computer has better things to do.
+    // when there is nothing to show: an old computer has better things to do. With
+    // Reduce motion on they stand still.
     property real turn: 0
     property real beat: 0
     // How far the words "new" have come: three words every three seconds.
@@ -111,7 +112,7 @@ Item {
 
     Timer {
         interval: 50
-        running: ring.awake && ring.visible && ring.apps.some(
+        running: ring.awake && ring.visible && !Theme.still && ring.apps.some(
                      app => ring.among(ring.openApps, app) || ring.among(ring.playingApps, app)
                             || ring.isNew(app))
         repeat: true
@@ -156,8 +157,76 @@ Item {
     function position(i) {
         if (i === moved)
             return movedTo
-        const usual = restingPosition(i)
-        return fanIndex >= 0 && i !== fanIndex && spread > 0 ? clearOfFan(usual) : usual
+        return i < spreadPlaces.length ? spreadPlaces[i] : restingPosition(i)
+    }
+
+    // Where all the icons are while small icons are open, worked out once for all of
+    // them. Those near a small icon move straight away from it, and push the icons
+    // they come too close to, which push the next: a chain, so that no icon is left
+    // on another. Two icons are kept as far apart as the small icons keep them, or as
+    // far as they are at rest if that is less. The one that opened and one being
+    // moved stay put.
+    readonly property var spreadPlaces: fanIndex >= 0 && spread > 0 ? clearedPlaces() : []
+
+    function clearedPlaces() {
+        const count = apps.length
+        const rest = []
+        const at = []
+        const pushed = []
+        for (let i = 0; i < count; ++i) {
+            rest.push(i === moved ? movedTo : restingPosition(i))
+            const fixed = i === fanIndex || i === moved
+            at.push(fixed ? rest[i] : clearOfFan(rest[i]))
+            pushed.push(at[i].x !== rest[i].x || at[i].y !== rest[i].y)
+        }
+        // How near two places are, as a share of the room an icon needs: wide enough
+        // beside it, and taller, for the name under it.
+        const nearness = (a, b) => Math.hypot((b.x - a.x) / fanClear, (b.y - a.y) / fanClearBelow)
+        // A few passes over every pair are enough for a home screen.
+        for (let pass = 0; pass < 8; ++pass) {
+            let changed = false
+            for (let a = 0; a < count; ++a) {
+                for (let b = a + 1; b < count; ++b) {
+                    if (!pushed[a] && !pushed[b])
+                        continue
+                    const need = Math.min(1, nearness(rest[a], rest[b]))
+                    const now = nearness(at[a], at[b])
+                    if (now >= need - 0.01)
+                        continue
+                    const stillA = a === fanIndex || a === moved
+                    const stillB = b === fanIndex || b === moved
+                    if (stillA && stillB)
+                        continue
+                    // The one that was pushed pushes the other; two that were both
+                    // pushed make room half each.
+                    let shareA = stillA ? 0 : stillB ? 1 : !pushed[a] ? 1 : !pushed[b] ? 0 : 0.5
+                    let dx = at[b].x - at[a].x
+                    let dy = at[b].y - at[a].y
+                    if (Math.hypot(dx, dy) < 1) {
+                        dx = rest[b].x - rest[a].x
+                        dy = rest[b].y - rest[a].y
+                        if (Math.hypot(dx, dy) < 1)
+                            dy = 1
+                    }
+                    const grow = need / Math.max(0.001, nearness(Qt.point(0, 0), Qt.point(dx, dy))) - 1
+                    const moveA = Qt.point(at[a].x - dx * grow * shareA, at[a].y - dy * grow * shareA)
+                    const moveB = Qt.point(at[b].x + dx * grow * (1 - shareA),
+                                           at[b].y + dy * grow * (1 - shareA))
+                    if (shareA > 0) {
+                        at[a] = clearOfFan(allowed(moveA))
+                        pushed[a] = true
+                    }
+                    if (shareA < 1) {
+                        at[b] = clearOfFan(allowed(moveB))
+                        pushed[b] = true
+                    }
+                    changed = true
+                }
+            }
+            if (!changed)
+                break
+        }
+        return at
     }
 
     // Keeps a place at a good distance from every small icon, and from the name
@@ -199,7 +268,7 @@ Item {
         const first = Math.PI / apps.length
         let angle = first + 2 * Math.PI * i / apps.length
         // The others make room along the ring, unless they have been arranged.
-        if (!arranged && fanIndex >= 0 && i !== fanIndex) {
+        if (!arranged && fanIndex >= 0 && i !== fanIndex && spread > 0) {
             const hub = first + 2 * Math.PI * fanIndex / apps.length
             const steps = wrap(i - fanIndex)
             const usual = 2 * Math.PI * steps / apps.length
@@ -224,7 +293,8 @@ Item {
     // The position of small icon number i. The first one is up to the right. An
     // icon near the edge has them on the side towards the middle instead.
     function fanPosition(i) {
-        const hub = position(fanIndex)
+        // Where the icon that opened rests, which does not move aside.
+        const hub = fanIndex === moved ? movedTo : restingPosition(fanIndex)
         // Also an icon above the half circle: its small ones open upwards.
         const near = hub.x < 170 || hub.x > width - 170 || hub.y < 160 || hub.y > height - 170
                      || (hub.y > floorY - 320 && Math.abs(hub.x - width / 2) < 260)
@@ -543,13 +613,13 @@ Item {
             radius: width / 2
             // An icon with a colour of its own: a group, or an app that was given one.
             readonly property bool tinted: modelData.glyph !== undefined
-            color: tinted ? modelData.tint : selected ? Theme.panel : "#d9e6f1eb"
+            color: tinted ? modelData.tint : selected ? Theme.panel : Theme.glass("#d9e6f1eb")
             border.color: selected ? Theme.focus : Theme.edge
             border.width: selected ? 4 : 1
             scale: lifted ? 1.35 : holding.pressed ? 0.94 : selected ? 1.18 : 1
             z: lifted ? 1 : 0
 
-            Behavior on scale { NumberAnimation { duration: 90 } }
+            Behavior on scale { NumberAnimation { duration: Theme.ms(90) } }
 
             readonly property bool isClock: modelData.icon === "clock"
             readonly property bool open: ring.among(ring.openApps, modelData)
@@ -804,12 +874,12 @@ Item {
             visible: ring.spread > 0
             enabled: ring.fanOpen
             opacity: ring.spread
-            color: tinted ? modelData.tint : selected ? Theme.panel : "#e6e6f1eb"
+            color: tinted ? modelData.tint : selected ? Theme.panel : Theme.glass("#e6e6f1eb")
             border.color: selected ? Theme.focus : Theme.edge
             border.width: selected ? 4 : 1
             scale: selected ? 1.18 : 1
 
-            Behavior on scale { NumberAnimation { duration: 90 } }
+            Behavior on scale { NumberAnimation { duration: Theme.ms(90) } }
 
             // Also on an open app of a group.
             OpenRing {

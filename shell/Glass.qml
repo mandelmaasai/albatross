@@ -17,15 +17,15 @@ Frost {
     y: center.y - radius
     width: 2 * radius
     height: width
-    backdrop: picture
+    backdrop: Theme.solid ? null : picture
     // An address is read as it was written, so it is completed here.
-    source: picture ? Qt.resolvedUrl(picture.source) : ""
+    source: picture && !Theme.solid ? Qt.resolvedUrl(picture.source) : ""
 
     Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: glass.tint
-        border.color: glass.highlighted ? Theme.focus : glass.rim
+        color: Theme.glass(glass.tint)
+        border.color: glass.highlighted ? Theme.focus : Theme.glass(glass.rim)
         border.width: glass.highlighted ? 4 : 2
     }
 }

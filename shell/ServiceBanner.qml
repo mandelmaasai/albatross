@@ -196,7 +196,7 @@ Item {
 
     Image {
         anchors.fill: parent
-        source: "images/background-aurora.jpg"
+        source: "images/background-mystic.jpg"
         sourceSize.width: 900
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
@@ -256,7 +256,7 @@ Item {
         interval: 1500
         repeat: true
         triggeredOnStart: true
-        running: banner.visible && banner.width > 0
+        running: banner.visible && banner.width > 0 && !Theme.still
                  && Qt.application.state === Qt.ApplicationActive
         onTriggered: banner.say()
     }

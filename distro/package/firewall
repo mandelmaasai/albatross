@@ -140,6 +140,8 @@ nft_rules() {
         echo "add rule inet albatross output udp dport 123 accept"
         echo "add rule inet albatross output udp sport 68 udp dport 67 accept"
         echo "add rule inet albatross output udp sport 546 udp dport 547 accept"
+        # Android's address, given by this computer (firewall.nft).
+        echo "add rule inet albatross output oifname \"waydroid0\" udp sport 67 udp dport 68 accept"
         echo "add rule inet albatross output ip protocol icmp accept"
         echo "add rule inet albatross output meta l4proto ipv6-icmp accept"
     fi

@@ -15,6 +15,16 @@ const QStringList modes{QStringLiteral("mirror"), QStringLiteral("external"),
 const QStringList places{QStringLiteral("left"), QStringLiteral("right"), QStringLiteral("above"),
                          QStringLiteral("below")};
 
+// The steps of Text size, and the least room that the apps are made for.
+const double zoomSteps[] = {1, 1.15, 1.3, 1.5};
+const double leastWidth = 1000;
+const double leastHeight = 560;
+
+bool same(double a, double b)
+{
+    return std::abs(a - b) < 0.005;
+}
+
 // The size of a screen on the desktop, which its scale makes smaller.
 double logicalWidth(const Screens::Head &head, double scale)
 {
@@ -81,6 +91,51 @@ bool Screens::isInternal(const QString &name)
 {
     return name.startsWith(QLatin1String("eDP")) || name.startsWith(QLatin1String("LVDS"))
            || name.startsWith(QLatin1String("DSI"));
+}
+
+// The built-in screen keeps the scale it came with; the others are made 1 again.
+double Screens::baseOf(const Head &head) const
+{
+    return isInternal(head.name) ? m_base.value(head.name, 1) : 1;
+}
+
+// The zoom, or the largest step below it that leaves an app the room it needs.
+double Screens::scaleOf(const Head &head) const
+{
+    const double base = baseOf(head);
+    double best = 1;
+    for (const double step : zoomSteps) {
+        if (step <= m_zoom + 0.005 && logicalWidth(head, base * step) >= leastWidth
+                && logicalHeight(head, base * step) >= leastHeight)
+            best = step;
+    }
+    return base * best;
+}
+
+void Screens::setZoom(double zoom)
+{
+    zoom = std::clamp(zoom, 1.0, 1.5);
+    if (same(zoom, m_zoom))
+        return;
+    m_zoom = zoom;
+    emit zoomChanged();
+    update();
+}
+
+QVariantList Screens::zooms() const
+{
+    QVariantList result;
+    const QList<Head> heads = ordered();
+    if (heads.isEmpty())
+        return result;
+    const Head &head = heads.first();
+    for (const double step : zoomSteps) {
+        if (step == 1
+                || (logicalWidth(head, baseOf(head) * step) >= leastWidth
+                    && logicalHeight(head, baseOf(head) * step) >= leastHeight))
+            result.append(qRound(step * 100));
+    }
+    return result;
 }
 
 // The built-in screen first, as the primary one; else in the order of their names.
@@ -183,11 +238,7 @@ QList<Screens::Want> Screens::plan() const
         heads.removeFirst();
     }
     const Head primary = heads.first();
-    // The built-in screen keeps the scale it has; the others are made 1 again.
-    const auto ownScale = [](const Head &head) {
-        return isInternal(head.name) && head.enabled && head.scale > 0 ? head.scale : 1.0;
-    };
-    const double scale = ownScale(primary);
+    const double scale = scaleOf(primary);
     const QString mode = heads.size() == 1 ? QStringLiteral("primary") : m_mode;
 
     if (mode == QLatin1String("external")) {
@@ -195,8 +246,9 @@ QList<Screens::Want> Screens::plan() const
         // More than one external screen stand in a row.
         int x = 0;
         for (qsizetype i = 1; i < heads.size(); ++i) {
-            wants.append(Want{heads.at(i).name, true, x, 0, 1});
-            x += heads.at(i).width;
+            const double own = scaleOf(heads.at(i));
+            wants.append(Want{heads.at(i).name, true, x, 0, own});
+            x += int(std::lround(logicalWidth(heads.at(i), own)));
         }
     } else if (mode == QLatin1String("primary")) {
         wants.append(Want{primary.name, true, 0, 0, scale});
@@ -226,21 +278,24 @@ QList<Screens::Want> Screens::plan() const
         double height = logicalHeight(primary, scale);
         for (qsizetype i = 1; i < heads.size(); ++i) {
             const Head &head = heads.at(i);
-            double x = left + (width - head.width) / 2;
-            double y = top + (height - head.height) / 2;
+            const double own = scaleOf(head);
+            const double ownWidth = logicalWidth(head, own);
+            const double ownHeight = logicalHeight(head, own);
+            double x = left + (width - ownWidth) / 2;
+            double y = top + (height - ownHeight) / 2;
             if (m_place == QLatin1String("left"))
-                x = left - head.width;
+                x = left - ownWidth;
             else if (m_place == QLatin1String("above"))
-                y = top - head.height;
+                y = top - ownHeight;
             else if (m_place == QLatin1String("below"))
                 y = top + height;
             else
                 x = left + width;
-            wants.append(Want{head.name, true, int(std::lround(x)), int(std::lround(y)), 1});
+            wants.append(Want{head.name, true, int(std::lround(x)), int(std::lround(y)), own});
             left = std::lround(x);
             top = std::lround(y);
-            width = head.width;
-            height = head.height;
+            width = ownWidth;
+            height = ownHeight;
         }
     }
     fromNought(&wants);
@@ -274,6 +329,18 @@ void Screens::setHeads(const QList<Head> &heads)
 {
     // A screen connected now is mirrored first, whatever was chosen before.
     m_heads = heads;
+    for (const Head &head : heads) {
+        if (!isInternal(head.name) || !head.enabled || head.scale <= 0)
+            continue;
+        // A scale that is one of the steps of the zoom was set here, also when Albatross
+        // starts again in the same session; any other is the screen's own.
+        const double base = m_base.value(head.name, 1);
+        const bool ours = std::any_of(std::begin(zoomSteps), std::end(zoomSteps), [&](double step) {
+            return same(base * step, head.scale);
+        });
+        if (!ours || !m_base.contains(head.name))
+            m_base.insert(head.name, ours ? base : head.scale);
+    }
     const QList<Head> now = ordered();
     QSet<QString> names;
     QStringList fresh;

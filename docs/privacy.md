@@ -92,6 +92,19 @@ Off until set up under Settings, Apps, App stores. Set up, Cloud games is under 
 
 Microsoft sees the computer's network address, the Microsoft account and what is played. Albatross does not control what the page sends, and this list has not been checked against the traffic. Microsoft's question about optional cookies is answered with "Reject all" by Firefox itself, so only the cookies the page needs are kept. Signing in is kept only in Cloud games's own profile (`~/.local/share/albatross/cloud-games`), not in the ordinary browser. Turning Cloud games off, in its window under Settings, Apps, removes it.
 
+### Google Play (Android)
+
+Off until an owner installs Android under Settings, Apps, App stores, Google Play: Next, Next and the owner's password. Looking at those windows contacts nothing. Android is then Waydroid, from Debian's backports, with an Android (LineageOS) that has Google's apps. Each profile turns Google Play on for itself, and has its own Android, with its own apps and Google account, in `~/.local/share/waydroid`. Android runs only while one of its apps is open, and a minute after the last one has closed it is stopped.
+
+| Connects to | When |
+|---|---|
+| Debian package servers (deb.debian.org), its backports | Installing: Debian's lists, backports among them, and Waydroid with what it needs. Afterwards, with Debian's updates: newer versions of Waydroid from the backports |
+| Waydroid's list of Android versions (`ota.waydro.id`), and the download addresses it names (at the time of writing sourceforge.net and its mirrors; not checked) | Installing: which Android is the latest, and Android itself, about 1.5 GB. Waydroid checks each file against the list |
+| Google's servers (many, among them `play.googleapis.com`, `android.clients.google.com` and `www.gstatic.com`), and what the Android apps themselves connect to | Whenever the profile's Android runs: Google Play, Google's services in Android, signing in, and the apps |
+| `www.google.com/android/uncertified`, in Firefox | Registering: the page where the number of the profile's Android is linked to a Google account. Only Google offers it |
+
+Google sees the computer's network address, the Google account, the apps downloaded and used, and a number for each profile's Android, which registering links to the Google account that registers it. Albatross does not control what Android and Google's services send, and this list has not been checked against the traffic. The apps are not shut in by Albatross's rules for apps: they are shut in by Android, and reach only what Android lets them. Android's traffic goes out through this computer; nothing from outside can reach Android except answers to what it asked for (the firewall, `chain forward`), and the outgoing rules in Security Control do not apply to it. Turning Google Play off hides it for the profile and keeps its Android. An owner's **Remove** takes Android off the computer, with every profile's Android whose folder can be reached; an encrypted profile that is locked loses its own at its next login.
+
 ### Apps from Debian
 
 Off until Debian packages is set up under Settings, Apps, App stores. Setting it up contacts nothing, and nor does searching (which reads the lists already on the computer), looking at what is installed (also what was installed by hand) or opening an app. The work is done by `apt` as administrator, through `/usr/libexec/albatross/packages`, for a profile that is not restricted, with its password.

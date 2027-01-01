@@ -240,7 +240,7 @@ FocusScope {
         width: search.expanded ? 440 : 220
         height: search.expanded ? 48 : 40
         radius: height / 2
-        color: search.expanded || activeFocus ? Theme.panel : "#d9f8f6f2"
+        color: search.expanded || activeFocus ? Theme.panel : Theme.glass("#d9f8f6f2")
         // With results it is one of them that is highlighted.
         readonly property bool selected: activeFocus
                                          || (input.activeFocus && search.results.length === 0)
@@ -248,8 +248,8 @@ FocusScope {
         border.width: selected ? 4 : 1
         scale: activeFocus ? 1.08 : 1
 
-        Behavior on width { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 90 } }
+        Behavior on width { NumberAnimation { duration: Theme.ms(150); easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: Theme.ms(90) } }
 
         MouseArea {
             anchors.fill: parent

@@ -28,7 +28,7 @@ Item {
             property: "opacity"
             from: 0
             to: 1
-            duration: 240
+            duration: Theme.ms(240)
             easing.type: Easing.OutQuad
         }
         NumberAnimation {
@@ -36,7 +36,7 @@ Item {
             property: "scale"
             from: 0.97
             to: 1
-            duration: 300
+            duration: Theme.ms(300)
             easing.type: Easing.OutCubic
         }
     }

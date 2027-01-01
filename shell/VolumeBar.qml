@@ -11,11 +11,11 @@ Rectangle {
     width: 280
     height: 56
     radius: 28
-    color: "#f2ffffff"
+    color: Theme.glass("#f2ffffff")
     border.color: Theme.edge
     visible: opacity > 0
     opacity: hide.running ? 1 : 0
-    Behavior on opacity { NumberAnimation { duration: 150 } }
+    Behavior on opacity { NumberAnimation { duration: Theme.ms(150) } }
 
     Connections {
         target: Sound

@@ -3,11 +3,11 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Shapes
 
-// The app stores in Settings, Apps, as four large boxes, two and two: Flathub,
-// Debian packages, Steam and Cloud games, each with its name, what it is and
-// whether it is set up. Pressing one opens a window about it (StoreSheet.qml),
-// where it is set up or turned off. Steam on a computer it is not made for is
-// greyed and cannot be pressed. Each box has a picture of its own behind it
+// The app stores in Settings, Apps, as large boxes, two and two: Flathub,
+// Debian packages, Steam, Cloud games and Google Play, each with its name, what
+// it is and whether it is set up. Pressing one opens a window about it
+// (StoreSheet.qml), where it is set up or turned off. Steam and Google Play on a
+// computer they are not made for are greyed and cannot be pressed. Each box has a picture of its own behind it
 // (images/stores), under a light see-through layer so that the words stand out. Left and Right go along a row, Up and Down
 // between the rows and out of the boxes.
 Grid {
@@ -16,7 +16,7 @@ Grid {
     // Where Up and Down lead out of the boxes, and the page they lie in.
     property Item page: null
 
-    // A box was pressed: "flathub", "debian", "steam" or "xcloud".
+    // A box was pressed: "flathub", "debian", "steam", "xcloud" or "android".
     signal chosen(string store)
 
     readonly property string steamId: "com.valvesoftware.Steam"
@@ -38,12 +38,22 @@ Grid {
           about: "A shop for games" },
         { key: "xcloud", name: "Cloud games", picture: "images/apps/cloud-gaming.svg",
           backdrop: "images/stores/xcloud.jpg",
-          about: "Xbox games over the internet" }
+          about: "Xbox games over the internet" },
+        { key: "android", name: "Google Play", picture: "images/settings/google-play.svg",
+          backdrop: "images/stores/google-play.svg",
+          about: "Android apps and games" }
     ]
 
-    // Steam cannot be used on this computer.
+    // Steam or Google Play cannot be used on this computer.
     function isOff(key) {
-        return key === "steam" && !Flathub.steamRuns
+        return (key === "steam" && !Flathub.steamRuns) || (key === "android" && !Android.runs)
+    }
+
+    // What is said when it is not set up.
+    function offWord(key) {
+        if (key === "steam" || (key === "android" && !Android.ready))
+            return "Not installed"
+        return "Off"
     }
 
     // Whether it is set up, or what is being done with it; "" if it is not set up.
@@ -54,6 +64,16 @@ Grid {
             return Prefs.debian ? "On" : ""
         if (key === "xcloud")
             return Prefs.xcloud ? "On" : ""
+        if (key === "android") {
+            if (!Android.runs)
+                return "Not on this computer"
+            if (Android.working === "remove")
+                return "Removing…"
+            if (Android.working === "install")
+                return Android.begun ? "Downloading…" + (Android.percent >= 0 ? " " + Android.percent + "%" : "")
+                                     : "Installing…"
+            return Android.ready && Prefs.android ? "On" : ""
+        }
         if (!Flathub.steamRuns)
             return "Not on this computer"
         if (steamBusy)
@@ -267,8 +287,7 @@ Grid {
                         objectName: "storeState-" + box.modelData.key
                         width: parent.width - 22
                         elide: Text.ElideRight
-                        text: box.state !== "" ? box.state
-                              : box.modelData.key === "steam" ? "Not installed" : "Off"
+                        text: box.state !== "" ? box.state : grid.offWord(box.modelData.key)
                         color: parent.shade
                         font.pixelSize: 15
                         font.bold: true

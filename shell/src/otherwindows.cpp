@@ -331,6 +331,13 @@ void OtherWindows::placeKeyboard(QQuickWindow *keyboard)
 void OtherWindows::update(quint64 id, const QString &appId, const QString &title, bool activated,
                           bool child)
 {
+    // Android's own desktop, behind the windows of its apps, is not one of them: the
+    // window manager puts it away (rc.xml), and it is not listed.
+    if (appId == QLatin1String("Waydroid")) {
+        if (m_windows.contains(id))
+            remove(id);
+        return;
+    }
     // A window is in use when it appears, and each time it is the one in front.
     const bool known = m_windows.contains(id);
 #ifdef Q_OS_LINUX

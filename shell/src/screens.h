@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QSet>
@@ -34,6 +35,11 @@ class Screens : public QObject
     Q_PROPERTY(QString place READ place WRITE setPlace NOTIFY placeChanged)
     // The screens are one desktop now: extended, with more than one in use.
     Q_PROPERTY(bool extended READ extended NOTIFY listChanged)
+    // How much larger everything is shown, 1 to 1.5 (Settings, Accessibility, Text size):
+    // the scale of the screens, which all programs follow. Less where a screen is so
+    // small that an app would not fit, and zooms has the steps that do fit the primary one.
+    Q_PROPERTY(double zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
+    Q_PROPERTY(QVariantList zooms READ zooms NOTIFY listChanged)
     // The lid of a laptop is closed: its screen is off while another is connected.
     Q_PROPERTY(bool lidClosed READ lidClosed NOTIFY lidClosedChanged)
     // The screens are being arranged in Settings: each shows its name in a corner.
@@ -76,6 +82,9 @@ public:
     QString place() const { return m_place; }
     void setPlace(const QString &place);
     bool extended() const;
+    double zoom() const { return m_zoom; }
+    void setZoom(double zoom);
+    QVariantList zooms() const;
     bool lidClosed() const { return m_lidClosed; }
     bool arranging() const { return m_arranging; }
     void setArranging(bool arranging);
@@ -111,6 +120,7 @@ signals:
     void listChanged();
     void modeChanged();
     void placeChanged();
+    void zoomChanged();
     void lidClosedChanged();
     void arrangingChanged();
     void problemChanged();
@@ -122,10 +132,16 @@ private:
     void readLid();
     void setProblem(const QString &problem);
     QList<Head> ordered() const;
+    // The scale a screen has before the zoom, and with it.
+    double baseOf(const Head &head) const;
+    double scaleOf(const Head &head) const;
 
     QList<Head> m_heads;
     QString m_mode = QStringLiteral("mirror");
     QString m_place = QStringLiteral("right");
+    double m_zoom = 1;
+    // The scale that each built-in screen had without the zoom, by name.
+    QHash<QString, double> m_base;
     bool m_lidClosed = false;
     bool m_arranging = false;
     QString m_problem;

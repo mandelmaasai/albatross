@@ -53,3 +53,15 @@ _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages remove
 # Spell check languages for Inks, from Debian's own archive, with the password.
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/packages dictionary
+# Android with Google Play (Waydroid), set up and removed for the whole computer:
+# only an owner, with their password, which the program checks.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/android install
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/android remove
+# Stopping Android's service when no profile uses it, the number Google registers
+# one's own Android by, and removing one's own Android once it is gone from the
+# computer. No password: none of them reaches another profile.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/android rest
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/android device-id
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/android forget
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/android clear
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/android quiet

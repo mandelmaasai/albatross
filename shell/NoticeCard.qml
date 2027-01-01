@@ -61,7 +61,7 @@ Rectangle {
             target: card
             property: "opacity"
             to: 1
-            duration: 260
+            duration: Theme.ms(260)
             easing.type: Easing.OutQuad
         }
         NumberAnimation {
@@ -69,7 +69,7 @@ Rectangle {
             property: "x"
             from: 48
             to: 0
-            duration: 420
+            duration: Theme.ms(420)
             easing.type: Easing.OutCubic
         }
     }
@@ -82,14 +82,14 @@ Rectangle {
                 target: card
                 property: "opacity"
                 to: 0
-                duration: 320
+                duration: Theme.ms(320)
                 easing.type: Easing.InOutQuad
             }
             NumberAnimation {
                 target: shift
                 property: "x"
                 to: 48
-                duration: 380
+                duration: Theme.ms(380)
                 easing.type: Easing.InCubic
             }
         }

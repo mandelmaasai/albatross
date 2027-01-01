@@ -48,7 +48,7 @@ FocusScope {
     property bool volumeOpen: false
     property int volumeCurrent: 1
     property real volumeSpread: volumeOpen ? 1 : 0
-    Behavior on volumeSpread { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on volumeSpread { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.OutCubic } }
     readonly property var volumeChoices: [
         { key: "off", name: "", at: Qt.point(-130, -38) },
         { key: "louder", name: "Louder", at: Qt.point(-66, -116) },
@@ -260,7 +260,7 @@ FocusScope {
                     y: (corner.volumeSpread - 1) * volumeChoice.modelData.at.y
                 }
 
-                Behavior on scale { NumberAnimation { duration: 90 } }
+                Behavior on scale { NumberAnimation { duration: Theme.ms(90) } }
 
                 Round {
                     id: volumeRound
