@@ -1,5 +1,5 @@
 albatross 1
-version 0.8.4.3
-note Updated accessibility and updated Visual Identity and splash screens
-file df2f4e006781557bcd569517681e6c88291e1e49c3226c247dc7b197fa3032a4 albatross_0.8.4.3_amd64.deb
-file 1d43d6521576a3c9909bd711646ff8e4c7b054cbb9adadf28332c1973cc73382 albatross_0.8.4.3_arm64.deb
+version 0.8.4.4
+note Google Play, help in every app and new backgrounds
+file a503e0e9367f80cd9497ed38d538675c935d2f95a0b3d45ec5a084ccc445108b albatross_0.8.4.4_amd64.deb
+file a28a2270a17f1c6550b005f110163081d3ea1af2a967099cb7778119b1f1e87b albatross_0.8.4.4_arm64.deb
