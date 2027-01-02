@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import "assistants.js" as AssistantList
 
 // What is being added, removed, updated or started, for whoever shows it: the
 // ring, the notice and the buttons. A percent of -1 means it is not known. Each
@@ -26,6 +27,13 @@ Item {
             result.push({ key: jobs.androidKey, id: "android", name: "Google Play",
                           picture: "images/settings/google-play.svg",
                           source: "android", removing: Android.working === "remove" })
+        // Claude or ChatGPT, whose app is then among Debian's.
+        if (Assistants.begun) {
+            const one = AssistantList.find(Assistants.working)
+            result.push({ key: "debian:" + one.package, id: one.package, name: one.name,
+                          picture: one.picture, source: "assistants", assistant: one.key,
+                          removing: Assistants.removing })
+        }
         return result
     }
     // Apps waiting for their turn to be added, after what is being done in their store:
@@ -87,7 +95,8 @@ Item {
         if (work)
             return { kind: work.removing ? "remove" : "install",
                      percent: work.source === "flathub" ? Flathub.percent
-                              : work.source === "android" ? Android.percent : Packages.percent }
+                              : work.source === "android" ? Android.percent
+                              : work.source === "assistants" ? Assistants.percent : Packages.percent }
         if (queued.some(job => job.key === key))
             return { kind: "queued", percent: -1 }
         if (failedJob(key))
@@ -251,6 +260,19 @@ Item {
             Notices.post({ source: "", title: "Google Play", picture: "images/settings/google-play.svg",
                            text: ok ? "Your apps and Google account in it are removed."
                                     : Android.problem || "Your Google Play could not be removed." })
+        }
+    }
+
+    Connections {
+        target: Assistants
+
+        function onFinished(key, removed, ok) {
+            const one = AssistantList.find(key)
+            jobs.ended("debian:" + one.package, one.package, one.name, one.picture, "assistants",
+                       removed, ok)
+            if (!ok && !removed)
+                jobs.failed = jobs.failed.map(job => job.key === "debian:" + one.package
+                                              ? Object.assign({ assistant: key }, job) : job)
         }
     }
 

@@ -6,7 +6,7 @@ import QtQuick
 // one at a time. What is set already is left out, and Skip (or Esc)
 // leaves the rest for Settings. The network and the regional settings are chosen in
 // their own places: this steps aside (away), and goes on when one is home again.
-FocusScope {
+AlbatrossGuide {
     id: first
 
     property string role: "owner"
@@ -14,7 +14,6 @@ FocusScope {
     property bool away: false
     // The steps that are shown, made when it begins, by their keys below.
     property var steps: []
-    property int at: 0
     readonly property string step: steps[at] ?? ""
     readonly property bool last: at === steps.length - 1
 
@@ -59,7 +58,7 @@ FocusScope {
         at = 0
         away = false
         visible = true
-        next.forceActiveFocus()
+        nextButton.forceActiveFocus()
     }
 
     // Home again, after choosing something in its own place.
@@ -73,7 +72,7 @@ FocusScope {
 
     function go(by) {
         at = Math.max(0, Math.min(steps.length - 1, at + by))
-        next.forceActiveFocus()
+        nextButton.forceActiveFocus()
     }
 
     function end() {
@@ -91,14 +90,30 @@ FocusScope {
             regionAsked()
     }
 
-    visible: false
+    names: "first"
+    cardName: "firstSteps"
+    cardWidth: 700
+    count: steps.length
+    title: words[step]?.title ?? ""
+    text: step === "network" && Status.online ? "You are connected." : words[step]?.text ?? ""
+    layout: step === "welcome" ? "panorama" : step === "network" || step === "region" ? "left"
+            : step === "home" ? "centered" : "plain"
+    picture: "images/background-" + (step === "welcome" ? "midnight" : step === "network" ? "misty" : "blue-mountains") + ".jpg"
+    logo: step === "welcome"
+    symbols: layout === "left" ? [words[step].icon] : []
+    symbol: layout === "left" ? "" : words[step]?.icon ?? ""
+    skipText: last ? "" : "Skip"
+    backText: at > 0 ? "Back" : ""
+    nextText: last ? "Done" : "Next"
+
+    onDismissed: end()
+    onSkipped: end()
+    onWentBack: go(-1)
+    onWentOn: last ? end() : go(1)
 
     // Up and Down go through what can be chosen, as do the arrows on a controller.
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Escape) {
-            if (!event.isAutoRepeat)
-                end()
-        } else if ([Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right].includes(event.key)) {
+        if ([Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right].includes(event.key)) {
             const forward = event.key === Qt.Key_Down || event.key === Qt.Key_Right
             const to = Window.activeFocusItem?.nextItemInFocusChain(forward)
             for (let item = to; item; item = item.parent) {
@@ -111,187 +126,84 @@ FocusScope {
         event.accepted = true
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.scrim
+    Column {
+        id: content
 
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            onWheel: wheel => wheel.accepted = true
+        width: parent.width
+        // The first step has nothing here, and an empty column keeps the height it had.
+        height: first.step === "welcome" ? 0 : implicitHeight
+        spacing: 16
+
+        BarButton {
+            objectName: "firstOpen"
+            visible: first.step === "network" || first.step === "region"
+            text: first.words[first.step]?.button ?? ""
+            onClicked: first.leaveFor(first.step)
         }
-    }
+        AccessibilityChoices {
+            visible: first.step === "accessibility"
+            width: parent.width
+            spacing: 12
+        }
+        Flow {
+            visible: first.step === "look"
+            width: parent.width
+            spacing: 12
 
-    Rectangle {
-        id: card
+            Repeater {
+                // Read only when the step is shown.
+                model: first.step === "look" ? Prefs.backgrounds : []
 
-        objectName: "firstSteps"
-        anchors.centerIn: parent
-        width: Math.min(700, parent.width - 32)
-        height: Math.min(parent.height - 32, content.implicitHeight + 64)
-        radius: Theme.cardRadius
-        color: Theme.panel
-        border.color: Theme.line
-        border.width: 2
+                delegate: PictureChoice {
+                    required property var modelData
 
-        Shadow {}
-
+                    objectName: "first-" + modelData.value
+                    text: modelData.label
+                    source: "images/background-" + modelData.value + ".jpg"
+                    checked: Prefs.wallpaper === modelData.value
+                    onClicked: Prefs.wallpaper = modelData.value
+                }
+            }
+        }
         Column {
-            id: content
+            visible: first.step === "home"
+            width: parent.width
+            spacing: 12
 
-            x: 32
-            y: 32
-            width: parent.width - 64
-            spacing: 16
+            Repeater {
+                model: first.tips
 
-            Image {
-                visible: first.step === "welcome"
-                source: visible ? "images/logo-light.svg" : ""
-                sourceSize: Qt.size(280 * Pixels.stage, 72 * Pixels.stage)
-                width: 280
-                height: 72
-                fillMode: Image.PreserveAspectFit
-                horizontalAlignment: Image.AlignLeft
-            }
-            Row {
-                spacing: 14
+                delegate: Row {
+                    id: tip
 
-                Image {
-                    visible: first.step !== "welcome"
-                    source: first.words[first.step]?.icon ?? ""
-                    sourceSize: Qt.size(44 * Pixels.stage, 44 * Pixels.stage)
-                    width: 44
-                    height: 44
-                }
-                Text {
-                    objectName: "firstTitle"
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: first.words[first.step]?.title ?? ""
-                    color: Theme.text
-                    font.pixelSize: 26
-                    font.bold: true
-                }
-            }
-            Text {
-                width: parent.width
-                visible: text !== ""
-                wrapMode: Text.Wrap
-                text: first.step === "network" && Status.online ? "You are connected."
-                                                               : first.words[first.step]?.text ?? ""
-                color: Theme.label
-                font.pixelSize: 18
-            }
-            BarButton {
-                objectName: "firstOpen"
-                visible: first.step === "network" || first.step === "region"
-                text: first.words[first.step]?.button ?? ""
-                onClicked: first.leaveFor(first.step)
-            }
-            AccessibilityChoices {
-                visible: first.step === "accessibility"
-                width: parent.width
-                spacing: 12
-            }
-            Flow {
-                visible: first.step === "look"
-                width: parent.width
-                spacing: 12
+                    required property var modelData
 
-                Repeater {
-                    // Read only when the step is shown.
-                    model: first.step === "look" ? Prefs.backgrounds : []
+                    width: content.width
+                    spacing: 14
 
-                    delegate: PictureChoice {
-                        required property var modelData
+                    Rectangle {
+                        width: 104
+                        height: 36
+                        radius: 8
+                        color: Theme.hover
+                        border.color: Theme.edge
+                        border.width: 1
 
-                        objectName: "first-" + modelData.value
-                        text: modelData.label
-                        source: "images/background-" + modelData.value + ".jpg"
-                        checked: Prefs.wallpaper === modelData.value
-                        onClicked: Prefs.wallpaper = modelData.value
-                    }
-                }
-            }
-            Column {
-                visible: first.step === "home"
-                width: parent.width
-                spacing: 12
-
-                Repeater {
-                    model: first.tips
-
-                    delegate: Row {
-                        id: tip
-
-                        required property var modelData
-
-                        width: content.width
-                        spacing: 14
-
-                        Rectangle {
-                            width: 104
-                            height: 36
-                            radius: 8
-                            color: Theme.hover
-                            border.color: Theme.edge
-                            border.width: 1
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: tip.modelData.keys
-                                color: Theme.text
-                                font.pixelSize: 16
-                                font.weight: Font.Medium
-                            }
-                        }
                         Text {
-                            width: parent.width - x
-                            anchors.verticalCenter: parent.verticalCenter
-                            wrapMode: Text.Wrap
-                            text: tip.modelData.text
-                            color: Theme.label
-                            font.pixelSize: 17
+                            anchors.centerIn: parent
+                            text: tip.modelData.keys
+                            color: Theme.text
+                            font.pixelSize: 16
+                            font.weight: Font.Medium
                         }
                     }
-                }
-            }
-            Item {
-                width: parent.width
-                height: next.height + 8
-
-                BarButton {
-                    objectName: "firstSkip"
-                    anchors.bottom: parent.bottom
-                    visible: !first.last
-                    text: "Skip"
-                    onClicked: first.end()
-                }
-                Text {
-                    objectName: "firstCount"
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: next.parent.verticalCenter
-                    text: (first.at + 1) + " of " + first.steps.length
-                    color: Theme.muted
-                    font.pixelSize: 15
-                }
-                Row {
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    spacing: 8
-
-                    BarButton {
-                        objectName: "firstBack"
-                        visible: first.at > 0
-                        text: "Back"
-                        onClicked: first.go(-1)
-                    }
-                    BarButton {
-                        id: next
-
-                        objectName: "firstNext"
-                        primary: true
-                        text: first.last ? "Done" : "Next"
-                        onClicked: first.last ? first.end() : first.go(1)
+                    Text {
+                        width: parent.width - x
+                        anchors.verticalCenter: parent.verticalCenter
+                        wrapMode: Text.Wrap
+                        text: tip.modelData.text
+                        color: Theme.label
+                        font.pixelSize: 17
                     }
                 }
             }

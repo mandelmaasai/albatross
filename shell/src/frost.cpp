@@ -76,6 +76,15 @@ void Frost::setRound(bool round)
     update();
 }
 
+void Frost::setRadius(qreal radius)
+{
+    if (m_radius == radius)
+        return;
+    m_radius = radius;
+    emit radiusChanged();
+    update();
+}
+
 void Frost::setBackdrop(QQuickItem *backdrop)
 {
     if (m_backdrop == backdrop)
@@ -220,12 +229,15 @@ void Frost::paint(QPainter *painter)
         return;
     }
     painter->setRenderHint(QPainter::SmoothPixmapTransform);
-    if (!m_round) {
+    if (!m_round && m_radius <= 0) {
         painter->drawImage(QRectF(0, 0, width(), height()), m_blurred);
         return;
     }
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
     painter->setBrush(QBrush(m_blurred));
-    painter->drawEllipse(QRectF(0, 0, width(), height()));
+    if (m_round)
+        painter->drawEllipse(QRectF(0, 0, width(), height()));
+    else
+        painter->drawRoundedRect(QRectF(0, 0, width(), height()), m_radius, m_radius);
 }

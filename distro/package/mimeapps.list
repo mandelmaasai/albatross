@@ -1,0 +1,23 @@
+# What opens a link or a file that another program passes on (xdg-open).
+# Installed as /etc/xdg/mimeapps.list, as only that file may take an app away from
+# a kind of file; a profile's own ~/.config/mimeapps.list still comes first.
+#
+# Web links go to Firefox. Some apps say that they open web pages and documents
+# too, such as ChatGPT, and without this would be chosen for them: a link in
+# another program would open in ChatGPT, and a spreadsheet would be sent there.
+[Default Applications]
+x-scheme-handler/http=firefox-esr.desktop
+x-scheme-handler/https=firefox-esr.desktop
+text/html=firefox-esr.desktop
+application/xhtml+xml=firefox-esr.desktop
+
+[Removed Associations]
+x-scheme-handler/http=chatgpt.desktop;
+x-scheme-handler/https=chatgpt.desktop;
+text/csv=chatgpt.desktop;
+text/tab-separated-values=chatgpt.desktop;
+application/vnd.ms-excel=chatgpt.desktop;
+application/vnd.ms-excel.sheet.macroEnabled.12=chatgpt.desktop;
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=chatgpt.desktop;
+application/vnd.openxmlformats-officedocument.wordprocessingml.document=chatgpt.desktop;
+application/vnd.openxmlformats-officedocument.presentationml.presentation=chatgpt.desktop;

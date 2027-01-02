@@ -4,11 +4,13 @@ import QtQuick
 import QtQuick.Window
 
 // The buttons that belong to the black half circle at the bottom of the home
-// screen, in an arc over it: from left to right the volume, Settings, the
-// network, the battery and power. They cannot be moved. A press on power brings
+// screen, in an arc over it: from left to right the volume, the AI button
+// (Claude and ChatGPT, AssistantSheet.qml), Settings, the network, the battery
+// and power. They cannot be moved. A press on power brings
 // Lock, Sign out, Restart and Shut down (PowerMenu), as Esc held does. A press on
 // the volume brings out a button that turns the sound off, and beside it plus and
-// minus with a line between them.
+// minus with a line between them. The picture of the AI button moves while it is
+// pointed at or highlighted.
 FocusScope {
     id: corner
 
@@ -25,18 +27,20 @@ FocusScope {
             ? (!Jobs.updating ? "Settings"
                : "Updating" + (Updater.percent >= 0 ? " · " + Updater.percent + "%" : "…"))
             : network.activeFocus ? (Status.online ? "Connected" : "No network")
+            : assistant.activeFocus ? "AI assistants"
             : battery.activeFocus ? (!Status.pluggedIn ? "Battery " + Status.charge + "%"
                                      : Status.battery ? "Plugged in " + Status.charge + "%"
                                                       : "Plugged in")
             : "Power"
 
-    // Evenly spread a little apart from the half circle, with the network
-    // straight above its middle.
-    readonly property point volumeAt: Qt.point(hub.x - 132, hub.y - 76)
-    readonly property point settingsAt: Qt.point(hub.x - 76, hub.y - 132)
-    readonly property point networkAt: Qt.point(hub.x, hub.y - 152)
-    readonly property point batteryAt: Qt.point(hub.x + 76, hub.y - 132)
-    readonly property point powerAt: Qt.point(hub.x + 132, hub.y - 76)
+    // Evenly spread a little apart from the half circle: six, 26 degrees apart,
+    // 158 from its middle.
+    readonly property point volumeAt: Qt.point(hub.x - 143, hub.y - 67)
+    readonly property point assistantAt: Qt.point(hub.x - 99, hub.y - 123)
+    readonly property point settingsAt: Qt.point(hub.x - 36, hub.y - 154)
+    readonly property point networkAt: Qt.point(hub.x + 36, hub.y - 154)
+    readonly property point batteryAt: Qt.point(hub.x + 99, hub.y - 123)
+    readonly property point powerAt: Qt.point(hub.x + 143, hub.y - 67)
     readonly property real ringRadius: 29
     // The buttons are of dark glass with a white rim and white signs, as in the design:
     // the picture is seen through it, and the white is seen on every picture.
@@ -60,11 +64,16 @@ FocusScope {
     signal powerWanted()
     signal settingsWanted()
     signal networkWanted()
+    signal assistantsWanted()
     // The keyboard is to go back to the icons.
     signal handedBack()
 
     function enterPower() {
         button.forceActiveFocus()
+    }
+
+    function enterAssistants() {
+        assistant.forceActiveFocus()
     }
 
     function enterVolume() {
@@ -146,6 +155,11 @@ FocusScope {
         settingsWanted()
     }
 
+    function openAssistants() {
+        volumeOpen = false
+        assistantsWanted()
+    }
+
     function openNetwork() {
         volumeOpen = false
         networkWanted()
@@ -154,7 +168,7 @@ FocusScope {
     // One step along the arc from the button that is highlighted: 1 towards
     // power, -1 towards the volume. Past either end lie the icons of the ring.
     function walk(direction) {
-        const arc = [volume, settings, network, battery, button]
+        const arc = [volume, assistant, settings, network, battery, button]
         const next = arc[arc.findIndex(item => item.activeFocus) + direction]
         volumeOpen = false
         if (next)
@@ -300,6 +314,17 @@ FocusScope {
         tint: Sound.silent ? Theme.danger : corner.volumeOpen ? "#d9174f43" : corner.glassTint
         rim: corner.glassRim
         highlighted: volume.activeFocus
+    }
+
+    // The AI button's picture is a glass of its own, set in the same rim.
+    Glass {
+        objectName: "assistantsGlass"
+        picture: corner.backdrop
+        tint: corner.glassTint
+        rim: corner.glassRim
+        center: corner.assistantAt
+        radius: corner.ringRadius
+        highlighted: assistant.activeFocus
     }
 
     Glass {
@@ -470,6 +495,40 @@ FocusScope {
             sourceSize: Qt.size(29 * Pixels.stage, 29 * Pixels.stage)
             width: 29
             height: 29
+        }
+    }
+
+    // Claude and ChatGPT: a round glass of light that moves while it is pointed
+    // at or highlighted, and stands still at its first picture otherwise, or with
+    // Reduce motion. Inside the rim, which its glass draws.
+    Round {
+        id: assistant
+
+        objectName: "assistantsButton"
+        center: corner.assistantAt
+        onUsed: corner.openAssistants()
+
+        AnimatedImage {
+            objectName: "assistantsOrb"
+            anchors.fill: parent
+            anchors.margins: 2
+            source: "images/assistants/orb.gif"
+            // Not all its pictures kept in memory: it is small, and seldom moves.
+            cache: false
+            playing: (assistant.pointedAt || assistant.activeFocus) && !Theme.still
+            onPlayingChanged: {
+                if (!playing)
+                    currentFrame = 0
+            }
+            smooth: true
+        }
+        // The rim again, over the picture's own edge.
+        Rectangle {
+            anchors.fill: parent
+            radius: width / 2
+            color: "transparent"
+            border.color: assistant.activeFocus ? Theme.focus : Theme.glass(corner.glassRim)
+            border.width: assistant.activeFocus ? 4 : 2
         }
     }
 

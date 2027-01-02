@@ -23,6 +23,20 @@ const stores = {
                                      "Your network address"] }
 }
 
+// The AI assistants, by their key in assistants.js: from each company's privacy
+// policy, read on 2027-01-02 (docs/decisions.md).
+const assistants = {
+    claude: { who: "Anthropic", what: ["Your account: name, email address and phone number",
+                                       "Your chats and what you upload, kept on its servers",
+                                       "Your chats, to train its AI, unless you turn that off in Claude's settings",
+                                       "How you use it, your device and network address"] },
+    chatgpt: { who: "OpenAI", what: ["Your account: name, email address and phone number",
+                                     "Your chats and what you upload, kept on its servers",
+                                     "Your chats, to train its AI, unless you turn that off in ChatGPT's settings",
+                                     "What it remembers about you between chats, if that is on",
+                                     "How you use it, your device and network address"] }
+}
+
 // The email accounts, by their key in mail.js. Yahoo looks at the mail that shops and
 // companies send to choose its ads, which can be turned off at Yahoo; the others say
 // they do not use what is in the mail for ads.

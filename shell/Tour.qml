@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Shapes
 
 // A tour of an app, from Take a tour under the ?: one thing at a time is lit and the
 // rest dimmed, with a card beside it that says what it is. Nothing in the app is
@@ -11,20 +10,19 @@ import QtQuick.Shapes
 // has its card in the middle, with pictures. A step may light several things side by
 // side as one, and may have a link that ends the tour and goes somewhere, such as to
 // Settings; Up goes to it from the buttons.
-FocusScope {
+AlbatrossGuide {
     id: tour
 
     // {target: Item, [Item] or null, title, text, pictures: [url], sample: Component,
     //  link: text, follow: function}
     property var steps: []
-    property int at: 0
     readonly property var step: steps[at] ?? ({})
     readonly property bool last: at === steps.length - 1
     // Where the keys go back to when it ends: the ?.
     property Item back: null
     // The lit place, a little larger than the thing itself, or an empty rect for none.
     // Found again when the window changes size or the step changes.
-    readonly property rect hole: {
+    hole: {
         void (width + height + at)
         const targets = [].concat(step.target ?? []).filter(target => target && target.visible)
         if (!visible || targets.length === 0)
@@ -47,7 +45,10 @@ FocusScope {
         bottom = Math.min(height - 4, bottom + 8)
         return Qt.rect(left, top, right - left, bottom - top)
     }
-    readonly property bool lit: hole.width > 0
+    // A step with nothing to light and nothing made up to show has a picture of nature, a
+    // new one for each, with the step's own small pictures on it.
+    readonly property bool scenic: !lit && step.sample === undefined
+    readonly property var scenes: ["misty", "blue-mountains", "sunrise", "aurora"]
 
     signal ended()
 
@@ -55,7 +56,7 @@ FocusScope {
         back = from
         at = 0
         visible = true
-        next.forceActiveFocus()
+        nextButton.forceActiveFocus()
     }
 
     function end() {
@@ -68,216 +69,77 @@ FocusScope {
 
     function go(step) {
         at = Math.max(0, Math.min(steps.length - 1, at + step))
-        next.forceActiveFocus()
+        nextButton.forceActiveFocus()
     }
 
-    anchors.fill: parent
-    visible: false
     z: 40
-    clip: true
+    names: "tour"
+    skipName: "tourEnd"
+    cardWidth: 480
+    count: steps.length
+    title: step.title ?? ""
+    text: step.text ?? ""
+    layout: scenic ? "panorama" : "plain"
+    picture: "images/background-" + scenes[at % scenes.length] + ".jpg"
+    symbols: step.pictures ?? []
+    skipText: last ? "" : "End tour"
+    backText: at > 0 ? "Back" : ""
+    nextText: last ? "Done" : "Next"
+    above: link.visible ? link : null
 
-    Keys.onPressed: event => {
-        if (event.key === Qt.Key_Escape && !event.isAutoRepeat)
-            tour.end()
-        event.accepted = true
+    onDismissed: end()
+    onSkipped: end()
+    onWentOn: last ? end() : go(1)
+    onWentBack: {
+        go(-1)
+        // Stays on Back, to go back again.
+        if (at > 0)
+            backButton.forceActiveFocus()
     }
 
-    // Nothing beneath is pressed or pointed at while it goes on.
-    MouseArea {
-        anchors.fill: parent
-        hoverEnabled: true
-    }
+    Column {
+        readonly property bool pictured: !tour.scenic && (tour.step.pictures ?? []).length > 0
 
-    Rectangle {
-        anchors.fill: parent
-        visible: !tour.lit
-        color: Theme.scrim
-    }
-    // The dark around the lit place: the whole window with a rounded hole in it. It
-    // moves softly from one thing to the next.
-    Shape {
-        id: around
+        width: parent.width
+        // An empty column keeps the height it had.
+        height: pictured || tour.step.sample !== undefined || link.visible ? implicitHeight : 0
+        spacing: 10
 
-        property real holeX: tour.hole.x
-        property real holeY: tour.hole.y
-        property real holeWidth: tour.hole.width
-        property real holeHeight: tour.hole.height
+        Row {
+            objectName: "tourPictures"
+            visible: parent.pictured
+            spacing: 14
 
-        objectName: "tourHole"
-        anchors.fill: parent
-        visible: tour.lit
+            Repeater {
+                model: tour.step.pictures ?? []
 
-        Behavior on holeX { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
-        Behavior on holeY { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
-        Behavior on holeWidth { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
-        Behavior on holeHeight { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
+                delegate: Image {
+                    required property url modelData
 
-        ShapePath {
-            fillColor: Theme.scrim
-            strokeWidth: -1
-            fillRule: ShapePath.OddEvenFill
-
-            PathRectangle {
-                width: around.width
-                height: around.height
-            }
-            PathRectangle {
-                x: around.holeX
-                y: around.holeY
-                width: around.holeWidth
-                height: around.holeHeight
-                radius: 14
+                    source: modelData
+                    sourceSize: Qt.size(44, 44)
+                }
             }
         }
-    }
+        Loader {
+            objectName: "tourSample"
+            width: parent.width
+            active: tour.step.sample !== undefined
+            visible: active
+            sourceComponent: tour.step.sample ?? null
+        }
+        LinkButton {
+            id: link
 
-    Rectangle {
-        id: card
-
-        // Below the lit place, or above it, or at the bottom of the window when it is
-        // too tall for either; in the middle with nothing lit.
-        readonly property real below: tour.hole.y + tour.hole.height + 16
-
-        objectName: "tourCard"
-        width: Math.min(480, tour.width - 32)
-        height: content.implicitHeight + 48
-        x: !tour.lit ? (tour.width - width) / 2
-                     : Math.max(16, Math.min(tour.width - width - 16,
-                                             tour.hole.x + tour.hole.width / 2 - width / 2))
-        y: !tour.lit ? (tour.height - height) / 2
-           : below + height <= tour.height - 16 ? below
-           : tour.hole.y - 16 - height >= 16 ? tour.hole.y - 16 - height
-           : tour.height - height - 24
-        radius: Theme.cardRadius
-        color: Theme.panel
-        border.color: Theme.line
-        border.width: 2
-
-        Behavior on x { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
-        Behavior on y { NumberAnimation { duration: Theme.ms(220); easing.type: Easing.InOutCubic } }
-
-        Shadow {}
-
-        Column {
-            id: content
-
-            x: 24
-            y: 24
-            width: parent.width - 48
-            spacing: 10
-
-            Text {
-                objectName: "tourCount"
-                text: (tour.at + 1) + " of " + tour.steps.length
-                color: Theme.muted
-                font.pixelSize: 14
-            }
-            Text {
-                objectName: "tourTitle"
-                width: parent.width
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                text: tour.step.title ?? ""
-                color: Theme.text
-                font.pixelSize: 21
-                font.bold: true
-            }
-            Text {
-                objectName: "tourText"
-                width: parent.width
-                wrapMode: Text.Wrap
-                textFormat: Text.PlainText
-                text: tour.step.text ?? ""
-                color: Theme.label
-                font.pixelSize: 17
-                lineHeight: 1.1
-            }
-            Row {
-                objectName: "tourPictures"
-                visible: (tour.step.pictures ?? []).length > 0
-                topPadding: 4
-                spacing: 14
-
-                Repeater {
-                    model: tour.step.pictures ?? []
-
-                    delegate: Image {
-                        required property url modelData
-
-                        source: modelData
-                        sourceSize: Qt.size(44, 44)
-                    }
-                }
-            }
-            Loader {
-                objectName: "tourSample"
-                width: parent.width
-                active: tour.step.sample !== undefined
-                visible: active
-                sourceComponent: tour.step.sample ?? null
-            }
-            LinkButton {
-                id: link
-
-                objectName: "tourLink"
-                x: -12
-                visible: (tour.step.link ?? "") !== ""
-                text: tour.step.link ?? ""
-                KeyNavigation.down: next
-                onClicked: {
-                    const follow = tour.step.follow
-                    tour.end()
-                    follow?.()
-                }
-            }
-            Item {
-                width: parent.width
-                height: next.height + 8
-
-                BarButton {
-                    id: endButton
-
-                    objectName: "tourEnd"
-                    anchors.bottom: parent.bottom
-                    visible: !tour.last
-                    text: "End tour"
-                    KeyNavigation.right: backButton.visible ? backButton : next
-                    KeyNavigation.up: link.visible ? link : null
-                    onClicked: tour.end()
-                }
-                Row {
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    spacing: 8
-
-                    BarButton {
-                        id: backButton
-
-                        objectName: "tourBack"
-                        visible: tour.at > 0
-                        text: "Back"
-                        KeyNavigation.left: endButton.visible ? endButton : null
-                        KeyNavigation.right: next
-                        KeyNavigation.up: link.visible ? link : null
-                        onClicked: {
-                            tour.go(-1)
-                            // Stays on Back, to go back again.
-                            if (tour.at > 0)
-                                forceActiveFocus()
-                        }
-                    }
-                    BarButton {
-                        id: next
-
-                        objectName: "tourNext"
-                        primary: true
-                        text: tour.last ? "Done" : "Next"
-                        KeyNavigation.left: backButton.visible ? backButton
-                                            : endButton.visible ? endButton : null
-                        KeyNavigation.up: link.visible ? link : null
-                        onClicked: tour.last ? tour.end() : tour.go(1)
-                    }
-                }
+            objectName: "tourLink"
+            x: -12
+            visible: (tour.step.link ?? "") !== ""
+            text: tour.step.link ?? ""
+            KeyNavigation.down: tour.nextButton
+            onClicked: {
+                const follow = tour.step.follow
+                tour.end()
+                follow?.()
             }
         }
     }

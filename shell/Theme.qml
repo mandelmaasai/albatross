@@ -52,6 +52,9 @@ QtObject {
     // The page of Security Control, darker, with its white cards on it.
     readonly property color controlPage: contrast ? "#1f2723" : "#46504b"
     readonly property color panel: "#ffffff"
+    // Over the frosted glass of the guides (AlbatrossGuide): the page, seen through a
+    // little. Solid with Reduce transparency.
+    readonly property color frosted: glass("#ccf8f6f2")
     // The bar at the top of an app, and the strip above other programs' windows.
     readonly property color bar: forest
     // Behind what the pointer rests on, unless it is a button.

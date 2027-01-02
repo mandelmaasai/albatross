@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "assistants.js" as AssistantList
 
 // Inks: a very simple word processor.
 FocusScope {
@@ -75,6 +76,17 @@ FocusScope {
     // Shown for a moment after a task was made from the text.
     property bool addedToDeck: false
     readonly property bool hasSelection: editor.selectionStart !== editor.selectionEnd
+    // The AI assistants whose app is there and whose Ask is on (AssistantSheet.qml).
+    readonly property var askers: AssistantList.list.filter(
+            one => Prefs[one.ask] && Packages.installed.some(app => app.id === one.package))
+    // The text last asked about, {key, question, start, end, text, copied}, until its
+    // answer is put in place or passed by; copied is what had been copied before.
+    property var asked: null
+    // Meanwhile Ask has the column at the left (AskPanel.qml), unless search or
+    // spelling has it.
+    readonly property bool asking: asked !== null && !searching && !spelling
+    // An answer has been copied that can be put in place of it.
+    property bool answerReady: false
     // A TXT file has no formatting, so the buttons for it are not shown.
     readonly property bool plain: doc.plain
 
@@ -114,6 +126,8 @@ FocusScope {
     signal tabChosen(string key)
     // A topic of Settings is wanted, such as "Regional settings" from the tour.
     signal settingsWanted(string topic)
+    // A question for an AI assistant, to be handed to its app.
+    signal askWanted(string key, string question)
 
     // Search, under the gear: in the left column in place of the table of
     // contents while it is open. Every match is marked in the text (doc.search),
@@ -701,6 +715,84 @@ FocusScope {
         deckSheet.ask(wanted)
     }
 
+    // Ask an AI assistant about the chosen text: what to do with it comes first.
+    function askAbout() {
+        if (!hasSelection || askers.length === 0)
+            return
+        askSheet.askers = askers
+        askSheet.begin()
+    }
+
+    // Plain text, with the paragraphs as lines.
+    function plainText(text) {
+        return text.replace(/\u2029/g, "\n")
+    }
+
+    // The question goes with the chosen text after it. Inks remembers the text, to
+    // offer to put the answer in its place when it is copied.
+    function sendAsk(key, question) {
+        const start = editor.selectionStart
+        const end = editor.selectionEnd
+        const text = plainText(editor.selectedText)
+        asked = { key: key, question: question, start: start, end: end, text: text,
+                  copied: Assistants.copied }
+        answerReady = false
+        askWanted(key, question + "\n\n" + text)
+    }
+
+    // What was asked, short: the name of a ready choice, or the question written.
+    function askedShort() {
+        if (!asked)
+            return ""
+        const task = AssistantList.tasks.find(one => one.question === asked.question)
+        return task ? task.label : asked.question
+    }
+
+    // Something new was copied: if the text asked about is still there as it was,
+    // its answer can be put in its place.
+    function lookAtCopied() {
+        if (!asked)
+            return
+        const copied = Assistants.copied.trim()
+        if (copied === "" || copied === asked.copied.trim() || copied === asked.text.trim())
+            return
+        // Copied from this document, not an answer.
+        if (plainText(editor.getText(0, editor.length)).includes(copied))
+            return
+        if (plainText(editor.getText(asked.start, asked.end)) !== asked.text) {
+            asked = null
+            return
+        }
+        answerReady = true
+        askPanel.start()
+    }
+
+    function putAnswer() {
+        if (!asked || !answerReady)
+            return
+        // With its lists, bold and colours (Document::putAnswer).
+        const length = doc.putAnswer(asked.start, asked.end)
+        if (length >= 0)
+            editor.select(asked.start, asked.start + length)
+        asked = null
+        answerReady = false
+        editor.forceActiveFocus()
+    }
+
+    function passAnswer() {
+        asked = null
+        answerReady = false
+        editor.forceActiveFocus()
+    }
+
+    Connections {
+        target: Assistants
+
+        function onCopiedChanged() {
+            writer.lookAtCopied()
+        }
+    }
+
     function toggleList(numbered) {
         if (plain)
             return
@@ -1153,9 +1245,24 @@ FocusScope {
             tip: "Add to On Deck"
             border.color: activeFocus ? Theme.focus : enabled ? Theme.action : Theme.edge
             enabled: writer.hasSelection
-            KeyNavigation.tab: editor
+            KeyNavigation.tab: askButton.visible ? askButton : editor
             KeyNavigation.backtab: linkButton
             onClicked: writer.askForDeck()
+        }
+        // What is chosen in the text, to an AI assistant, where Ask is on.
+        ToolButton {
+            id: askButton
+
+            objectName: "askAssistant"
+            visible: writer.askers.length > 0
+            icon: "images/assistants/orb.gif"
+            iconSize: 34
+            tip: writer.askers.length === 1 ? "Ask " + writer.askers[0].name : "Ask an AI assistant"
+            border.color: activeFocus ? Theme.focus : enabled ? Theme.action : Theme.edge
+            enabled: writer.hasSelection
+            KeyNavigation.tab: editor
+            KeyNavigation.backtab: deckButton
+            onClicked: writer.askAbout()
         }
     }
 
@@ -1165,7 +1272,8 @@ FocusScope {
 
         anchors.top: toolbar.bottom
         anchors.bottom: statusBar.top
-        anchors.left: writer.searching ? finder.right : writer.spelling ? speller.right : contentsPanel.right
+        anchors.left: writer.searching ? finder.right : writer.spelling ? speller.right
+                    : writer.asking ? askPanel.right : contentsPanel.right
         anchors.right: parent.right
         anchors.margins: 16
         anchors.topMargin: 14
@@ -1524,8 +1632,9 @@ FocusScope {
         anchors.topMargin: 14
         anchors.bottomMargin: 0
         // A TXT file has no titles. Search takes its place while it is open.
-        visible: !writer.plain && !writer.searching && !writer.spelling
-        width: writer.plain || writer.searching || writer.spelling ? 0 : Math.min(280, Math.max(160, writer.width * 0.2))
+        visible: !writer.plain && !writer.searching && !writer.spelling && !writer.asking
+        width: writer.plain || writer.searching || writer.spelling || writer.asking
+               ? 0 : Math.min(280, Math.max(160, writer.width * 0.2))
         radius: Theme.cardRadius
         color: Theme.panel
         border.color: Theme.line
@@ -1690,6 +1799,26 @@ FocusScope {
         onCloseRequested: writer.closeSpelling()
     }
 
+    AskPanel {
+        id: askPanel
+
+        anchors.top: toolbar.bottom
+        anchors.bottom: statusBar.top
+        anchors.left: parent.left
+        anchors.margins: 16
+        anchors.topMargin: 14
+        anchors.bottomMargin: 0
+        visible: writer.asking
+        width: visible ? Math.min(280, Math.max(250, writer.width * 0.22)) : 0
+        name: writer.asked ? (AssistantList.find(writer.asked.key)?.name ?? "") : ""
+        question: writer.askedShort()
+        text: writer.asked?.text ?? ""
+        answer: writer.answerReady ? Assistants.readable : ""
+        onPutWanted: writer.putAnswer()
+        onPassWanted: writer.passAnswer()
+        onAgainWanted: writer.askWanted(writer.asked.key, writer.asked.question + "\n\n" + writer.asked.text)
+    }
+
     Item {
         id: statusBar
 
@@ -1839,6 +1968,15 @@ FocusScope {
                 onClicked: writer.addLink()
             }
         }
+    }
+
+    AskSheet {
+        id: askSheet
+
+        onAsked: (key, question) => {
+            writer.sendAsk(key, question)
+        }
+        onCancelled: editor.forceActiveFocus()
     }
 
     DeckSheet {

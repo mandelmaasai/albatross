@@ -19,12 +19,17 @@ Pane {
     property string note
     // How many files can be renamed, moved or removed here: none, one or several.
     property int chosen: 0
+    // What is shown lies in the trash, and can be removed for good here.
+    property bool purgeable: false
+    // A folder in the trash: there is only its name to show.
+    property string folderName
     // What the keyboard goes to before and after the buttons here.
     property Item before: null
     property Item after: null
     property alias renameButton: pencil
     property alias moveButton: moving
     property alias removeButton: removing
+    property alias purgeButton: purging
     property alias enlargeButton: magnifier
     // Counted up to look at the file again, when the folder has changed.
     property int revision: 0
@@ -35,6 +40,7 @@ Pane {
     signal renameRequested()
     signal moveRequested()
     signal removeRequested()
+    signal purgeRequested()
     signal leftRequested()
 
     function reload() {
@@ -52,14 +58,41 @@ Pane {
     title: "Preview"
     icon: "images/file.svg"
 
+    Column {
+        anchors.centerIn: parent
+        width: parent.width - 16
+        spacing: 10
+        visible: preview.folderName !== ""
+
+        Image {
+            anchors.horizontalCenter: parent.horizontalCenter
+            source: "images/folder-closed.svg"
+            sourceSize: Qt.size(96, 96)
+        }
+        Text {
+            objectName: "previewFolder"
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            maximumLineCount: 3
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            text: preview.folderName
+            color: Theme.text
+            font.pixelSize: 18
+            font.bold: true
+        }
+    }
+
     Text {
         objectName: "previewHint"
         anchors.centerIn: parent
         width: parent.width - 16
-        visible: !preview.known
+        visible: !preview.known && preview.folderName === ""
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
-        text: preview.count > 1 ? preview.count + " files chosen" : "Click a file to see it here."
+        text: preview.count > 1 ? preview.count + " chosen"
+              : preview.count === 1 ? "1 folder chosen" : "Click a file to see it here."
         color: Theme.muted
         font.pixelSize: 17
     }
@@ -241,7 +274,7 @@ Pane {
         anchors.bottom: parent.bottom
         anchors.margins: 8
         spacing: 8
-        visible: preview.chosen > 0
+        visible: preview.chosen > 0 || preview.purgeable
 
         BarButton {
             id: moving
@@ -269,6 +302,18 @@ Pane {
             KeyNavigation.left: moving
             KeyNavigation.up: moving
             onClicked: preview.removeRequested()
+        }
+        BarButton {
+            id: purging
+
+            objectName: "purgeButton"
+            visible: preview.purgeable
+            danger: true
+            text: "Remove forever"
+            KeyNavigation.tab: preview.after
+            KeyNavigation.backtab: preview.before
+            Keys.onLeftPressed: preview.leftRequested()
+            onClicked: preview.purgeRequested()
         }
     }
 }

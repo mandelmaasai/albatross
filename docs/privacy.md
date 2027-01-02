@@ -105,6 +105,22 @@ Off until an owner installs Android under Settings, Apps, App stores, Google Pla
 
 Google sees the computer's network address, the Google account, the apps downloaded and used, and a number for each profile's Android, which registering links to the Google account that registers it. Albatross does not control what Android and Google's services send, and this list has not been checked against the traffic. The apps are not shut in by Albatross's rules for apps: they are shut in by Android, and reach only what Android lets them. Android's traffic goes out through this computer; nothing from outside can reach Android except answers to what it asked for (the firewall, `chain forward`), and the outgoing rules in Security Control do not apply to it. Turning Google Play off hides it for the profile and keeps its Android. An owner's **Remove** takes Android off the computer, with every profile's Android whose folder can be reached; an encrypted profile that is locked loses its own at its next login.
 
+### Claude and ChatGPT
+
+Off until an owner installs one under the AI button by the bird on the home screen, or under **Settings, AI assistants**: the assistant, Next, and the owner's password. Looking at those windows contacts nothing. The app comes from its maker's own apt source, through `/usr/libexec/albatross/assistants`, which adds the source with the key that comes with Albatross (`/usr/share/albatross/keys`), the same as the maker's own package brings. An app that is already there, however it came, is not installed again, and a source that is there is not added twice.
+
+| Connects to | When |
+|---|---|
+| Anthropic's apt source (`downloads.claude.ai`) | Installing Claude: its list and the app, about 700 MB on the computer. Afterwards, with Debian's updates: newer versions of the app |
+| OpenAI's apt source (`persistent.oaistatic.com`) | Installing ChatGPT: its list and the app, about 1.6 GB on the computer. Afterwards, with Debian's updates: newer versions of the app |
+| Anthropic's and OpenAI's servers, and what the apps themselves connect to | Whenever the app runs: signing in, the chats and what the app does. Albatross does not control it |
+
+**Ask** (on by default when the app is installed, and off under the same window) sends nothing itself: from Search, or with text chosen in Inks, it starts the app with the question written in (`claude://claude.ai/new?q=…`, `codex://threads/new?prompt=…`), and the app waits for it to be sent there. Nothing is read from the app. Inks only notices the next text that is copied, in any program, to offer to put it in place of the text that was asked about; it keeps nothing of it.
+
+What the companies keep, as their privacy policies said on 2027-01-02, is told before installing and in the privacy summary of Security Control: the account, the chats and what is uploaded, the chats used to train their AI unless that is turned off in the app's settings, and the device and network address; for ChatGPT also what it remembers between chats, where that is on. Removing the app takes it off the computer for everyone, with its apt source and key; the chats stay in the account at the company.
+
+The apps are not shut in and reach every file of the profile that runs them. ChatGPT's app says that it opens web pages, spreadsheets and Office documents; Albatross sends web links to Firefox all the same (`/etc/xdg/mimeapps.list`).
+
 ### Apps from Debian
 
 Off until Debian packages is set up under Settings, Apps, App stores. Setting it up contacts nothing, and nor does searching (which reads the lists already on the computer), looking at what is installed (also what was installed by hand) or opening an app. The work is done by `apt` as administrator, through `/usr/libexec/albatross/packages`, for a profile that is not restricted, with its password.
@@ -212,6 +228,8 @@ The keys typed are not kept or sent. To let Esc held close another program, a sm
 Albatross sees everything that is copied, in any program, through the window manager. What another program copied, text, formatted text, a picture or files copied, up to 16 MB, is kept by Albatross in memory while it runs, so that it can still be pasted after that program has closed. It is never written to the disk or sent anywhere, is replaced by the next thing copied, and is forgotten at sign-out. What a password manager marks as secret is not kept.
 
 An Xbox controller over Bluetooth is passed through a small helper (`albatross-pad`) that gives it the usual layout of a controller. It reads only that controller, keeps nothing and has no network.
+
+The passwords and sign-ins that apps save, such as Claude's or a browser's from Flathub, are kept by GNOME Keyring in `~/.local/share/keyrings`, encrypted with the profile's password and opened when it signs in. It connects to nothing. While the profile is signed in, any program it runs can ask it for them; apps from Flathub only if they were given that. When the password is changed, the keyring's is changed with it; when an owner gives a profile a new password, the profile's keyring is removed, as nobody can open it.
 
 The passwords of wireless networks are kept by NetworkManager in `/etc/NetworkManager/system-connections`, which only root can read. A network saved by one profile is there for all of them.
 

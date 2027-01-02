@@ -2,9 +2,10 @@
 # Albatross for the one who has logged in, run by greetd as that user. Logging
 # out ends it, and greetd shows the login screen again.
 . /usr/libexec/albatross/environment.sh
-# greetd may lock any amount of memory, for pam_fscrypt (greetd-service.conf); the
-# programs of the session get the usual 8 MB again.
+# greetd may lock any amount of memory, for pam_fscrypt, and has small stacks
+# (greetd-service.conf); the programs of the session get the usual 8 MB of each again.
 ulimit -l 8192 2> /dev/null || true
+ulimit -S -s 8192 2> /dev/null || true
 # How Albatross knows which profile this is.
 USER=$(id -un)
 export USER

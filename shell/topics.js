@@ -3,22 +3,25 @@
 // The topics of Settings, which the search on the home screen also looks in.
 // About comes first, and Settings opens on it. "Profile" is there when somebody
 // has logged in, shown at the side by that one's name, and "Profiles", the others on
-// the computer, after it for an owner. "Apps" is not for a restricted profile, which
-// sees only Spell check in "Regional settings".
+// the computer, after it for an owner. "Apps" and "AI assistants" are not for a
+// restricted profile, which sees only Spell check in "Regional settings".
 // "Security Control" comes last, only for an owner who has logged in.
 function list(loggedIn, role) {
     return ["About"].concat(loggedIn ? ["Profile"] : [])
             .concat(loggedIn && role === "owner" ? ["Profiles"] : [])
             .concat(["Appearance", "Accessibility", "Devices", "Display", "Bluetooth", "Regional settings", "Apps",
-                     "Notices", "Search"])
-            .filter(topic => topic !== "Apps" || role !== "restricted")
+                     "AI assistants", "Notices", "Search"])
+            .filter(topic => (topic !== "Apps" && topic !== "AI assistants") || role !== "restricted")
             .concat(loggedIn && role === "owner" ? ["Security Control"] : [])
 }
 
-// Some topics have the picture of an app.
+// Some topics have the picture of an app, and AI assistants the still first picture
+// of the AI button.
 const apps = { "Apps": "apps.png" }
 
 function icon(topic) {
+    if (topic === "AI assistants")
+        return "images/assistants/orb.gif"
     return apps[topic] ? "images/apps/" + apps[topic]
                        : "images/settings/" + topic.toLowerCase().replace(/ /g, "-") + ".svg"
 }
@@ -39,7 +42,7 @@ const inside = [
     { name: "High contrast", topic: "Accessibility", shows: "Contrast and motion",
       also: ["contrast", "colours", "colors", "easier to read", "vision"] },
     { name: "Reduce transparency", topic: "Accessibility", shows: "Contrast and motion",
-      also: ["transparency", "transparent", "glass", "blur"] },
+      also: ["transparency", "transparent", "glass", "frosted glass", "blur"] },
     { name: "Reduce motion", topic: "Accessibility", shows: "Contrast and motion",
       also: ["motion", "animation", "animations", "moving", "dizzy"] },
     { name: "Mouse", topic: "Devices",
@@ -73,6 +76,9 @@ const inside = [
              "steam", "valve", "games", "cloud games", "xbox", "xbox games", "xcloud", "game pass",
              "cloud gaming", "stream games", "google play", "play store", "android", "android apps",
              "waydroid"] },
+    { name: "Claude and ChatGPT", topic: "AI assistants",
+      also: ["ai", "artificial intelligence", "claude", "chatgpt", "chat gpt", "gpt", "openai", "anthropic",
+             "assistant", "chatbot", "chat bot", "ask", "ask ai", "copilot", "llm"] },
     { name: "Installed apps", topic: "Apps",
       also: ["uninstall", "remove app", "delete program", "programs"] },
     { name: "This computer", topic: "About",

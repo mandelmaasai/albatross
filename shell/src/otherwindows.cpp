@@ -1,4 +1,6 @@
 #include "otherwindows.h"
+
+#include <QRegularExpression>
 #include "firefoxlook.h"
 
 #include <QDateTime>
@@ -328,9 +330,14 @@ void OtherWindows::placeKeyboard(QQuickWindow *keyboard)
 #endif
 }
 
-void OtherWindows::update(quint64 id, const QString &appId, const QString &title, bool activated,
-                          bool child)
+void OtherWindows::update(quint64 id, const QString &givenId, const QString &title,
+                          bool activated, bool child)
 {
+    // Chromium and the apps built on it add their folder to the name when it is not
+    // the usual one, as ChatGPT does: "chatgpt (/home/ada/.config/Codex)". The app is
+    // what comes before.
+    static const QRegularExpression folder(QStringLiteral(" \\(/[^)]*\\)$"));
+    const QString appId = QString(givenId).remove(folder);
     // Android's own desktop, behind the windows of its apps, is not one of them: the
     // window manager puts it away (rc.xml), and it is not listed.
     if (appId == QLatin1String("Waydroid")) {

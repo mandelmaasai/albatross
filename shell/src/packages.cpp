@@ -673,6 +673,17 @@ bool Packages::openFile(const QString &name, const QString &path, const QString 
     return isName(name) && FolderModel::isUsers(path) && start(name, path, desktop);
 }
 
+bool Packages::openLink(const QString &name, const QString &link, const QString &desktop)
+{
+    const QUrl url(link, QUrl::StrictMode);
+    static const QRegularExpression scheme(QStringLiteral("^[a-z][a-z0-9+.-]*$"));
+    // Whole, with nothing in it that the command line could split, and not a file.
+    if (!isName(name) || !url.isValid() || !scheme.match(url.scheme()).hasMatch()
+        || url.scheme() == u"file" || url.toString(QUrl::FullyEncoded) != link)
+        return false;
+    return start(name, link, desktop);
+}
+
 // The tests name a browser of their own, or "none".
 QString browserProgram()
 {

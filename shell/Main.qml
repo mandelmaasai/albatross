@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import "apps.js" as Apps
+import "assistants.js" as AssistantList
 import "chats.js" as Chats
 import "news.js" as News
 import "topics.js" as Topics
@@ -379,7 +380,19 @@ Window {
             openCloudGames()
             return
         }
-        // Another program's window, which has the strip above it.
+        // Another program's window, which has the strip above it. One that is open
+        // already comes in front: started again, it would take as long as the first
+        // time before handing over to the window it has.
+        if (app.flatpak || app.debian) {
+            const same = found => {
+                const its = appOfWindow(found.appId.toLowerCase())
+                return its !== undefined && its.name === app.name
+                        && (its.flatpak ?? "") === (app.flatpak ?? "") && (its.debian ?? "") === (app.debian ?? "")
+            }
+            const shown = OtherWindows.list.find(same)
+            if (shown && OtherWindows.activateApp(shown.appId))
+                return
+        }
         if (app.flatpak) {
             Flathub.open(app.flatpak)
             return
@@ -1235,10 +1248,44 @@ Window {
                                                             : "https://duckduckgo.com/?q="
             open({ name: "Web", icon: "firefox.png", view: "web",
                    url: address + encodeURIComponent(found.name) })
-        } else if (found.kind === "setting")
+        } else if (found.kind === "ask")
+            askAssistant(found.key, found.question)
+        else if (found.kind === "setting")
             open({ name: "Settings", view: "settings", topic: found.topic, block: found.block ?? "" })
         else
             open({ name: "Files and folders", view: "files", path: found.path })
+    }
+
+    // The assistants whose app is installed and whose Ask this profile has turned on,
+    // each as {key, name, picture}: for Search and for Inks.
+    readonly property var askers: AssistantList.list.filter(
+            one => Prefs[one.ask] && Packages.installed.some(app => app.id === one.package))
+
+    // Opens the assistant's app with the question written in, not sent: the app waits
+    // for it to be sent there. Its window comes in front if it is open.
+    function askAssistant(key, question) {
+        const one = AssistantList.find(key)
+        if (!one || question.trim() === "")
+            return
+        if (!Packages.openLink(one.package, Assistants.link(key, question))) {
+            Notices.post({ source: "", title: one.name, picture: one.picture, failure: true,
+                           text: one.name + " could not be opened." })
+            return
+        }
+        const shown = OtherWindows.list.find(found => appOfWindow(found.appId.toLowerCase())?.debian === one.package)
+        if (shown)
+            OtherWindows.activateApp(shown.appId)
+    }
+
+    // The window about Claude and ChatGPT, at their two boxes, or at one of them.
+    function showAssistants(key) {
+        putSearchAway()
+        ring.closeFan()
+        assistantSheet.wanted = key ?? ""
+        if (assistantSheet.active)
+            assistantSheet.item.begin(assistantSheet.wanted)
+        else
+            assistantSheet.active = true
     }
 
     // Straight from the home screen to one thing on deck. A note is only there.
@@ -1782,6 +1829,9 @@ Window {
         if (job.source === "debian") {
             Jobs.forget(job.key)
             open({ name: "Debian packages", view: "apps", store: "debian" })
+        } else if (job.source === "assistants") {
+            Jobs.forget(job.key)
+            showAssistants(job.assistant)
         } else if (job.source === "android") {
             // With an owner's password, in Settings.
             Jobs.forget(job.key)
@@ -2387,6 +2437,7 @@ Window {
             topics: Topics.list(account.currentId !== "", account.role)
             blocks: Topics.blocks(account.currentId !== "", account.role)
             web: Prefs.webSearch
+            askers: window.askers
             screenKeyboard: Prefs.screenKeyboard
             layout: Prefs.keyboard || Keyboards.computer
             onExpandedChanged: {
@@ -2457,6 +2508,27 @@ Window {
             onSettingsWanted: window.open({ name: "Settings", view: "settings" })
             onNetworkWanted: window.open({ name: "Wi-Fi", view: "wifi" })
             onPowerWanted: window.showPowerMenu()
+            onAssistantsWanted: window.showAssistants("")
+        }
+
+        // Made only while it is shown.
+        Loader {
+            id: assistantSheet
+
+            // The assistant it opens at, or "" for both.
+            property string wanted: ""
+
+            anchors.fill: parent
+            z: 20
+            active: false
+            sourceComponent: AssistantSheet {
+                owner: account.role === "owner"
+                onClosed: {
+                    Qt.callLater(() => assistantSheet.active = false)
+                    buttons.enterAssistants()
+                }
+            }
+            onLoaded: item.begin(wanted)
         }
 
         // Made only while it is shown.
@@ -2642,6 +2714,7 @@ Window {
                 item.documentLeft.connect(window.documentLeft)
                 item.settingsWanted.connect(topic => window.open({ name: "Settings", view: "settings",
                                                                    topic: topic }))
+                item.askWanted.connect(window.askAssistant)
                 window.syncDocuments()
                 item.homeClicked.connect(() => window.leave("files"))
                 window.arrive("files")

@@ -128,7 +128,8 @@ Sheet {
             return encryption === "on"
                     ? profileName + " gets a new password. " + profileName
                       + "'s files are removed, and the profile starts over empty."
-                    : profileName + " gets a new password."
+                    : profileName + " gets a new password. Apps ask " + profileName
+                      + " to sign in again."
         const lines = []
         if (roleChanged)
             lines.push(profileName + " becomes " + (role === "owner" ? "an Owner"

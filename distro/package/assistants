@@ -1,0 +1,168 @@
+#!/bin/sh
+# The apps of the AI assistants Claude (Anthropic) and ChatGPT (OpenAI), from their
+# makers' own apt sources (docs/decisions.md, 2027-01-02). Installed as
+# /usr/libexec/albatross/assistants.
+#
+#   assistants install claude|chatgpt   through sudo, for an owner, whose password
+#                      comes first on standard input: adds the maker's apt source,
+#                      with the key that comes with Albatross, and installs the
+#                      app. Prints "begun" when the password has been accepted,
+#                      then what apt says of how far it has come ("dlstatus:..."
+#                      and "pmstatus:..."), and "installed" at the end
+#   assistants remove claude|chatgpt    the same, to take the app away, and its
+#                      apt source and key with it
+#
+# What is wrong is printed on the last line, and it ends with 1.
+#
+# An app that is already installed, by hand or otherwise, is left as it is, and a
+# source that is already there is not added twice. The source and the key are
+# written under the names the maker's own package uses, with the same contents,
+# so that the package takes them over as its own when it is installed.
+set -e
+umask 022
+export LC_ALL=C
+
+keys=/usr/share/albatross/keys
+
+fail() {
+    echo "$1"
+    exit 1
+}
+
+# A profile that is an owner of the computer, which says who it is with its
+# password (see packages).
+owner_who_may() {
+    [ "$(id -u)" = 0 ] || fail "This has to be run as administrator."
+    IFS= read -r password || fail "The password is missing."
+    printf '%s\n' "$password" | /usr/libexec/albatross/profiles confirm || exit 1
+    password=
+    [ -n "${SUDO_USER:-}" ] || return 0
+    id -nG "$SUDO_USER" 2> /dev/null | tr ' ' '\n' | grep -qx sudo ||
+        fail "Only an owner of the computer can do that."
+}
+
+# What each assistant is: its package, where its source is, and the names its
+# package gives the source and the key.
+choose() {
+    case $1 in
+    claude)
+        name=Claude
+        package=claude-desktop
+        site=https://downloads.claude.ai/claude-desktop/apt/stable
+        source_file=/etc/apt/sources.list.d/claude-desktop.list
+        key_file=/usr/share/keyrings/claude-desktop-archive-keyring.asc
+        our_key=$keys/claude-desktop.asc
+        ;;
+    chatgpt)
+        name=ChatGPT
+        package=chatgpt
+        site=https://persistent.oaistatic.com/codex-app-prod/linux/deb
+        source_file=/etc/apt/sources.list.d/chatgpt.sources
+        key_file=/usr/share/keyrings/chatgpt-archive-keyring.gpg
+        our_key=$keys/chatgpt.gpg
+        ;;
+    *) fail "Use: assistants install or remove, with claude or chatgpt." ;;
+    esac
+}
+
+installed() {
+    dpkg-query --show --showformat='${db:Status-Abbrev}' "$package" 2> /dev/null | grep -q '^ii'
+}
+
+# Whether any apt source on the computer already has the maker's address.
+listed() {
+    grep -rqsF -- "$site" /etc/apt/sources.list /etc/apt/sources.list.d/
+}
+
+# The source as the maker's package writes it.
+write_source() {
+    install -m 0644 -- "$our_key" "$key_file"
+    case $package in
+    claude-desktop)
+        cat > "$source_file" << EOF
+deb [arch=amd64,arm64 signed-by=$key_file] $site stable main
+EOF
+        ;;
+    chatgpt)
+        cat > "$source_file" << EOF
+### THIS FILE IS AUTOMATICALLY CONFIGURED ###
+# Remove it to opt out of automatic package updates.
+X-Repolib-Name: ChatGPT
+Types: deb
+URIs: $site
+Suites: stable
+Components: main
+Architectures: $(dpkg --print-architecture)
+Signed-By: $key_file
+EOF
+        ;;
+    esac
+    chmod 0644 "$source_file"
+}
+
+# As a unit of its own, so that it is finished also if one logs out (see packages).
+apt_unit() {
+    systemd-run --quiet --wait --collect --pipe --unit=albatross-assistants \
+        --setenv=DEBIAN_FRONTEND=noninteractive --expand-environment=no \
+        /bin/sh -c 'exec apt-get --option APT::Status-Fd=3 "$@" 3>&1 >&2' apt-get "$@"
+}
+
+install_app() {
+    owner_who_may
+    echo begun
+    if installed; then
+        echo installed
+        return 0
+    fi
+    case $(dpkg --print-architecture) in
+    amd64 | arm64) ;;
+    *) fail "$name cannot run on this kind of computer." ;;
+    esac
+    [ -r "$our_key" ] || fail "The key for $name's source is missing."
+    added=
+    if ! listed; then
+        write_source
+        added=yes
+    fi
+    # Only the maker's list is fetched: the rest are as they were.
+    lists=$(grep -rlsF -- "$site" /etc/apt/sources.list.d/ | head -n 1)
+    [ -n "$lists" ] || lists=$source_file
+    if ! apt-get update --option Dir::Etc::sourcelist="$lists" \
+        --option Dir::Etc::sourceparts=- --option APT::Get::List-Cleanup=0 >&2; then
+        [ -z "$added" ] || rm -f -- "$source_file"
+        fail "$name's list of packages could not be fetched. Check that you are online."
+    fi
+    plan=$(apt-get --simulate --no-install-recommends install -- "$package") ||
+        fail "$name cannot be installed here."
+    if printf '%s\n' "$plan" | grep -q '^Remv '; then
+        fail "Installing $name would take something else away."
+    fi
+    apt_unit install --yes --no-install-recommends \
+        --option Dpkg::Options::=--force-confold -- "$package" ||
+        fail "The installation did not work. See journalctl -u albatross-assistants."
+    echo installed
+}
+
+remove_app() {
+    owner_who_may
+    echo begun
+    if installed; then
+        apt_unit purge --yes -- "$package" ||
+            fail "The removal did not work. See journalctl -u albatross-assistants."
+    fi
+    # The source and the key by the names the maker uses, whoever wrote them.
+    if [ -f "$source_file" ] && grep -qsF -- "$site" "$source_file"; then
+        rm -f -- "$source_file"
+    fi
+    if ! listed; then
+        rm -f -- "$key_file"
+    fi
+    echo removed
+}
+
+choose "${2:-}"
+case $1 in
+install) install_app ;;
+remove) remove_app ;;
+*) fail "Use: assistants install or remove, with claude or chatgpt." ;;
+esac

@@ -6,7 +6,7 @@ import "news.js" as News
 // What's new, once after an update (Main.qml), and from Details by a new version under
 // Settings, About, Updates. Each thing with a picture and a sentence. Esc or Close
 // closes it.
-Sheet {
+AlbatrossGuide {
     id: sheet
 
     // As in news.js.
@@ -28,10 +28,11 @@ Sheet {
 
     objectName: "whatsNew"
     title: "What's new"
-    closable: true
-    closeName: "whatsNewClose"
-    panelWidth: 600
-    panelHeight: Math.min(600, 64 + list.implicitHeight + 24)
+    names: "whatsNew"
+    layout: "left"
+    picture: "images/background-aurora.jpg"
+    cardWidth: 680
+    bodyHeight: Math.min(500, list.implicitHeight)
     onDismissed: {
         visible = false
         closed()

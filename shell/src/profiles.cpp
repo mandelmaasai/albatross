@@ -2,6 +2,7 @@
 
 #include "../system/totp.h"
 #include "greetd.h"
+#include "keyring.h"
 #include "qrcode.h"
 
 #include <QDateTime>
@@ -825,6 +826,9 @@ QString Profiles::changePassword(const QString &password, const QString &newPass
             return tooShort();
         const Answer answer = ask(QStringLiteral("password"), {password, newPassword}, true);
         if (answer.ok) {
+            // The passwords that apps saved are locked with the old one: they follow,
+            // or the keyring would ask for the old password at the next sign-in.
+            Keyring::follow(password, newPassword);
             // How strong the new one is, in the list.
             m_read = false;
             emit changed();

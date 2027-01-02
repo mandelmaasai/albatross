@@ -38,6 +38,12 @@ FocusScope {
     // The file that has been chosen, and the files marked to handle together.
     property string selected: ""
     property var marked: []
+    // Several are being chosen: a press marks a file or a folder instead of opening
+    // it. Begun with the button Select several, or by marking one.
+    property bool picking: false
+    readonly property bool selecting: picking || marked.length > 0
+    // Where a row of marks made with Shift begins.
+    property string markedFrom: ""
     // What the buttons above the list act on.
     readonly property var targets: marked.length > 0 ? marked : selected !== "" ? [selected] : []
     // Whether the chosen file opens in Inks or Cells.
@@ -123,6 +129,8 @@ FocusScope {
     signal tabChosen(string key)
     // A document's app wants a topic of Settings, such as "Regional settings".
     signal settingsWanted(string topic)
+    // A question from Inks for an AI assistant.
+    signal askWanted(string key, string question)
 
     onCurrentPathChanged: clearSelection()
 
@@ -164,6 +172,57 @@ FocusScope {
     function clearSelection() {
         selected = ""
         marked = []
+        markedFrom = ""
+        picking = false
+    }
+
+    // Begins choosing several, with the chosen file as the first; or leaves it.
+    function toggleSelecting() {
+        if (selecting) {
+            clearSelection()
+        } else {
+            picking = true
+            if (selected !== "")
+                mark(selected)
+        }
+        message = ""
+        list.forceActiveFocus()
+    }
+
+    // Everything in the folder, as it is shown: the large folders, then the rows.
+    function shownPaths() {
+        const all = []
+        for (let at = 0; at < list.tileCount; ++at)
+            all.push(folderOnly.get(at, "filePath"))
+        for (let at = 0; at < listed.count; ++at)
+            all.push(listed.get(at, "filePath"))
+        return all
+    }
+
+    // All of them, or none when all are marked already.
+    function markAll() {
+        const all = shownPaths()
+        picking = true
+        marked = allMarked ? [] : all
+        selected = ""
+        message = ""
+        list.forceActiveFocus()
+    }
+    readonly property bool allMarked: marked.length > 0 && marked.length >= list.count + list.tileCount
+
+    // With Shift: everything from where the marks began to this one.
+    function markTo(path) {
+        const all = shownPaths()
+        const to = all.indexOf(path)
+        let from = all.indexOf(markedFrom !== "" ? markedFrom : selected)
+        if (to < 0)
+            return
+        if (from < 0)
+            from = to
+        markedFrom = all[from]
+        marked = all.slice(Math.min(from, to), Math.max(from, to) + 1)
+        selected = ""
+        message = ""
     }
 
     // Chooses a file; with an empty path nothing is chosen.
@@ -199,9 +258,18 @@ FocusScope {
     }
 
     function refreshTrash() {
-        const at = trashList.currentIndex
-        trashItems = folders.trashed()
-        trashList.currentIndex = Math.max(0, Math.min(at, trashItems.length - 1))
+        keepPlace(trashList, () => trashItems = folders.trashed())
+    }
+
+    // Changes what a list shows, and leaves the list where it was scrolled, with the
+    // next one chosen when the chosen one is gone.
+    function keepPlace(view, change) {
+        const at = view.currentIndex
+        const offset = view.contentY - view.originY
+        change()
+        view.forceLayout()
+        view.currentIndex = Math.max(0, Math.min(at, view.count - 1))
+        view.contentY = view.originY + Math.max(0, Math.min(offset, view.contentHeight - view.height))
     }
 
     function restoreCurrent() {
@@ -244,6 +312,8 @@ FocusScope {
     function mark(path) {
         marked = marked.includes(path) ? marked.filter(other => other !== path)
                                        : marked.concat([path])
+        markedFrom = path
+        selected = ""
         message = ""
     }
 
@@ -327,6 +397,7 @@ FocusScope {
             message = "Added to On Deck"
         }
         marked = []
+        picking = false
         list.forceActiveFocus()
     }
 
@@ -350,9 +421,8 @@ FocusScope {
         const item = deckFiles[index]
         if (!item)
             return
-        Deck.removeFile(item.path)
+        keepPlace(deckList, () => Deck.removeFile(item.path))
         message = "Taken off On Deck"
-        deckList.currentIndex = Math.max(0, Math.min(index, deckFiles.length - 1))
     }
 
     // The folder something is in, as the user sees it.
@@ -702,6 +772,7 @@ FocusScope {
         drive = ""
         currentPath = path
         message = ""
+        list.held = null
         list.currentIndex = 0
         list.tileAt = -1
         list.toTop()
@@ -811,7 +882,7 @@ FocusScope {
     Keys.onEscapePressed: event => {
         if (files.shownDoc === "" && !event.isAutoRepeat) {
             // A short press also leaves nothing chosen.
-            if (files.targets.length > 0) {
+            if (files.targets.length > 0 || files.selecting) {
                 list.forceActiveFocus()
                 files.clearSelection()
                 files.message = ""
@@ -844,6 +915,8 @@ FocusScope {
         sortField: files.sortField === FolderListModel.Size ? FolderListModel.Name : files.sortField
         sortReversed: files.sortReversed
         sortCaseSensitive: false
+        onRowsAboutToBeRemoved: list.hold()
+        onRowCountChanged: list.restore()
     }
 
     Rectangle {
@@ -867,7 +940,7 @@ FocusScope {
         icon: "images/apps/folders.png"
         homeObjectName: "homeButton"
         following: driveSettings
-        previous: preview.removeButton
+        previous: files.inTrash ? preview.purgeButton : preview.removeButton
         help: title
         tour: true
         about: true
@@ -1719,15 +1792,19 @@ FocusScope {
         visible: files.drive === ""
         folderModel: folders
         chosen: files.inTrash || files.inDeck ? 0 : files.targets.length
-        before: list
+        before: files.inTrash ? trashList : list
         after: topBar.homeButton
+        purgeable: thrown !== undefined
+        folderName: thrown?.isFolder ? thrown.name : ""
+        onPurgeRequested: files.askToPurge(thrown.path)
         onRenameRequested: files.askForNewName(files.targets[0])
         onMoveRequested: files.askWhereToMove(files.targets)
         onRemoveRequested: files.askToDelete(files.targets)
         onLeftRequested: files.focusFolder()
         onEnlargeRequested: pictureSheet.show(path)
         path: !visible ? "" : files.inTrash ? thrown?.path ?? ""
-              : files.inDeck ? decked?.path ?? "" : files.selected
+              : files.inDeck ? decked?.path ?? ""
+              : files.marked.length === 1 ? files.marked[0] : files.selected
         count: files.inTrash || files.inDeck ? 0 : files.marked.length
         note: !files.foreign || files.inTrash || info.image === true ? ""
               : files.opener ? "Opens in " + files.opener.name + "."
@@ -1842,9 +1919,19 @@ FocusScope {
                 picture: "images/apps/ondeck.png"
                 text: files.targets.length === 1 && Deck.has(files.targets[0])
                       ? "Take off deck" : "On Deck"
-                KeyNavigation.tab: tilesButton
+                KeyNavigation.tab: markAllButton
                 KeyNavigation.backtab: openWithButton
                 onClicked: files.toggleDeck()
+            }
+            BarButton {
+                id: markAllButton
+
+                objectName: "markAllButton"
+                visible: files.selecting
+                text: files.allMarked ? "Select none" : "Select all"
+                KeyNavigation.tab: selectButton
+                KeyNavigation.backtab: deckButton
+                onClicked: files.markAll()
             }
         }
 
@@ -1858,6 +1945,20 @@ FocusScope {
             spacing: 8
 
             ToolButton {
+                id: selectButton
+
+                objectName: "selectButton"
+                anchors.verticalCenter: parent.verticalCenter
+                implicitHeight: 48
+                implicitWidth: 52
+                icon: "images/select.svg"
+                tip: files.selecting ? "Done" : "Select several"
+                checked: files.selecting
+                KeyNavigation.tab: tilesButton
+                KeyNavigation.backtab: markAllButton
+                onClicked: files.toggleSelecting()
+            }
+            ToolButton {
                 id: tilesButton
 
                 objectName: "tilesButton"
@@ -1868,7 +1969,7 @@ FocusScope {
                 tip: "Large folders"
                 checked: Prefs.folderTiles
                 KeyNavigation.tab: rowsButton
-                KeyNavigation.backtab: deckButton
+                KeyNavigation.backtab: selectButton
                 onClicked: Prefs.folderTiles = true
             }
             ToolButton {
@@ -1900,7 +2001,14 @@ FocusScope {
                     objectName: "orderMenu"
                     from: orderButton
                     entries: files.orders.map(order => ({ key: order.key, label: order.label }))
-                    onChosen: key => Prefs.fileOrder = key
+                    onChosen: key => {
+                        if (Prefs.fileOrder === key)
+                            return
+                        // In a new order, from the top.
+                        list.reordered = true
+                        list.toTop()
+                        Prefs.fileOrder = key
+                    }
                 }
             }
         }
@@ -1932,7 +2040,7 @@ FocusScope {
         activeFocusOnTab: true
         visible: files.drive === "" && !files.inTrash && !files.inDeck
 
-        KeyNavigation.tab: preview.renameButton
+        KeyNavigation.tab: preview.renameButton.visible ? preview.renameButton : preview.moveButton
         KeyNavigation.backtab: orderButton
 
         // The keys to a folder button, which is scrolled into view.
@@ -1974,6 +2082,52 @@ FocusScope {
             if (keptAtTop)
                 positionViewAtBeginning()
         }
+
+        // When a file comes or goes, FolderListModel takes away every row and puts them
+        // all back, and the list would forget where it was. So it is remembered before
+        // (hold) and set again after (restore): the same place, on the same file, or on
+        // the one after it when that is the one that went.
+        property var held: null
+        property bool reordered: false
+        function hold() {
+            if (held)
+                return
+            const after = []
+            for (let at = Math.max(0, currentIndex); at < listed.count; ++at)
+                after.push(listed.get(at, "filePath"))
+            held = { offset: contentY - originY, after: after, tile: tileAt, focused: activeFocus }
+        }
+        function restore() {
+            const was = held
+            held = null
+            // What is gone is not marked any more.
+            if (files.marked.some(path => !folders.isFolder(path) && !files.exists(path)))
+                files.marked = files.marked.filter(path => folders.isFolder(path) || files.exists(path))
+            if (!was)
+                return
+            (headerItem as FolderHeader)?.settle()
+            forceLayout()
+            if (count > 0) {
+                const places = new Map()
+                for (let at = 0; at < listed.count; ++at)
+                    places.set(listed.get(at, "filePath"), at)
+                // A file that was renamed is the chosen one, under its new name.
+                const next = [files.selected].concat(was.after).find(path => places.has(path))
+                currentIndex = reordered ? 0 : next !== undefined ? places.get(next) : count - 1
+            }
+            reordered = false
+            if (keptAtTop)
+                positionViewAtBeginning()
+            else
+                contentY = originY + Math.max(0, Math.min(was.offset, contentHeight - height))
+            if (!was.focused)
+                return
+            // The keys were on a large folder, or there are only folders left.
+            if (tileCount > 0 && (was.tile >= 0 || count === 0))
+                focusTile(Math.max(0, Math.min(was.tile, tileCount - 1)))
+            else if (count > 0)
+                focusFiles(currentIndex)
+        }
         onMovementStarted: keptAtTop = false
         onCountChanged: stayAtTop()
 
@@ -1997,6 +2151,8 @@ FocusScope {
             case Qt.Key_Right:
                 if (tileAt < last)
                     focusTile(tileAt + 1)
+                else if (files.targets.length > 0)
+                    focusPreview()
                 return true
             case Qt.Key_Up:
                 if (tileAt >= perRow)
@@ -2016,16 +2172,36 @@ FocusScope {
             return false
         }
 
+        // The keys to what can be done with what is chosen.
+        function focusPreview() {
+            if (preview.renameButton.visible)
+                preview.renameButton.forceActiveFocus()
+            else
+                preview.moveButton.forceActiveFocus()
+        }
+
+        // With Shift the arrows mark as they go.
+        function extend(by) {
+            const row = currentItem as FileRow
+            if (!row)
+                return
+            if (files.markedFrom === "")
+                files.markedFrom = row.filePath
+            keptAtTop = false
+            currentIndex = Math.max(0, Math.min(count - 1, currentIndex + by))
+            files.markTo((currentItem as FileRow).filePath)
+        }
+
         // Opens a folder. A file is chosen, and the keyboard goes to what can be
         // done with it.
         function activate() {
             const row = currentItem as FileRow
             if (!row)
                 return
-            if (row.fileIsDir) {
-                files.openFolder(row.filePath)
-            } else if (files.marked.length > 0) {
+            if (files.selecting) {
                 files.mark(row.filePath)
+            } else if (row.fileIsDir) {
+                files.openFolder(row.filePath)
             } else {
                 files.choose(row.filePath)
                 if (openButton.visible)
@@ -2041,9 +2217,10 @@ FocusScope {
                 focusTile(Math.floor((tileCount - 1) / perRow) * perRow)
                 return
             }
+            keptAtTop = false
             currentIndex = Math.max(0, Math.min(count - 1, currentIndex + by))
             const row = currentItem as FileRow
-            if (row && files.marked.length === 0)
+            if (row && !files.selecting)
                 files.choose(row.fileIsDir ? "" : row.filePath)
         }
 
@@ -2054,13 +2231,20 @@ FocusScope {
                 const at = list.contentItem.mapFromItem(null, eventPoint.scenePosition)
                 if (list.indexAt(at.x, at.y) < 0 && !list.headerItem?.contains(
                             list.headerItem.mapFromItem(null, eventPoint.scenePosition))) {
-                    files.choose("")
+                    if (!files.selecting)
+                        files.choose("")
                     list.forceActiveFocus()
                 }
             }
         }
 
         Keys.onPressed: event => {
+            if (event.key === Qt.Key_A && (event.modifiers & Qt.ControlModifier)) {
+                if (!files.allMarked)
+                    files.markAll()
+                event.accepted = true
+                return
+            }
             const tile = tileAt >= 0 ? tiles?.itemAt(tileAt) as FolderTile : null
             if (tile) {
                 if (moveAmongTiles(event.key)) {
@@ -2071,18 +2255,22 @@ FocusScope {
                 case Qt.Key_Return:
                 case Qt.Key_Enter:
                     if (!event.isAutoRepeat)
-                        files.openFolder(tile.filePath)
+                        tile.activate()
                     break
                 case Qt.Key_Space:
                 case Qt.Key_Menu:
-                    if (!event.isAutoRepeat)
+                    if (event.isAutoRepeat)
+                        break
+                    if (files.selecting && event.key === Qt.Key_Space)
+                        files.mark(tile.filePath)
+                    else
                         files.openRowMenu(tile.filePath, tile, false)
                     break
                 case Qt.Key_F2:
                     files.askForNewName(tile.filePath)
                     break
                 case Qt.Key_Delete:
-                    files.askToDelete([tile.filePath])
+                    files.askToDelete(files.marked.length > 0 ? files.marked : [tile.filePath])
                     break
                 case Qt.Key_Backspace:
                     files.show(folders.parentOf(files.currentPath))
@@ -2101,11 +2289,14 @@ FocusScope {
             }
             switch (event.key) {
             case Qt.Key_Up:
-                step(-1)
+            case Qt.Key_Down: {
+                const by = event.key === Qt.Key_Up ? -1 : 1
+                if (event.modifiers & Qt.ShiftModifier)
+                    extend(by)
+                else
+                    step(by)
                 break
-            case Qt.Key_Down:
-                step(1)
-                break
+            }
             case Qt.Key_Return:
             case Qt.Key_Enter:
                 if (!event.isAutoRepeat)
@@ -2118,17 +2309,17 @@ FocusScope {
                 tree.forceActiveFocus()
                 break
             case Qt.Key_Right:
-                if (files.targets.length === 1)
-                    preview.renameButton.forceActiveFocus()
-                else if (files.targets.length > 1)
-                    preview.moveButton.forceActiveFocus()
+                if (files.targets.length > 0)
+                    focusPreview()
                 break
             case Qt.Key_Space:
             case Qt.Key_Menu:
                 if (currentItem && !event.isAutoRepeat) {
                     const row = currentItem as FileRow
-                    if (row.fileIsDir)
+                    if (row.fileIsDir && (!files.selecting || event.key === Qt.Key_Menu))
                         files.openRowMenu(row.filePath, row, false)
+                    else if (event.key === Qt.Key_Space)
+                        files.mark(row.filePath)
                     else
                         activate()
                 }
@@ -2154,8 +2345,14 @@ FocusScope {
 
             // Another program may have changed what the preview shows.
             onDataChanged: preview.reload()
-            onRowsInserted: preview.reload()
             onRowsRemoved: preview.reload()
+            onRowsAboutToBeRemoved: list.hold()
+            // In a new order the rows are put back without the number changing.
+            onRowsInserted: {
+                preview.reload()
+                Qt.callLater(list.restore)
+            }
+            onRowCountChanged: list.restore()
 
             folder: folders.urlOf(files.currentPath)
             // The folders are large buttons above the files, or rows first among them.
@@ -2179,11 +2376,20 @@ FocusScope {
         anchors.right: filesCard.right
         anchors.rightMargin: 6
         view: list
+        onMoved: list.keptAtTop = false
     }
 
     // Above the files: their folders as large buttons, and the headings.
     component FolderHeader: Column {
+        id: folderHeader
+
         property alias tiles: tileRepeater
+
+        // Takes its height at once, and not at the next picture.
+        function settle() {
+            tileFlow.forceLayout()
+            folderHeader.forceLayout()
+        }
 
         width: ListView.view ? ListView.view.width : 0
         spacing: 4
@@ -2274,12 +2480,20 @@ FocusScope {
         required property string fileName
         required property string filePath
         readonly property string emblem: FolderWords.emblemOf(fileName)
+        readonly property bool marked: files.marked.includes(filePath)
+
+        function activate() {
+            if (files.selecting)
+                files.mark(filePath)
+            else
+                files.openFolder(filePath)
+        }
 
         objectName: "folder-" + fileName
         width: list.tileWidth
         height: 128
         radius: 12
-        color: tileDrop.containsDrag ? Theme.selection : tileArea.containsMouse ? Theme.hover : "transparent"
+        color: tileDrop.containsDrag || marked ? Theme.selection : tileArea.containsMouse ? Theme.hover : "transparent"
         border.color: Theme.focus
         border.width: activeFocus ? 3 : 0
         onActiveFocusChanged: {
@@ -2327,6 +2541,14 @@ FocusScope {
             color: Theme.text
             font.pixelSize: 16
         }
+        // Under the pointer, and on every folder while several are chosen.
+        Check {
+            objectName: "check-" + tile.fileName
+            x: 8
+            y: 8
+            visible: files.selecting || tileArea.containsMouse
+            on: tile.marked
+        }
         DropArea {
             id: tileDrop
 
@@ -2344,6 +2566,15 @@ FocusScope {
                 if (mouse.button === Qt.RightButton) {
                     tile.forceActiveFocus()
                     files.openRowMenu(tile.filePath, tile, false)
+                } else if (mouse.modifiers & Qt.ShiftModifier) {
+                    tile.forceActiveFocus()
+                    files.markTo(tile.filePath)
+                } else if (mouse.modifiers & Qt.ControlModifier) {
+                    tile.forceActiveFocus()
+                    files.markMore(tile.filePath)
+                } else if (files.selecting || (mouse.x < 44 && mouse.y < 44)) {
+                    tile.forceActiveFocus()
+                    files.mark(tile.filePath)
                 } else {
                     list.forceActiveFocus()
                     files.openFolder(tile.filePath)
@@ -2361,7 +2592,7 @@ FocusScope {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onActiveChanged: {
                 if (active) {
-                    files.dragged = [tile.filePath]
+                    files.dragged = tile.marked ? files.marked : [tile.filePath]
                     ghost.follow(centroid.scenePosition)
                     ghost.Drag.active = true
                 } else {
@@ -2374,6 +2605,29 @@ FocusScope {
                 if (active)
                     ghost.follow(centroid.scenePosition)
             }
+        }
+    }
+
+    // The circle that marks a file or a folder, to handle together with others.
+    component Check: Rectangle {
+        id: check
+
+        property bool on: false
+
+        width: 24
+        height: 24
+        radius: 12
+        color: on ? Theme.accent : Theme.panel
+        border.color: on ? Theme.accent : Theme.muted
+        border.width: 2
+
+        Text {
+            anchors.centerIn: parent
+            visible: check.on
+            text: "✓"
+            color: Theme.onDark
+            font.pixelSize: 15
+            font.bold: true
         }
     }
 
@@ -2405,10 +2659,17 @@ FocusScope {
                 list.tileAt = -1
         }
 
+        // A press on it, or near it, marks the file (the tap below).
+        Check {
+            objectName: "check-" + fileRow.fileName
+            x: 10
+            anchors.verticalCenter: parent.verticalCenter
+            on: fileRow.marked
+        }
         Image {
             id: rowPicture
 
-            x: 10
+            x: 46
             anchors.verticalCenter: parent.verticalCenter
             source: fileRow.fileIsDir ? "images/folder-closed.svg" : Paths.fileIcon(fileRow.fileName)
             sourceSize: Qt.size(32, 32)
@@ -2426,8 +2687,8 @@ FocusScope {
         Text {
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.leftMargin: 54
-            anchors.rightMargin: fileRow.marks + 64
+            anchors.leftMargin: 90
+            anchors.rightMargin: fileRow.marks + 34
             anchors.verticalCenter: parent.verticalCenter
             elide: Text.ElideMiddle
             text: fileRow.fileName
@@ -2444,22 +2705,31 @@ FocusScope {
         // With Ctrl held, a file is marked with the others, and can be handled together.
         TapHandler {
             acceptedModifiers: Qt.ControlModifier
-            enabled: !fileRow.fileIsDir
             onTapped: {
                 fileRow.ListView.view.currentIndex = fileRow.index
                 fileRow.ListView.view.forceActiveFocus()
                 files.markMore(fileRow.filePath)
             }
         }
+        // With Shift held, all from the one before to this one.
         TapHandler {
-            acceptedModifiers: Qt.NoModifier
+            acceptedModifiers: Qt.ShiftModifier
             onTapped: {
                 fileRow.ListView.view.currentIndex = fileRow.index
                 fileRow.ListView.view.forceActiveFocus()
-                if (fileRow.fileIsDir)
-                    files.openFolder(fileRow.filePath)
-                else if (files.marked.length > 0)
+                files.markTo(fileRow.filePath)
+            }
+        }
+        TapHandler {
+            acceptedModifiers: Qt.NoModifier
+            onTapped: eventPoint => {
+                const onCheck = fileRow.mapFromItem(null, eventPoint.scenePosition).x < 42
+                fileRow.ListView.view.currentIndex = fileRow.index
+                fileRow.ListView.view.forceActiveFocus()
+                if (files.selecting || onCheck)
                     files.mark(fileRow.filePath)
+                else if (fileRow.fileIsDir)
+                    files.openFolder(fileRow.filePath)
                 else
                     files.choose(fileRow.filePath)
             }
@@ -2509,20 +2779,10 @@ FocusScope {
             color: Theme.muted
             font.pixelSize: 15
         }
-        Text {
-            anchors.right: parent.right
-            anchors.rightMargin: fileRow.marks
-            anchors.verticalCenter: parent.verticalCenter
-            visible: fileRow.marked
-            text: "✓"
-            color: Theme.accent
-            font.pixelSize: 20
-            font.bold: true
-        }
         Image {
             objectName: "onDeck-" + fileRow.fileName
             anchors.right: parent.right
-            anchors.rightMargin: fileRow.marks + 28
+            anchors.rightMargin: fileRow.marks
             anchors.verticalCenter: parent.verticalCenter
             visible: Deck.has(fileRow.filePath)
             source: "images/apps/ondeck.png"
@@ -2555,25 +2815,11 @@ FocusScope {
                 objectName: "restoreButton"
                 text: "Put back"
                 enabled: files.trashItems.length > 0
-                KeyNavigation.tab: purgeButton
-                KeyNavigation.backtab: tree
-                KeyNavigation.right: purgeButton
-                KeyNavigation.down: trashList
-                onClicked: files.restoreCurrent()
-            }
-            BarButton {
-                id: purgeButton
-
-                objectName: "purgeButton"
-                danger: true
-                text: "Remove forever"
-                enabled: files.trashItems.length > 0
                 KeyNavigation.tab: emptyButton
-                KeyNavigation.backtab: restoreButton
-                KeyNavigation.left: restoreButton
+                KeyNavigation.backtab: tree
                 KeyNavigation.right: emptyButton
                 KeyNavigation.down: trashList
-                onClicked: files.askToPurge(files.trashItems[trashList.currentIndex].path)
+                onClicked: files.restoreCurrent()
             }
             BarButton {
                 id: emptyButton
@@ -2583,8 +2829,8 @@ FocusScope {
                 text: "Empty"
                 enabled: files.trashItems.length > 0
                 KeyNavigation.tab: trashList
-                KeyNavigation.backtab: purgeButton
-                KeyNavigation.left: purgeButton
+                KeyNavigation.backtab: restoreButton
+                KeyNavigation.left: restoreButton
                 KeyNavigation.down: trashList
                 onClicked: files.askToPurge("")
             }
@@ -2604,7 +2850,7 @@ FocusScope {
             activeFocusOnTab: true
             model: files.trashItems
 
-            KeyNavigation.tab: topBar.homeButton
+            KeyNavigation.tab: preview.purgeButton
             KeyNavigation.backtab: emptyButton
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Left || event.key === Qt.Key_Backspace) {
@@ -2612,6 +2858,9 @@ FocusScope {
                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                     if (count > 0)
                         restoreButton.forceActiveFocus()
+                } else if (event.key === Qt.Key_Right) {
+                    if (count > 0)
+                        preview.purgeButton.forceActiveFocus()
                 } else if (event.key === Qt.Key_Delete) {
                     if (count > 0)
                         files.askToPurge(files.trashItems[currentIndex].path)
@@ -3177,7 +3426,7 @@ FocusScope {
             id: rowPanel
 
             width: 200
-            height: 4 * 48 + 5 * 8
+            height: (rowMenu.fromTree ? 4 : 5) * 56 + 8
             radius: 12
             color: Theme.panel
             border.color: Theme.edge
@@ -3199,7 +3448,7 @@ FocusScope {
                     text: "Rename"
                     KeyNavigation.tab: menuMove
                     KeyNavigation.down: menuMove
-                    KeyNavigation.backtab: menuDeck
+                    KeyNavigation.backtab: rowMenu.fromTree ? menuDeck : menuSelect
                     onClicked: {
                         rowMenu.visible = false
                         files.askForNewName(rowMenu.path)
@@ -3242,7 +3491,8 @@ FocusScope {
                     objectName: "menuDeck"
                     width: 184
                     text: Deck.has(rowMenu.path) ? "Take off deck" : "Add to On Deck"
-                    KeyNavigation.tab: menuRename
+                    KeyNavigation.tab: rowMenu.fromTree ? menuRename : menuSelect
+                    KeyNavigation.down: rowMenu.fromTree ? null : menuSelect
                     KeyNavigation.backtab: menuDelete
                     KeyNavigation.up: menuDelete
                     onClicked: {
@@ -3251,6 +3501,22 @@ FocusScope {
                         else
                             Deck.addFile(rowMenu.path, true)
                         rowMenu.close()
+                    }
+                }
+                // Marks it, to choose more in the same folder.
+                BarButton {
+                    id: menuSelect
+
+                    objectName: "menuSelect"
+                    width: 184
+                    visible: !rowMenu.fromTree
+                    text: files.marked.includes(rowMenu.path) ? "Unselect" : "Select"
+                    KeyNavigation.tab: menuRename
+                    KeyNavigation.backtab: menuDeck
+                    KeyNavigation.up: menuDeck
+                    onClicked: {
+                        rowMenu.close()
+                        files.mark(rowMenu.path)
                     }
                 }
             }
@@ -3703,6 +3969,7 @@ FocusScope {
                     tabKey: slot.key
                     onTabChosen: key => files.tabChosen(key)
                     onSettingsWanted: topic => files.settingsWanted(topic)
+                    onAskWanted: (key, question) => files.askWanted(key, question)
                     onClosed: files.documentClosed(slot.key)
                 }
             }
@@ -3771,8 +4038,8 @@ FocusScope {
             { target: createButton, title: "Create",
               text: "Makes a new folder, or a document in Inks or Cells, in the folder you are in." },
             { target: filesCard, title: "What is in the folder",
-              text: "Choose a file to see it, and to rename, move or remove it. Enter, or a "
-                    + "double press, opens it." },
+              text: "Choose a file to see it, and to rename, move or remove it. Tick the circles "
+                    + "to move or remove several at once." },
             { target: viewChoice, title: "Show and sort",
               text: "Large folders or a list, and the order: by name, date or size." },
             { target: trashPlace, title: "Trash",

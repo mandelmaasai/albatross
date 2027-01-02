@@ -26,6 +26,8 @@ class Frost : public QQuickPaintedItem
     Q_PROPERTY(QImage image READ image WRITE setImage NOTIFY imageChanged)
     // Round, as by the half circle, or filling the whole item.
     Q_PROPERTY(bool round READ round WRITE setRound NOTIFY roundChanged)
+    // The corners, when it fills the whole item.
+    Q_PROPERTY(qreal radius READ radius WRITE setRadius NOTIFY radiusChanged)
 
 public:
     explicit Frost(QQuickItem *parent = nullptr);
@@ -40,6 +42,11 @@ public:
     void setImage(const QImage &image);
     bool round() const { return m_round; }
     void setRound(bool round);
+    qreal radius() const { return m_radius; }
+    void setRadius(qreal radius);
+
+    // Something it lies in has moved: what is behind it is another part.
+    Q_INVOKABLE void renew() { polish(); }
 
     void paint(QPainter *painter) override;
 
@@ -49,6 +56,7 @@ signals:
     void maskChanged();
     void imageChanged();
     void roundChanged();
+    void radiusChanged();
 
 protected:
     void updatePolish() override;
@@ -69,4 +77,5 @@ private:
     QImage m_blurred;
     QImage m_image;
     bool m_round = true;
+    qreal m_radius = 0;
 };

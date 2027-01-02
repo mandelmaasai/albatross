@@ -12,8 +12,12 @@ Item {
     // How far the list can be scrolled.
     readonly property real travel: view ? Math.max(0, view.contentHeight - view.height) : 0
 
+    // It was scrolled here, with the bar.
+    signal moved()
+
     function moveTo(y) {
         view.contentY = Math.max(view.originY, Math.min(view.originY + bar.travel, y))
+        moved()
     }
 
     width: 12

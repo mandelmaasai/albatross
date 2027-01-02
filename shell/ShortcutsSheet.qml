@@ -7,7 +7,7 @@ import "shortcuts.js" as Shortcuts
 // that are the same everywhere. While a game controller is connected its buttons are
 // there too, last and with the signs of that controller, so that nobody at a keyboard
 // looks for a button X. Up and Down move the list, Esc closes it.
-Sheet {
+AlbatrossGuide {
     id: sheet
 
     property string app
@@ -32,10 +32,9 @@ Sheet {
 
     objectName: "shortcutsSheet"
     title: "Keyboard shortcuts"
-    closable: true
-    closeName: "shortcutsClose"
-    panelWidth: 620
-    panelHeight: Math.min(620, 64 + list.implicitHeight + 24)
+    names: "shortcuts"
+    cardWidth: 620
+    bodyHeight: Math.min(530, list.implicitHeight)
     onDismissed: {
         visible = false
         closed()

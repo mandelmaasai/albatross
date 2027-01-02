@@ -23,6 +23,9 @@ FocusScope {
     property bool expanded: false
     // Whether the internet is searched too.
     property bool web: false
+    // The AI assistants that what is typed can be handed to, each as {key, name,
+    // picture}: a row "Ask Claude" under what is found here. Nothing is sent by it.
+    property var askers: []
     // Whether the touch keyboard is on, which comes up as soon as the box opens or
     // the box is pressed, and which layout it has.
     property bool screenKeyboard: false
@@ -38,7 +41,12 @@ FocusScope {
     property int current: 0
     // What is on this computer, then what the internet suggests, at most five of each.
     readonly property var here: expanded ? found(input.text) : []
-    readonly property var results: here.concat(suggestions.list.map(
+    readonly property var asking: expanded && input.text.trim() !== ""
+            ? askers.map(one => ({ kind: "ask", key: one.key, name: "Ask " + one.name,
+                                   detail: input.text.trim(), question: input.text.trim(),
+                                   picture: one.picture }))
+            : []
+    readonly property var results: here.concat(asking).concat(suggestions.list.map(
             text => ({ kind: "web", name: text, detail: "", picture: "images/search.svg" })))
     readonly property int most: 5
 

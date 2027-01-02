@@ -6,7 +6,7 @@ set(files ${CMAKE_CURRENT_LIST_DIR})
 
 install(PROGRAMS ${files}/greeter ${files}/session ${files}/update
         ${files}/packages ${files}/volume ${files}/switch ${files}/memory ${files}/firewall
-        ${files}/ended ${files}/firmware ${files}/android
+        ${files}/ended ${files}/firmware ${files}/android ${files}/assistants
         DESTINATION libexec/albatross)
 install(FILES ${files}/environment.sh DESTINATION libexec/albatross)
 install(FILES ${files}/greetd-service.conf
@@ -20,6 +20,12 @@ install(FILES ${files}/albatross-keys.socket ${files}/albatross-keys.service
 install(FILES ${files}/../config/includes.chroot/etc/firefox/policies/policies.json
         DESTINATION share/albatross RENAME firefox-policies.json)
 install(FILES ${files}/release-signers DESTINATION share/albatross)
+# The keys of the apt sources of Claude and ChatGPT, which an owner can install
+# (assistants): the same as the makers' own packages bring.
+install(FILES ${files}/keys/claude-desktop.asc ${files}/keys/chatgpt.gpg
+        DESTINATION share/albatross/keys)
+# Web links open in Firefox, whatever app says it can open them too.
+install(FILES ${files}/mimeapps.list DESTINATION /etc/xdg)
 # The licence of the typeface built into the program, which has to go with it.
 install(FILES ${files}/../../shell/fonts/OFL.txt
         DESTINATION share/albatross RENAME poppins-OFL.txt)
@@ -101,6 +107,10 @@ set(needs
     passwd adduser sudo polkitd systemd dbus-user-session libpam-systemd
     # The code from the phone at sign-in.
     libpam-google-authenticator
+    # Where apps keep the passwords they save, locked with the profile's password and
+    # opened at sign-in (greetd's PAM asks for it already). Without it some apps, such
+    # as Claude, cannot keep a sign-in, and others keep theirs unencrypted.
+    gnome-keyring libpam-gnome-keyring
     # The firewall: only the program nft, nothing that keeps running.
     nftables
     # The screen goes dark when nobody uses the computer, and it is locked:

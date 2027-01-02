@@ -157,6 +157,11 @@ public:
     Q_INVOKABLE qreal numberRoom(int level) const;
     // Puts a word in place of what is there, in the same look, as one step to undo.
     Q_INVOKABLE void replaceText(int start, int end, const QString &text);
+    // The answer of an AI assistant, as copied in its app (HTML, or else Markdown), in
+    // place of the text asked about, as one step to undo: lists, bold, italic, links
+    // and colours kept, in the look of the text it replaces; what was quoted without
+    // its marks, grey as in the app. How long it is in the document, or -1.
+    Q_INVOKABLE int putAnswer(int start, int end);
 
     // Tables and pictures (inkobjects.h). A paragraph for one, after the paragraph
     // at a place, as one step to undo; its anchor, or -1.

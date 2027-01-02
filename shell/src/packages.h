@@ -105,6 +105,11 @@ public:
     // Starts it with one of the user's files. False if it did not start.
     Q_INVOKABLE bool openFile(const QString &name, const QString &path,
                               const QString &desktop = QString());
+    // Starts it with a link of its own kind, such as claude://claude.ai/new?q=...,
+    // which the app takes in place of a file. Not a file: link. False if it did not
+    // start.
+    Q_INVOKABLE bool openLink(const QString &name, const QString &link,
+                              const QString &desktop = QString());
     // The browser that comes with Albatross, which shows such as a PDF. It is
     // there also where no apps can be installed.
     Q_INVOKABLE bool hasBrowser() const;

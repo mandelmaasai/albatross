@@ -1097,7 +1097,7 @@ FocusScope {
         app: "On Deck"
         picture: "images/welcome/ondeck-about.jpg"
         drawn: Qt.size(1332, 560)
-        panelWidth: 760
+        cardWidth: 760
         text: "Everything you want to deal with, in one list: tasks you write yourself, files "
               + "and messages from your other apps, and starred or flagged email."
     }

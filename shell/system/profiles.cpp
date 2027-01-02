@@ -34,7 +34,8 @@
 //   profiles reset      user, a new password, the owner's password: an owner gives
 //                       another profile a new password. An encrypted profile's files
 //                       are locked with the old one, so they go, and it starts over
-//                       empty, to be encrypted again at its next sign-in
+//                       empty, to be encrypted again at its next sign-in. So do the
+//                       passwords its apps saved (GNOME Keyring), for every profile
 //   profiles password   present password, new password; for the one who ran sudo
 //   profiles encrypt    user, "on" or "off", the password of the one who ran sudo: their
 //                       own profile, or an owner's for another. Only marks it; see at-login
@@ -1101,6 +1102,22 @@ void forgetLock(const std::string &user)
         run({fscrypt, "metadata", "destroy", "--protector=" + lock, "--force", "--quiet"});
 }
 
+// The passwords that apps saved (GNOME Keyring) are locked with the old password,
+// which is forgotten, so they go; a new keyring is made at the next sign-in. Removed
+// as the profile itself, never as root: the folders are the profile's own, and a link
+// among them must not lead root to remove anything else.
+void forgetKeyrings(const std::string &user)
+{
+    const passwd *entry = getpwnam(user.c_str());
+    if (!entry || !entry->pw_dir || entry->pw_dir[0] != '/')
+        return;
+    const std::string keyrings = std::string(entry->pw_dir) + "/.local/share/keyrings";
+    struct stat info {};
+    if (lstat(keyrings.c_str(), &info) != 0)
+        return;
+    run({"/usr/sbin/runuser", "-u", user, "--", "/bin/rm", "-rf", "--", keyrings});
+}
+
 // An owner gives another profile a new password.
 int resetPassword()
 {
@@ -1138,6 +1155,7 @@ int resetPassword()
     }
     if (!setPassword(user, next))
         return fail("The password could not be saved.");
+    forgetKeyrings(user);
     markQuality(user, quality);
     return 0;
 }

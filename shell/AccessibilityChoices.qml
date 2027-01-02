@@ -9,7 +9,7 @@ Column {
     readonly property var list: [
         { key: "highContrast", name: "High contrast", about: "Darker text and clearer lines." },
         { key: "reduceTransparency", name: "Reduce transparency",
-          about: "Solid surfaces, with nothing showing through." },
+          about: "Solid surfaces in place of frosted glass." },
         { key: "reduceMotion", name: "Reduce motion",
           about: "Windows and notices appear at once, and moving pictures stand still." }
     ]
@@ -50,7 +50,7 @@ Column {
                 wrapMode: Text.Wrap
                 text: entry.modelData.key === "reduceTransparency" && Prefs.highContrast
                       ? "Always on with High contrast." : entry.modelData.about
-                color: Theme.muted
+                color: Theme.label
                 font.pixelSize: 15
             }
         }

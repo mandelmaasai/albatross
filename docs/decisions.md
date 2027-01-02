@@ -1567,7 +1567,7 @@ Was later.md 39. Debian builds Firefox ESR with Mozilla's crash reporter on amd6
 | A second lock | `browser.crashReports.unsubmittedCheck.enabled`, `browser.crashReports.unsubmittedCheck.autoSubmit2` and `browser.tabs.crashReporting.sendReport` false and locked in `policies.json` | In case Firefox is started without the variable, and so that reports from before are not sent by themselves |
 | When Firefox crashes | It closes without asking; its tabs come back at the next start (`StartPage` `previous-session`) | No question left that sends something |
 
-Not tried in the virtual machine: that `about:support` shows no crash reporter under Crash reports, and that `crashhelper` is gone from `/usr/libexec/albatross/memory`, which may save a little memory.
+Tried in the virtual machine (2027-01-01): Firefox has `MOZ_CRASHREPORTER_DISABLE=1`, but `crashhelper` still starts with it (3 MB). It only keeps what a crash leaves on the disk; sending is the crash reporter's, which is off. Not tried: `about:support` under Crash reports.
 
 ## 2026-12-30: No lists of Debian's source code
 
@@ -1860,4 +1860,91 @@ Tried only in the tests on the Mac.
 
 Downloaded programs follow text size, but not the other three.
 
-Not tried on Linux: the scale with labwc, with one and two screens, and that the strip and the windows follow; whether the choices at login are still there after a restart.
+Not tried on Linux: the scale with labwc, with one and two screens, and that the strip and the windows follow. The choices at login were still there after a restart in the virtual machine (2027-01-01).
+
+## 2027-01-01: Measured in the virtual machine
+
+The arm64 virtual machine with 4 GB, Albatross from `main` after 0.8.4.4, signed in as the developer, with `/usr/libexec/albatross/memory` and, for root's programs, PSS from `/proc`. A first reading: the test computer is x86 and has a real graphics card, and that is what counts for goals.md.
+
+| What | Measured | What it means |
+| --- | --- | --- |
+| Idle, two minutes after signing in | All programs 477 MB, of which Albatross 163, greetd 97, labwc 62, the WhatsApp helper 30, the portal 18 | greetd was the surprise (below) |
+| Inks, an empty document | Albatross 202 MB | |
+| Inks, written in with Swedish and English | Albatross 225 MB | Spell check takes 23 MB for the two (later.md 47) |
+| VLC, an X program | Xwayland 48 MB while it is open; gone when it closed | Xwayland only when needed (later.md 18) |
+| Firefox on a news site with many ads | 681 MB with uBlock Origin, 1016 MB without | uBlock saves about 335 MB there (later.md 29) |
+| Settings and Files, one screen | Albatross 258 MB; 289 MB with each in a window of its own | The windows cost 31 MB (later.md 38) |
+| The choices at the sign-in screen | Still there after a restart | later.md 53 |
+| Twelve tabs in Firefox with Inks and Cells, the machine set to 2 GB | With swappiness 100: 1487 MB in zram, packed to 408 MB, 163 MB free; with 60: 1217 MB, 245 MB free, half the swapping. Nothing ended; both smooth | 100 stays until the test computer has been tried (later.md 18) |
+
+| Decided | How | Why |
+| --- | --- | --- |
+| Small stacks in greetd | `LimitSTACK=1M:infinity` for greetd (`greetd-service.conf`); the session and the login screen set the usual 8 MB back (`ulimit -S -s` in `session` and `greeter`) | greetd locks all its memory (`mlockall`, so that passwords never reach the swap; it stops if it cannot). pam_fscrypt, written in Go, starts threads in it, and each thread's whole stack was then kept in memory. The process that holds a session took 96 MB, for every profile, encrypted or not; with 1 MB stacks 55 MB. What is left is mostly a table Go sets aside (32 MB), kept for the same reason; it goes only if pam_fscrypt is not in greetd, which is how encrypted profiles are opened |
+
+## 2027-01-02: A keyring for the passwords apps save
+
+Found in the virtual machine after installing Claude and ChatGPT: Claude could not keep its sign-in ("Electron safeStorage encryption is not available on this system"), as there was no keyring. `distro/package/package.cmake`, `shell/src/keyring.cpp`, `shell/system/profiles.cpp`
+
+| What | How | Why |
+| --- | --- | --- |
+| GNOME Keyring comes with Albatross | `gnome-keyring` and `libpam-gnome-keyring` are needed by the package. greetd's PAM already asks for it (`pam_gnome_keyring.so` in `/etc/pam.d/greetd`), so it is opened with the profile's password at sign-in | The developer's choice. Apps built on Electron or Chromium (Claude, ChatGPT, VS Code, Slack, Discord, browsers) and GTK apps keep their sign-ins there; without it some cannot keep one at all and others keep theirs unencrypted. It makes no network connection. Some MB on the disk and in memory; it brings GTK 4, loaded only if it has to ask for a password |
+| The keyring's password follows the profile's | When a profile changes its own password, Albatross gives the login keyring the new one over its bus (`ChangeWithMasterPassword`), having both. If that fails, it is written to the journal, and the keyring asks for the old password the next time | `chpasswd`, as root, does not have the old password, which the keyring needs. Without this the keyring would not open by itself after a change, and apps would ask for a password nobody expects |
+| A new password from an owner removes the keyring | `profiles reset` removes `~/.local/share/keyrings` as the profile itself (`runuser`), never as root. The window says "Apps ask <name> to sign in again." | It is locked with the forgotten password and cannot be opened. Removed as the profile, so that a link in its folders cannot lead root to remove something else |
+
+| Chromium told which keyring | `GNOME_DESKTOP_SESSION_ID=this-is-deprecated` in `environment.sh` | Apps built on Chromium (Electron) choose GNOME Keyring only on a desktop they know, and "Albatross" is not one: Claude then warned that its secrets were kept unencrypted. GNOME sets this variable for older programs, and Chromium still reads it. Calling the desktop GNOME in `XDG_CURRENT_DESKTOP` would also change which portals are used and how GTK apps behave |
+
+Tried in the virtual machine (2027-01-02): the first sign-in after installing makes `login.keyring`, but it cannot be used until the next sign-in, a known fault in GNOME Keyring (GNOME issue 151, Debian bug 1035061); from then on Claude keeps its sign-in, and with the variable it gives no warning. On a new computer the keyring is made at the profile's first sign-in, so the fault shows only once, when the first app saves something. Not tried: an own password change with the keyring open.
+
+## 2027-01-02: Another program's window, known and brought forward
+
+| What | How | Why |
+| --- | --- | --- |
+| Chromium's folder is left out of a window's name | `OtherWindows::update` takes away " (/…)" at the end of an app id | Chromium and the apps built on it add the folder they keep their data in when it is not the usual one: ChatGPT's window is "chatgpt (/home/…/.config/Codex)". Without this Albatross did not know the window was ChatGPT's, and showed a plain picture for it in the list of open apps |
+| An app that is open already is brought forward | Pressing a Flathub or Debian app whose window is there brings that window in front (`OtherWindows.activateApp`), as for Cloud games | Started again, such an app takes as long as the first time before it hands over to the window it has: seen with Claude in the virtual machine |
+
+## 2027-01-02: Claude and ChatGPT in Albatross
+
+The developer wanted the AI assistants to feel part of Albatross without an API: no keys, no account that Albatross keeps, and nothing sent by Albatross itself.
+
+| Decided | How | Why |
+| --- | --- | --- |
+| An AI button by the bird | A round, animated picture (the developer's) in the arc over the half circle, between the volume and Settings, in the same white rim as the others; the six are spread 26 degrees apart (`CornerButtons.qml`). It moves while pointed at or highlighted, and stands still at its first picture otherwise and with Reduce motion. `AnimatedImage` with `cache: false`, so its 16 pictures are not all kept | The developer's sketch. Reached like the other buttons by the half circle: keys, finger and controller |
+| Two boxes, then the app and Ask | `AssistantSheet.qml`: Claude and ChatGPT as boxes; a box leads to "Install the app", which has to come, and "Ask … in Albatross", which can be turned off, with a small moving picture of Ask (`GuideShow`, "ask") and what the company collects; the owner's password last, in a step of its own. The same window from **Settings, AI assistants** | The developer's flow; the password last as for the other installations |
+| The makers' own apt sources | `/usr/libexec/albatross/assistants` adds the source under the name, key path and contents that the maker's package itself uses (`claude-desktop.list`, `chatgpt.sources`), so the package takes it over without a second one; with the keys shipped in `distro/package/keys` (Claude's fingerprint `31DD DE24 DDFA B679 F42D 7BD2 BAA9 29FF 1A7E CACE`, ChatGPT's `3BFA 0E4A E8B8 CC16 A2D9 BA68 4A3B 4A56 6C46 60E4`). Only that list is fetched. An app already installed, by hand or otherwise, is left as it is, and a source already there is not added again | Two sources for the same address with different keys stop `apt` altogether. The apps are the makers' own builds, updated with Debian's updates. Debian's own packages still come from Debian (`albatross.pref`) |
+| Ask hands over, nothing more | `Assistants.link`: Claude `claude://claude.ai/new?q=…`, ChatGPT `codex://threads/new?prompt=…`, started as the app's own command (`Packages.openLink`). In Search a row "Ask Claude" under what is found here; in Inks a button by On Deck, with ready choices (More formal, Shorter, Simpler, Fix spelling, Translate to English) or a question of one's own. The open window comes in front | Tried in the virtual machine: both links write the question in and wait, whether the app is running or not. ChatGPT's web address (`chatgpt.com/?q=`) opened the app's browser of its own, signed out, and sent the question at once |
+| The answer put back in Inks | While asking, the column at the left (in place of the table of contents) shows what was asked about; when something new is copied and that text is still there as it was, it shows the answer there with "Put in place" (`AskPanel.qml`). The answer is read as the app copies it, HTML or else Markdown, and put in with its lists, bold, italic, links and colours, in the font and size of the text it replaces; a quote without its marks, grey as the app shows it, and an empty line between paragraphs (`Document::putAnswer`) | Without an API the answer lives in the app; copying it is one step, and Inks does the rest |
+| Web links to Firefox | `/etc/xdg/mimeapps.list` makes Firefox the default for web pages and takes ChatGPT's app away from web links, spreadsheets and Office documents | ChatGPT's package says it opens all of these, and became the browser for every link another program opened. `xdg-open` still ignores what is taken away for the documents (later.md) |
+| No API | Not built | It would need a key or an account that Albatross keeps, and every question would be a connection from Albatross itself |
+
+What Anthropic and OpenAI collect (`collectors.js`) was read from their privacy policies on 2027-01-02.
+
+## 2027-01-02: One look for guides and help
+
+`AlbatrossGuide.qml`, `src/roundpicture.cpp`, `src/frost.cpp`, `Tour.qml`, `FirstSteps.qml`, `WhatsNew.qml`, `GettingStarted.qml`, `AboutSheet.qml`, `GuideSheet.qml`, `ShortcutsSheet.qml`, `ServiceTabs.qml`. From the developer's "Guide & Help Kit". The words, the logo and the colours stay as they were.
+
+| Decided | How | Why |
+| --- | --- | --- |
+| One window for them all | `AlbatrossGuide.qml` has the frame, title, words, picture, progress, buttons and cross. The tours, Welcome to Albatross, What's new, Getting started, About, the user guide and the keyboard shortcuts are made of it, each with only what is its own inside | The kit: one shared component, not one for each kind |
+| Where the picture is | `layout`: "panorama" above the words, "left" beside them, "centered" for a symbol in the middle, or "plain". A tour's step that lights nothing has a picture of nature with its small pictures on it | Variety within one look. The pictures are Albatross's own backgrounds, read at the size they are shown in |
+| Measures | Corners 16, inside 24, soft transitions of 160 to 220 ms, dots beside "1 of 8". As wide as its kind needs, and as high as its words | The kit's, as starting points |
+| Frosted glass | What is behind is pictured once, 320 pixels wide, as the guide opens, and blurred by `Frost` as for the open apps; the page's colour at 80% over it. Worked out again only while the card moves. The picture is let go when it closes | The developer's wish. No graphics effects, so nothing new is needed and it costs nothing while it stands still |
+| Turned off with Reduce transparency | Solid at once, also a guide that is open, and nothing is pictured. High contrast does the same. The setting now says "Solid surfaces in place of frosted glass." | One choice for all that is seen through, not one for each |
+| The cross | Closes only the guide. Reached with the keys where there are no buttons; otherwise End tour, Skip or Done do the same. Holding Esc or the albatross is still the only way out of an app | CLAUDE.md, principle 2 |
+| The painted welcome pictures stay | `Welcome.qml` is unchanged | The developer's pictures, and the kit's "immersive" layout |
+| Not done | "Try it yourself" and "Resume guide" from the kit. Warnings, confirmations and password windows keep `Sheet.qml` | Functions, not looks; and not guides |
+
+Tried only in the tests on the Mac.
+
+## 2027-01-02: Several files at once, and a list that stays
+
+Replaces the decision of 2026-12-17 that only Ctrl and a click marks several files.
+
+| What | How | Why |
+| --- | --- | --- |
+| A circle before every file | A press on it marks the file; after that a press anywhere on a file or folder marks it too. A large folder has its circle under the pointer, and always while several are chosen; its menu has **Select** | The developer needs to remove and move several. The circles are seen without knowing any key, and work with a finger |
+| **Select several**, beside the choice of view | Begins it with nothing marked, and ends it. **Select all** and **Select none** are shown meanwhile | With a controller, which has only the arrows, Enter and Esc |
+| Keys | Space marks a file (before: went to Open, as Enter still does), Shift with the arrows or a click marks a row of them, Ctrl+A all, Esc none | As in other systems |
+| **Remove forever** in the trash is in the preview | Under the chosen file, or the name of the chosen folder. Put back and Empty are still above the list | The developer's wish: one sees what it is that goes for good |
+| The list stays where it is | `list.hold` and `list.restore` in `FileManager.qml`; the trash and On Deck with `keepPlace` | Qt's `FolderListModel` takes away every row and puts them all back when a file comes or goes, so the list went to its top. Now it stays, on the next file, also when another program adds or removes one |
+
+Not done: several at once in the trash and on cloud drives. Not tried on Linux.

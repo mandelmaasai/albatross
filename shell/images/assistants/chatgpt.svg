@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<!-- ChatGPT's knot, a trademark of OpenAI, drawn simply on white, round as the other pictures of Settings. -->
+<circle cx="32" cy="32" r="31.500" fill="#fff" stroke="#dcd6cc" stroke-width="1"/>
+<g transform="translate(32 32)" fill="none" stroke="#0d0d0d" stroke-width="3.2" stroke-linejoin="round">
+<rect x="-5.5" y="-17" width="11" height="22" rx="5.5" transform="rotate(0)"/>
+<rect x="-5.5" y="-17" width="11" height="22" rx="5.5" transform="rotate(60)"/>
+<rect x="-5.5" y="-17" width="11" height="22" rx="5.5" transform="rotate(120)"/>
+<rect x="-5.5" y="-17" width="11" height="22" rx="5.5" transform="rotate(180)"/>
+<rect x="-5.5" y="-17" width="11" height="22" rx="5.5" transform="rotate(240)"/>
+<rect x="-5.5" y="-17" width="11" height="22" rx="5.5" transform="rotate(300)"/>
+</g>
+</svg>

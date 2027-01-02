@@ -40,6 +40,8 @@ FocusScope {
             Flathub.refresh()
             Packages.refresh()
         }
+        else if (topic === "AI assistants")
+            Packages.refresh()
     }
 
     // A new topic comes softly, without anything waiting for it.
@@ -2210,6 +2212,38 @@ FocusScope {
                 }
             }
 
+            // Claude and ChatGPT: their apps and Ask, as from the AI button on the home
+            // screen (AssistantSheet).
+            Column {
+                width: parent.width
+                spacing: 16
+                visible: settings.topic === "AI assistants"
+
+                SettingsBlock {
+                    objectName: "assistantsBlock"
+                    width: parent.width
+                    title: "Claude and ChatGPT"
+                    icon: "images/assistants/orb.gif"
+
+                    Text {
+                        width: parent.width
+                        wrapMode: Text.Wrap
+                        text: "AI assistants answer questions and help you write, think and plan. "
+                              + "With Ask you can hand one a question from Search, or text you have "
+                              + "chosen in Inks. Nothing is sent until you send it in its app."
+                        color: Theme.label
+                        font.pixelSize: 16
+                    }
+                    AssistantBoxes {
+                        id: assistantBoxes
+
+                        objectName: "settingsAssistantBoxes"
+                        width: parent.width
+                        onChosen: key => assistantSheet.begin(key)
+                    }
+                }
+            }
+
             Column {
                 id: aboutPage
 
@@ -2695,6 +2729,12 @@ FocusScope {
             settings.topic = "Bluetooth"
             topicList.forceActiveFocus()
         }
+    }
+    AssistantSheet {
+        id: assistantSheet
+
+        owner: account.role === "owner"
+        onClosed: assistantBoxes.focusBox(key)
     }
     StoreSheet {
         id: storeSheet

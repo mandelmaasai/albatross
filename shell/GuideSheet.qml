@@ -7,30 +7,30 @@ import "guide.js" as Guide
 // left and the chosen one at the right. It opens on the chapter of the app. Up and
 // Down go between the chapters, Right (or Enter) into the text, where they move it,
 // and Left back. It is part of Albatross, so it needs no network.
-Sheet {
+AlbatrossGuide {
     id: sheet
 
     // The app it was opened from, or empty.
     property string app
-    property int at: 0
-    readonly property var chapter: Guide.chapters[at]
+    property int chosen: 0
+    readonly property var chapter: Guide.chapters[chosen]
 
     signal closed()
 
     function begin() {
-        at = Guide.chapterOf(app)
+        chosen = Guide.chapterOf(app)
         visible = true
         chapterList.forceActiveFocus()
     }
 
-    onAtChanged: reading.contentY = 0
+    onChosenChanged: reading.contentY = 0
 
     objectName: "guideSheet"
     title: "User guide"
-    closable: true
+    names: "userGuide"
     closeName: "guideClose"
-    panelWidth: 940
-    panelHeight: 640
+    cardWidth: 940
+    bodyHeight: 550
     onDismissed: {
         visible = false
         closed()
@@ -47,13 +47,13 @@ Sheet {
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
         model: Guide.chapters
-        currentIndex: sheet.at
+        currentIndex: sheet.chosen
         KeyNavigation.tab: reading
 
         Keys.onPressed: event => {
             switch (event.key) {
-            case Qt.Key_Up: sheet.at = Math.max(0, sheet.at - 1); break
-            case Qt.Key_Down: sheet.at = Math.min(count - 1, sheet.at + 1); break
+            case Qt.Key_Up: sheet.chosen = Math.max(0, sheet.chosen - 1); break
+            case Qt.Key_Down: sheet.chosen = Math.min(count - 1, sheet.chosen + 1); break
             case Qt.Key_Right:
             case Qt.Key_Return:
             case Qt.Key_Enter: reading.forceActiveFocus(); break
@@ -67,7 +67,7 @@ Sheet {
 
             required property var modelData
             required property int index
-            readonly property bool current: sheet.at === index
+            readonly property bool current: sheet.chosen === index
 
             objectName: "guide-" + modelData.key
             width: ListView.view.width
@@ -101,7 +101,7 @@ Sheet {
                 anchors.fill: parent
                 hoverEnabled: true
                 onClicked: {
-                    sheet.at = row.index
+                    sheet.chosen = row.index
                     chapterList.forceActiveFocus()
                 }
             }

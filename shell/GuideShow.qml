@@ -11,12 +11,14 @@ Rectangle {
     id: show
 
     // What is shown: "ring", "space", "drag", "bird", "esc", "switch", "arrows",
-    // "touch", "wave", "formula", "tick", "star", "trash", "bigger" or "pictures".
+    // "touch", "wave", "formula", "tick", "star", "trash", "bigger", "ask" or "pictures".
     property string kind: "pictures"
     // Pictures for "pictures", "drag" and "star".
     property var pictures: []
     // The formula written in "formula".
     property string formula: "=A1+A2"
+    // The assistant in "ask", whose picture is the first of pictures.
+    property string assistant: "Claude"
     // Whether it may move now: the guide is open.
     property bool moving: true
     // How long one round takes.
@@ -179,7 +181,7 @@ Rectangle {
         sourceComponent: ({
             ring: ring, space: space, drag: drag, bird: bird, esc: esc, "switch": switching,
             arrows: arrows, touch: touch, wave: wave, formula: formula, tick: tick, star: star,
-            trash: trash, bigger: bigger
+            trash: trash, bigger: bigger, ask: ask
         })[show.kind] ?? pictures
     }
 
@@ -1042,6 +1044,143 @@ Rectangle {
                     color: biggerPic.strong ? "#ffffff" : Theme.label
                     font.pixelSize: Math.round(22 + 16 * biggerPic.grown)
                     font.bold: true
+                }
+            }
+        }
+    }
+
+    // Ask: text is chosen in Inks, Ask is pressed, and the assistant's app opens with
+    // the question written in, waiting to be sent.
+    Component {
+        id: ask
+
+        Item {
+            id: askPic
+
+            readonly property string picture: show.pictures[0] ?? "images/assistants/claude.svg"
+            readonly property real chosen: show.seg(0.08, 0.28)
+            readonly property bool pressed: show.during(0.38, 0.46)
+            readonly property real opened: show.ease(show.seg(0.5, 0.64))
+            readonly property string question: "More formal: hej, vi ses"
+            readonly property string written: question.substring(0, Math.floor(show.seg(0.62, 0.86) * (question.length + 1)))
+
+            // The page, with a line chosen.
+            Rectangle {
+                x: 12
+                y: 12
+                width: 96
+                height: 62
+                radius: 6
+                color: "#ffffff"
+                border.color: Theme.edge
+
+                Column {
+                    x: 8
+                    y: 9
+                    spacing: 7
+
+                    Rectangle { width: 74; height: 5; radius: 2; color: Theme.line }
+                    Item {
+                        width: 74
+                        height: 12
+
+                        Rectangle {
+                            y: -1
+                            width: 74 * askPic.chosen
+                            height: 14
+                            radius: 3
+                            color: Theme.accentSoft
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "hej, vi ses"
+                            color: Theme.text
+                            font.pixelSize: 11
+                        }
+                    }
+                    Rectangle { width: 60; height: 5; radius: 2; color: Theme.line }
+                }
+            }
+            // Ask, with the assistant's picture.
+            Rectangle {
+                x: 12
+                y: 80
+                width: askLabel.implicitWidth + 34
+                height: 24
+                radius: 12
+                color: "#ffffff"
+                border.color: show.t > 0.3 && show.t < 0.5 ? Theme.focus : Theme.edge
+                border.width: show.t > 0.3 && show.t < 0.5 ? 2 : 1
+                opacity: 0.4 + 0.6 * show.seg(0.24, 0.3)
+                scale: askPic.pressed ? 0.92 : 1
+
+                Image {
+                    x: 5
+                    anchors.verticalCenter: parent.verticalCenter
+                    source: askPic.picture
+                    sourceSize: Qt.size(16 * Pixels.stage, 16 * Pixels.stage)
+                    width: 16
+                    height: 16
+                }
+                Text {
+                    id: askLabel
+
+                    x: 26
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Ask " + show.assistant
+                    color: Theme.text
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+            }
+            // The assistant's app, with the question written in and not yet sent.
+            Rectangle {
+                x: 100 + 20 * (1 - askPic.opened)
+                y: 30
+                width: 72
+                height: 72
+                radius: 8
+                color: "#ffffff"
+                border.color: Theme.edge
+                opacity: askPic.opened
+
+                Image {
+                    x: 6
+                    y: 6
+                    source: askPic.picture
+                    sourceSize: Qt.size(14 * Pixels.stage, 14 * Pixels.stage)
+                    width: 14
+                    height: 14
+                }
+                Rectangle {
+                    x: 5
+                    y: 30
+                    width: parent.width - 10
+                    height: 36
+                    radius: 7
+                    color: "#ffffff"
+                    border.color: Theme.edge
+
+                    Text {
+                        x: 5
+                        y: 4
+                        width: parent.width - 10
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        text: askPic.written
+                        color: Theme.text
+                        font.pixelSize: 9
+                    }
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 3
+                        width: 11
+                        height: 11
+                        radius: 6
+                        color: Theme.forest
+                        opacity: show.t > 0.86 ? 1 : 0.35
+                    }
                 }
             }
         }

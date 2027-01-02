@@ -735,6 +735,7 @@ private slots:
         QTRY_VERIFY(find("row-Keys.html"));
         QTest::qWait(300);
         QVERIFY(QMetaObject::invokeMethod(find("fileList"), "forceActiveFocus"));
+        find("fileList")->setProperty("currentIndex", 0); // The list stays where it was.
         while (find("fileList")->property("currentItem").value<QObject *>()->objectName() != "row-Keys.html")
             press(Qt::Key_Down);
         press(Qt::Key_Return);
@@ -758,9 +759,8 @@ private slots:
         QTRY_COMPARE(focused(), "nameInput");
         press(Qt::Key_Escape);
 
-        // The Select button is gone. With Ctrl held, a click marks more files.
+        // With Ctrl held, a click marks more files.
         clickItem("row-Keys.html");
-        QVERIFY(!find("selectButton"));
         QTest::mouseClick(m_window, Qt::LeftButton, Qt::ControlModifier, centreOf("row-Taken.html"));
         QTest::qWait(200);
         QCOMPARE(find("files")->property("marked").toStringList().size(), 2);
@@ -800,6 +800,138 @@ private slots:
         drag("row-To the tree.html",
              node->mapToScene(QPointF(node->width() / 2, node->height() / 2)).toPoint());
         QTRY_VERIFY(QFile::exists(m_root + "/Pictures/To the tree.html"));
+    }
+
+    // Several are chosen with the circles, Select several, Shift or Ctrl+A, and removed
+    // together. The list stays where it was scrolled.
+    void severalAreChosenAndTheListStaysWhereItIs()
+    {
+        QVERIFY(QDir(m_root).mkpath("Many/Sub"));
+        for (int i = 10; i < 60; ++i)
+            writeFile(QStringLiteral("Many/File %1.txt").arg(i), "x");
+        QObject *view = find("files");
+        QObject *fileList = find("fileList");
+        const auto marked = [view] { return view->property("marked").toStringList().size(); };
+        const auto offset = [fileList] {
+            return fileList->property("contentY").toReal() - fileList->property("originY").toReal();
+        };
+        const auto current = [fileList] {
+            QObject *item = fileList->property("currentItem").value<QObject *>();
+            return item ? item->objectName() : QString();
+        };
+        const auto remove = [this] {
+            clickItem("deleteButton");
+            QTRY_COMPARE(focused(), "keepFilesButton");
+            press(Qt::Key_Tab);
+            press(Qt::Key_Return);
+        };
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, m_root + "/Many")));
+        QTRY_COMPARE(fileList->property("count").toInt(), 50);
+        QTRY_VERIFY(find("folder-Sub"));
+        QTest::qWait(300);
+
+        // Far down, one is removed: the same place, and on the next file.
+        fileList->setProperty("keptAtTop", false);
+        fileList->setProperty("contentY", fileList->property("originY").toReal() + 1000);
+        QTest::qWait(300);
+        const qreal before = offset();
+        QVERIFY(before > 900);
+        clickItem("row-File 32.txt");
+        remove();
+        QTRY_COMPARE(fileList->property("count").toInt(), 49);
+        QTest::qWait(300);
+        QCOMPARE(offset(), before);
+        QCOMPARE(current(), "row-File 33.txt");
+        QCOMPARE(focused(), "row-File 33.txt");
+
+        // Another program adds a file: nothing moves.
+        writeFile("Many/File 99.txt", "x");
+        QTRY_COMPARE(fileList->property("count").toInt(), 50);
+        QTest::qWait(300);
+        QCOMPARE(offset(), before);
+        QCOMPARE(current(), "row-File 33.txt");
+
+        // The circles, and then any part of the row.
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, centreOf("check-File 30.txt"));
+        QTest::qWait(200);
+        QCOMPARE(marked(), 1);
+        clickItem("row-File 31.txt");
+        QCOMPARE(marked(), 2);
+        screenshot("several-chosen");
+        remove();
+        QTRY_COMPARE(fileList->property("count").toInt(), 48);
+        QTest::qWait(300);
+        QCOMPARE(offset(), before);
+        QCOMPARE(marked(), 0);
+        QVERIFY(QFile::exists(m_root + "/.trash/File 30.txt"));
+        QVERIFY(QFile::exists(m_root + "/.trash/File 31.txt"));
+
+        // Shift and a click, and Shift and the arrows.
+        clickItem("row-File 33.txt");
+        QTest::mouseClick(m_window, Qt::LeftButton, Qt::ShiftModifier, centreOf("row-File 36.txt"));
+        QTest::qWait(200);
+        QCOMPARE(marked(), 4);
+        press(Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(marked(), 5);
+        press(Qt::Key_Escape);
+        QCOMPARE(marked(), 0);
+
+        // With only Enter and the arrows, as with a gamepad.
+        QVERIFY(QMetaObject::invokeMethod(find("selectButton"), "forceActiveFocus"));
+        press(Qt::Key_Return);
+        QVERIFY(view->property("selecting").toBool());
+        QVERIFY2(focused().startsWith("row-"), qPrintable(focused()));
+        press(Qt::Key_Return);
+        press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        QCOMPARE(marked(), 2);
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "moveButton");
+
+        // All of them, with the folder; and none.
+        clickItem("markAllButton");
+        QCOMPARE(marked(), 49);
+        clickItem("markAllButton");
+        QCOMPARE(marked(), 0);
+        QVERIFY(view->property("selecting").toBool());
+        clickItem("selectButton");
+        QVERIFY(!view->property("selecting").toBool());
+
+        // At the very end the list follows its end, and the last is chosen.
+        fileList->setProperty("contentY", fileList->property("originY").toReal()
+                              + fileList->property("contentHeight").toReal()
+                              - fileList->property("height").toReal());
+        QTest::qWait(300);
+        clickItem("row-File 99.txt");
+        remove();
+        QTRY_COMPARE(fileList->property("count").toInt(), 47);
+        QTest::qWait(300);
+        QCOMPARE(current(), "row-File 59.txt");
+        QVERIFY(offset() > before);
+
+        // The folder is marked with its circle, and moved with a file.
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, m_root + "/Many")));
+        QTest::qWait(300);
+        QCOMPARE(offset(), 0);
+        const QPoint corner = qobject_cast<QQuickItem *>(find("folder-Sub"))
+                                      ->mapToScene(QPointF(20, 20)).toPoint();
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, corner);
+        QTest::qWait(200);
+        QCOMPARE(marked(), 1);
+        screenshot("folder-chosen");
+        clickItem("row-File 10.txt");
+        QCOMPARE(marked(), 2);
+        clickItem("moveButton");
+        QTRY_VERIFY(visible("movePicker"));
+        clickItem("target-Pictures");
+        QTRY_VERIFY(QFile::exists(m_root + "/Pictures/File 10.txt"));
+        QVERIFY(QDir(m_root + "/Pictures/Sub").exists());
+
+        QVERIFY(QDir(m_root + "/Pictures/Sub").removeRecursively());
+        QVERIFY(QFile::remove(m_root + "/Pictures/File 10.txt"));
+        QVERIFY(QMetaObject::invokeMethod(view, "show", Q_ARG(QVariant, m_root)));
+        QVERIFY(QDir(m_root + "/Many").removeRecursively());
+        QVERIFY(QDir(m_root + "/.trash").removeRecursively());
     }
 
     void movingAndDeletingStayInsideAndOverwriteNothing()
@@ -2469,6 +2601,64 @@ private slots:
             prefs->setProperty(key, false);
     }
 
+    // The guides are of frosted glass, which can be read with something dark behind, and
+    // Reduce transparency makes them solid at once, also one that is open.
+    void guidesAreOfFrostedGlass()
+    {
+        QObject *prefs = singleton("Prefs");
+        QObject *theme = singleton("Theme");
+        const auto light = [](double red, double green, double blue) {
+            const auto part = [](double v) {
+                return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+            };
+            return 0.2126 * part(red) + 0.7152 * part(green) + 0.0722 * part(blue);
+        };
+        const QColor glass = theme->property("frosted").value<QColor>();
+        const QColor behind = theme->property("night").value<QColor>();
+        QVERIFY(glass.alphaF() < 1);
+        const auto seen = [&](double over, double under) { return over * glass.alphaF() + under * (1 - glass.alphaF()); };
+        const double ground = light(seen(glass.redF(), behind.redF()), seen(glass.greenF(), behind.greenF()),
+                                    seen(glass.blueF(), behind.blueF()));
+        for (const char *key : {"text", "label", "accent"}) {
+            const QColor ink = theme->property(key).value<QColor>();
+            QVERIFY2((ground + 0.05) / (light(ink.redF(), ink.greenF(), ink.blueF()) + 0.05) >= 4.5, key);
+        }
+
+        const auto glassIn = [this](const char *name) {
+            QQuickItem *loader = visibleItem(m_window->contentItem(), name);
+            return loader && loader->property("active").toBool();
+        };
+        QVERIFY(QMetaObject::invokeMethod(find("welcome"), "begin", Q_ARG(QVariant, true)));
+        QTRY_VERIFY(glassIn("firstGlass"));
+        // As high as its words, also when a longer step was shown before.
+        const auto height = [this] { return find("firstSteps")->property("height").toReal(); };
+        const double first = height();
+        find("welcome")->setProperty("at", 5);
+        QTRY_VERIFY(height() != first);
+        find("welcome")->setProperty("at", 0);
+        QTRY_COMPARE(height(), first);
+        prefs->setProperty("reduceTransparency", true);
+        QVERIFY(!glassIn("firstGlass"));
+        QCOMPARE(theme->property("frosted").value<QColor>().alphaF(), 1.0);
+        settle(300);
+        screenshot("first-solid");
+        prefs->setProperty("reduceTransparency", false);
+        QVERIFY(glassIn("firstGlass"));
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("firstSteps"));
+
+        // Opened while it is on: nothing is pictured.
+        prefs->setProperty("reduceTransparency", true);
+        QVERIFY(QMetaObject::invokeMethod(find("welcome"), "begin", Q_ARG(QVariant, true)));
+        QTRY_VERIFY(isShown("firstSteps"));
+        settle(300);
+        QVERIFY(!glassIn("firstGlass"));
+        QVERIFY(!find("welcome")->property("waiting").toBool());
+        press(Qt::Key_Escape);
+        QTRY_VERIFY(!isShown("firstSteps"));
+        prefs->setProperty("reduceTransparency", false);
+    }
+
     // Text size is the scale of the screens, in the steps that leave room for the apps.
     void textSizeIsTheScaleOfTheScreens()
     {
@@ -3011,6 +3201,16 @@ private slots:
         // Pressing again at once does not start a second one.
         clickApp("app-Paint");
         QCOMPARE(asked().count("run --user org.example.Paint"), 1);
+        // Once its window is there, pressing it brings that window forward, and it
+        // is not started again.
+        auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
+        QSignalSpy raised(others, &OtherWindows::activateAsked);
+        others->update(60, "org.example.Paint", "Paint", false);
+        clickApp("app-Paint");
+        QTRY_COMPARE(raised.size(), 1);
+        QCOMPARE(raised.first().first().toULongLong(), 60u);
+        QCOMPARE(asked().count("run --user org.example.Paint"), 1);
+        others->remove(60);
 
         // Removing is done under Settings, Apps, where the gear of a store goes,
         // and asks first.
@@ -3589,6 +3789,12 @@ private slots:
         find("androidRest")->setProperty("interval", 200);
         auto *others = m_engine.singletonInstance<OtherWindows *>("Albatross", "OtherWindows");
         others->update(40, "Waydroid", "Waydroid", true);
+        QVERIFY(others->property("list").toList().isEmpty());
+        // Chromium adds its folder to the name when it is not the usual one.
+        others->update(42, "chatgpt (/home/ada/.config/Codex)", "ChatGPT", false);
+        QCOMPARE(others->property("list").toList().first().toMap().value("appId").toString(),
+                 "chatgpt");
+        others->remove(42);
         QVERIFY(others->property("list").toList().isEmpty());
         others->update(41, "waydroid.com.example.notes", "Notes", true);
         QCOMPARE(others->property("list").toList().size(), 1);
@@ -5977,6 +6183,236 @@ private slots:
         QVERIFY(QFile::remove(path));
     }
 
+    // Claude and ChatGPT, from the AI button beside the half circle: the app installed
+    // with an owner's password, and Ask in Search and in Inks, which opens the app with
+    // the question written in. The copied answer is put in place of the text in Inks.
+    void assistantsAreSetUpFromTheAiButton()
+    {
+        const QString here = m_home.path() + "/assistants";
+        QVERIFY(QDir().mkpath(here));
+        const auto program = [&here](const QString &name, const QByteArray &body) {
+            QFile file(here + "/" + name);
+            if (!file.open(QIODevice::WriteOnly))
+                return QByteArray();
+            file.write("#!/bin/sh\nhere=$(dirname \"$0\")\n" + body);
+            file.close();
+            file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            return file.fileName().toLocal8Bit();
+        };
+        const auto touch = [&here](const char *name) {
+            QFile file(here + "/" + name);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+        };
+        const auto read = [&here](const char *name) {
+            QFile log(here + "/" + name);
+            return log.open(QIODevice::ReadOnly) ? QString::fromUtf8(log.readAll()) : QString();
+        };
+        // Claude's app, which writes down what it is started with.
+        program("claude", "printf '%s\\n' \"$@\" >> \"$here/claude.log\"\n");
+        QFile desktop(here + "/claude.desktop");
+        QVERIFY(desktop.open(QIODevice::WriteOnly));
+        desktop.write("[Desktop Entry]\nType=Application\nName=Claude\nExec=" + here.toUtf8()
+                      + "/claude %U\n");
+        desktop.close();
+        qputenv("ALBATROSS_PACKAGES", program("packages",
+                "[ \"$1\" = list ] && [ -f \"$here/has-claude\" ] && "
+                "printf 'claude-desktop\\t20\\t900\\tAnthropic\\tclaude:%s\\n' \"$here/claude.desktop\"\n"
+                "exit 0\n"));
+        // The program that works as administrator.
+        qputenv("ALBATROSS_ASSISTANTS", program("assistants",
+                "echo \"$1 $2\" >> \"$here/assistants.log\"\n"
+                "read -r password\n"
+                "[ \"$password\" = secret ] || { echo 'Wrong password.'; exit 1; }\n"
+                "echo begun\n"
+                "case $1 in\n"
+                "install) echo 'dlstatus:1:50:x'\n"
+                "    while [ ! -f \"$here/go\" ]; do sleep 0.05; done\n"
+                "    touch \"$here/has-claude\"; echo installed ;;\n"
+                "remove) rm -f \"$here/has-claude\"; echo removed ;;\n"
+                "esac\nexit 0\n"));
+        qputenv("ALBATROSS_ARCH", "x86_64");
+        QObject *assistants = singleton("Assistants");
+        QObject *packages = singleton("Packages");
+        QObject *prefs = singleton("Prefs");
+        QVERIFY(assistants->property("available").toBool());
+        QVERIFY(QMetaObject::invokeMethod(packages, "refresh"));
+
+        // The links that open the apps with a question, which the apps wait to send.
+        const auto link = [assistants](const char *key, const char *question) {
+            QString result;
+            QMetaObject::invokeMethod(assistants, "link", Q_RETURN_ARG(QString, result),
+                                      Q_ARG(QString, key), Q_ARG(QString, question));
+            return result;
+        };
+        QCOMPARE(link("claude", "Hej & hå?"), "claude://claude.ai/new?q=Hej%20%26%20h%C3%A5%3F");
+        QCOMPARE(link("chatgpt", "Hi"), "codex://threads/new?prompt=Hi");
+        QCOMPARE(link("other", "Hi"), "");
+
+        // The AI button: the two, neither installed.
+        backHome();
+        clickItem("assistantsButton");
+        QTRY_VERIFY(visible("assistantSheet"));
+        QTRY_COMPARE(focused(), "assistant-claude");
+        QCOMPARE(text("assistantState-claude"), "Not installed");
+        QCOMPARE(text("assistantState-chatgpt"), "Not installed");
+        screenshot("assistants-choose");
+        press(Qt::Key_Return);
+        // The app, which has to come, and Ask, with what Anthropic collects.
+        QTRY_COMPARE(text("assistantInstall"), "Install the app");
+        QVERIFY(find("assistantAsk")->property("checked").toBool());
+        QCOMPARE(text("assistantCollector"), "Anthropic collects the following:");
+        QCOMPARE(text("assistantMain"), "Next");
+        settle(1500);
+        screenshot("assistants-claude");
+        // The app cannot be left out.
+        clickItem("assistantInstall");
+        QVERIFY(find("assistantInstall")->property("checked").toBool());
+        // Esc goes back to the two.
+        press(Qt::Key_Escape);
+        QTRY_COMPARE(focused(), "assistant-claude");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("assistantMain"), "Next");
+        clickItem("assistantMain");
+        QTRY_COMPARE(focused(), "assistantPassword");
+        QVERIFY(text("assistantExplanation").startsWith("Claude is installed for everyone"));
+        find("assistantPassword")->setProperty("text", "secret");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("assistantSheet"));
+        QVERIFY(prefs->property("askClaude").toBool());
+        // On the home screen at once, with how far it has come.
+        QTRY_VERIFY(find("app-Claude"));
+        QTRY_COMPARE(assistants->property("percent").toInt(), 25);
+        touch("go");
+        QTRY_COMPARE(text("noticeCardText"), "Claude is ready.");
+        QVERIFY(QMetaObject::invokeMethod(packages, "refresh"));
+        QTRY_COMPARE(packages->property("installed").toList().size(), 1);
+        dismissNotices();
+
+        // Ask in Search: the app opens with the question written in.
+        backHome();
+        press(Qt::Key_Space);
+        type("why is the sky blue");
+        QTRY_VERIFY(find("result-0"));
+        QCOMPARE(find("result-0")->property("title").toString(), "Ask Claude");
+        QCOMPARE(find("result-0")->property("detail").toString(), "why is the sky blue");
+        screenshot("search-ask");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(read("claude.log"), "claude://claude.ai/new?q=why%20is%20the%20sky%20blue\n");
+
+        // Ask in Inks, about the chosen text, and the answer put in its place.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Inks");
+        QTest::qWait(300);
+        clickApp("fan-new");
+        QTRY_COMPARE(focused(), "editorText");
+        type("hej vi ses");
+        QObject *editor = find("editorText");
+        QVERIFY(visible("askAssistant"));
+        QCOMPARE(find("askAssistant")->property("enabled").toBool(), false); // Nothing is chosen.
+        QVERIFY(QMetaObject::invokeMethod(editor, "select", Q_ARG(int, 0), Q_ARG(int, 10)));
+        QTRY_VERIFY(find("askAssistant")->property("enabled").toBool());
+        clickItem("askAssistant");
+        QTRY_VERIFY(visible("askSheet"));
+        QTRY_COMPARE(focused(), "askTask-formal");
+        screenshot("inks-ask");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("askSheet"));
+        QTRY_VERIFY(read("claude.log").endsWith(
+                "claude://claude.ai/new?q=Make%20this%20text%20more%20formal.%20Keep%20its%20language."
+                "%0A%0Ahej%20vi%20ses\n"));
+        // Meanwhile Ask has the column at the left, in place of the table of contents.
+        QTRY_VERIFY(visible("askPanel"));
+        QVERIFY(!visible("contents"));
+        QCOMPARE(text("askPanelQuestion"), "More formal");
+        QVERIFY(!visible("putAnswer"));
+        screenshot("inks-asked");
+        // Copied from the document itself: not an answer.
+        QGuiApplication::clipboard()->setText("hej vi ses");
+        QTest::qWait(100);
+        QVERIFY(!visible("putAnswer"));
+        // As the app copies it: Markdown, with a quote, a list and bold.
+        QGuiApplication::clipboard()->setText(
+                "> Good day,\n>\n> I look forward to seeing you.\n\n"
+                "Two things:\n\n- **Time:** at nine\n- **Place:** here\n");
+        QTRY_VERIFY(visible("putAnswer"));
+        QTRY_COMPARE(focused(), "putAnswerButton");
+        QCOMPARE(text("askPanelAnswer"), "Good day,\nI look forward to seeing you.\nTwo things:\n"
+                                         "\u2022 Time: at nine\n\u2022 Place: here");
+        screenshot("inks-put-answer");
+        press(Qt::Key_Return);
+        QTRY_VERIFY(!visible("askPanel"));
+        QVERIFY(visible("contents"));
+        screenshot("inks-answer-placed");
+        // Without the marks, the quote grey, the list a list and bold bold.
+        QTextDocument *written = textDocument();
+        QCOMPARE(written->toPlainText(), "Good day,\n\nI look forward to seeing you.\n\nTwo things:\n\n"
+                                         "Time: at nine\nPlace: here");
+        QCOMPARE(editor->property("selectedText").toString().replace(QChar(0x2029), u'\n'),
+                 written->toPlainText());
+        const auto formatOf = [written](const QString &part) {
+            QTextCursor at = written->find(part);
+            at.setPosition(at.selectionStart() + 1);
+            return at;
+        };
+        QCOMPARE(formatOf("Good").charFormat().foreground().color(), QColor(0x66, 0x66, 0x66));
+        QVERIFY(formatOf("Good").block().blockFormat().intProperty(QTextFormat::BlockQuoteLevel) == 0);
+        QVERIFY(!formatOf("Two").charFormat().hasProperty(QTextFormat::ForegroundBrush));
+        QVERIFY(formatOf("Time").block().textList());
+        QVERIFY(formatOf("Time").charFormat().fontWeight() >= QFont::Bold);
+        QVERIFY(formatOf("at nine").charFormat().fontWeight() < QFont::Bold);
+        QVERIFY(!formatOf("Two").block().textList());
+        closeWithEscape();
+
+        // In Settings too, on a page of its own.
+        QVERIFY(QMetaObject::invokeMethod(m_window, "goHome"));
+        QTest::qWait(300);
+        clickApp("app-Settings");
+        clickItem("topic-AI assistants");
+        QTRY_VERIFY(visible("settingsAssistantBoxes"));
+        QCOMPARE(text("assistantState-claude"), "Installed · Ask on");
+        closeWithEscape();
+
+        // Installed already: only Ask is chosen, and Done keeps it.
+        backHome();
+        clickItem("assistantsButton");
+        QTRY_VERIFY(visible("assistantSheet"));
+        clickItem("assistant-claude");
+        QTRY_COMPARE(text("assistantInstall"), "The app is installed");
+        QCOMPARE(text("assistantMain"), "Done");
+        clickItem("assistantAsk");
+        clickItem("assistantMain");
+        QTRY_VERIFY(!visible("assistantSheet"));
+        QVERIFY(!prefs->property("askClaude").toBool());
+        dismissNotices();
+        press(Qt::Key_Space);
+        type("why is the sky blue");
+        QTest::qWait(300);
+        QVERIFY(!find("result-0") || find("result-0")->property("title").toString() != "Ask Claude");
+        press(Qt::Key_Escape);
+
+        // Removed, with the password.
+        backHome();
+        clickItem("assistantsButton");
+        QTRY_VERIFY(visible("assistantSheet"));
+        clickItem("assistant-claude");
+        QTRY_VERIFY(visible("assistantRemove"));
+        clickItem("assistantRemove");
+        QTRY_COMPARE(focused(), "assistantPassword");
+        QCOMPARE(text("assistantMain"), "Remove");
+        find("assistantPassword")->setProperty("text", "secret");
+        press(Qt::Key_Return);
+        QTRY_COMPARE(text("noticeCardText"), "Claude is removed.");
+        QCOMPARE(read("assistants.log"), "install claude\nremove claude\n");
+        dismissNotices();
+        QVERIFY(QMetaObject::invokeMethod(packages, "refresh"));
+        QTRY_VERIFY(packages->property("installed").toList().isEmpty());
+        qunsetenv("ALBATROSS_ASSISTANTS");
+        qunsetenv("ALBATROSS_PACKAGES");
+        qunsetenv("ALBATROSS_ARCH");
+        backHome();
+    }
+
     // Chosen text in Inks becomes a thing to do in On Deck.
     void textFromInksBecomesAThingToDo()
     {
@@ -6345,6 +6781,13 @@ private slots:
         const int before = trashed().size();
         QVERIFY(before >= 1);
         clickItem("trashed-Old stuff");
+        // Remove forever is in the preview, under what it removes.
+        QCOMPARE(text("previewFolder"), "Old stuff");
+        press(Qt::Key_Right);
+        QCOMPARE(focused(), "purgeButton");
+        press(Qt::Key_Left);
+        QCOMPARE(focused(), "trashed-Old stuff");
+        screenshot("trash-folder");
         clickItem("purgeButton");
         QTRY_COMPARE(focused(), "keepTrashButton");
         press(Qt::Key_Return);
@@ -8827,20 +9270,23 @@ private slots:
 
     void settingsAndPowerHaveTheirPlacesByTheBird()
     {
-        // Past the icon furthest to the left is the volume, then Settings, and
-        // below it power. With nine icons, as long as Apps is not there, that is
-        // Terminal.
+        // Past the icon furthest to the left is the volume, then the AI button and
+        // Settings, and below it power. With nine icons, as long as Apps is not
+        // there, that is Terminal.
         goTo("app-Terminal");
         press(Qt::Key_Left);
         QCOMPARE(focused(), "volumeButton");
+        press(Qt::Key_Down);
+        QCOMPARE(focused(), "assistantsButton");
+        QCOMPARE(find("appName")->property("text").toString(), "AI assistants");
+        QVERIFY(visible("assistantsGlass"));
         press(Qt::Key_Down);
         QCOMPARE(focused(), "app-Settings");
         QCOMPARE(find("appName")->property("text").toString(), "Settings");
         QVERIFY(visible("settingsGlass") && visible("powerGlass"));
         QVERIFY(visible("networkGlass") && visible("batteryGlass"));
         // In the middle of the lower edge, the name at the very bottom and the
-        // buttons in an arc over it, two mirroring the other two, with the
-        // network straight above.
+        // six buttons in an arc over it, three mirroring the other three.
         const QPoint middle = centreOf("logo");
         QVERIFY(qAbs(middle.x() - m_window->width() / 2) <= 1);
         QVERIFY(m_window->height() - middle.y() < 40);
@@ -8850,11 +9296,12 @@ private slots:
             return qAbs(a.x() + b.x()) <= 1 && qAbs(a.y() - b.y()) <= 1;
         };
         QVERIFY(mirrored("volumeButton", "powerButton"));
-        QVERIFY(mirrored("app-Settings", "battery"));
-        QVERIFY(qAbs(centreOf("network").x() - middle.x()) <= 1);
-        QVERIFY(centreOf("volumeButton").x() < centreOf("app-Settings").x());
-        QVERIFY(centreOf("network").y() < centreOf("app-Settings").y());
-        QVERIFY(centreOf("app-Settings").y() < centreOf("volumeButton").y());
+        QVERIFY(mirrored("assistantsButton", "battery"));
+        QVERIFY(mirrored("app-Settings", "network"));
+        QVERIFY(centreOf("volumeButton").x() < centreOf("assistantsButton").x());
+        QVERIFY(centreOf("assistantsButton").x() < centreOf("app-Settings").x());
+        QVERIFY(centreOf("app-Settings").y() < centreOf("assistantsButton").y());
+        QVERIFY(centreOf("assistantsButton").y() < centreOf("volumeButton").y());
         screenshot("settings-highlighted");
         // Along the arc from Settings to power.
         press(Qt::Key_Down);
@@ -8877,7 +9324,7 @@ private slots:
         QCOMPARE(opened(), "");
 
         // Space presses none of them: it opens the search.
-        for (int down = 0; down < 5; ++down) {
+        for (int down = 0; down < 6; ++down) {
             goTo("app-Terminal");
             press(Qt::Key_Left);
             for (int i = 0; i < down; ++i)
@@ -8924,6 +9371,7 @@ private slots:
         QVERIFY(visible("plugIcon") && !visible("charge"));
         goTo("app-Terminal");
         press(Qt::Key_Left);
+        press(Qt::Key_Down);
         press(Qt::Key_Down);
         press(Qt::Key_Down);
         QCOMPARE(find("appName")->property("text").toString(), "Connected");
@@ -9377,7 +9825,7 @@ private slots:
         press(Qt::Key_Return);
         for (int i = 0; i < 2; ++i)
             press(Qt::Key_Tab);
-        QCOMPARE(focused(), "app-Settings");
+        QCOMPARE(focused(), "assistantsButton");
         QTRY_VERIFY(!out());
         // A click beside them folds them.
         clickItem("volumeButton");
@@ -12324,7 +12772,7 @@ private slots:
         type("fresh");
         press(Qt::Key_Return);
         QTRY_COMPARE(focused(), "approvePassword");
-        QCOMPARE(text("profileSummary"), "Ben gets a new password.");
+        QCOMPARE(text("profileSummary"), "Ben gets a new password. Apps ask Ben to sign in again.");
         type("secret");
         press(Qt::Key_Return);
         QTRY_VERIFY(!visible("profileSheet"));

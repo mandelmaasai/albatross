@@ -27,7 +27,9 @@ const apps = {
     "Files and folders": [
         { keys: [["Enter"]], text: "Open" },
         { keys: [["Backspace"]], text: "The folder above" },
-        { keys: [["Space"]], text: "Choices for a folder" },
+        { keys: [["Space"]], text: "Select a file, or choices for a folder" },
+        { keys: [["Shift", "↑ ↓"]], text: "Select several" },
+        { keys: [["Ctrl", "A"]], text: "Select all" },
         { keys: [["F2"]], text: "Rename" },
         { keys: [["Delete"]], text: "Remove" },
         { keys: [["Ctrl", "F"]], text: "Search" }

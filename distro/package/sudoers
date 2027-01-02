@@ -65,3 +65,8 @@ _greetd ALL=(root) NOPASSWD: /usr/libexec/albatross/profiles create
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/android forget
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/android clear
 %albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/android quiet
+# The apps of Claude and ChatGPT from their makers' apt sources, installed and
+# removed for the whole computer: only an owner, with their password, which the
+# program checks.
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/assistants install
+%albatross ALL=(root) NOPASSWD: /usr/libexec/albatross/assistants remove

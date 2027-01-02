@@ -25,6 +25,7 @@
 #include <QtMath>
 #include <QTimer>
 #include <QTextDocument>
+#include <QTextDocumentFragment>
 #include <QTextFrame>
 #include <QTextList>
 #include <QAbstractTextDocumentLayout>
@@ -65,12 +66,9 @@ bool writeHtml(const QString &path, QString html)
 
 // Returns the HTML with only embedded images left. A document or the clipboard
 // must never make Albatross fetch something from the network.
-QString withoutExternalContent(const QString &html, const QFont &font)
+// Pictures that would be fetched from elsewhere taken away; those in the text stay.
+void removeFetchedPictures(QTextDocument &document)
 {
-    QTextDocument document;
-    document.setDefaultFont(font);
-    document.setHtml(html);
-
     QList<std::pair<int, int>> remove;
     for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
         for (auto it = block.begin(); !it.atEnd(); ++it) {
@@ -87,6 +85,14 @@ QString withoutExternalContent(const QString &html, const QFont &font)
         cursor.setPosition(position + length, QTextCursor::KeepAnchor);
         cursor.removeSelectedText();
     }
+}
+
+QString withoutExternalContent(const QString &html, const QFont &font)
+{
+    QTextDocument document;
+    document.setDefaultFont(font);
+    document.setHtml(html);
+    removeFetchedPictures(document);
 
     QString clean = document.toHtml();
     static const QRegularExpression background(QStringLiteral("background-image\\s*:[^;\"]*;?"));
@@ -1090,6 +1096,93 @@ void Document::replaceText(int start, int end, const QString &text)
     place.beginEditBlock();
     place.insertText(text, look);
     place.endEditBlock();
+}
+
+int Document::putAnswer(int start, int end)
+{
+    const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+    if (!document() || !mime || start < 0 || end < start)
+        return -1;
+    // The look of the first letter of the text asked about: its font and size.
+    const QTextCharFormat look = cursor(start, start + 1).charFormat();
+
+    QTextDocument answer;
+    answer.setDefaultFont(document()->defaultFont());
+    if (mime->hasHtml())
+        answer.setHtml(withoutExternalContent(mime->html(), document()->defaultFont()));
+    else if (mime->hasText())
+        answer.setMarkdown(mime->text().trimmed(), QTextDocument::MarkdownDialectGitHub);
+    else
+        return -1;
+    removeFetchedPictures(answer);
+    // As the app shows what it quotes.
+    static const QColor quoted(0x66, 0x66, 0x66);
+
+    QTextCursor edit(&answer);
+    for (QTextBlock block = answer.begin(); block.isValid(); block = block.next()) {
+        QTextBlockFormat paragraph = block.blockFormat();
+        const bool quote = paragraph.intProperty(QTextFormat::BlockQuoteLevel) > 0;
+        const bool heading = paragraph.headingLevel() > 0;
+        // No marks, indents or code boxes of their own.
+        for (const int property : {int(QTextFormat::BlockQuoteLevel), int(QTextFormat::HeadingLevel),
+                                   int(QTextFormat::BlockCodeFence), int(QTextFormat::BlockCodeLanguage),
+                                   int(QTextFormat::BlockLeftMargin), int(QTextFormat::BlockIndent),
+                                   int(QTextFormat::BackgroundBrush), int(QTextFormat::BlockTopMargin),
+                                   int(QTextFormat::BlockBottomMargin)})
+            paragraph.clearProperty(property);
+        edit.setPosition(block.position());
+        edit.setBlockFormat(paragraph);
+
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QTextFragment fragment = it.fragment();
+            const QTextCharFormat was = fragment.charFormat();
+            if (was.isImageFormat())
+                continue;
+            QTextCharFormat now = look;
+            now.setFontWeight(heading ? QFont::Bold : was.fontWeight());
+            now.setFontItalic(was.fontItalic());
+            now.setFontUnderline(was.fontUnderline());
+            now.setFontStrikeOut(was.fontStrikeOut());
+            now.clearBackground();
+            if (was.hasProperty(QTextFormat::ForegroundBrush))
+                now.setForeground(was.foreground());
+            else if (quote)
+                now.setForeground(quoted);
+            else
+                now.clearForeground();
+            if (was.isAnchor()) {
+                now.setAnchor(true);
+                now.setAnchorHref(was.anchorHref());
+                now.setFontUnderline(true);
+            } else {
+                now.setAnchor(false);
+                now.clearProperty(QTextFormat::AnchorHref);
+            }
+            edit.setPosition(fragment.position());
+            edit.setPosition(fragment.position() + fragment.length(), QTextCursor::KeepAnchor);
+            edit.setCharFormat(now);
+        }
+    }
+
+    // An empty line between paragraphs, as the app shows them, but not between the
+    // points of a list. From the end, so that the places still hold.
+    QList<int> ends;
+    for (QTextBlock block = answer.begin(); block.isValid() && block.next().isValid();
+         block = block.next()) {
+        const QTextList *list = block.textList();
+        if (!list || list != block.next().textList())
+            ends.prepend(block.position() + block.length() - 1);
+    }
+    for (const int at : ends) {
+        edit.setPosition(at);
+        edit.insertBlock(QTextBlockFormat(), look);
+    }
+
+    QTextCursor place = cursor(start, end);
+    place.beginEditBlock();
+    place.insertFragment(QTextDocumentFragment(&answer));
+    place.endEditBlock();
+    return place.position() - start;
 }
 
 // ---- Tables and pictures, each in a paragraph of its own ----

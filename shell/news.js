@@ -4,6 +4,12 @@
 // (WhatsNew.qml). Only what one notices. A new version's news is added here before it
 // is made; a version without any shows nothing.
 const list = [
+    { version: "0.8.5", items: [
+        { title: "AI assistants", icon: "images/assistants/orb.gif",
+          text: "Claude and ChatGPT, from the round button between the volume and Settings. Ask them in Search, or about chosen text in Inks. An owner installs them." },
+        { title: "New in Files and folders", icon: "images/apps/folders.png",
+          text: "Tick the circles to move or remove several at once. The list stays where you are, and Remove forever is beside what it removes." }
+    ] },
     { version: "0.8.4.4", items: [
         { title: "Accessibility", icon: "images/settings/accessibility.svg",
           text: "Larger text, high contrast, and less transparency and motion. The last three are at the sign-in screen too." },

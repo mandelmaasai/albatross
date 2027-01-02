@@ -24,7 +24,7 @@ qt_standard_project_setup(REQUIRES 6.8)
 # For the zip files that DOCX and XLSX are. Qt uses zlib too.
 find_package(ZLIB REQUIRED)
 
-file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png images/*.jpg)
+file(GLOB_RECURSE images CONFIGURE_DEPENDS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} images/*.svg images/*.png images/*.jpg images/*.gif)
 
 set_source_files_properties(Theme.qml Prefs.qml Deck.qml Cloud.qml WhatsApp.qml Switching.qml SigningIn.qml Pixels.qml
                             Jobs.qml Notices.qml Mails.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -115,6 +115,7 @@ qt_add_qml_module(albatross_ui
         AccountsSheet.qml
         AccessibilityChoices.qml
         SignatureSheet.qml
+        AlbatrossGuide.qml
         Tour.qml
         Welcome.qml
         AboutSheet.qml
@@ -245,6 +246,11 @@ qt_add_qml_module(albatross_ui
         apps.js
         address.js
         welcome.js
+        assistants.js
+        AssistantBoxes.qml
+        AssistantSheet.qml
+        AskSheet.qml
+        AskPanel.qml
     SOURCES
         src/roundicons.h
         src/roundicons.cpp
@@ -256,6 +262,8 @@ qt_add_qml_module(albatross_ui
         src/suggestions.cpp
         src/frost.h
         src/frost.cpp
+        src/roundpicture.h
+        src/roundpicture.cpp
         src/document.h
         src/document.cpp
         src/marks.h
@@ -283,6 +291,8 @@ qt_add_qml_module(albatross_ui
         src/mailbox.cpp
         src/courier.h
         src/courier.cpp
+        src/keyring.h
+        src/keyring.cpp
         src/profiles.h
         src/profiles.cpp
         src/wallpaper.h
@@ -321,6 +331,8 @@ qt_add_qml_module(albatross_ui
         src/flathub.cpp
         src/android.h
         src/android.cpp
+        src/assistants.h
+        src/assistants.cpp
         src/filechooser.h
         src/filechooser.cpp
         src/showinfolder.h

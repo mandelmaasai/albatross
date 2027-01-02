@@ -5,7 +5,7 @@ import QtQuick
 // Getting started, under the ? of Squid and Emails: a short list of what to do first,
 // where each is ticked by itself when it has been done. One with an action goes there
 // when it is chosen; the others say how.
-Sheet {
+AlbatrossGuide {
     id: sheet
 
     property string app
@@ -26,10 +26,8 @@ Sheet {
 
     objectName: "gettingStarted"
     title: "Getting started"
-    closable: true
-    closeName: "startedClose"
-    panelWidth: 560
-    panelHeight: 64 + list.implicitHeight + 24
+    names: "started"
+    cardWidth: 560
     onDismissed: {
         visible = false
         back?.forceActiveFocus()
@@ -45,7 +43,7 @@ Sheet {
             objectName: "startedCount"
             text: sheet.done === sheet.steps.length ? "All done."
                                                     : sheet.done + " of " + sheet.steps.length + " done"
-            color: Theme.muted
+            color: Theme.label
             font.pixelSize: 16
             bottomPadding: 4
         }

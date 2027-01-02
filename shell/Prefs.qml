@@ -103,6 +103,10 @@ Settings {
     // The number of the profile's Android that was registered with Google, or "" if
     // none was (RegisterSheet.qml). Google Play asks for it first until then.
     property string androidRegistered: ""
+    // Ask in Search and in Inks hands a question to Claude or ChatGPT, once its app
+    // is installed (src/assistants.h). Each profile turns it on for itself.
+    property bool askClaude: false
+    property bool askChatgpt: false
     // Groups of apps on the home screen, as [{name, glyph, tint, members: [names]}].
     property string groups: "[]"
     // The packages whose apps have been put in a group, as {package: [names]}.

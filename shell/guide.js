@@ -15,7 +15,7 @@ const chapters = [
           show: { kind: "space" } },
         { title: "Move and group icons", text: "Hold an icon and move it. Put it on another to make a group. Settings, Appearance puts them all back.",
           show: { kind: "drag", pictures: ["images/apps/inks.png", "images/apps/cells.png"] } },
-        { title: "By the bird", text: "The volume, the network, Settings and the power button: lock, sign out, restart or shut down.",
+        { title: "By the bird", text: "The volume, the AI assistants, Settings, the network and the power button: lock, sign out, restart or shut down.",
           show: { kind: "bird" } }
     ] },
     { key: "around", title: "Getting around", icon: "images/settings/devices.svg", parts: [
@@ -35,7 +35,7 @@ const chapters = [
           show: { kind: "pictures", pictures: ["images/settings/computer.svg", "images/folder-open.svg", "images/apps/ondeck.png"] } },
         { title: "Create", text: "A new folder, or a document in Inks or Cells.",
           show: { kind: "pictures", pictures: ["images/folder-closed.svg", "images/apps/inks.png", "images/apps/cells.png"] } },
-        { title: "Move and rename", text: "Choose a file to rename, move or remove it. Or drag it to another folder.",
+        { title: "Move and rename", text: "Choose a file to rename, move or remove it, or drag it to another folder. Tick the circles to take several at once.",
           show: { kind: "drag", pictures: ["images/file.svg", "images/folder-closed.svg"] } },
         { title: "Removed files", text: "They go to the trash at the bottom left. Put back returns one; Empty removes them for good.",
           show: { kind: "trash" } },
@@ -113,6 +113,16 @@ const chapters = [
           show: { kind: "pictures", pictures: ["images/settings/accessibility.svg"] } },
         { title: "Before you sign in", text: "The round button at the bottom right of the sign-in screen has contrast, transparency and motion.",
           show: { kind: "pictures", pictures: ["images/accessibility.svg"] } }
+    ] },
+    { key: "assistants", title: "AI assistants", icon: "images/assistants/orb.gif", parts: [
+        { title: "Claude and ChatGPT", text: "The round button between the volume and Settings, or Settings, AI assistants. An owner installs them.",
+          show: { kind: "pictures", pictures: ["images/assistants/claude.svg", "images/assistants/chatgpt.svg"] } },
+        { title: "Ask", text: "From Search, or about chosen text in Inks. The app opens with your question, and nothing is sent until you send it there.",
+          show: { kind: "ask", pictures: ["images/assistants/claude.svg"] } },
+        { title: "Put the answer in place", text: "Copy the answer in the app, and Inks offers to put it in place of the text.",
+          show: { kind: "pictures", pictures: ["images/apps/inks.png"] } },
+        { title: "Your chats", text: "Anthropic and OpenAI keep them in your account. What they collect is shown before you install.",
+          show: { kind: "pictures", pictures: ["images/settings/privacy.svg"] } }
     ] },
     { key: "privacy", title: "Privacy and security", icon: "images/settings/privacy.svg", parts: [
         { title: "What Albatross sends", text: "Nothing about you or how you use it.",

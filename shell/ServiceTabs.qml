@@ -350,7 +350,7 @@ FocusScope {
         Keys.onLeftPressed: cornerButton.forceActiveFocus()
         onChosen: key => {
             if (key === "about")
-                aboutSheet.begin()
+                aboutSheet.begin(helpButton)
             else if (key === "tour")
                 tour.begin(helpButton)
             else if (key === "start")
@@ -550,65 +550,29 @@ FocusScope {
         onCancelled: tabbed.focusCurrent()
     }
 
-    // About the app, from the ?: the same picture and words as the welcome.
-    Sheet {
+    // About the app, from the ?: the same picture and words as the welcome, or the moving
+    // picture for an app without one.
+    AboutSheet {
         id: aboutSheet
 
-        function begin() {
-            visible = true
-            forceActiveFocus()
-        }
+        app: tabbed.title
+        text: tabbed.welcome
+        layout: tabbed.aboutPicture.toString() !== "" ? "panorama" : "plain"
+        picture: tabbed.aboutPicture
+        drawn: tabbed.aboutDrawn
+        cardWidth: layout === "panorama" ? 760 : 640
 
-        objectName: "aboutSheet"
-        title: "About " + tabbed.title
-        closable: true
-        panelWidth: tabbed.aboutPicture.toString() !== "" ? 760 : 640
-        panelHeight: 64 + aboutContent.implicitHeight + 24
-        onDismissed: {
-            visible = false
-            helpButton.forceActiveFocus()
-        }
-
+        // In a column, where it takes no room when it is not shown.
         Column {
-            id: aboutContent
-
             width: parent.width
-            spacing: 16
 
             ServiceBanner {
                 objectName: "aboutBanner"
-                visible: tabbed.aboutPicture.toString() === ""
+                visible: aboutSheet.layout === "plain"
                 width: parent.width
                 services: tabbed.bannerServices
                 lines: tabbed.bannerLines
                 center: tabbed.bannerCenter
-            }
-            // The picture the app greets with, without its buttons.
-            Rectangle {
-                visible: tabbed.aboutPicture.toString() !== ""
-                width: parent.width
-                height: visible ? Math.round(width * tabbed.aboutDrawn.height / tabbed.aboutDrawn.width) : 0
-                clip: true
-                color: Theme.night
-
-                Image {
-                    objectName: "aboutPicture"
-                    anchors.fill: parent
-                    // Read only while shown, and not kept afterwards.
-                    source: aboutSheet.visible ? tabbed.aboutPicture : ""
-                    asynchronous: true
-                    cache: false
-                    smooth: true
-                    fillMode: Image.PreserveAspectCrop
-                }
-            }
-            Text {
-                objectName: "aboutText"
-                width: parent.width
-                wrapMode: Text.Wrap
-                text: tabbed.welcome
-                color: Theme.text
-                font.pixelSize: 18
             }
         }
     }

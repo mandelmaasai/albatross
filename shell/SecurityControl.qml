@@ -6,6 +6,7 @@ import "chats.js" as Chats
 import "drives.js" as Drives
 import "mail.js" as Mail
 import "collectors.js" as Collectors
+import "assistants.js" as AssistantList
 
 // Security Control, the last topic of Settings, only for an owner. First what can be made
 // safer, as a list of what to do, each row with how it is and the way to it; then the
@@ -252,7 +253,8 @@ Column {
 
     // What is turned on for this profile that a company collects data through, each as
     // {key, name, who, what, icon (images/services) or picture (and tint)}: the chats, email
-    // accounts, cloud drives, app stores, Steam, Cloud games and the search suggestions.
+    // accounts, cloud drives, app stores, Steam, Cloud games, the AI assistants whose app is
+    // installed, and the search suggestions.
     readonly property var privacy: {
         const shown = []
         for (const chat of Chats.list) {
@@ -282,7 +284,7 @@ Column {
             { key: "steam", name: "Steam", picture: "images/glyphs/game.svg", tint: Theme.night,
               on: Flathub.installed.some(app => app.id === "com.valvesoftware.Steam") },
             { key: "xcloud", name: "Cloud games", on: Prefs.xcloud, picture: "images/apps/cloud-gaming.svg" },
-            { key: "android", name: "Google Play", on: Prefs.android && Android.ready,
+            { key: "android", name: "Google Play", on: Prefs.android && Android.ready && Android.runs,
               picture: "images/settings/google-play.svg" }
         ]
         for (const store of stores) {
@@ -290,6 +292,13 @@ Column {
                 shown.push({ key: store.key, name: store.name, picture: store.picture,
                              tint: store.tint ?? "transparent", who: Collectors.stores[store.key].who,
                              what: Collectors.stores[store.key].what })
+        }
+        // Claude and ChatGPT, where their app is on the computer, however it came there.
+        for (const one of AssistantList.list) {
+            if (Packages.installed.some(app => app.id === one.package))
+                shown.push({ key: one.key, name: one.name, picture: one.picture, tint: "transparent",
+                             who: Collectors.assistants[one.key].who,
+                             what: Collectors.assistants[one.key].what })
         }
         if (Prefs.webSearch) {
             const search = Collectors.search(Prefs.searchEngine)
@@ -869,7 +878,7 @@ Column {
             wrapMode: Text.Wrap
             text: "This is for your profile. Each is turned off where it was turned on: chats under "
                   + "Squid, email under Emails, cloud drives under Files and folders, app stores "
-                  + "under Apps, and the suggestions under Search."
+                  + "under Apps, AI assistants under AI assistants, and the suggestions under Search."
             color: Theme.muted
             font.pixelSize: 15
         }
